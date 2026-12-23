@@ -3,6 +3,7 @@ import { canSubmitBooking } from "../../utils/bookingGate";
 import { PREISAENDERUNG_ANSEHEN, PREISAENDERUNG_NEU_BERECHNEN } from "../../utils/priceChangeView.mjs";
 import { LAGERKONFLIKT_ZIEL_TEXT } from "../../utils/bookingErrors.mjs";
 import { WARTEN_TEXT } from "../../utils/bookingQueue.mjs";
+import { PickupLoadError } from "./PickupWindowModule";
 
 // Buchungsaktion — Fehlermeldung, Konflikt-/Adressfehler-Zweige und der
 // verbindliche Buchen-Button. REINE DARSTELLUNG; alle Zustände/Handler kommen
@@ -17,6 +18,8 @@ export function BookingActionModule({
   creditHint = null, creditNotice = "", onNavigateInvoices,
   // Kein Buchungsplatz frei: die Buchung wartet und wird selbst erneut gesendet (utils/bookingQueue.mjs).
   wartet = false, wartenEndet = false, onWartenBeenden,
+  // Das gespeicherte Abholzeitfenster lädt noch bzw. ließ sich nicht laden: der gesperrte Knopf braucht einen Grund.
+  pickupLoading = false, pickupLoadError = false, onReloadPickup,
   onBook, onNavigateShipments, onNavigateNew, onRecalculate, onNavigateProfile, onNavigateInventory, userEmail,
 }) {
   // Während einer laufenden Gutscheinprüfung ist der anzuzeigende Endbetrag nicht bestimmt —
@@ -189,11 +192,15 @@ export function BookingActionModule({
           </button>
         </div>
       ) : (
-        <button className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
-          {loading
-            ? <><span className="spinner" /> {wartet ? WARTEN_TEXT.knopf : "Sendung wird gebucht…"}</>
-            : "Kostenpflichtig buchen"}
-        </button>
+        <>
+          {pickupLoadError && <PickupLoadError onReload={onReloadPickup} />}
+          <button className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
+            {loading
+              ? <><span className="spinner" /> {wartet ? WARTEN_TEXT.knopf : "Sendung wird gebucht…"}</>
+              : "Kostenpflichtig buchen"}
+          </button>
+          {pickupLoading && <p className="text-sm text-muted mt-8" role="status">Das Abholzeitfenster wird geladen…</p>}
+        </>
       )}
       {/* Die Statusfläche steht immer im Dokument: Vorlesehilfen melden nur Änderungen in einer vorhandenen Fläche. */}
       <div role="status" className={wartet ? "booking-conflict-box booking-warte-box" : undefined}>

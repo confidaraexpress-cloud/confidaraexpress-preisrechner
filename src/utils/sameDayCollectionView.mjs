@@ -218,11 +218,18 @@ export function readSameDayCollectionBlock(roh) {
  * Die tatsächlich gesendete Abholung einer Buchung am selben Tag — „TT.MM.JJJJ · bereit ab HH:MM Uhr" —
  * oder `null`. Ausschließlich aus der Buchungsantwort, nie aus dem Angebot: die Uhrzeit, die der Server
  * beim Buchen gesendet hat, kann später liegen als die beim Angebotsvergleich genannte.
+ *
+ * Ebenso ein Zeitfenster, dessen Beginn heute nach hinten gerückt ist: der Server nennt es (`pickupWindow`) nur dann —
+ * der Kunde hatte ein längeres gesehen.
  */
 export function sameDaySuccessPickupText(booking) {
   const b = istObjekt(booking) ? booking : {};
   const a = istObjekt(b.sameDayCollection) ? b.sameDayCollection : null;
-  if (!a) return null;
+  if (!a) {
+    const w = istObjekt(b.pickupWindow) ? b.pickupWindow : {};
+    const von = uhrzeit(w.from), bis = uhrzeit(w.until);
+    return von && bis ? `heute ${von}–${bis} Uhr (der Beginn hat sich nach hinten verschoben)` : null;
+  }
   const tag = kalendertag(a.collectionDate);
   const ab = uhrzeit(a.collectionReadyFrom);
   if (tag === null || ab === null) return null;

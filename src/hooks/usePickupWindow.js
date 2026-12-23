@@ -10,10 +10,12 @@
 //
 // Geladen wird je Entwurf und Angebot einmal, unabhängig vom Schritt (GET: ein Wunsch zu einem anderen Tarif kommt leer
 // zurück). Bis dahin — und nach einem Ladefehler — ist die Buchung gesperrt (`pickupWindowBlocksBooking`). Nach einem
-// Fehler versucht die Rückkehr auf Schritt 1 es erneut. Ein Tarif ohne Wahl lädt nichts, sperrt nichts und verwirft
-// eine Auswahl, die zu einem anderen gehörte.
+// Fehler laden `ladeErneut` und die Rückkehr auf Schritt 1 es erneut. 404 ist kein Ladefehler: diesen Entwurf gibt es
+// nicht mehr, etwa weil seine Buchung gerade läuft oder ihr Ausgang offen ist. Dann sperrt hier nichts — die Antwort der
+// Buchung sagt dem Kunden, was gilt („Zu meinen Sendungen“); ein stummer Knopf lüde zu einer zweiten Sendung ein.
+// Ein Tarif ohne Wahl lädt nichts, sperrt nichts und verwirft eine Auswahl, die zu einem anderen gehörte.
 import { useEffect, useRef, useState } from "react";
-import { getDraftPickupWindow, saveDraftPickupWindow } from "../api/client";
+import { getDraftPickupWindow, saveDraftPickupWindow, token } from "../api/client";
 import { toHHMM } from "../utils/pickupWindowClient";
 import { pickupTimeProfileOf, PICKUP_PROFILE } from "../utils/pickupContractView.mjs";
 import { pickupWindowSaver } from "../utils/pickupWindowSaver.mjs";
@@ -27,7 +29,8 @@ const LAEDT = Object.freeze({ loading: true, error: false });
 const FEHLER = Object.freeze({ loading: false, error: true });
 
 /**
- * @returns {{ pickupWindow: {from: string, until: string}|null, waehle: Function, hydration: object, saveState: string, saver: object }}
+ * @returns {{ pickupWindow: {from: string, until: string}|null, waehle: Function, hydration: object, ladeErneut: Function,
+ *             saveState: string, saver: object }}
  *   `pickupWindow` null heißt: das volle Fenster des Tarifs.
  */
 export function usePickupWindow({ tariff, ceShipmentId, step }) {
@@ -53,7 +56,7 @@ export function usePickupWindow({ tariff, ceShipmentId, step }) {
         if (!gilt || r.status === 401 || r.status === 403) return; // zentraler Auth-Redirect
         const d = await r.json().catch(() => null);
         if (!gilt) return;
-        if (!r.ok) { setHydration(FEHLER); return; }
+        if (!r.ok && r.status !== 404) { setHydration(FEHLER); return; }
         const from = toHHMM(d?.pickupTimeFrom), until = toHHMM(d?.pickupTimeUntil);
         setPickupWindow(from && until ? { from, until } : null); // NULL/NULL → volles Fenster
         setHydration(FERTIG);
@@ -70,12 +73,19 @@ export function usePickupWindow({ tariff, ceShipmentId, step }) {
   }, [step, hydration.error]);
 
   // Wer die Buchungsseite verlässt, nimmt seine letzte Auswahl mit: im Angebotsvergleich und beim erneuten Öffnen gilt sie.
-  useEffect(() => () => { nochUnterwegs = saver.sofort(); }, [saver]);
+  // Eine noch laufende Speicherung einer anderen Seite bleibt abzuwarten. Ohne Anmeldung geht nichts hinaus: die
+  // Ablehnung träfe sonst die Abmeldung oder eine inzwischen neue Sitzung.
+  useEffect(() => () => {
+    if (!token() || saver.letzterStatus === 401 || saver.letzterStatus === 403) { saver.setze(null); return; }
+    const vorher = nochUnterwegs, letzte = saver.sofort();
+    nochUnterwegs = vorher.then(() => letzte);
+  }, [saver]);
 
   const waehle = (neu) => {
     setPickupWindow(neu);
     saver.setze({ ceShipmentId, offerId, pickupTimeFrom: neu ? neu.from : null, pickupTimeUntil: neu ? neu.until : null });
   };
 
-  return { pickupWindow, waehle, hydration, saveState, saver };
+  const ladeErneut = () => setVersuch((n) => n + 1);
+  return { pickupWindow, waehle, hydration, ladeErneut, saveState, saver };
 }

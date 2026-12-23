@@ -183,9 +183,10 @@ test("Q6 — das Fenster der Buchung ist das der Zusammenfassung, in jeder Varia
   const basis = { serviceType: "pickup", pickupDate: "2026-12-28", pickupTimeFrom: "09:00:00", pickupTimeUntil: "17:00:00" };
   const wahl = { from: "12:00", until: "15:00" };
   const verstellbar = { ...basis, pickupWindowAdjustable: true, pickupWindowMinMinutes: 120 };
-  assert.deepEqual(pickupWindowForBooking(verstellbar, wahl), wahl);
-  assert.deepEqual(pickupWindowForBooking(verstellbar, null), { from: "09:00", until: "17:00" }, "volles Fenster, als HH:MM");
-  assert.deepEqual(pickupWindowForBooking(basis, wahl), { from: "09:00", until: "17:00" }, "ein fester Zeitraum bleibt fest");
+  assert.deepEqual(pickupWindowForBooking(verstellbar, wahl), { ...wahl, full: false });
+  assert.deepEqual(pickupWindowForBooking(verstellbar, null), { from: "09:00", until: "17:00", full: true }, "volles Fenster, als HH:MM");
+  assert.deepEqual(pickupWindowForBooking(verstellbar, { from: "12:00", until: "17:00" }), { from: "12:00", until: "17:00", full: false }, "eigene Auswahl bis zum Fensterende ist nicht das volle Fenster");
+  assert.deepEqual(pickupWindowForBooking(basis, wahl), { from: "09:00", until: "17:00", full: true }, "ein fester Zeitraum bleibt fest");
   assert.equal(pickupWindowForBooking({ serviceType: "pickup", pickupDate: "2026-12-28", collectionReadyFrom: "09:00" }, wahl), null, "„bereit ab“ kennt kein Ende");
   assert.equal(pickupWindowForBooking({ serviceType: "pickup", pickupDate: "2026-12-28" }, wahl), null);
   assert.equal(pickupWindowForBooking({ ...verstellbar, serviceType: "dropoff" }, wahl), null);

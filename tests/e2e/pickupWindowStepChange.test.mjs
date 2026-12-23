@@ -216,14 +216,21 @@ test("B — ein gespeichertes Fenster, das erst nach „Weiter“ eintrifft, ste
   await page.close();
 });
 
-test("C — ein Ladefehler nach „Weiter“ hält die Sperre: es wird nicht gebucht", async () => {
+test("C — ein Ladefehler nach „Weiter“ hält die Sperre, nennt den Grund und lässt sich dort beheben", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const { protokoll, freigeben } = await setupRoutes(page, [{ halten: true, status: 503, body: { error: "nicht verfügbar" } }]);
+  const { protokoll, freigeben } = await setupRoutes(page, [{ halten: true, status: 503, body: { error: "nicht verfügbar" } }, { body: { pickupTimeFrom: "10:00", pickupTimeUntil: "14:00" } }]);
   await weiterVorDerAntwort(page, protokoll);
+  await page.getByText("Das Abholzeitfenster wird geladen…").waitFor({ timeout: 5000 });
   freigeben();
-  await page.waitForTimeout(1500);
+  const erneut = page.getByRole("button", { name: "Abholzeitfenster erneut laden" });
+  await erneut.waitFor({ timeout: 10000 });
   assert.equal(await buchenKnopf(page).isDisabled(), true, "nach einem Ladefehler ist die Buchung freigegeben");
   assert.equal(protokoll.book.length, 0);
+  await erneut.click();
+  await wirdFrei(page);
+  await buchenKnopf(page).click();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "10:00", until: "14:00", full: false }]);
   await page.close();
 });
 
@@ -255,7 +262,7 @@ test("E — DER BEFUND: Regler bewegen und sofort „Weiter“ — angezeigt, ge
   await page.waitForSelector(".booking-success-title", { timeout: 20000 });
   assert.deepEqual(protokoll.gespeichert, [{ pickupTimeFrom: "12:00", pickupTimeUntil: "15:00", offerId: TARIF.offerId }]);
   assert.deepEqual(protokoll.reihenfolge, ["speichern", "buchen"], "erst der Entwurf, dann die Buchung");
-  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00" }]);
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00", full: false }]);
   assert.deepEqual(fehler, []);
   await page.close();
 });
@@ -274,7 +281,7 @@ test("F — das Speichern scheitert: es wird nicht gebucht; der nächste Klick s
   gesund = true;
   await buchenKnopf(page).click();
   await page.waitForSelector(".booking-success-title", { timeout: 20000 });
-  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00" }]);
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00", full: false }]);
   await page.close();
 });
 
@@ -296,7 +303,7 @@ test("G — in Schritt 2 eine andere Seite öffnen und zurück: das gespeicherte
   await wirdFrei(page);
   await buchenKnopf(page).click();
   await page.waitForSelector(".booking-success-title", { timeout: 20000 });
-  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00" }]);
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00", full: false }]);
   await page.close();
 });
 
@@ -323,7 +330,7 @@ test("H — zurück auf das volle Fenster, noch nicht gespeichert: die Rückkehr
   loslassen();
   await page.waitForSelector(".booking-success-title", { timeout: 20000 });
   assert.deepEqual(protokoll.gespeichert, [{ pickupTimeFrom: null, pickupTimeUntil: null, offerId: TARIF.offerId }]);
-  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "09:00", until: "17:00" }], "auch das volle Fenster wird ausdrücklich genannt");
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "09:00", until: "17:00", full: true }], "auch das volle Fenster wird ausdrücklich genannt");
   await page.close();
 });
 
@@ -339,6 +346,74 @@ test("I — der Entwurf ist kein Entwurf mehr (404): die Antwort der Buchung ent
   await page.getByRole("button", { name: /Zu meinen Sendungen/ }).first().waitFor({ timeout: 10000 });
   assert.equal(protokoll.book.length, 1);
   assert.equal(await buchenKnopf(page).count(), 0, "die schon gebuchte Sendung lässt sich erneut absenden");
+  await page.close();
+});
+
+test("K — die Buchung läuft schon, der Kunde kehrt in Schritt 2 zurück (404): der Knopf bleibt frei und führt zu den Sendungen", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const { protokoll } = await setupRoutes(page, [LEER, { status: 404, body: { error: "Kein passender Entwurf gefunden." } }],
+    { buchen: () => ({ status: 409, json: { code: "OFFER_ALREADY_USED", error: "Dieses Angebot wurde bereits verwendet." } }) });
+  await weiterVorDerAntwort(page, protokoll);
+  await page.locator(".sidebar").getByRole("button", { name: "Sendungen", exact: true }).click();
+  await page.locator(".booking-blatt").waitFor({ state: "detached", timeout: 10000 });
+  await page.goBack();
+  await bestaetigeAlles(page);
+  assert.equal(protokoll.abholGet, 2);
+  await wirdFrei(page);
+  await buchenKnopf(page).click();
+  await page.getByRole("button", { name: /Zu meinen Sendungen/ }).first().waitFor({ timeout: 10000 });
+  assert.equal(protokoll.book.length, 1);
+  await page.close();
+});
+
+test("L — Abholung heute mit später gerücktem Beginn: die Erfolgsseite nennt die gebuchte Zeit", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const { protokoll } = await setupRoutes(page, [LEER], { buchen: () => ({ status: 200, json: {
+    message: "Sendung gebucht", ceShipmentId: CE_SHIPMENT_ID, invoiceNumber: null, amount: 11.08, billingMode: "single", testBooking: false,
+    orderConfirmation: { number: "CE-AB26-00034", issuedAt: "2026-09-11T10:00:00Z" }, shippingDocuments: [], pickupWindow: { from: "14:20", until: "17:00" } } }) });
+  await weiterVorDerAntwort(page, protokoll);
+  await wirdFrei(page);
+  await buchenKnopf(page).click();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  await page.getByText("heute 14:20–17:00 Uhr (der Beginn hat sich nach hinten verschoben)").first().waitFor({ timeout: 5000 });
+  await page.close();
+});
+
+test("M — neues Fenster übernehmen und dabei weggehen: die Buchungsseite holt den Kunden nicht zurück", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  let loslassen; const gehalten = new Promise((r) => { loslassen = r; });
+  const { protokoll } = await setupRoutes(page, [LEER, LEER], { speichern: async () => { await gehalten; return 200; },
+    buchen: () => ({ status: 409, json: { code: "PICKUP_WINDOW_CHANGED", availableFrom: "11:00", availableUntil: "16:00", minimumMinutes: 120, adjustable: true } }) });
+  await weiterVorDerAntwort(page, protokoll);
+  await wirdFrei(page);
+  await buchenKnopf(page).click();
+  await page.getByRole("button", { name: "Neues Zeitfenster übernehmen" }).click();
+  for (let n = 0; n < 60 && protokoll.gespeichert.length === 0; n++) await page.waitForTimeout(50);
+  assert.equal(protokoll.gespeichert.length, 1, "der alte Wunsch wird nicht zurückgesetzt");
+  await page.goBack();
+  await page.locator(".booking-blatt").waitFor({ state: "detached", timeout: 10000 });
+  const adresse = page.url();
+  loslassen();
+  await page.waitForTimeout(700);
+  assert.equal(page.url(), adresse, "die verlassene Buchungsseite hat den Kunden zurückgeholt");
+  assert.equal(await page.locator(".booking-blatt").count(), 0);
+  assert.equal(protokoll.book.length, 1);
+  await page.close();
+});
+
+test("N — abgemeldet: die verlassene Seite sendet keine ungespeicherte Auswahl mehr", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const { protokoll } = await setupRoutes(page, [LEER], { speichern: () => 503 });
+  await bisSchritt1(page, protokoll);
+  await page.waitForSelector(".pw-range--from", { timeout: 10000 });
+  await setzeRegler(page, { von: "12:00", bis: "15:00" });
+  await page.getByText("Ihr Abholzeitfenster konnte nicht gespeichert werden.").first().waitFor({ timeout: 10000 });
+  const vorher = protokoll.gespeichert.length;
+  await page.evaluate(() => localStorage.removeItem("ce_token"));
+  await page.goBack();
+  await page.locator(".pw-range--from").waitFor({ state: "detached", timeout: 10000 });
+  await page.waitForTimeout(400);
+  assert.equal(protokoll.gespeichert.length, vorher, "ohne Anmeldung ging noch eine Speicherung hinaus");
   await page.close();
 });
 

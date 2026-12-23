@@ -155,15 +155,18 @@ function angezeigtesFenster(tarif, wahl) {
 /**
  * Das angezeigte Fenster fuer den Buchungsauftrag (`pickupWindow` in /book): genau dieses darf der Server buchen —
  * kann er es nicht, fragt er nach (409 PICKUP_WINDOW_CHANGED). Nur bei einer Fahrerabholung mit echtem Fenster;
- * „bereit ab" und „nur Datum" kennen kein Ende und senden nichts.
+ * „bereit ab" und „nur Datum" kennen kein Ende und senden nichts. `full` sagt, ob es das volle Fenster des Tarifs ist:
+ * nur dann darf der Server bei einer Abholung heute einen vorgerückten Beginn übernehmen, eine eigene Auswahl kürzt er nie.
  *
- * @returns {{from: string, until: string}|null}  Zeiten als "HH:MM"
+ * @returns {{from: string, until: string, full: boolean}|null}  Zeiten als "HH:MM"
  */
 export function pickupWindowForBooking(tarif, gewaehltesFenster) {
   if (handoverMode(tarif) !== HANDOVER_PICKUP) return null;
   const f = angezeigtesFenster(tarif, gewaehltesFenster);
   const from = f ? toHHMM(f.from) : "", until = f ? toHHMM(f.until) : "";
-  return from && until ? { from, until } : null;
+  if (!from || !until) return null;
+  const vertrag = pickupContractOf(tarif);
+  return { from, until, full: from === toHHMM(vertrag.windowFrom) && until === toHHMM(vertrag.windowUntil) };
 }
 
 /**

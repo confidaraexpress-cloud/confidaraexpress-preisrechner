@@ -30,7 +30,17 @@ import { sameDayBookByText } from "../../utils/sameDayCollectionView.mjs";
 //   • date_only — nur der Abholtag; keine erfundene Uhrzeit.
 //   • none — Paketshopabgabe oder kein Abholtag: kein Abschnitt.
 
-export function PickupWindowModule({ tariff, value, onChange, hydration, saveState = "idle" }) {
+/** Ladefehler des gespeicherten Fensters — in beiden Schritten derselbe Hinweis mit demselben Ausweg. */
+export function PickupLoadError({ onReload }) {
+  return (
+    <div className="booking-conflict-box mt-16 mb-16" role="alert" data-pickup-ladefehler>
+      <p className="booking-conflict-text">Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bis es geladen ist, kann nicht gebucht werden.</p>
+      <button type="button" className="btn btn-outline btn-full" onClick={onReload}>Abholzeitfenster erneut laden</button>
+    </div>
+  );
+}
+
+export function PickupWindowModule({ tariff, value, onChange, hydration, onReload, saveState = "idle" }) {
   const profil = pickupTimeProfileOf(tariff);
   const adjustable = profil.kind === PICKUP_PROFILE.ADJUSTABLE;
   const boundFrom = adjustable ? toHHMM(profil.from) : "";
@@ -127,9 +137,7 @@ export function PickupWindowModule({ tariff, value, onChange, hydration, saveSta
         )}
 
         {adjustable && (hydrateError ? (
-          <div className="alert alert-error mt-12" role="alert">
-            Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie die Seite neu — eine Buchung ist bis dahin blockiert.
-          </div>
+          <PickupLoadError onReload={onReload} />
         ) : hydrating ? (
           <div className="text-sm text-muted mt-12"><span className="spinner spinner-dark" /> Abholzeitfenster wird geladen…</div>
         ) : (
@@ -167,14 +175,14 @@ export function PickupWindowModule({ tariff, value, onChange, hydration, saveSta
             </p>
 
             {!valid && (
-              <div className="alert alert-error mt-12" role="alert">
+              <div className="alert alert-error mt-16" role="alert">
                 {belowMin
                   ? `Das Abholfenster muss mindestens ${fmtDur(minDur)} umfassen.`
                   : `Bitte eine Zeit zwischen ${boundFrom} und ${boundUntil} Uhr wählen (Beginn muss vor Ende liegen).`}
               </div>
             )}
             {valid && saveState === "error" && (
-              <div className="alert alert-error mt-12" role="alert">Ihr Abholzeitfenster konnte nicht gespeichert werden. Beim Buchen wird es erneut versucht; ohne Speicherung wird nicht gebucht.</div>
+              <div className="alert alert-error mt-16" role="alert">Ihr Abholzeitfenster konnte nicht gespeichert werden. Beim Buchen wird es erneut versucht; ohne Speicherung wird nicht gebucht.</div>
             )}
             {valid && touched && !isFull && saveState === "saved" && (
               <p className="text-sm mt-8 pw-saved">Abholfenster gespeichert</p>

@@ -215,7 +215,7 @@ export default function BookingPage() {
   // Kundengewähltes Abholzeitfenster (nur Pickup): Laden, Auswahl und Speichern gehören der Seite und überstehen den
   // Schrittwechsel (hooks/usePickupWindow.js). `pickupHydration` blockiert die Buchung, solange geladen wird ODER ein
   // Ladefehler vorliegt. pickupWindowChanged hält die /book-409-Antwort (neue frische Carrier-Grenzen) für den Spezialdialog.
-  const { pickupWindow, waehle: waehlePickupWindow, hydration: pickupHydration, saveState: pickupSaveState, saver: pickupSaver } =
+  const { pickupWindow, waehle: waehlePickupWindow, hydration: pickupHydration, ladeErneut: ladePickupErneut, saveState: pickupSaveState, saver: pickupSaver } =
     usePickupWindow({ tariff: bookingData?.tariff, ceShipmentId: bookingData?.ceShipmentId, step });
   const [pickupWindowChanged, setPickupWindowChanged] = useState(null); // { availableFrom, availableUntil, minimumMinutes, adjustable } | null
   const [pickupResetting, setPickupResetting] = useState(false);
@@ -1252,7 +1252,7 @@ export default function BookingPage() {
     // zusätzlich der autoritative fail-closed Gate (409 PICKUP_WINDOW_CHANGED).
     if (pickupHydrationBlocks) {
       setError(pickupHydration.error
-        ? "Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie die Seite neu."
+        ? "Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie es erneut."
         : "Das Abholzeitfenster wird noch geladen. Bitte einen Moment warten.");
       return;
     }
@@ -2140,6 +2140,9 @@ export default function BookingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [residentialRequired, step, resStatus]);
   useEffect(() => () => { if (resAbort.current) resAbort.current.abort(); }, []);
+  // Steht die Seite noch? Ein Speichern, das erst nach dem Verlassen antwortet, darf nicht hierher zurückspringen.
+  const seiteOffen = useRef(true);
+  useEffect(() => { seiteOffen.current = true; return () => { seiteOffen.current = false; }; }, []);
 
   const residentialView = residentialModuleView({
     status: resStatus, options: resOptions, boundValue: resBoundValue, pendingValue: resPendingValue,
@@ -2177,6 +2180,7 @@ export default function BookingPage() {
       if (sid) {
         waehlePickupWindow(null);
         const gespeichert = await pickupSaver.sofort();
+        if (!seiteOffen.current) return;
         const status = pickupSaver.letzterStatus;
         if (!gespeichert && (status === 401 || status === 403)) { setPickupResetting(false); return; } // zentraler Auth-Redirect
         if (!gespeichert) { setPickupResetting(false); setPickupResetError("Das Zeitfenster konnte nicht zurückgesetzt werden. Bitte erneut versuchen."); return; }
@@ -2276,7 +2280,7 @@ export default function BookingPage() {
     // (mit Reload-Hinweis) sichtbar ist. Ein laufender Ladevorgang ist kurz und wird
     // hier nicht blockiert — der finale Buchungs-Guard fängt beide Fälle ohnehin ab.
     if (tariff?.serviceType === "pickup" && pickupHydration.error) {
-      setError("Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie die Seite neu, bevor Sie fortfahren.");
+      setError("Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie es erneut, bevor Sie fortfahren.");
       return;
     }
     // Zusatzempfänger: eine aktivierte Option braucht eine gültige Adresse. Der
@@ -2426,6 +2430,7 @@ export default function BookingPage() {
                 value={pickupWindow}
                 onChange={waehlePickupWindow}
                 hydration={pickupHydration}
+                onReload={() => { setError(""); ladePickupErneut(); }}
                 saveState={pickupSaveState}
               />
             )}
@@ -2726,6 +2731,9 @@ export default function BookingPage() {
                   prohibitedGoodsAccepted={prohibitedGoodsAccepted}
                   insuranceBlocksBooking={insuranceBlocksBooking}
                   pickupBlocksBooking={pickupHydrationBlocks}
+                  pickupLoading={pickupHydrationBlocks && pickupHydration.loading}
+                  pickupLoadError={pickupHydrationBlocks && pickupHydration.error}
+                  onReloadPickup={ladePickupErneut}
                   dropoffShopBlocksBooking={dropoffShopBlocks}
                   voucherChecking={voucherChecking}
                   legalBlocksBooking={legalBlocksBooking}
@@ -2910,7 +2918,7 @@ export default function BookingPage() {
               <p className="price-drift-desc">Dieses Zeitfenster ist fest vorgegeben und kann nicht eingeengt werden.</p>
             )}
             {Number.isFinite(pickupWindowChanged.minimumMinutes) && pickupWindowChanged.minimumMinutes > 0 && (
-              <p className="price-drift-desc">Mindestdauer des Fensters: {formatDuration(pickupWindowChanged.minimumMinutes)}.</p>
+              <p className="price-drift-desc">Mindestdauer des Fensters: {formatDuration(pickupWindowChanged.minimumMinutes)}</p>
             )}
 
             {pickupResetError && <div className="alert alert-error mb-16">{pickupResetError}</div>}

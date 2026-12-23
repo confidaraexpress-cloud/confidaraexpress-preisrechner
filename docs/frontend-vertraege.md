@@ -82,13 +82,17 @@ keine ServiceID. Gleiche Klassen, Zeilen und Typografie wie bisher (`calc-panel`
   Änderung sofort. Gespeichert wird nach 600 ms Ruhe (`utils/pickupWindowSaver.mjs`: nie zwei Anfragen zugleich, der
   letzte Stand gewinnt), beim Verlassen der Seite und **vor jeder Buchung**. Gelingt das Speichern nicht, geht keine
   Buchung hinaus (Ausnahme 404: Den Entwurf gibt es nicht mehr — was gilt, sagt die Antwort der Buchung). Der
-  Buchungskörper trägt `pickupWindow: { from, until }` aus derselben Quelle wie die Zusammenfassung
+  Buchungskörper trägt `pickupWindow: { from, until, full }` aus derselben Quelle wie die Zusammenfassung
   (`pickupWindowForBooking`), auch beim vollen und beim festen Fenster; „bereit ab“ und ein reiner Abholtag tragen keines.
+  `full` heißt: volles Fenster des Tarifs, keine eigene Auswahl. Nur dann darf der Server heute einen nach hinten
+  gerückten Beginn übernehmen; er nennt ihn in der Antwort, und „So geht es weiter“ zeigt die neue Zeit.
 - **Schließen des Browsers:** Solange die Buchung wartet oder läuft, fragt der Browser nach (`beforeunload`).
 - **Laden des gespeicherten Fensters:** einmal je Entwurf und Angebot, unabhängig vom Schritt — auch bei der Rückkehr
   auf Schritt 2. Solange es lädt oder das Laden scheitert, ist „Kostenpflichtig buchen“ gesperrt. Verworfen wird nur die
-  Antwort eines überholten Laufs (anderes Angebot, verlassene Seite). Ein Ladefehler sperrt weiter; die Rückkehr auf
-  Schritt 1 lädt erneut.
+  Antwort eines überholten Laufs (anderes Angebot, verlassene Seite). Ein Ladefehler sperrt weiter: In beiden
+  Schritten steht der Grund mit „Abholzeitfenster erneut laden“ (`PickupLoadError`); auch die Rückkehr auf Schritt 1 lädt
+  erneut. 404 ist kein Ladefehler — den Entwurf gibt es nicht mehr (Buchung läuft oder Ausgang offen), und die Antwort der
+  Buchung führt zu den Sendungen.
 - **Tests:** `src/utils/pickupTimeProfile.test.mjs`, E2E `tests/e2e/pickupScheduleProfiles.test.mjs` (A–L: alle Varianten,
   120/180 Minuten, Wiederherstellung, 409, Same-Day, Tarifwechsel, 768/390 px, Tastatur und Touch) und
   `tests/e2e/pickupWindowStepChange.test.mjs` (Antwort erst nach „Weiter“: frei, gespeichertes Fenster, Ladefehler,

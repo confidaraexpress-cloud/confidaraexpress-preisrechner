@@ -4,6 +4,7 @@ import { KundenbereichLink } from "../components/common/KundenbereichLink";
 import { useAuth } from "../context/AuthContext";
 import { useCeBereich } from "../hooks/useCeBereich";
 import { useLeitstandZeiger } from "../hooks/useLeitstandZeiger";
+import { usePasskeyVorgang } from "../hooks/usePasskeyVorgang";
 import { BrandLogo } from "../components/ui/BrandLogo";
 import { Icon } from "../components/ui/Icon";
 import { AdminLeitstand } from "../components/auth/AdminLeitstand";
@@ -13,7 +14,7 @@ import {
 } from "../api/adminAnmeldungApi";
 import { isAdmin } from "../utils/roleLanding.mjs";
 import { ZWEITER_SCHRITT_TEXT as Z, zweiterSchrittAus, zweiterSchrittFehler, codeEingabe } from "../utils/adminZweiterSchritt.mjs";
-import { passkeyBestaetigen, passkeyFehlertext } from "../utils/webauthn.mjs";
+import { passkeyBestaetigen, passkeyFehlertext, PASSKEY_TEXTE } from "../utils/webauthn.mjs";
 import { ADMIN_SICHERHEIT_PATH } from "../utils/adminSicherheit.mjs";
 import {
   ADMIN_ANMELDUNG_TEXT as T, ADMIN_ANMELDE_FEHLER, ADMIN_VERGESSEN_ERFOLG, ADMIN_LOGIN_PATH,
@@ -124,6 +125,7 @@ export default function AdminAnmeldungPage() {
   const [code, setCode] = useState("");
   const codeRef = useRef(null);
   const passkeyKnopfRef = useRef(null);
+  const passkey = usePasskeyVorgang();
 
   const inFlight = useRef(false);
   const emailRef = useRef(null);
@@ -175,7 +177,7 @@ export default function AdminAnmeldungPage() {
     return <Navigate to={n ? n.to : ziel} state={n ? n.state : undefined} replace />;
   }
 
-  const zurAnmeldung = () => { setSchritt("anmelden"); setFehler(""); setVergessenGesendet(false); setZweiter(null); setCode(""); };
+  const zurAnmeldung = () => { passkey.abbrechen(); setSchritt("anmelden"); setFehler(""); setVergessenGesendet(false); setZweiter(null); setCode(""); };
 
   // Gemeinsamer Abschluss: Token übernehmen, Konto laden, nur mit Adminrolle weiter. Ist der Pflichtschalter an und hat
   // das Konto noch keinen Passkey, geht es direkt zur Einrichtung unter „Sicherheit“.
@@ -210,7 +212,12 @@ export default function AdminAnmeldungPage() {
     inFlight.current = true; setLaeuft(true);
     try {
       let antwort;
-      try { antwort = await passkeyBestaetigen(zweiter.passkeyOptions); } catch (err) { setFehler(passkeyFehlertext(err)); return; }
+      try {
+        antwort = await passkey.ausfuehren((signal) => passkeyBestaetigen(zweiter.passkeyOptions, { signal }));
+      } catch (err) {
+        if (!err?.selbstAbgebrochen) setFehler(passkeyFehlertext(err));
+        return;
+      }
       const r = await adminPasskeyAnmelden({ loginTicket: zweiter.loginTicket, response: antwort });
       const d = await jsonOderNull(r);
       if (!r.ok) { zweiterSchrittAbgelehnt(r, d); return; }
@@ -221,6 +228,12 @@ export default function AdminAnmeldungPage() {
     } finally {
       inFlight.current = false; setLaeuft(false);
     }
+  };
+
+  // „Bestätigung abbrechen“ verschwindet mit dem Warten: der Fokus kehrt auf den wieder freien Hauptknopf zurück.
+  const passkeyAbbrechen = () => {
+    passkey.abbrechen();
+    setTimeout(() => passkeyKnopfRef.current?.focus(), 0);
   };
 
   const codeAnmelden = async (e) => {
@@ -385,9 +398,15 @@ export default function AdminAnmeldungPage() {
                 {laeuft && <span className="auth-admin-cta-lauf" aria-hidden="true" />}
                 <span>{laeuft ? Z.passkeyLaeuft : Z.passkeyKnopf}</span>
               </button>
+              {passkey.hinweis && <Meldung art="info">{PASSKEY_TEXTE.wartehinweis}</Meldung>}
+              {passkey.wartet && (
+                <button type="button" className="auth-admin-zurueck" onClick={passkeyAbbrechen}>
+                  <span>{PASSKEY_TEXTE.abbrechen}</span>
+                </button>
+              )}
               {zweiter.recoveryAvailable && (
                 <div className="auth-admin-vergessen">
-                  <button type="button" className="auth-admin-link" onClick={() => { setFehler(""); setSchritt("code"); }}>
+                  <button type="button" className="auth-admin-link" onClick={() => { passkey.abbrechen(); setFehler(""); setSchritt("code"); }}>
                     {Z.codeWechsel}
                   </button>
                 </div>

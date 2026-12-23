@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
 import { chromium } from "playwright";
+import { generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -351,5 +352,136 @@ test("8 — Pflichtschalter ohne Passkey: die Anmeldung führt auch mit Deep Lin
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();
   await page.locator(".adm-sicherheit-pflicht").waitFor({ state: "visible" });
   assert.equal(new URL(page.url()).pathname, "/admin/sicherheit");
+  await page.close();
+});
+
+/* ── Warten auf den Passkey (Vorfall 2026-12-23) ─────────────────────────────────────────────────────────────────────
+   Eine Passwort-Manager-Erweiterung ersetzt navigator.credentials.get und hält die Anfrage in ihrem eigenen Fenster
+   fest. Die Attrappe antwortet nie und beachtet auch kein Abbruchsignal; die spätere Antwort lässt sich auslösen. */
+const erweiterungHaeltFest = () => {
+  window.__anfragen = 0;
+  CredentialsContainer.prototype.get = function () {
+    window.__anfragen += 1;
+    return new Promise((fertig) => {
+      const puffer = () => new Uint8Array([1, 2, 3]).buffer;
+      window.__spaeteAntwort = () => fertig({ id: "cGstMQ", rawId: puffer(), type: "public-key",
+        response: { clientDataJSON: puffer(), authenticatorData: puffer(), signature: puffer(), userHandle: null } });
+    });
+  };
+};
+
+async function anmeldungMitPasskey(page, { optionen = OPTIONEN.options } = {}) {
+  const state = { passkey: [], recovery: [] };
+  await page.route("**/api.confidaraexpress.de/**", async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
+    const json = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
+    if (p.endsWith("/auth/admin-login/passkey")) { state.passkey.push(req.postDataJSON()); return json({ token: "e2e-token-passkey" }); }
+    if (p.endsWith("/auth/admin-login/recovery")) { state.recovery.push(req.postDataJSON()); return json({ token: "e2e-token-code", recoveryCodesRemaining: 7 }); }
+    if (p.endsWith("/auth/admin-login")) {
+      return json({ secondFactorRequired: true, loginTicket: "LT-0123456789abcdefghijklmnop", recoveryAvailable: true, passkeyOptions: optionen });
+    }
+    if (p.endsWith("/kundenbereich")) return json({ user: ADMIN });
+    if (p.endsWith("/auth/security")) return json({ ...MIT_PASSKEY, recoveryCodesRemaining: 7 });
+    if (p.endsWith("/auth/sessions")) return json(SITZUNGEN);
+    return json({});
+  });
+  return state;
+}
+
+async function bisZumPasskey(page, basis = BASE) {
+  await page.goto(`${basis}/admin/login`, { waitUntil: "domcontentloaded" });
+  await page.getByLabel("E-Mail-Adresse", { exact: true }).fill("anna.admin@confidaraexpress.de");
+  await page.getByLabel("Passwort", { exact: true }).fill("Sicheres-Admin-Passwort-2026");
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await page.getByRole("button", { name: "Mit Passkey bestätigen" }).waitFor({ state: "visible" });
+}
+
+test("9 — Anmeldung, die Passkey-Anfrage bleibt hängen: Hinweis, Abbruch, neuer Versuch und Wiederherstellungscode gehen", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(erweiterungHaeltFest);
+  const state = await anmeldungMitPasskey(page);
+  await bisZumPasskey(page);
+  const knopf = page.getByRole("button", { name: "Mit Passkey bestätigen" });
+  const hinweis = page.getByText("Kein Bestätigungsfenster zu sehen?", { exact: false });
+
+  await knopf.click();
+  await page.getByRole("button", { name: "Warte auf Bestätigung …" }).waitFor({ state: "visible" });
+  const abbrechen = page.getByRole("button", { name: "Bestätigung abbrechen" });
+  await abbrechen.waitFor({ state: "visible" });
+  assert.equal(await hinweis.count(), 0, "der Hinweis erscheint erst nach einigen Sekunden");
+  await hinweis.waitFor({ state: "visible", timeout: 15000 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "kein seitliches Scrollen");
+
+  await abbrechen.click();
+  await knopf.waitFor({ state: "visible" });
+  assert.equal(await knopf.isEnabled(), true);
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes("Mit Passkey bestätigen"));
+  assert.equal(await page.locator(".auth-admin-meldung--fehler").count(), 0, "ein selbst gewählter Abbruch ist kein Fehler");
+
+  // Neuer Versuch, dann Wechsel zum Code mitten im Warten: früher blieb „Anmelden“ hier gesperrt.
+  await knopf.click();
+  await abbrechen.waitFor({ state: "visible" });
+  assert.equal(await page.evaluate(() => window.__anfragen), 2);
+  await page.getByRole("button", { name: "Wiederherstellungscode verwenden" }).click();
+  await page.getByLabel("Wiederherstellungscode", { exact: true }).fill("AAAA-BBBB-CCCC-DDDD");
+  // Antwortet die Erweiterung jetzt doch noch, darf daraus keine Anmeldung mehr werden.
+  await page.evaluate(() => window.__spaeteAntwort());
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/admin/sicherheit");
+  assert.equal(state.recovery.length, 1);
+  assert.equal(state.passkey.length, 0, "eine verspätete Passkey-Antwort wurde gesendet");
+  assert.equal(await page.evaluate(() => localStorage.getItem("ce_token")), "e2e-token-code");
+  await page.close();
+});
+
+test("10 — Anmeldung mit Passkey: ein echter (virtueller) Authenticator bestätigt, die Antwort geht mit dem Ticket an den Server", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal",
+    hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const schluessel = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
+  await cdp.send("WebAuthn.addCredential", { authenticatorId, credential: { credentialId: Buffer.from("pk-1").toString("base64"),
+    isResidentCredential: false, rpId: "localhost", privateKey: schluessel, signCount: 0 } });
+  const state = await anmeldungMitPasskey(page, { optionen: { ...OPTIONEN.options, rpId: "localhost" } });
+  // Passkeys brauchen einen Hostnamen, keine IP-Adresse.
+  await bisZumPasskey(page, `http://localhost:${PORT}`);
+  await page.getByRole("button", { name: "Mit Passkey bestätigen" }).click();
+  await page.waitForURL((u) => u.pathname === "/admin");
+  assert.equal(state.passkey.length, 1);
+  assert.equal(state.passkey[0].loginTicket, "LT-0123456789abcdefghijklmnop");
+  assert.equal(state.passkey[0].response.id, "cGstMQ");
+  const daten = JSON.parse(Buffer.from(state.passkey[0].response.response.clientDataJSON, "base64url").toString("utf8"));
+  assert.equal(daten.type, "webauthn.get");
+  assert.equal(daten.challenge, OPTIONEN.options.challenge);
+  assert.ok(state.passkey[0].response.response.signature.length > 40);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ce_token")), "e2e-token-passkey");
+  await page.close();
+});
+
+test("11 — Bestätigung kritischer Aktionen, die Passkey-Anfrage bleibt hängen: „Abbrechen“ und Escape gehen, die Aktion läuft nicht", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(erweiterungHaeltFest);
+  const state = await setup(page, { security: MIT_PASSKEY,
+    regenerate: [428, { error: "Bestätigung erforderlich", code: "STEP_UP_REQUIRED" }] });
+  await page.goto(`${BASE}/admin/sicherheit`, { waitUntil: "networkidle" });
+  const dialog = page.locator('[role="dialog"]', { hasText: "Aktion bestätigen" });
+  for (const [n, schliessen] of [[1, () => dialog.getByRole("button", { name: "Abbrechen" }).click()], [2, () => page.keyboard.press("Escape")]]) {
+    await page.locator("#adm-codes-erneuern").click();
+    await page.locator("#adm-codes-bestaetigen").click();
+    await dialog.waitFor({ state: "visible" });
+    await dialog.locator("#adm-stepup-bestaetigen").click();
+    await page.waitForFunction((z) => window.__anfragen === z, n);
+    await dialog.getByRole("button", { name: "Warte auf Bestätigung …" }).click();
+    assert.equal(await page.evaluate(() => window.__anfragen), n, "ein zweiter Klick darf keine zweite Anfrage starten");
+    if (n === 1) await dialog.getByText("Kein Bestätigungsfenster zu sehen?", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
+    await schliessen();
+    await dialog.waitFor({ state: "detached" });
+    await page.evaluate(() => window.__spaeteAntwort());
+    await page.getByText("Die Aktion wurde nicht bestätigt und deshalb nicht ausgeführt.").first().waitFor({ state: "visible" });
+    assert.equal(state.regenerate, n, "die Aktion wurde ohne Bestätigung wiederholt");
+    assert.equal(state.stepUpVerify, 0, "eine verspätete Antwort wurde geprüft");
+  }
   await page.close();
 });

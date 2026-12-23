@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   base64urlZuPuffer, pufferZuBase64url, erstellOptionen, anfrageOptionen, registrierungAlsJson, bestaetigungAlsJson,
-  passkeysVerfuegbar, passkeyFehlertext, PASSKEY_TEXTE,
+  passkeysVerfuegbar, passkeyFehlertext, passkeyBestaetigen, passkeyErstellen, PASSKEY_TEXTE, PASSKEY_HOECHSTDAUER_MS,
 } from "./webauthn.mjs";
 
 const bytes = (...b) => new Uint8Array(b).buffer;
@@ -97,4 +97,57 @@ test("W6 — keine Biometrie, keine Bibliothek, keine eigene Kryptografie in der
   const quelle = readFileSync(new URL("./webauthn.mjs", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(quelle, /^import /m, "die Umrechnung braucht keine Abhängigkeit");
   assert.doesNotMatch(quelle, /crypto\.subtle|fingerprint|biometr|faceid/i);
+});
+
+// Eine Passwort-Manager-Erweiterung ersetzt navigator.credentials und hält die Anfrage in ihrem eigenen Fenster fest
+// (Vorfall 2026-12-23). Hier in der ungünstigsten Form: keine Antwort, Abbruchsignal und Zeitvorgabe unbeachtet.
+async function mitBrowser(credentials, lauf) {
+  const alt = { nav: Object.getOwnPropertyDescriptor(globalThis, "navigator"), pkc: Object.getOwnPropertyDescriptor(globalThis, "PublicKeyCredential") };
+  Object.defineProperty(globalThis, "navigator", { value: { credentials }, configurable: true, writable: true });
+  Object.defineProperty(globalThis, "PublicKeyCredential", { value: function () {}, configurable: true, writable: true });
+  try { return await lauf(); } finally {
+    for (const [name, d] of [["navigator", alt.nav], ["PublicKeyCredential", alt.pkc]]) {
+      if (d) Object.defineProperty(globalThis, name, d); else delete globalThis[name];
+    }
+  }
+}
+const ANFRAGE = { challenge: "AQID", rpId: "confidaraexpress.de" };
+const EINRICHTUNG = { challenge: "AQID", rp: { name: "CE" }, user: { id: "AQID", name: "a" } };
+const nie = () => new Promise(() => {});
+
+test("W7 — das Warten auf den Passkey ist abbrechbar, auch wenn der Browser das Signal nicht beachtet", async () => {
+  await mitBrowser({ get: nie, create: nie }, async () => {
+    for (const [aufruf, optionen] of [[passkeyBestaetigen, ANFRAGE], [passkeyErstellen, EINRICHTUNG]]) {
+      const regler = new AbortController();
+      const lauf = aufruf(optionen, { signal: regler.signal });
+      regler.abort();
+      await assert.rejects(lauf, (e) => e.name === "AbortError" && e.selbstAbgebrochen === true);
+      await assert.rejects(aufruf(optionen, { signal: regler.signal }), (e) => e.selbstAbgebrochen === true, "schon abgebrochen");
+    }
+  });
+});
+
+test("W8 — ohne Antwort endet das Warten nach der Höchstdauer mit eigenem Satz; der Browser bekommt das Signal", async () => {
+  let gesehen = null;
+  await mitBrowser({ get: (o) => { gesehen = o.signal; return nie(); } }, async () => {
+    await assert.rejects(passkeyBestaetigen(ANFRAGE, { hoechstdauerMs: 20 }), (e) => {
+      assert.equal(e.name, "TimeoutError");
+      assert.equal(e.selbstAbgebrochen, undefined);
+      assert.equal(passkeyFehlertext(e), PASSKEY_TEXTE.keineAntwort);
+      return true;
+    });
+  });
+  assert.equal(gesehen.aborted, true, "die Anfrage des Browsers muss mit beendet werden");
+  assert.equal(PASSKEY_HOECHSTDAUER_MS, 5 * 60 * 1000, "nicht länger als Ticket und Herausforderung auf dem Server");
+});
+
+test("W9 — eine rechtzeitige Antwort und ein Fehler des Browsers kommen unverändert an", async () => {
+  const cred = { id: "Cgs", rawId: bytes(10, 11), type: "public-key",
+    response: { clientDataJSON: bytes(1), authenticatorData: bytes(4), signature: bytes(5, 6), userHandle: null } };
+  await mitBrowser({ get: async () => cred }, async () => {
+    assert.equal((await passkeyBestaetigen(ANFRAGE)).response.signature, "BQY");
+  });
+  await mitBrowser({ get: async () => { throw Object.assign(new Error("roh"), { name: "NotAllowedError" }); } }, async () => {
+    await assert.rejects(passkeyBestaetigen(ANFRAGE), (e) => e.name === "NotAllowedError" && !e.selbstAbgebrochen);
+  });
 });

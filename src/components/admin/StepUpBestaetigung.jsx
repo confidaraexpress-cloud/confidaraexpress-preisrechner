@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { setStepUpHandler } from "../../api/client";
 import { bestaetigungOptionen, bestaetigungPruefen } from "../../api/sicherheitApi";
-import { passkeyBestaetigen, passkeyFehlertext } from "../../utils/webauthn.mjs";
+import { usePasskeyVorgang } from "../../hooks/usePasskeyVorgang";
+import { passkeyBestaetigen, passkeyFehlertext, PASSKEY_TEXTE } from "../../utils/webauthn.mjs";
 import { sicherheitsFehlertext } from "../../utils/adminSicherheit.mjs";
 
 /* ── Sicherheitsbestätigung kritischer Adminaktionen (Step-up, Betreiberauftrag 2026-11-22, D7) ──────────────────────
@@ -31,6 +32,7 @@ export function StepUpBestaetigung() {
   const [offen, setOffen] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState("");
+  const passkey = usePasskeyVorgang();
   const wartendRef = useRef(null);   // { promise, resolve }
   const optionenRef = useRef(null);  // vorab geholte Optionen (Challenge 5 Minuten gültig)
 
@@ -82,9 +84,10 @@ export function StepUpBestaetigung() {
       if (!optionenRef.current && !(await optionenHolen())) return;
       let antwort;
       try {
-        antwort = await passkeyBestaetigen(optionenRef.current);
+        const optionen = optionenRef.current;
+        antwort = await passkey.ausfuehren((signal) => passkeyBestaetigen(optionen, { signal }));
       } catch (e) {
-        setFehler(passkeyFehlertext(e));
+        if (!e?.selbstAbgebrochen) setFehler(passkeyFehlertext(e));
         return;
       }
       const r = await bestaetigungPruefen(antwort);
@@ -105,19 +108,26 @@ export function StepUpBestaetigung() {
   };
 
   if (!offen) return null;
+  // Das Warten auf das Gerät ist keine laufende Anfrage an den Server: Der Dialog bleibt schließbar („Abbrechen“, Escape,
+  // Hintergrund) und behält den Tastaturfokus. Ein zweiter Klick löst nichts aus (`laeuft` in bestaetigen).
   return (
     <ConfirmDialog
       title={TEXT.titel}
       text={TEXT.text}
       note={TEXT.hinweis}
-      confirmLabel={TEXT.knopf}
-      busy={laeuft}
+      confirmLabel={passkey.wartet ? <><span className="spinner spinner-dark" /> {TEXT.laeuft}</> : TEXT.knopf}
+      busy={laeuft && !passkey.wartet}
       busyLabel={TEXT.laeuft}
-      onCancel={() => beenden(false)}
+      onCancel={() => { passkey.abbrechen(); beenden(false); }}
       onConfirm={bestaetigen}
       confirmId="adm-stepup-bestaetigen"
     >
-      {fehler ? <p className="adm-stepup-fehler" role="alert">{fehler}</p> : null}
+      {passkey.hinweis || fehler ? (
+        <>
+          {passkey.hinweis ? <p className="adm-sicherheit-hinweis" role="status">{PASSKEY_TEXTE.wartehinweis}</p> : null}
+          {fehler ? <p className="adm-stepup-fehler" role="alert">{fehler}</p> : null}
+        </>
+      ) : null}
     </ConfirmDialog>
   );
 }

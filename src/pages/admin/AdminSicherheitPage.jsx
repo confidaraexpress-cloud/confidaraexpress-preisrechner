@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { SitzungenKarte } from "../../components/sicherheit/SitzungenKarte";
 import { AppKarten } from "../../components/sicherheit/AppKarten";
 import { useAuth } from "../../context/AuthContext";
+import { usePasskeyVorgang } from "../../hooks/usePasskeyVorgang";
 import {
   sicherheitLaden, passkeyOptionen, passkeyRegistrieren, passkeyUmbenennen, passkeyEntfernen, codesErneuern,
 } from "../../api/sicherheitApi";
@@ -128,6 +129,17 @@ function PasskeyEintrag({ p, einzig, onUmbenannt, onEntfernen, gesperrt }) {
   );
 }
 
+// Während der Browser auf das Gerät wartet: Abbruch immer, Erklärung nach einigen Sekunden.
+function PasskeyWarten({ vorgang }) {
+  if (!vorgang.wartet) return null;
+  return (
+    <>
+      {vorgang.hinweis && <p className="adm-sicherheit-hinweis" role="status">{PASSKEY_TEXTE.wartehinweis}</p>}
+      <button type="button" className="btn btn-outline btn-sm" onClick={vorgang.abbrechen}>{PASSKEY_TEXTE.abbrechen}</button>
+    </>
+  );
+}
+
 export default function AdminSicherheitPage() {
   const location = useLocation();
   const { updateUser } = useAuth();
@@ -144,6 +156,7 @@ export default function AdminSicherheitPage() {
   const [codesFrage, setCodesFrage] = useState(false);
   const [dialogLaeuft, setDialogLaeuft] = useState(false);
   const inFlight = useRef(false);
+  const passkey = usePasskeyVorgang();
   const verfuegbar = passkeysVerfuegbar();
 
   const laden = useCallback(async () => {
@@ -166,7 +179,7 @@ export default function AdminSicherheitPage() {
   const erstellenMit = async (optionen) => {
     let antwort;
     try {
-      antwort = await passkeyErstellen(optionen);
+      antwort = await passkey.ausfuehren((signal) => passkeyErstellen(optionen, { signal }));
     } catch (e) {
       setOffeneOptionen(optionen);
       setFehler(passkeyFehlertext(e, { einrichtung: true }));
@@ -299,6 +312,7 @@ export default function AdminSicherheitPage() {
                   disabled={laeuft || !verfuegbar} aria-busy={laeuft ? "true" : undefined}>
                   {laeuft ? T.einrichtenLaeuft : T.einrichtenKnopf}
                 </button>
+                <PasskeyWarten vorgang={passkey} />
               </form>
             ) : (
               <>
@@ -313,6 +327,7 @@ export default function AdminSicherheitPage() {
                   disabled={laeuft || !verfuegbar} aria-busy={laeuft ? "true" : undefined}>
                   {laeuft ? T.einrichtenLaeuft : T.weitererKnopf}
                 </button>
+                <PasskeyWarten vorgang={passkey} />
               </>
             )}
           </section>

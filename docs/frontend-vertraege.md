@@ -92,7 +92,8 @@ keine ServiceID. Gleiche Klassen, Zeilen und Typografie wie bisher (`calc-panel`
   Antwort eines überholten Laufs (anderes Angebot, verlassene Seite). Ein Ladefehler sperrt weiter: In beiden
   Schritten steht der Grund mit „Abholzeitfenster erneut laden“ (`PickupLoadError`); auch die Rückkehr auf Schritt 1 lädt
   erneut. 404 ist kein Ladefehler — den Entwurf gibt es nicht mehr (Buchung läuft oder Ausgang offen), und die Antwort der
-  Buchung führt zu den Sendungen.
+  Buchung führt zu den Sendungen. Vor dem Absenden wird dann noch einmal gelesen: Gibt es den Entwurf samt gespeicherter
+  Auswahl wieder (Buchung vor der Bestellung zurückgenommen), zeigt die Seite sie und sendet nichts (`anzeigeGilt`).
 - **Tests:** `src/utils/pickupTimeProfile.test.mjs`, E2E `tests/e2e/pickupScheduleProfiles.test.mjs` (A–L: alle Varianten,
   120/180 Minuten, Wiederherstellung, 409, Same-Day, Tarifwechsel, 768/390 px, Tastatur und Touch) und
   `tests/e2e/pickupWindowStepChange.test.mjs` (Antwort erst nach „Weiter“: frei, gespeichertes Fenster, Ladefehler,

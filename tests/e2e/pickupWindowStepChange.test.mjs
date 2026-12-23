@@ -366,6 +366,37 @@ test("K — die Buchung läuft schon, der Kunde kehrt in Schritt 2 zurück (404)
   await page.close();
 });
 
+test("K2 — jene Buchung wurde zurückgenommen, der Entwurf trägt wieder 12–15 Uhr: angezeigt statt still das volle Fenster gebucht", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const { protokoll } = await setupRoutes(page, [LEER, { status: 404, body: { error: "Kein passender Entwurf gefunden." } },
+    { body: { pickupTimeFrom: "12:00", pickupTimeUntil: "15:00" } }]);
+  await weiterVorDerAntwort(page, protokoll);
+  await page.locator(".sidebar").getByRole("button", { name: "Sendungen", exact: true }).click();
+  await page.locator(".booking-blatt").waitFor({ state: "detached", timeout: 10000 });
+  await page.goBack();
+  await bestaetigeAlles(page);
+  await wirdFrei(page);
+  await buchenKnopf(page).click();
+  await page.getByText("Ihr Abholzeitfenster wurde neu geladen.").first().waitFor({ timeout: 10000 });
+  await wartetAufText(page, "12:00–15:00");
+  assert.equal(protokoll.book.length, 0, "gebucht, obwohl der Kunde ein anderes Fenster sah als gespeichert");
+  await buchenKnopf(page).click();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00", full: false }]);
+  await page.close();
+});
+
+test("K3 — eine 404 ohne lesbare Antwort ist ein Ladefehler, kein fehlender Entwurf", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const { protokoll } = await setupRoutes(page, [{ status: 404, body: null }]);
+  await bisSchritt1(page, protokoll);
+  await page.getByRole("button", { name: "Abholzeitfenster erneut laden" }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /^Weiter/ }).first().click();
+  await page.getByText("Bitte laden Sie es erneut, bevor Sie fortfahren.").first().waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".booking-blatt--buchung").count(), 0, "trotz Ladefehler weiter zur Buchung");
+  await page.close();
+});
+
 test("L — Abholung heute mit später gerücktem Beginn: die Erfolgsseite nennt die gebuchte Zeit", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const { protokoll } = await setupRoutes(page, [LEER], { buchen: () => ({ status: 200, json: {

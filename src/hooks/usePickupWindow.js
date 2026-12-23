@@ -13,6 +13,8 @@
 // Fehler laden `ladeErneut` und die Rückkehr auf Schritt 1 es erneut. 404 ist kein Ladefehler: diesen Entwurf gibt es
 // nicht mehr, etwa weil seine Buchung gerade läuft oder ihr Ausgang offen ist. Dann sperrt hier nichts — die Antwort der
 // Buchung sagt dem Kunden, was gilt („Zu meinen Sendungen“); ein stummer Knopf lüde zu einer zweiten Sendung ein.
+// Wurde jene Buchung vor der Bestellung zurückgenommen, gibt es den Entwurf wieder, samt gespeicherter Auswahl: `anzeigeGilt`
+// liest ihn deshalb vor dem Absenden noch einmal.
 // Ein Tarif ohne Wahl lädt nichts, sperrt nichts und verwirft eine Auswahl, die zu einem anderen gehörte.
 import { useEffect, useRef, useState } from "react";
 import { getDraftPickupWindow, saveDraftPickupWindow, token } from "../api/client";
@@ -27,10 +29,25 @@ let nochUnterwegs = Promise.resolve(true);
 const FERTIG = Object.freeze({ loading: false, error: false });
 const LAEDT = Object.freeze({ loading: true, error: false });
 const FEHLER = Object.freeze({ loading: false, error: true });
+const KEIN_ENTWURF = Object.freeze({ loading: false, error: false, keinEntwurf: true });
+
+/** Der gespeicherte Stand: { hydration, fenster } — `null`, wenn die Anmeldung fehlt (zentraler Auth-Redirect). */
+async function liesFenster(ceShipmentId, offerId) {
+  try {
+    const r = await getDraftPickupWindow(ceShipmentId, offerId);
+    if (r.status === 401 || r.status === 403) return null;
+    const d = await r.json().catch(() => null);
+    // Ohne lesbare Antwort weiß die Seite nichts über den Entwurf — auch eine 404 zählt nur vom Server selbst.
+    if (!d || typeof d !== "object" || (!r.ok && r.status !== 404)) return { hydration: FEHLER, fenster: null };
+    if (!r.ok) return { hydration: KEIN_ENTWURF, fenster: null };
+    const from = toHHMM(d.pickupTimeFrom), until = toHHMM(d.pickupTimeUntil);
+    return { hydration: FERTIG, fenster: from && until ? { from, until } : null }; // NULL/NULL → volles Fenster
+  } catch { return { hydration: FEHLER, fenster: null }; }
+}
 
 /**
  * @returns {{ pickupWindow: {from: string, until: string}|null, waehle: Function, hydration: object, ladeErneut: Function,
- *             saveState: string, saver: object }}
+ *             anzeigeGilt: Function, saveState: string, saver: object }}
  *   `pickupWindow` null heißt: das volle Fenster des Tarifs.
  */
 export function usePickupWindow({ tariff, ceShipmentId, step }) {
@@ -51,17 +68,12 @@ export function usePickupWindow({ tariff, ceShipmentId, step }) {
     let gilt = true;
     setHydration(LAEDT);
     nochUnterwegs
-      .then(() => (gilt ? getDraftPickupWindow(ceShipmentId, offerId) : { status: 401 }))
-      .then(async (r) => {
-        if (!gilt || r.status === 401 || r.status === 403) return; // zentraler Auth-Redirect
-        const d = await r.json().catch(() => null);
-        if (!gilt) return;
-        if (!r.ok && r.status !== 404) { setHydration(FEHLER); return; }
-        const from = toHHMM(d?.pickupTimeFrom), until = toHHMM(d?.pickupTimeUntil);
-        setPickupWindow(from && until ? { from, until } : null); // NULL/NULL → volles Fenster
-        setHydration(FERTIG);
-      })
-      .catch(() => { if (gilt) setHydration(FEHLER); });
+      .then(() => (gilt ? liesFenster(ceShipmentId, offerId) : null))
+      .then((stand) => {
+        if (!gilt || !stand) return;
+        setPickupWindow(stand.fenster);
+        setHydration(stand.hydration);
+      });
     return () => { gilt = false; };
   }, [adjustable, ceShipmentId, offerId, versuch, saver]);
 
@@ -83,9 +95,19 @@ export function usePickupWindow({ tariff, ceShipmentId, step }) {
 
   const waehle = (neu) => {
     setPickupWindow(neu);
+    if (hydration.keinEntwurf) setHydration(FERTIG); // die eigene Wahl gilt und wird vor der Buchung gespeichert
     saver.setze({ ceShipmentId, offerId, pickupTimeFrom: neu ? neu.from : null, pickupTimeUntil: neu ? neu.until : null });
   };
 
   const ladeErneut = () => setVersuch((n) => n + 1);
-  return { pickupWindow, waehle, hydration, ladeErneut, saveState, saver };
+  /** Vor dem Absenden: true, wenn das angezeigte Fenster gilt. Sonst zeigt die Seite den gespeicherten Stand und sendet nichts. */
+  const anzeigeGilt = async () => {
+    if (!hydration.keinEntwurf) return true;
+    const stand = await liesFenster(ceShipmentId, offerId);
+    if (!stand) return false;
+    setPickupWindow(stand.fenster);
+    setHydration(stand.hydration);
+    return stand.hydration.error !== true && stand.fenster === null;
+  };
+  return { pickupWindow, waehle, hydration, ladeErneut, anzeigeGilt, saveState, saver };
 }

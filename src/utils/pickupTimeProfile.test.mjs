@@ -162,8 +162,9 @@ test("Q4 — Laden: einmal je Entwurf und Angebot, unabhängig vom Schritt; ein 
   const hook = ohneKommentar(lies("hooks/usePickupWindow.js"));
   assert.ok(hook.includes("}, [adjustable, ceShipmentId, offerId, versuch, saver]);"), "das Laden hängt an etwas anderem");
   assert.ok(hook.includes("return () => { gilt = false; };"));
-  // Vor dem Abruf, vor und nach dem Lesen der Antwort sowie im Fehlerzweig.
-  assert.equal((hook.match(/!gilt|\(gilt \?|if \(gilt\)/g) || []).length, 4, "nicht jeder Zweig prüft den Lauf");
+  // Vor dem Abruf und vor der einzigen Übernahme; Fehler kommen als Stand zurück, nicht über einen eigenen Zweig.
+  assert.ok(hook.includes(".then(() => (gilt ? liesFenster(ceShipmentId, offerId) : null))"));
+  assert.ok(/if \(!gilt \|\| !stand\) return;\s*setPickupWindow\(stand\.fenster\);\s*setHydration\(stand\.hydration\);/.test(hook), "ein überholter Lauf wird übernommen");
   assert.ok(hook.includes("if (zurueck && hydration.error) setVersuch("), "nach einem Ladefehler gibt es keinen neuen Versuch");
 });
 
@@ -172,6 +173,10 @@ test("Q5 — Buchung: erst speichern, dann genau das angezeigte Fenster senden; 
   const buchen = seite.slice(seite.indexOf("const doBook = async"));
   const speichern = buchen.indexOf("!(await pickupSaver.sofort()) && pickupSaver.letzterStatus !== 404");
   const abbruch = buchen.indexOf("BOOK_FEHLER.ABHOLFENSTER_NICHT_GESPEICHERT");
+  const gilt = buchen.indexOf("!(await pickupAnzeigeGilt())");
+  assert.ok(gilt > 0 && gilt < speichern, "ein zurückgekehrter Entwurf wird nicht vor der Buchung gelesen");
+  // „Neues Zeitfenster übernehmen“: die Adresse wechselt vor dem Abbau der Seite — beides beendet die Übernahme.
+  assert.ok(seite.includes("if (!seiteOffen.current || window.location.pathname !== startadresse) return;"));
   const gezeigt = buchen.indexOf("const gezeigtesAbholfenster = pickupWindowForBooking(tariff, pickupWindow);");
   const anfrage = buchen.indexOf("apiFetch(`/api/jumingo/book`");
   assert.ok(speichern > 0 && speichern < abbruch && abbruch < gezeigt && gezeigt < anfrage, [speichern, abbruch, gezeigt, anfrage].join());

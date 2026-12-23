@@ -215,7 +215,7 @@ export default function BookingPage() {
   // Kundengewähltes Abholzeitfenster (nur Pickup): Laden, Auswahl und Speichern gehören der Seite und überstehen den
   // Schrittwechsel (hooks/usePickupWindow.js). `pickupHydration` blockiert die Buchung, solange geladen wird ODER ein
   // Ladefehler vorliegt. pickupWindowChanged hält die /book-409-Antwort (neue frische Carrier-Grenzen) für den Spezialdialog.
-  const { pickupWindow, waehle: waehlePickupWindow, hydration: pickupHydration, ladeErneut: ladePickupErneut, saveState: pickupSaveState, saver: pickupSaver } =
+  const { pickupWindow, waehle: waehlePickupWindow, hydration: pickupHydration, ladeErneut: ladePickupErneut, anzeigeGilt: pickupAnzeigeGilt, saveState: pickupSaveState, saver: pickupSaver } =
     usePickupWindow({ tariff: bookingData?.tariff, ceShipmentId: bookingData?.ceShipmentId, step });
   const [pickupWindowChanged, setPickupWindowChanged] = useState(null); // { availableFrom, availableUntil, minimumMinutes, adjustable } | null
   const [pickupResetting, setPickupResetting] = useState(false);
@@ -1322,6 +1322,13 @@ export default function BookingPage() {
     try {
       warteRef.current = wartesteuerung();
       const startadresse = window.location.pathname;
+      // Gab es den Entwurf beim Laden nicht, kann er inzwischen mit der gespeicherten Auswahl zurück sein (Buchung vor der
+      // Bestellung zurückgenommen). Dann zeigt die Seite sie, und der Kunde entscheidet.
+      if (tariff?.serviceType === "pickup" && !(await pickupAnzeigeGilt())) {
+        setError("Ihr Abholzeitfenster wurde neu geladen. Es wurde noch nichts gebucht. Bitte prüfen Sie die Zeit und buchen Sie dann.");
+        setLoading(false);
+        return;
+      }
       // Erst muss der Entwurf das gewählte Abholzeitfenster tragen; sonst wird nicht gebucht. Meist steht es längst,
       // dann geht hier keine Anfrage hinaus. 404: der Entwurf ist kein Entwurf mehr (etwa in einem anderen Fenster
       // gebucht) — was dann gilt, sagt die Antwort der Buchung, nicht das Speichern.
@@ -2174,13 +2181,15 @@ export default function BookingPage() {
   const acceptNewPickupWindow = async () => {
     const sid = bookingData?.ceShipmentId;
     const { availableFrom, availableUntil, minimumMinutes, adjustable } = pickupWindowChanged;
+    const startadresse = window.location.pathname;
     setPickupResetError("");
     setPickupResetting(true);
     try {
       if (sid) {
         waehlePickupWindow(null);
         const gespeichert = await pickupSaver.sofort();
-        if (!seiteOffen.current) return;
+        // Die Adresse wechselt sofort, die Seite steht aber noch, bis die nächste geladen ist: beides zählt als verlassen.
+        if (!seiteOffen.current || window.location.pathname !== startadresse) return;
         const status = pickupSaver.letzterStatus;
         if (!gespeichert && (status === 401 || status === 403)) { setPickupResetting(false); return; } // zentraler Auth-Redirect
         if (!gespeichert) { setPickupResetting(false); setPickupResetError("Das Zeitfenster konnte nicht zurückgesetzt werden. Bitte erneut versuchen."); return; }

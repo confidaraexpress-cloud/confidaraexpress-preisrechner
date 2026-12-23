@@ -7,8 +7,12 @@
 //   E3  400 PRICE_INPUTS_MISSING (Art der Lieferadresse) bei einem Angebot mit Adressart: zurück an die Auswahl,
 //       Optionen neu geladen, keine Adressfehlerfläche
 //   E4  400 PRICE_INPUTS_MISSING (andere Angabe): Neuberechnung mit benannter Ursache, keine Adressfehlerfläche
-//   E5b 503 BOOKING_CAPACITY_REACHED (Zulassungsgrenze des Servers): „Gerade sehr viele Buchungen", nichts beauftragt,
-//       Bestellknopf bleibt bedienbar, kein automatischer zweiter Versuch.
+//   E5b 503 BOOKING_CAPACITY_REACHED (kein Buchungsplatz frei): die Seite wartet und sendet DIESELBE Buchung selbst erneut,
+//       bis ein Platz frei ist; genau eine Buchung, danach der Erfolgsbildschirm
+//   E5c „Nicht weiter warten“, eine zurückgenommene Bestätigung und das Verlassen der Seite: kein weiterer Aufruf
+//   E5f ohne Verbindung geht schon die erste Anfrage nicht hinaus
+//   E5e ohne Verbindung wird nicht gesendet; ein Abbruch nach dem Warten heißt nicht „entgegengenommen“
+//   E5d nach dem Warten gilt jede andere Antwort wie sonst: 503 ohne Code bleibt ein offener Ausgang ohne neuen Versuch
 //   E5  503 LEGAL_DOCUMENTS_NOT_CONFIGURED: „Buchung derzeit nicht möglich", nichts beauftragt, Bestellknopf bleibt,
 //       keine Klärung, kein automatisches Wiederholen — für beide Angebotsarten
 //   E6  Gegenprobe: 503 OHNE Code bleibt ein offener Ausgang („Buchungsstatus wird geprüft", „Zu meinen Sendungen")
@@ -188,12 +192,16 @@ async function zuSchritt2(page) {
 }
 
 async function bucheEinmal(page, p) {
+  await bestaetigen(page);
+  await buchenKnopf(page).click();
+  await warteBis(async () => p.book.length === 1, "der /book-Request");
+}
+
+async function bestaetigen(page) {
   if ((await page.locator(".booking-confirm-panel").count()) === 0) await zuSchritt2(page);
   const checks = page.getByRole("checkbox"); // AGB + Gefahrgut
   await checks.nth(0).check();
   await checks.nth(1).check();
-  await buchenKnopf(page).click();
-  await warteBis(async () => p.book.length === 1, "der /book-Request");
 }
 
 async function warteBis(pruefe, wo, timeout = 10000) {
@@ -338,40 +346,146 @@ for (const [kennzeichen, tarif] of [["direkt buchbares Angebot", JM], ["Angebot 
   });
 }
 
+const KEIN_PLATZ = { status: 503, body: {
+  error: "Im Moment werden sehr viele Buchungen gleichzeitig verarbeitet. Ihre Sendung wurde nicht gebucht. Bitte versuchen Sie es in wenigen Sekunden erneut.",
+  code: "BOOKING_CAPACITY_REACHED", retryAfterSeconds: 1,
+} };
+const warteflaeche = (page) => page.locator(".booking-warte-box");
+const bannerVon = (page) => page.locator(".alert.alert-error[role=alert]:not(.form-alert)");
+
 for (const [geraet, viewport] of [["Desktop", { width: 1440, height: 1000 }], ["Smartphone", { width: 390, height: 844 }]]) {
-  test(`E5b — 503 BOOKING_CAPACITY_REACHED (Zulassungsgrenze, ${geraet}): nichts beauftragt, Knopf bleibt bedienbar, kein automatischer zweiter Versuch`, async () => {
+  test(`E5b — 503 BOOKING_CAPACITY_REACHED (kein Platz frei, ${geraet}): die Buchung wartet, sendet sich selbst erneut und wird genau einmal gebucht`, async () => {
     const { page, fehler } = await neueSeite(viewport);
-    const p = await setup(page, { buchung: () => ({ status: 503, body: {
-      error: "Im Moment werden sehr viele Buchungen gleichzeitig verarbeitet. Ihre Sendung wurde nicht gebucht. Bitte versuchen Sie es in wenigen Sekunden erneut.",
-      code: "BOOKING_CAPACITY_REACHED", retryAfterSeconds: 5,
-    } }) });
+    let frei = false, gebucht = 0;
+    const p = await setup(page, { buchung: () => {
+      if (!frei) return KEIN_PLATZ;
+      gebucht++;
+      return { status: 201, body: { shipmentId: CE_ID, status: "booked", orderConfirmationNumber: "CE-AB-2026-0001" } };
+    } });
     await zurBuchungsseite(page, JM);
     await bucheEinmal(page, p);
-    const banner = page.locator(".alert.alert-error[role=alert]:not(.form-alert)");
-    await banner.waitFor({ state: "visible", timeout: 10000 });
-    const inhalt = norm(await banner.textContent());
-    assert.ok(inhalt.startsWith("Gerade sehr viele Buchungen"), inhalt);
-    assert.ok(inhalt.includes("Es wurde nichts beauftragt und nichts berechnet."), inhalt);
-    assert.ok(inhalt.includes("in wenigen Sekunden erneut"), inhalt);
-    assert.equal(await buchenKnopf(page).count(), 1, "der Bestellknopf fehlt");
-    assert.equal(await buchenKnopf(page).isEnabled(), true, "der Bestellknopf ist nicht bedienbar");
-    assert.equal(await knopf(page, "Angebote neu berechnen").count(), 0, "das Angebot ist unverbraucht — keine Neuberechnung nötig");
-    // Der Hinweis passt in die Breite: kein horizontaler Überlauf der Seite, der Kasten liegt im Sichtfeld.
+    await warteflaeche(page).waitFor({ state: "visible", timeout: 10000 });
+    const inhalt = norm(await warteflaeche(page).innerText());
+    assert.match(inhalt, /automatisch gesendet, sobald ein Platz frei ist/);
+    assert.doesNotMatch(inhalt, /BOOKING_|Anbieter|[0-9]/);
+    const warteknopf = page.getByRole("button", { name: "Wartet auf einen freien Platz…" });
+    assert.equal(await warteknopf.isDisabled(), true, "während des Wartens ist ein zweiter Klick möglich");
+    assert.equal(await page.getByRole("button", { name: "Zurück zur Übersicht" }).isDisabled(), true);
+    assert.equal(await page.locator(".alert.alert-error").count(), 0, "Warten ist kein Fehler");
     const masse = await page.evaluate(() => {
-      const b = document.querySelector(".alert.alert-error[role=alert]:not(.form-alert)").getBoundingClientRect();
+      const b = document.querySelector(".booking-warte-box").getBoundingClientRect();
       return { seite: document.documentElement.scrollWidth, fenster: document.documentElement.clientWidth, links: b.left, rechts: b.right };
     });
     assert.ok(masse.seite <= masse.fenster + 1, `horizontaler Überlauf: ${masse.seite} > ${masse.fenster}`);
     assert.ok(masse.links >= 0 && masse.rechts <= masse.fenster + 1, `der Hinweis ragt aus dem Sichtfeld: ${masse.links}–${masse.rechts}`);
-    await keinOffenerAusgangKeinZweiterVersuch(page, p);
     if (process.env.CE_E2E_SCREENSHOT_DIR) {
-      await banner.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: path.join(process.env.CE_E2E_SCREENSHOT_DIR, `buchung-auslastung-${viewport.width}.png`) });
+      await warteflaeche(page).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(process.env.CE_E2E_SCREENSHOT_DIR, `buchung-wartet-${viewport.width}.png`) });
     }
+    await warteBis(async () => p.book.length >= 3, "die Buchung sendet sich nicht selbst erneut");
+    frei = true;
+    await page.locator(".booking-confirm-panel").waitFor({ state: "detached", timeout: 10000 });
+    const bei = p.book.length;
+    await kurz(2000);
+    assert.equal(p.book.length, bei, "nach der Buchung wurde erneut gesendet");
+    assert.equal(gebucht, 1);
+    for (const b of p.book) assert.deepEqual(b, p.book[0], "es wurde nicht dieselbe Buchung gesendet");
     assert.deepEqual(fehler, []);
     await page.close();
   });
 }
+
+test("E5c — „Nicht weiter warten“, eine zurückgenommene Bestätigung und das Verlassen der Seite: kein weiterer Aufruf", async () => {
+  for (const weg of ["knopf", "bestaetigung", "verlassen"]) {
+    const { page, fehler } = await neueSeite();
+    const p = await setup(page, { buchung: () => ({ ...KEIN_PLATZ, body: { ...KEIN_PLATZ.body, retryAfterSeconds: 3 } }) });
+    await zurBuchungsseite(page, JM);
+    await bucheEinmal(page, p);
+    await warteflaeche(page).waitFor({ state: "visible", timeout: 10000 });
+    // Eingabetaste gehalten (Wiederholung) und danach noch einmal gedrückt: das darf nie auf dem Bestellknopf landen.
+    if (weg === "knopf") {
+      await knopf(page, "Nicht weiter warten").focus();
+      await page.keyboard.down("Enter");
+      await kurz(400);
+      for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await page.keyboard.press("Enter");
+    }
+    if (weg === "bestaetigung") await page.getByRole("checkbox").nth(0).uncheck();
+    if (weg === "verlassen") await page.evaluate(() => { window.history.pushState({}, "", "/dashboard?page=shipments"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    if (weg === "verlassen") {
+      await page.locator(".booking-confirm-panel").waitFor({ state: "detached", timeout: 10000 });
+    } else {
+      await bannerVon(page).waitFor({ state: "visible", timeout: 5000 });
+      assert.match(norm(await bannerVon(page).textContent()), /^Warten beendet Es wurde nichts beauftragt und nichts berechnet\./, weg);
+      assert.equal(await warteflaeche(page).count(), 0, weg);
+      assert.equal(await buchenKnopf(page).count(), 1, weg);
+      assert.equal(await buchenKnopf(page).isEnabled(), weg === "knopf", weg);
+      if (weg === "knopf") assert.equal(await bannerVon(page).evaluate((k) => k === document.activeElement), true, "der Tastaturfokus gehört auf die Meldung");
+    }
+    const bei = p.book.length;
+    await kurz(4800); // länger als die längste Pause (3 s + 40 %)
+    assert.equal(p.book.length, bei, `${weg}: es wurde trotzdem erneut gesendet`);
+    assert.deepEqual(fehler, []);
+    await page.close();
+  }
+});
+
+test("E5d — nach dem Warten bleibt eine 503 OHNE Code ein offener Ausgang: kein neuer Versuch", async () => {
+  const { page, fehler } = await neueSeite();
+  const p = await setup(page, { buchung: () => (p.book.length < 2 ? KEIN_PLATZ : { status: 503, body: { error: "Service Unavailable" } }) });
+  await zurBuchungsseite(page, JM);
+  await bucheEinmal(page, p);
+  await knopf(page, "Zu meinen Sendungen").waitFor({ state: "visible", timeout: 10000 });
+  assert.equal(await buchenKnopf(page).count(), 0);
+  assert.equal(await warteflaeche(page).count(), 0);
+  await kurz(2000);
+  assert.equal(p.book.length, 2, "nach einem unklaren Ausgang wurde erneut gesendet");
+  assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+test("E5e — Verbindung weg während des Wartens: offline wird nichts gesendet; bricht eine Anfrage ab, sagt die Seite genau das", async () => {
+  const { page, fehler } = await neueSeite();
+  const p = await setup(page, { buchung: () => KEIN_PLATZ });
+  await zurBuchungsseite(page, JM);
+  await bucheEinmal(page, p);
+  await warteflaeche(page).waitFor({ state: "visible", timeout: 10000 });
+  await page.context().setOffline(true);
+  await kurz(300); // eine gerade laufende Anfrage auslaufen lassen
+  const bei = p.book.length;
+  await kurz(3500);
+  assert.equal(p.book.length, bei, "ohne Verbindung wurde gesendet");
+  assert.equal(await warteflaeche(page).count(), 1, "ohne Verbindung wartet die Buchung weiter");
+  await page.route("**/api/jumingo/book", (r) => r.abort("connectionreset"));
+  await page.context().setOffline(false);
+  await knopf(page, "Zu meinen Sendungen").waitFor({ state: "visible", timeout: 10000 });
+  const text = norm(await page.locator(".booking-conflict-text").first().textContent());
+  assert.match(text, /^Die Verbindung wurde unterbrochen, während Ihre Buchung auf einen freien Platz wartete\./);
+  assert.doesNotMatch(text, /entgegengenommen/);
+  assert.equal(await buchenKnopf(page).count(), 0);
+  assert.match(text, /NICHT erneut ab, auch nicht über ein neues Angebot/);
+  assert.equal(p.book.length, bei);
+  assert.deepEqual(fehler.filter((f) => !/ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(String(f))), []);
+  await page.close();
+});
+
+test("E5f — ohne Verbindung geht schon die erste Anfrage nicht hinaus: klare Meldung, nichts beauftragt, Knopf bleibt", async () => {
+  const { page, fehler } = await neueSeite();
+  let zaehle = 0;
+  const p = await setup(page, { buchung: () => { zaehle++; return { status: 201, body: { shipmentId: CE_ID, status: "booked" } }; } });
+  await zurBuchungsseite(page, JM);
+  await bestaetigen(page);
+  await page.context().setOffline(true);
+  await buchenKnopf(page).click();
+  await bannerVon(page).waitFor({ state: "visible", timeout: 5000 });
+  assert.match(norm(await bannerVon(page).textContent()), /^Keine Internetverbindung Es wurde nichts beauftragt und nichts berechnet\./);
+  assert.deepEqual([zaehle, p.book.length], [0, 0]);
+  assert.equal(await buchenKnopf(page).isEnabled(), true);
+  await page.context().setOffline(false);
+  assert.deepEqual(fehler.filter((f) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(String(f))), []);
+  await page.close();
+});
 
 test("E6 — Gegenprobe: 503 OHNE Code bleibt ein offener Ausgang — kein neuer Versuch, Weg in die Sendungen", async () => {
   const { page, fehler } = await neueSeite();

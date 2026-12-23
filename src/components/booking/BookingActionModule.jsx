@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { canSubmitBooking } from "../../utils/bookingGate";
 import { PREISAENDERUNG_ANSEHEN, PREISAENDERUNG_NEU_BERECHNEN } from "../../utils/priceChangeView.mjs";
 import { LAGERKONFLIKT_ZIEL_TEXT } from "../../utils/bookingErrors.mjs";
+import { WARTEN_TEXT } from "../../utils/bookingQueue.mjs";
+import { PickupLoadError } from "./PickupWindowModule";
 
 // Buchungsaktion — Fehlermeldung, Konflikt-/Adressfehler-Zweige und der
 // verbindliche Buchen-Button. REINE DARSTELLUNG; alle Zustände/Handler kommen
@@ -14,6 +16,10 @@ export function BookingActionModule({
   priceChangeNotice, onReviewPriceChange, priceChangeActionRef,
   // Paket F: Buchungsrahmen — Vorab-Hinweis (reine Anzeige) und der 409-Befund „ausgeschöpft".
   creditHint = null, creditNotice = "", onNavigateInvoices,
+  // Kein Buchungsplatz frei: die Buchung wartet und wird selbst erneut gesendet (utils/bookingQueue.mjs).
+  wartet = false, wartenEndet = false, onWartenBeenden,
+  // Das gespeicherte Abholzeitfenster lädt noch bzw. ließ sich nicht laden: der gesperrte Knopf braucht einen Grund.
+  pickupLoading = false, pickupLoadError = false, onReloadPickup,
   onBook, onNavigateShipments, onNavigateNew, onRecalculate, onNavigateProfile, onNavigateInventory, userEmail,
 }) {
   // Während einer laufenden Gutscheinprüfung ist der anzuzeigende Endbetrag nicht bestimmt —
@@ -25,6 +31,20 @@ export function BookingActionModule({
   const bookingAllowed = canSubmitBooking({ agbAccepted, prohibitedGoodsAccepted, loading, insuranceBlocksBooking, pickupBlocksBooking, dropoffShopBlocksBooking })
     && voucherChecking !== true
     && legalBlocksBooking !== true;
+  // „Nicht weiter warten“ verschwindet mit der Wartefläche. Der Fokus geht danach auf die Meldung darüber — nie auf den
+  // Bestellknopf: eine gehaltene oder doppelt gedrückte Eingabetaste würde sonst kostenpflichtig buchen.
+  const meldung = useRef(null);
+  const fokusZurueck = useRef(false);
+  useEffect(() => {
+    if (loading || !fokusZurueck.current) return;
+    fokusZurueck.current = false;
+    meldung.current?.focus({ preventScroll: true });
+  }, [loading]);
+  const wartenBeenden = () => {
+    if (wartenEndet) return;
+    fokusZurueck.current = true;
+    onWartenBeenden();
+  };
   // Steht statt des Bestellknopfs eine Ersatzfläche (nichts beauftragt oder Ausgang offen), entfällt der Satz
   // über die Bestätigung nach der Buchung: neben „Die Buchung wurde nicht durchgeführt“ widerspräche er
   // (Audit, Zustände). Dieselbe Reihenfolge wie die Kette unten.
@@ -41,7 +61,7 @@ export function BookingActionModule({
           Beide Formen werden deshalb ausdruecklich behandelt. */}
       {error && (typeof error === "string"
         ? <div className="alert alert-error">{error}</div>
-        : <div className="alert alert-error" role="alert">
+        : <div ref={meldung} tabIndex={-1} className="alert alert-error" role="alert">
             {error.title ? <strong>{error.title}</strong> : null}
             {error.title && error.message ? " " : null}
             {error.message ? <span>{error.message}</span> : null}
@@ -172,10 +192,27 @@ export function BookingActionModule({
           </button>
         </div>
       ) : (
-        <button className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
-          {loading ? <><span className="spinner" /> Sendung wird gebucht…</> : "Kostenpflichtig buchen"}
-        </button>
+        <>
+          {pickupLoadError && <PickupLoadError onReload={onReloadPickup} />}
+          <button className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
+            {loading
+              ? <><span className="spinner" /> {wartet ? WARTEN_TEXT.knopf : "Sendung wird gebucht…"}</>
+              : "Kostenpflichtig buchen"}
+          </button>
+          {pickupLoading && <p className="text-sm text-muted mt-8" role="status">Das Abholzeitfenster wird geladen…</p>}
+        </>
       )}
+      {/* Die Statusfläche steht immer im Dokument: Vorlesehilfen melden nur Änderungen in einer vorhandenen Fläche. */}
+      <div role="status" className={wartet ? "booking-conflict-box booking-warte-box" : undefined}>
+        {wartet && (
+          <>
+            <p className="booking-conflict-text">{WARTEN_TEXT.hinweis}</p>
+            <button type="button" className="btn btn-outline btn-full" onClick={wartenBeenden} aria-disabled={wartenEndet || undefined}>
+              {wartenEndet ? WARTEN_TEXT.endet : WARTEN_TEXT.beenden}
+            </button>
+          </>
+        )}
+      </div>
       {/* Paket F: Vorab-Hinweis zum Buchungsrahmen — nur, wenn der Betrag den Spielraum übersteigt
           oder der Rahmen ausgeschöpft ist. Der Bestellknopf bleibt: der Server entscheidet unter
           Sperre, und eine inzwischen beglichene Rechnung darf nicht gesperrt werden. */}

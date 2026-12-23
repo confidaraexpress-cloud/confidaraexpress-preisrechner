@@ -374,6 +374,11 @@ test("10 — Erfolg: die gebuchten Bestandteile und die TATSÄCHLICH gesendete A
                    { sameDayCollection: [HEUTE, "12:00"] }]) {
     assert.equal(sameDaySuccessPickupText(b), null, JSON.stringify(b));
   }
+  // Ein heute nach hinten gerücktes Zeitfenster nennt der Server ausdrücklich — nur dann steht es da.
+  assert.equal(sameDaySuccessPickupText({ pickupWindow: { from: "14:20", until: "18:00" } }), "heute 14:20–18:00 Uhr (der Beginn hat sich nach hinten verschoben)");
+  for (const pickupWindow of [null, {}, { from: "14:20" }, { from: "14:20:00", until: "18:00" }, "14:20-18:00"]) {
+    assert.equal(sameDaySuccessPickupText({ pickupWindow }), null, JSON.stringify(pickupWindow));
+  }
   const erfolg = code(ERFOLG);
   assert.match(erfolg, /const abholungHeute = sameDaySuccessPickupText\(booking\);/);
   assert.match(erfolg, /\{abholungHeute && \(\s*<div className="summary-detail-row summary-detail-row-border" id="booking-success-pickup">/);

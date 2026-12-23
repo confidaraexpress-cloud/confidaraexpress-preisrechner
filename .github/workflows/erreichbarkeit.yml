@@ -7,11 +7,14 @@ name: Erreichbarkeit
 # Befund B-02; Betreiberentscheidung vom 24.11.2026: unabhängiger externer Wächter, vorhandene Infrastruktur,
 # kein neuer kostenpflichtiger Dienst).
 #
-# Dieser Lauf ist dieser Wächter. Er läuft bei GitHub — also nicht auf dem Produktionsserver und nicht über den
-# Mailanbieter der Anwendung — und fragt alle fünf Minuten zwei öffentliche Adressen ab:
+# Dieser Lauf ist der ZUSÄTZLICHE Wächter. Er läuft bei GitHub — also nicht auf dem Produktionsserver und nicht über
+# den Mailanbieter der Anwendung — und fragt fünf öffentliche Adressen ab:
 #
 #   • https://api.confidaraexpress.de/health   prüft Prozess UND Datenbank (`SELECT 1`), 200 oder 503
-#   • https://confidaraexpress.de/             die Website
+#   • Website, Adminbereich, Partnerbereich und Preisrechner (Weiterleitungen werden verfolgt)
+#
+# Er ist KEIN verlässlicher Ausfallalarm (siehe „Grenzen“). Die eigentliche Ausfallüberwachung liegt außerhalb dieses
+# Repositorys: ein externer Dienst fragt die Adressen ab, der Server sendet zusätzlich ein Lebenszeichen.
 #
 # Schlägt eine Adresse dreimal hintereinander fehl (je 15 s Frist, 20 s Abstand), endet der Lauf rot. GitHub
 # benachrichtigt bei einem fehlgeschlagenen geplanten Lauf per E-Mail das Konto, das den Zeitplan dieser Datei
@@ -23,12 +26,13 @@ name: Erreichbarkeit
 #
 # ─── Was hier NICHT passiert ───────────────────────────────────────────────────
 #   • kein Checkout, kein Zugriff auf den Quelltext, keine Secrets, keine Schreibrechte (`permissions: {}`)
-#   • keine Anmeldung, keine Buchung, keine Last: zwei einzelne GET-Abrufe öffentlicher Adressen
-#   • das Protokoll ist öffentlich lesbar — es enthält nur die beiden Adressen und Statuscodes
+#   • keine Anmeldung, keine Buchung, keine Last: je Adresse ein einzelner GET-Abruf
+#   • das Protokoll ist öffentlich lesbar — es enthält nur die Adressen und Statuscodes
 #
 # ─── Grenzen ───────────────────────────────────────────────────────────────────
-#   • GitHub startet geplante Läufe nach bestem Bemühen: sie können sich um Minuten verspäten oder ausfallen.
-#     Der Wächter erkennt einen Ausfall deshalb typischerweise nach 5–15 Minuten, nicht sekundengenau.
+#   • GitHub startet geplante Läufe nach bestem Bemühen. Eingetragen ist ein Takt von fünf Minuten, gemessen (80 Läufe
+#     bis 23.12.2026) startete GitHub im Mittel nur alle 7,4 Stunden, die größte Lücke war 24,5 Stunden. Ein kurzer
+#     Ausfall bleibt hier also meist unbemerkt.
 #   • Solange der Ausfall anhält, ist JEDER Lauf rot (eine Mail je Lauf). Das ist gewollt: ein grüner Lauf
 #     während eines Ausfalls wäre die falsche Aussage.
 #   • GitHub schaltet geplante Läufe ab, wenn ein Repository 60 Tage lang keine Aktivität hatte.
@@ -55,7 +59,7 @@ concurrency:
 
 jobs:
   pruefen:
-    name: API und Website erreichbar
+    name: Öffentliche Adressen erreichbar
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -77,7 +81,7 @@ jobs:
           pruefe() {
             name="$1"; url="$2"
             for versuch in 1 2 3; do
-              code="$(curl --silent --output /dev/null --max-time 15 --write-out '%{http_code}' -- "$url" 2>/dev/null || true)"
+              code="$(curl --silent --location --max-redirs 3 --proto '=https' --output /dev/null --max-time 15 --write-out '%{http_code}' -- "$url" 2>/dev/null || true)"
               [ -n "$code" ] || code="000"
               if [ "$code" = "200" ]; then
                 echo "$name: 200 (Versuch $versuch)"
@@ -90,8 +94,14 @@ jobs:
             return 1
           }
 
+          # Gleichzeitig statt nacheinander: fünf ausgefallene Adressen brauchten sonst länger als das Zeitlimit des Laufs.
           fehler=0
-          pruefe "API /health" "$API_URL" || fehler=1
-          pruefe "Website" "https://confidaraexpress.de/" || fehler=1
+          laeufe=""
+          pruefe "API /health" "$API_URL" & laeufe="$laeufe $!"
+          pruefe "Website" "https://confidaraexpress.de/" & laeufe="$laeufe $!"
+          pruefe "Adminbereich" "https://admin.confidaraexpress.de/" & laeufe="$laeufe $!"
+          pruefe "Partnerbereich" "https://partner.confidaraexpress.de/" & laeufe="$laeufe $!"
+          pruefe "Preisrechner" "https://preisrechner.confidaraexpress.de/" & laeufe="$laeufe $!"
+          for lauf in $laeufe; do wait "$lauf" || fehler=1; done
           if [ "$fehler" = "0" ]; then echo "Alles erreichbar."; fi
           exit "$fehler"

@@ -134,7 +134,9 @@ test("C6 — UPS-Abschluss: Optionen, Neubepreisung und Tracking warten länger 
   assert.match(funktion(adminSrc, "getAdminShipmentTracking"), /timeoutMs: 65000/, "das Admin-Tracking braucht 65 s");
 });
 
-test("C5 — /book wird genau EINMAL gesendet: kein Retry-Konstrukt am Buchungsaufruf", () => {
+// Die einzige Wiederholung (kein Buchungsplatz frei, nichts beauftragt) steht in utils/bookingQueue.mjs — Verhalten und
+// Grenzen: bookingQueue.test.mjs. Die Seite selbst trägt weiterhin keine eigene Schleife.
+test("C5 — /book hat genau eine Aufrufstelle und kein eigenes Retry-Konstrukt", () => {
   const um = bookingSrc.slice(bookingSrc.indexOf("`/api/jumingo/book`") - 2500, bookingSrc.indexOf("`/api/jumingo/book`") + 2500);
   assert.ok(!/for\s*\(|while\s*\(|attempt|retry/i.test(um.replace(/\/\/[^\n]*/g, "")),
     "um den /book-Aufruf darf kein Wiederholungskonstrukt stehen");

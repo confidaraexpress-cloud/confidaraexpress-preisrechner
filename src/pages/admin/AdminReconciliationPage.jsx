@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
 import { listAdminReconciliationAttempts } from "../../api/adminApi";
+import { StuckClaimsSection } from "../../components/admin/StuckClaimsSection";
 import { resolveCarrierName } from "../../utils/carrierMap";
 import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
 import {
@@ -22,6 +23,7 @@ import {
 // Ein Fall ist offen, wenn der NEUESTE Buchungsversuch einer gesperrten Sendung
 // noch nicht entschieden ist — beider Anbieter, über die kanonische Route. Die
 // Liste liest nur; entschieden wird auf der Detailseite. Kein Anbieterkontakt.
+// Darunter: gesperrte Sendungen OHNE offenen Versuch (StuckClaimsSection, eigener Abruf).
 
 const PAGE_SIZE = 25;
 
@@ -81,6 +83,7 @@ export default function AdminReconciliationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [hasMore, setHasMore] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -137,7 +140,8 @@ export default function AdminReconciliationPage() {
         subtitle={<>Buchungen mit unklarem Ergebnis beim Anbieter. Sie halten fest, was Sie dort festgestellt haben –
             es wird kein Anbieter kontaktiert und nichts storniert.</>}
         actions={(
-          <button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading}>
+          <button type="button" className="btn btn-outline btn-sm" disabled={loading}
+            onClick={() => { load(); setRefreshKey((k) => k + 1); }}>
             Aktualisieren
           </button>
         )}
@@ -269,6 +273,8 @@ export default function AdminReconciliationPage() {
           </button>
         </div>
       )}
+
+      <StuckClaimsSection refreshKey={refreshKey} />
     </div>
   );
 }

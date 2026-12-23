@@ -7,8 +7,9 @@
 // geschätzt und nichts aus einer Liste hochgerechnet.
 //
 // Aus einer Queue folgt KEINE automatische Handlung. Eine Diagnose (etwa eine
-// gesperrte Sendung ohne offenen Versuch) ist ausdrücklich nie aktionsfähig:
-// dort ist der Beginn des Provider-Calls unbekannt, und das Runbook entscheidet.
+// gesperrte Sendung ohne offenen Versuch) ist hier nie selbst aktionsfähig: die
+// Zählung kennt keinen Beginn. Ob eine Freigabe zulässig ist, zeigt und prüft die
+// Buchungsklärung („Gesperrte Sendungen“) — dorthin führt der Listenlink.
 
 // `target` sagt, WORAUF `oldestId` zeigt — damit der Link zum ältesten Fall nie geraten wird.
 export const OPERATIONS_QUEUES = Object.freeze([
@@ -19,8 +20,8 @@ export const OPERATIONS_QUEUES = Object.freeze([
     hint: "Offener Versuch älter als 10 Minuten", target: "attempt",
     listTo: "/admin/reconciliation", tone: "warning" },
   { key: "booking_without_open_attempt", label: "Gesperrt ohne offenen Versuch", icon: "info",
-    hint: "Diagnose — Beginn des Buchungsaufrufs unbekannt, nicht automatisch entscheidbar",
-    target: "shipment", listTo: null, tone: "diagnostic" },
+    hint: "Buchung vor der Bestellung abgebrochen — Freigabe in der Buchungsklärung prüfen",
+    target: "shipment", listTo: "/admin/reconciliation", tone: "diagnostic" },
   { key: "invoice_drift_unreviewed", label: "Ungeprüfte Rechnungsabweichungen", icon: "euro",
     hint: "Anbieterrechnung weicht vom erwarteten Einkauf ab", target: "attempt", listTo: null, tone: "warning" },
   { key: "awb_missing", label: "Trackingnummer fehlt", icon: "mapPin",

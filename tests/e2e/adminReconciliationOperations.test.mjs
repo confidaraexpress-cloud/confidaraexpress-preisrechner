@@ -526,10 +526,10 @@ test("390px: gesperrt ohne offenen Versuch und Altbestand — Hinweise ohne Frei
   const karte = page.locator("#adm-ship-ops");
   await karte.waitFor({ state: "visible" });
   const text = await karte.textContent();
-  assert.match(text, /Beginn des Buchungsaufrufs ist unbekannt/);
+  assert.match(text, /ohne offenen Buchungsversuch\. Ob sie freigegeben werden kann, steht unter „Gesperrte Sendungen“\./);
   assert.match(text, /Altbestand – kein Booking Attempt vorhanden\./);
   assert.match(text, /Noch kein gebuchter Anbieter/);
-  assert.equal(await karte.getByRole("link", { name: "Zur Buchungsklärung" }).count(), 0, "ohne offenen Versuch gibt es nichts zu entscheiden");
+  assert.equal(await karte.getByRole("link", { name: "Zur Buchungsklärung" }).getAttribute("href"), "/admin/reconciliation", "der Weg zur Freigabe fehlt");
   await keinUeberlauf(page, "Sendungsdetail 390px");
   await page.close();
 });

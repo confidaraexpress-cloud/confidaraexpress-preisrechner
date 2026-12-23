@@ -592,6 +592,14 @@ export function listAdminReconciliationAttempts(params = {}) {
   return apiFetch(`/admin/reconciliation/attempts${buildQuery(query, RECONCILIATION_PARAMS)}`, { auth: true });
 }
 
+// GET /admin/reconciliation/stuck-claims — gesperrte Sendungen OHNE offenen Buchungsversuch, die ältesten zuerst.
+export const listAdminStuckClaims = () => apiFetch("/admin/reconciliation/stuck-claims?limit=50&offset=0", { auth: true });
+// POST …/stuck-claims/:shipmentId/release — die Sperre lösen; Bedingungen und Passkey-Bestätigung prüft der Server.
+export const releaseAdminStuckClaim = (shipmentId) =>
+  apiFetch(`/admin/reconciliation/stuck-claims/${encodeURIComponent(shipmentId)}/release`, {
+    method: "POST", auth: true, body: JSON.stringify({ confirm: true }),
+  });
+
 // GET /admin/reconciliation/attempts/:attemptId — ein Vorgang, vollständig
 // (auch ein bereits entschiedener). Serverseitig auditiert.
 export function getAdminReconciliationAttempt(attemptId) {

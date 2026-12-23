@@ -69,8 +69,12 @@ async function codeDerAntwort(res) {
 //     Picker und des Preisrechners) exakt wie bisher greift.
 //   • alles andere (echter Netz-/Serverfehler) — unverändert weitergeworfen.
 //
-// Es gibt KEINEN automatischen Retry — nirgends, und für /book ausdrücklich
-// niemals: ein wiederholter /book könnte eine zweite echte Bestellung auslösen.
+// Es gibt KEINEN automatischen Retry in diesem Client — und nach einem Zeitlimit,
+// Abbruch oder unklaren Serverfehler von /book ausdrücklich niemals: ein
+// wiederholter /book könnte eine zweite echte Bestellung auslösen. Die einzige
+// Ausnahme liegt außerhalb dieser Datei: Meldet der Server „kein Buchungsplatz
+// frei" (nachweislich nichts beauftragt), wartet die Buchungsseite und sendet
+// dieselbe Buchung erneut (utils/bookingQueue.mjs).
 export class ApiTimeoutError extends Error {
   constructor(timeoutMs) {
     super(`Der Server hat innerhalb von ${Math.round(timeoutMs / 1000)} Sekunden nicht geantwortet.`);

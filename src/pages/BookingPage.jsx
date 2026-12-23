@@ -6,7 +6,7 @@ import { packageSummaryLine, packageSummaryLineTexts, buildPartyPayload } from "
 import { hasExtraPackageLines, packageLinesKey } from "../utils/packageLines.mjs";
 import { PackageLinesDisclosure } from "../components/booking/PackageLinesDisclosure";
 import { bookingBillingNotice, BILLING_MODE_TEXT, BILLING_MODE_UNAVAILABLE_CODE } from "../utils/billingModeView.mjs";
-import { apiFetch, repriceInsurance, saveDraftPickupWindow, checkVoucher, loadPriceInputOptions, bindPriceInputs } from "../api/client";
+import { apiFetch, repriceInsurance, checkVoucher, loadPriceInputOptions, bindPriceInputs } from "../api/client";
 import { FormAlert } from "../components/ui/FormAlert";
 import { Icon } from "../components/ui/Icon";
 import { mapBookRestError, mapBookThrownError, mapBookUnreadableSuccess, istOffenerAusgang,
@@ -116,6 +116,9 @@ import {
   completedBookingNavState, hasCompletedBookingState, readCompletedBookingState, BOOKING_COMPLETION_TEXT,
 } from "../utils/bookingCompletionMarker.mjs";
 import { orderConfirmationNumberOf } from "../utils/businessNumbers.mjs";
+import { bucheSobaldPlatzFrei, wartesteuerung } from "../utils/bookingQueue.mjs";
+import { usePickupWindow } from "../hooks/usePickupWindow";
+import { pickupWindowForBooking } from "../utils/pickupContractView.mjs";
 import { VatModeToggle } from "../components/offers/VatModeToggle";
 import { normalizeVatMode, VAT_TEXT } from "../utils/vatDisplayView.mjs";
 import { CopyableNumber } from "../components/ui/CopyableNumber";
@@ -209,17 +212,19 @@ export default function BookingPage() {
   // Schritt 1 oder 2 aus dem laufenden Vorgang; Schritt 3 (Erfolgsbildschirm)
   // wird NIE wiederhergestellt — er gehört zu einer abgeschlossenen Buchung.
   const [step, setStep] = useState(() => startzustand.step);
-  // Kundengewähltes Abholzeitfenster (nur Pickup) — im Seiten-State, damit die Auswahl den
-  // Schrittwechsel übersteht; die Draft-Persistenz übernimmt PickupWindowModule. {from,until}|null.
-  const [pickupWindow, setPickupWindow] = useState(null);
-  // P0: Hydrierungsstatus des gespeicherten Abholfensters, vom PickupWindowModule gemeldet —
-  // blockiert die Buchung, solange geladen wird ODER ein Ladefehler vorliegt. pickupWindowChanged
-  // hält die /book-409-Antwort (neue frische Carrier-Grenzen) für den Spezialdialog.
-  const [pickupHydration, setPickupHydration] = useState({ loading: false, error: false });
+  // Kundengewähltes Abholzeitfenster (nur Pickup): Laden, Auswahl und Speichern gehören der Seite und überstehen den
+  // Schrittwechsel (hooks/usePickupWindow.js). `pickupHydration` blockiert die Buchung, solange geladen wird ODER ein
+  // Ladefehler vorliegt. pickupWindowChanged hält die /book-409-Antwort (neue frische Carrier-Grenzen) für den Spezialdialog.
+  const { pickupWindow, waehle: waehlePickupWindow, hydration: pickupHydration, ladeErneut: ladePickupErneut, anzeigeGilt: pickupAnzeigeGilt, saveState: pickupSaveState, saver: pickupSaver } =
+    usePickupWindow({ tariff: bookingData?.tariff, ceShipmentId: bookingData?.ceShipmentId, step });
   const [pickupWindowChanged, setPickupWindowChanged] = useState(null); // { availableFrom, availableUntil, minimumMinutes, adjustable } | null
   const [pickupResetting, setPickupResetting] = useState(false);
   const [pickupResetError, setPickupResetError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Kein Buchungsplatz frei: die Buchung wartet und wird selbst erneut gesendet (utils/bookingQueue.mjs).
+  const [wartet, setWartet] = useState(false);
+  const [wartenEndet, setWartenEndet] = useState(false);
+  const warteRef = useRef(null);
   const [error, setError] = useState("");
   const [booking, setBooking] = useState(null);
   const [agbAccepted, setAgbAccepted] = useState(false);
@@ -1205,6 +1210,21 @@ export default function BookingPage() {
     return parts.filter(Boolean).join(", ");
   };
 
+  // Warten auf einen Buchungsplatz: Verlässt der Kunde die Seite, wird nichts mehr gesendet. Ändert er währenddessen eine
+  // Angabe oder nimmt eine Bestätigung zurück, endet das Warten — gesendet würde sonst der Stand von vor der Änderung.
+  useEffect(() => () => { warteRef.current?.verlassen(); }, []);
+  const beendeWarten = () => { setWartenEndet(true); warteRef.current?.beenden(); };
+  // Solange die Buchung wartet oder läuft, fragt der Browser vor dem Schließen oder Neuladen nach. Wer trotzdem geht:
+  // eine wartende Buchung wird nicht gesendet; eine laufende führt der Server zu Ende, sie steht unter „Sendungen".
+  useEffect(() => {
+    if (!loading) return undefined;
+    const warnen = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warnen);
+    return () => window.removeEventListener("beforeunload", warnen);
+  }, [loading]);
+  useEffect(() => { warteRef.current?.beenden(); },
+    [agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile]);
+
   const doBook = async (optionen) => {
     if (!agbAccepted) return;
     // TG22 Golden Offer Contract: eine offene Preisänderung sperrt die Buchung. Weiter bucht nur die
@@ -1232,7 +1252,7 @@ export default function BookingPage() {
     // zusätzlich der autoritative fail-closed Gate (409 PICKUP_WINDOW_CHANGED).
     if (pickupHydrationBlocks) {
       setError(pickupHydration.error
-        ? "Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie die Seite neu."
+        ? "Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie es erneut."
         : "Das Abholzeitfenster wird noch geladen. Bitte einen Moment warten.");
       return;
     }
@@ -1300,6 +1320,25 @@ export default function BookingPage() {
     }
     setError(""); setConflict(""); setAddressError(""); setRecalcNotice(""); setInventoryNotice(null); setCreditNotice(""); setPriceAcceptNotice(""); setProfileHint(""); setBillingModeHint(""); setLoading(true);
     try {
+      warteRef.current = wartesteuerung();
+      const startadresse = window.location.pathname;
+      // Gab es den Entwurf beim Laden nicht, kann er inzwischen mit der gespeicherten Auswahl zurück sein (Buchung vor der
+      // Bestellung zurückgenommen). Dann zeigt die Seite sie, und der Kunde entscheidet.
+      if (tariff?.serviceType === "pickup" && !(await pickupAnzeigeGilt())) {
+        setError("Ihr Abholzeitfenster wurde neu geladen. Es wurde noch nichts gebucht. Bitte prüfen Sie die Zeit und buchen Sie dann.");
+        setLoading(false);
+        return;
+      }
+      // Erst muss der Entwurf das gewählte Abholzeitfenster tragen; sonst wird nicht gebucht. Meist steht es längst,
+      // dann geht hier keine Anfrage hinaus. 404: der Entwurf ist kein Entwurf mehr (etwa in einem anderen Fenster
+      // gebucht) — was dann gilt, sagt die Antwort der Buchung, nicht das Speichern.
+      if (tariff?.serviceType === "pickup" && !(await pickupSaver.sofort()) && pickupSaver.letzterStatus !== 404) {
+        setError(navigator.onLine === false ? BOOK_FEHLER.KEINE_VERBINDUNG : BOOK_FEHLER.ABHOLFENSTER_NICHT_GESPEICHERT);
+        setLoading(false);
+        return;
+      }
+      // Das Fenster, das der Kunde sieht — dieselbe Quelle wie die Zusammenfassung. Der Server bucht genau dieses.
+      const gezeigtesAbholfenster = pickupWindowForBooking(tariff, pickupWindow);
       // /book erwartet insuranceSelection VERSCHACHTELT (nicht wie /reprice flach).
       // confirmedTotalGross ist reines Drift-Gate (nie Preisquelle) — nur bei
       // Standard/Premium senden. Für "none" nur { type: "none" }.
@@ -1323,93 +1362,112 @@ export default function BookingPage() {
       // der bestehende Payload unverändert (EU/DE ohne customsData).
       // Gebaut vom gemeinsamen Erbauer — dieselbe Quelle wie die Gutschein-Vorschau.
       const customsPayload = buildCustomsPayload();
-      const r = await apiFetch(`/api/jumingo/book`, {
-        // 150 s: die serverseitige /book-Kette spricht den Provider mehrfach
-        // (Rates + PUT + cart/total + Order) mit Einzeltimeouts von in Summe
-        // deutlich über 100 s. Ein kürzeres Clientlimit würde eine noch
-        // laufende, gültige Buchung als Fehler anzeigen. KEIN automatischer
-        // Retry — ein Timeout heißt hier „Ausgang unbekannt" (mapBookThrownError).
-        method: "POST", auth: true, timeoutMs: 150000,
-        body: JSON.stringify({
-          // Der CE-Sendungshandle — die Providerreferenz löst der Server selbst auf.
-          ceShipmentId:    bookingData?.ceShipmentId,
-          // Die providerneutrale Angebotskennung. SIE bestimmt serverseitig, ueber wen
-          // gebucht wird — der Server schlaegt Provider und Tarif dazu selbst nach. Sie
-          // sagt fuer sich genommen nichts aus: kein Provider, kein Preis, kein Tarif.
-          //
-          // `tariffId`/`shipperTariffId` bleiben unveraendert daneben stehen. Sie WAEHLEN
-          // nichts mehr aus, sie stimmen nur zu: der Server vergleicht sie gegen seinen
-          // eigenen Datensatz und lehnt bei Abweichung ab. Fehlt die Kennung (ein Angebot
-          // aus einem aelteren Bundle), laeuft alles exakt wie bisher.
-          offerId:         tariff?.offerId,
-          tariffId:        tariff?.id,
-          shipperTariffId: tariff?.shipper_tariff_id,
-          // F3: Bei bewusst bestätigter Preisänderung (nur none-Pfad) den neuen
-          // Serverpreis als price_final senden — sonst der ursprüngliche
-          // Tarifpreis. Der Versicherungspfad nutzt weiterhin tariff.finalPrice
-          // (Drift-Gate dort ist confirmedTotalGross, unverändert).
-          price_final:     (!isInsured && confirmedFinalPriceRef.current != null)
-                             ? confirmedFinalPriceRef.current
-                             : tariff?.finalPrice,
-          sender:          buildParty("s"),
-          recipient:       buildParty("r"),
-          weight:          bookingData?.form?.weight,
-          // `content` bleibt unveränderter Teil des /book-Payloads. Das wirkungs-
-          // lose Eingabefeld wurde aus „Sendungsdetails" entfernt; der State
-          // `form.content` bleibt bewusst intern bestehen (Default "") und dient
-          // weiterhin als Fallback der Versicherungs-Inhaltsbeschreibung
-          // (contentDescription). Kein neu erzeugter content-Wert in diesem Slice.
-          //
-          // AUSNAHME seit TG-7: verlangt das Angebot die vorab erhobenen Angaben, wird
-          // das Feld GAR NICHT gesendet — dort liest der Server es nicht als Beschreibung,
-          // sondern als Behauptung über die eingefrorene Inhaltsangabe. Die Regel und ihre
-          // Begründung stehen in utils/shipmentDeclarations.mjs, nicht hier.
-          ...bookingContentPayload(form.content, noetigeAdressangaben),
-          // Optionale Referenznummer nur senden, wenn die Option aktiv ist UND
-          // nach trim ein Wert vorliegt → leerer Fall lässt den bestehenden
-          // Payload unverändert. Der Schalter ist damit die einzige Stelle, an
-          // der ein noch im Formular liegender Wert wirksam wird.
-          ...(referenceEnabled && form.reference.trim() ? { referenceNumber: form.reference.trim() } : {}),
-          // Optionale Zusatzempfänger — nur bei aktiver Option und befülltem Feld.
-          // Gesendet wird die Adresse selbst, NICHT der Schalterzustand: eine
-          // vorhandene Adresse IST die Aktivierung (so der Backendvertrag).
-          ...buildShipmentEmailPayload({
-            trackingEmailEnabled, trackingEmail,
-            labelTrackingEmailEnabled: effectiveLabelTrackingEmailEnabled, labelTrackingEmail,
+      // EINE Anfrage. Erneut gesendet wird sie nur, wenn der Server nachweislich nichts beauftragt hat, weil gerade
+      // kein Buchungsplatz frei war — Regel, Grenzen und Begründung: utils/bookingQueue.mjs.
+      const sendeBuchung = async () => {
+        const r = await apiFetch(`/api/jumingo/book`, {
+          // 150 s: die serverseitige /book-Kette spricht den Provider mehrfach
+          // (Rates + PUT + cart/total + Order) mit Einzeltimeouts von in Summe
+          // deutlich über 100 s. Ein kürzeres Clientlimit würde eine noch
+          // laufende, gültige Buchung als Fehler anzeigen. Nach einem Timeout wird
+          // NIE erneut gesendet — er heißt hier „Ausgang unbekannt" (mapBookThrownError).
+          method: "POST", auth: true, timeoutMs: 150000,
+          body: JSON.stringify({
+            // Der CE-Sendungshandle — die Providerreferenz löst der Server selbst auf.
+            ceShipmentId:    bookingData?.ceShipmentId,
+            // Die providerneutrale Angebotskennung. SIE bestimmt serverseitig, ueber wen
+            // gebucht wird — der Server schlaegt Provider und Tarif dazu selbst nach. Sie
+            // sagt fuer sich genommen nichts aus: kein Provider, kein Preis, kein Tarif.
+            //
+            // `tariffId`/`shipperTariffId` bleiben unveraendert daneben stehen. Sie WAEHLEN
+            // nichts mehr aus, sie stimmen nur zu: der Server vergleicht sie gegen seinen
+            // eigenen Datensatz und lehnt bei Abweichung ab. Fehlt die Kennung (ein Angebot
+            // aus einem aelteren Bundle), laeuft alles exakt wie bisher.
+            offerId:         tariff?.offerId,
+            tariffId:        tariff?.id,
+            shipperTariffId: tariff?.shipper_tariff_id,
+            // F3: Bei bewusst bestätigter Preisänderung (nur none-Pfad) den neuen
+            // Serverpreis als price_final senden — sonst der ursprüngliche
+            // Tarifpreis. Der Versicherungspfad nutzt weiterhin tariff.finalPrice
+            // (Drift-Gate dort ist confirmedTotalGross, unverändert).
+            price_final:     (!isInsured && confirmedFinalPriceRef.current != null)
+                               ? confirmedFinalPriceRef.current
+                               : tariff?.finalPrice,
+            sender:          buildParty("s"),
+            recipient:       buildParty("r"),
+            weight:          bookingData?.form?.weight,
+            // `content` bleibt unveränderter Teil des /book-Payloads. Das wirkungs-
+            // lose Eingabefeld wurde aus „Sendungsdetails" entfernt; der State
+            // `form.content` bleibt bewusst intern bestehen (Default "") und dient
+            // weiterhin als Fallback der Versicherungs-Inhaltsbeschreibung
+            // (contentDescription). Kein neu erzeugter content-Wert in diesem Slice.
+            //
+            // AUSNAHME seit TG-7: verlangt das Angebot die vorab erhobenen Angaben, wird
+            // das Feld GAR NICHT gesendet — dort liest der Server es nicht als Beschreibung,
+            // sondern als Behauptung über die eingefrorene Inhaltsangabe. Die Regel und ihre
+            // Begründung stehen in utils/shipmentDeclarations.mjs, nicht hier.
+            ...bookingContentPayload(form.content, noetigeAdressangaben),
+            // Optionale Referenznummer nur senden, wenn die Option aktiv ist UND
+            // nach trim ein Wert vorliegt → leerer Fall lässt den bestehenden
+            // Payload unverändert. Der Schalter ist damit die einzige Stelle, an
+            // der ein noch im Formular liegender Wert wirksam wird.
+            ...(referenceEnabled && form.reference.trim() ? { referenceNumber: form.reference.trim() } : {}),
+            // Optionale Zusatzempfänger — nur bei aktiver Option und befülltem Feld.
+            // Gesendet wird die Adresse selbst, NICHT der Schalterzustand: eine
+            // vorhandene Adresse IST die Aktivierung (so der Backendvertrag).
+            ...buildShipmentEmailPayload({
+              trackingEmailEnabled, trackingEmail,
+              labelTrackingEmailEnabled: effectiveLabelTrackingEmailEnabled, labelTrackingEmail,
+            }),
+            // Eigene Lieferscheinnummer — nur wenn das Feld überhaupt sichtbar war und
+            // etwas darinsteht. Ein unsichtbarer Restwert wird nie mitgebucht. Der Wert
+            // geht ausschließlich in die lokale Sendung, nie an den Provider.
+            ...(showExternalDeliveryNote && externalDeliveryNoteNumber.trim()
+              ? { externalDeliveryNoteNumber: externalDeliveryNoteNumber.trim() } : {}),
+            // Labeldruckformat — reiner Fulfillment-Parameter ohne Preis-/Drift-Einfluss.
+            // TG22 Paket B: NUR, wenn dieses Angebot eine Formatwahl anbietet und der Wert eine
+            // seiner Optionen ist (utils/labelFormatOptions.mjs). Sonst fehlt das Feld ganz.
+            ...labelFormatBookPayload(tariff, labelFormat),
+            ...(gezeigtesAbholfenster ? { pickupWindow: gezeigtesAbholfenster } : {}),
+            // Gutschein: NUR der Code, und nur wenn er serverseitig bestätigt wurde. Es werden
+            // ausdrücklich KEINE Beträge, Prozentwerte oder Rabatthöhen mitgesendet — der Server
+            // ignorierte sie ohnehin und prüft den Gutschein unmittelbar vor der Bestellung
+            // erneut vollständig gegen den Provider. Der Code ist ein Wunsch, keine Zusage.
+            ...(voucherApplied && voucher.code ? { voucherCode: voucher.code } : {}),
+            // Legal-Buchungsschranke: NUR bei aktiver Schranke entstehen hier Felder — der
+            // gesehene Setschlüssel und die beiden Bestätigungen. Ist die Schranke aus (Standard),
+            // bleibt das Objekt leer und der Payload exakt der bisherige. Gesendet wird weder ein
+            // Zeitpunkt noch eine Dokument-ID: beides bestimmt der Server.
+            ...legalBookingPayload(legalContext, { agbAccepted, prohibitedGoodsAccepted }),
+            // TG22 Residential: für ein Angebot mit Art der Lieferadresse der Preisstand (Pflicht) und die
+            // gebundene Wahl als reiner Konsistenzwächter — nie ein Wert aus dem Sendungsformular. Steht
+            // VOR der Absicherung: deren bestätigter Preisstand aus der Neubepreisung gilt dann.
+            ...residentialBookPayload(tariff),
+            // TG124: der serverseitig zu bindende Abgabe-Paketshop — nur bei Bedarf + gültiger Auswahl.
+            ...dropoffParcelShopBookPayload(tariff, selectedDropoffShop, dropoffSupportsShopSearch),
+            ...insurancePayload,
+            ...customsPayload,
           }),
-          // Eigene Lieferscheinnummer — nur wenn das Feld überhaupt sichtbar war und
-          // etwas darinsteht. Ein unsichtbarer Restwert wird nie mitgebucht. Der Wert
-          // geht ausschließlich in die lokale Sendung, nie an den Provider.
-          ...(showExternalDeliveryNote && externalDeliveryNoteNumber.trim()
-            ? { externalDeliveryNoteNumber: externalDeliveryNoteNumber.trim() } : {}),
-          // Labeldruckformat — reiner Fulfillment-Parameter ohne Preis-/Drift-Einfluss.
-          // TG22 Paket B: NUR, wenn dieses Angebot eine Formatwahl anbietet und der Wert eine
-          // seiner Optionen ist (utils/labelFormatOptions.mjs). Sonst fehlt das Feld ganz.
-          ...labelFormatBookPayload(tariff, labelFormat),
-          // Gutschein: NUR der Code, und nur wenn er serverseitig bestätigt wurde. Es werden
-          // ausdrücklich KEINE Beträge, Prozentwerte oder Rabatthöhen mitgesendet — der Server
-          // ignorierte sie ohnehin und prüft den Gutschein unmittelbar vor der Bestellung
-          // erneut vollständig gegen den Provider. Der Code ist ein Wunsch, keine Zusage.
-          ...(voucherApplied && voucher.code ? { voucherCode: voucher.code } : {}),
-          // Legal-Buchungsschranke: NUR bei aktiver Schranke entstehen hier Felder — der
-          // gesehene Setschlüssel und die beiden Bestätigungen. Ist die Schranke aus (Standard),
-          // bleibt das Objekt leer und der Payload exakt der bisherige. Gesendet wird weder ein
-          // Zeitpunkt noch eine Dokument-ID: beides bestimmt der Server.
-          ...legalBookingPayload(legalContext, { agbAccepted, prohibitedGoodsAccepted }),
-          // TG22 Residential: für ein Angebot mit Art der Lieferadresse der Preisstand (Pflicht) und die
-          // gebundene Wahl als reiner Konsistenzwächter — nie ein Wert aus dem Sendungsformular. Steht
-          // VOR der Absicherung: deren bestätigter Preisstand aus der Neubepreisung gilt dann.
-          ...residentialBookPayload(tariff),
-          // TG124: der serverseitig zu bindende Abgabe-Paketshop — nur bei Bedarf + gültiger Auswahl.
-          ...dropoffParcelShopBookPayload(tariff, selectedDropoffShop, dropoffSupportsShopSearch),
-          ...insurancePayload,
-          ...customsPayload,
-        }),
+        });
+        // Body defensiv lesen: leerer Body oder eine HTML-Fehlerseite (Proxy/502)
+        // warf hier früher einen rohen JSON-Parserfehler bis ins Kundenbanner.
+        let d = null;
+        try { d = await r.json(); } catch { d = null; }
+        return { r, d };
+      };
+      const { r, d, ende } = await bucheSobaldPlatzFrei(sendeBuchung, {
+        steuerung: warteRef.current,
+        onPhase: (phase) => setWartet(phase === "wartet"),
+        online: () => navigator.onLine !== false,
+        nochDa: () => window.location.pathname === startadresse,
       });
-      // Body defensiv lesen: leerer Body oder eine HTML-Fehlerseite (Proxy/502)
-      // warf hier früher einen rohen JSON-Parserfehler bis ins Kundenbanner.
-      let d = null;
-      try { d = await r.json(); } catch { d = null; }
+      setWartet(false); setWartenEndet(false);
+      if (ende === "verlassen") return;
+      if (ende === "beendet" || ende === "ohneVerbindung") {
+        setError(ende === "beendet" ? BOOK_FEHLER.WARTEN_BEENDET : BOOK_FEHLER.KEINE_VERBINDUNG);
+        setLoading(false);
+        return;
+      }
       // Serverseitiger Zollrechnungs-Guard (stabile Codes, statusunabhängig). Zurück
       // zum Customs-/Übersichtsschritt, Felder markieren, KEIN Auto-Retry/-Upload/
       // -Delete/-Book. Bei DOCUMENT_REQUIRED/MODE_CONFLICT genau EIN kontrollierter GET.
@@ -1788,6 +1846,7 @@ export default function BookingPage() {
       // Netzabbruch/Timeout: kein „Failed to fetch" mehr im Banner.
       // TG22 Paket B: ein Zeitlimit oder Verbindungsabbruch der FINALEN Buchung sagt nicht, ob
       // bestellt wurde. Offener Ausgang: der Bestellknopf wird ersetzt, nie „erneut versuchen".
+      setWartet(false); setWartenEndet(false);
       setConflict(mapBookThrownError(e).message);
     }
     setLoading(false);
@@ -2088,6 +2147,9 @@ export default function BookingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [residentialRequired, step, resStatus]);
   useEffect(() => () => { if (resAbort.current) resAbort.current.abort(); }, []);
+  // Steht die Seite noch? Ein Speichern, das erst nach dem Verlassen antwortet, darf nicht hierher zurückspringen.
+  const seiteOffen = useRef(true);
+  useEffect(() => { seiteOffen.current = true; return () => { seiteOffen.current = false; }; }, []);
 
   const residentialView = residentialModuleView({
     status: resStatus, options: resOptions, boundValue: resBoundValue, pendingValue: resPendingValue,
@@ -2113,17 +2175,29 @@ export default function BookingPage() {
   // buchen"). Schlägt das Zurücksetzen fehl, bleibt der Dialog offen: der alte
   // Wunsch bliebe sonst gespeichert und würde beim nächsten /book erneut 409 → das
   // ist fail-closed und wird als Fehler im Dialog gemeldet.
+  //
+  // Mit dem Wunsch wechseln auch die Grenzen des Angebots auf dieser Seite: Zusammenfassung und nächste Buchung nennen
+  // das NEUE Fenster. Blieben die alten Grenzen stehen, zeigte die Seite ein Fenster, das es nicht mehr gibt.
   const acceptNewPickupWindow = async () => {
     const sid = bookingData?.ceShipmentId;
+    const { availableFrom, availableUntil, minimumMinutes, adjustable } = pickupWindowChanged;
+    const startadresse = window.location.pathname;
     setPickupResetError("");
     setPickupResetting(true);
     try {
       if (sid) {
-        const r = await saveDraftPickupWindow({ ceShipmentId: sid, pickupTimeFrom: null, pickupTimeUntil: null });
-        if (r.status === 401 || r.status === 403) { setPickupResetting(false); return; } // zentraler Auth-Redirect
-        if (!r.ok) { setPickupResetting(false); setPickupResetError("Das Zeitfenster konnte nicht zurückgesetzt werden. Bitte erneut versuchen."); return; }
+        waehlePickupWindow(null);
+        const gespeichert = await pickupSaver.sofort();
+        // Die Adresse wechselt sofort, die Seite steht aber noch, bis die nächste geladen ist: beides zählt als verlassen.
+        if (!seiteOffen.current || window.location.pathname !== startadresse) return;
+        const status = pickupSaver.letzterStatus;
+        if (!gespeichert && (status === 401 || status === 403)) { setPickupResetting(false); return; } // zentraler Auth-Redirect
+        if (!gespeichert) { setPickupResetting(false); setPickupResetError("Das Zeitfenster konnte nicht zurückgesetzt werden. Bitte erneut versuchen."); return; }
       }
-      setPickupWindow(null);
+      uebernimmGebundenesAngebot({
+        ...tariff, pickupTimeFrom: availableFrom, pickupTimeUntil: availableUntil,
+        pickupWindowAdjustable: adjustable === true, pickupWindowMinMinutes: minimumMinutes,
+      });
       setPickupWindowChanged(null);
       setPickupResetting(false);
     } catch {
@@ -2215,7 +2289,7 @@ export default function BookingPage() {
     // (mit Reload-Hinweis) sichtbar ist. Ein laufender Ladevorgang ist kurz und wird
     // hier nicht blockiert — der finale Buchungs-Guard fängt beide Fälle ohnehin ab.
     if (tariff?.serviceType === "pickup" && pickupHydration.error) {
-      setError("Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie die Seite neu, bevor Sie fortfahren.");
+      setError("Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie es erneut, bevor Sie fortfahren.");
       return;
     }
     // Zusatzempfänger: eine aktivierte Option braucht eine gültige Adresse. Der
@@ -2362,10 +2436,11 @@ export default function BookingPage() {
             {tariff.serviceType === "pickup" && (
               <PickupWindowModule
                 tariff={tariff}
-                ceShipmentId={bookingData?.ceShipmentId}
                 value={pickupWindow}
-                onChange={setPickupWindow}
-                onHydrationChange={setPickupHydration}
+                onChange={waehlePickupWindow}
+                hydration={pickupHydration}
+                onReload={() => { setError(""); ladePickupErneut(); }}
+                saveState={pickupSaveState}
               />
             )}
 
@@ -2658,10 +2733,16 @@ export default function BookingPage() {
                   inventoryNotice={inventoryNotice}
                   onNavigateInventory={(ziel) => navigate(`/dashboard?page=${ziel}`)}
                   loading={loading}
+                  wartet={wartet}
+                  wartenEndet={wartenEndet}
+                  onWartenBeenden={beendeWarten}
                   agbAccepted={agbAccepted}
                   prohibitedGoodsAccepted={prohibitedGoodsAccepted}
                   insuranceBlocksBooking={insuranceBlocksBooking}
                   pickupBlocksBooking={pickupHydrationBlocks}
+                  pickupLoading={pickupHydrationBlocks && pickupHydration.loading}
+                  pickupLoadError={pickupHydrationBlocks && pickupHydration.error}
+                  onReloadPickup={ladePickupErneut}
                   dropoffShopBlocksBooking={dropoffShopBlocks}
                   voucherChecking={voucherChecking}
                   legalBlocksBooking={legalBlocksBooking}
@@ -2828,8 +2909,7 @@ export default function BookingPage() {
           >
             <h2 id="pickup-drift-title" className="price-drift-title">Abholzeitfenster geändert</h2>
             <p id="pickup-drift-desc" className="price-drift-desc">
-              Das verfügbare Abholzeitfenster hat sich seit Ihrer Auswahl geändert. Ihr zuvor
-              gewähltes Fenster ist nicht mehr verfügbar.
+              Das bisher angezeigte Abholzeitfenster ist nicht mehr verfügbar. Es wurde nichts gebucht.
             </p>
 
             {/* Ohne neues Fenster (der Tarif nennt keines mehr) steht hier keine erfundene Zeit — nur der Satz darunter. */}
@@ -2847,7 +2927,7 @@ export default function BookingPage() {
               <p className="price-drift-desc">Dieses Zeitfenster ist fest vorgegeben und kann nicht eingeengt werden.</p>
             )}
             {Number.isFinite(pickupWindowChanged.minimumMinutes) && pickupWindowChanged.minimumMinutes > 0 && (
-              <p className="price-drift-desc">Mindestdauer des Fensters: {formatDuration(pickupWindowChanged.minimumMinutes)}.</p>
+              <p className="price-drift-desc">Mindestdauer des Fensters: {formatDuration(pickupWindowChanged.minimumMinutes)}</p>
             )}
 
             {pickupResetError && <div className="alert alert-error mb-16">{pickupResetError}</div>}
@@ -2861,14 +2941,17 @@ export default function BookingPage() {
               >
                 Angebote neu berechnen
               </button>
-              <button
-                type="button"
-                className="btn btn-primary price-drift-btn"
-                onClick={acceptNewPickupWindow}
-                disabled={pickupResetting}
-              >
-                {pickupResetting ? <><span className="spinner" /> Wird übernommen…</> : "Neues Zeitfenster übernehmen"}
-              </button>
+              {/* Ohne neue Zeiten gibt es nichts zu übernehmen — dann bleibt nur die Neuberechnung. */}
+              {pickupWindowChanged.availableFrom && pickupWindowChanged.availableUntil && (
+                <button
+                  type="button"
+                  className="btn btn-primary price-drift-btn"
+                  onClick={acceptNewPickupWindow}
+                  disabled={pickupResetting}
+                >
+                  {pickupResetting ? <><span className="spinner" /> Wird übernommen…</> : "Neues Zeitfenster übernehmen"}
+                </button>
+              )}
             </div>
           </div>
         </div>

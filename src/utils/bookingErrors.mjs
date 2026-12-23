@@ -185,16 +185,43 @@ export const BOOK_FEHLER = {
   // Neuberechnung repariert ihn nicht, ein späterer Versuch derselben Buchung schon; der Bestellknopf bleibt,
   // und nichts wird automatisch wiederholt. Gilt ausschließlich für DIESEN Code — ein 503 ohne Code bleibt ein
   // offener Ausgang.
-  // ─── Zulassungsgrenze (Lastanalyse 2026-11-23, B-05): `503 BOOKING_CAPACITY_REACHED` ───────────────
-  // Der Server nimmt nur eine begrenzte Zahl gleichzeitiger Buchungen an. Ist die Grenze erreicht, weist er die
-  // Anfrage SOFORT ab — vor Buchungsbudget, Sperre, Buchungsversuch und jedem Anbieterkontakt. Es ist also
-  // nachweislich nichts beauftragt; dieselbe Buchung trägt wenige Sekunden später. Der Bestellknopf bleibt, und
-  // nichts wird automatisch wiederholt — der zweite Versuch ist ein bewusster Klick. Gilt ausschließlich für
-  // DIESEN Code: ein 503 ohne Code bleibt ein offener Ausgang.
+  // ─── Kein Buchungsplatz frei (Lastanalyse 2026-11-23, B-05): `503 BOOKING_CAPACITY_REACHED` ───────────────
+  // Der Server führt nur eine begrenzte Zahl Buchungen gleichzeitig aus. Ist kein Platz frei, antwortet er SOFORT —
+  // vor Sperre, Buchungsversuch und jedem Anbieterkontakt. Es ist also nachweislich nichts beauftragt. Die Buchungsseite
+  // wartet dann und sendet dieselbe Buchung selbst erneut (utils/bookingQueue.mjs, seit 2026-12-23); diese beiden Texte
+  // erscheinen erst, wenn das Warten endet: nach einer Stunde, nach einem Ruhezustand des Geräts oder auf Wunsch des Kunden. Der Bestellknopf bleibt.
+  // Gilt ausschließlich für DIESEN Code: ein 503 ohne Code bleibt ein offener Ausgang.
   BUCHUNG_AUSLASTUNG: {
     title: "Gerade sehr viele Buchungen",
-    message: "Im Moment werden sehr viele Buchungen gleichzeitig verarbeitet. Es wurde nichts beauftragt und nichts berechnet. Bitte versuchen Sie es in wenigen Sekunden erneut.",
+    message: "Im Moment werden sehr viele Buchungen gleichzeitig verarbeitet. Es wurde nichts beauftragt und nichts berechnet. Bitte versuchen Sie es in wenigen Minuten erneut.",
     retryable: true,
+  },
+  WARTEN_BEENDET: {
+    title: "Warten beendet",
+    message: "Es wurde nichts beauftragt und nichts berechnet. Sie können die Buchung jederzeit erneut absenden.",
+    retryable: true,
+  },
+  // Das gewählte Abholzeitfenster ließ sich vor der Buchung nicht speichern (utils/pickupWindowSaver.mjs): die
+  // Buchungsanfrage ging gar nicht erst hinaus. Bewusst ohne „neu berechnen“: ob DIESE Sendung in einem anderen
+  // Fenster schon gebucht ist, weiß die Seite hier nicht — ein neues Angebot lüde zu einer zweiten ein.
+  ABHOLFENSTER_NICHT_GESPEICHERT: {
+    title: "Abholzeitfenster nicht gespeichert",
+    message: "Ihr Abholzeitfenster konnte nicht gespeichert werden. Die Buchung wurde deshalb nicht abgesendet. Bitte versuchen Sie es in einem Moment erneut.",
+    retryable: true,
+  },
+  // Der Browser meldet keine Verbindung: gesendet wurde nichts (utils/bookingQueue.mjs).
+  KEINE_VERBINDUNG: {
+    title: "Keine Internetverbindung",
+    message: "Es wurde nichts beauftragt und nichts berechnet. Bitte prüfen Sie Ihre Verbindung und senden Sie die Buchung danach erneut ab.",
+    retryable: true,
+  },
+  // Die Verbindung brach ab, NACHDEM der Server mindestens einmal „kein Platz, nichts gebucht“ gesagt hatte
+  // (utils/bookingQueue.mjs). Ob der letzte Versuch ihn noch erreicht hat, ist offen — „entgegengenommen“ wäre falsch.
+  // Unter „Sendungen“ erscheint eine angenommene Buchung erst nach der Preisprüfung: eine leere Liste ist kein Freibrief.
+  WARTEN_UNTERBROCHEN: {
+    title: "Verbindung unterbrochen",
+    message: "Die Verbindung wurde unterbrochen, während Ihre Buchung auf einen freien Platz wartete. Möglicherweise wurde sie noch angenommen und wird gerade ausgeführt. Bitte senden Sie die Buchung vorerst NICHT erneut ab, auch nicht über ein neues Angebot — es könnte sonst eine zweite Sendung entstehen. Eine angenommene Buchung finden Sie nach einigen Minuten unter „Sendungen“.",
+    retryable: false,
   },
   BUCHUNG_DERZEIT_NICHT_MOEGLICH: {
     title: "Buchung derzeit nicht möglich",
@@ -259,7 +286,8 @@ const SAME_DAY_FEHLER_JE_ART = Object.freeze({
 //   COLLECTION_DATE_MISSING         409     nichts beauftragt          neu berechnen
 //   COLLECTION_SLOT_REQUIRED        409     nichts beauftragt          neu berechnen  (TG110 GLS Portal)
 //   LABEL_FORMAT_NOT_SUPPORTED      400     nichts beauftragt          neu berechnen
-// Beide tragen mit derselben Angebotskennung nicht: ohne Abholtag gibt es keinen Auftrag, und
+//   INVALID_PICKUP_WINDOW           400     nichts beauftragt          neu berechnen
+// Sie tragen mit derselben Angebotskennung nicht: ohne Abholtag gibt es keinen Auftrag, und
 // ein Format, das dieses Angebot nicht kennt, entsteht nur aus einem veralteten Angebotsstand.
 //
 // ─── Buchungssicherheit: OFFER_ALREADY_USED ist KEIN „nichts beauftragt" ────────────
@@ -283,7 +311,7 @@ const SAME_DAY_FEHLER_JE_ART = Object.freeze({
 //
 // ─── TG-Abschluss (2026-10-12): drei weitere „nichts beauftragt"-Antworten ───────────
 //   LEGAL_DOCUMENTS_NOT_CONFIGURED  503     nichts beauftragt          später erneut (diese Tabelle)
-//   BOOKING_CAPACITY_REACHED        503     nichts beauftragt          gleich erneut (Zulassungsgrenze, 2026-11-24)
+//   BOOKING_CAPACITY_REACHED        503     nichts beauftragt          wartet und sendet selbst erneut (bookingQueue)
 //   INSUFFICIENT_STOCK u. a.        409     nichts beauftragt (Lager)  Bestand/Auftrag prüfen, neu berechnen
 //                                                                      (`lagerkonfliktBeimBuchen`)
 //   PRICE_INPUTS_MISSING            400     nichts beauftragt          Art der Lieferadresse neu wählen oder
@@ -314,6 +342,8 @@ const BOOK_CODE_FEHLER = {
   // nichts beauftragt, und dieselbe Angebotskennung traegt ohne gueltigen Abholtag nicht — neu berechnen.
   COLLECTION_SLOT_REQUIRED:       "NEU_BERECHNEN",
   LABEL_FORMAT_NOT_SUPPORTED:     "NEU_BERECHNEN",
+  // 400: das angezeigte Abholzeitfenster ist für den Server unlesbar — nichts beauftragt, das Angebot trägt es nicht.
+  INVALID_PICKUP_WINDOW:          "NEU_BERECHNEN",
   // TG22 Residential — PRICE_INPUTS_REQUIRED: die Lieferadresse ist nicht gebunden; die Seite führt
   // zurück an die Auswahl. PRICE_INPUTS_NOT_SUPPORTED: das Angebot kennt die Angabe nicht (mehr).
   PRICE_INPUTS_REQUIRED:          "PREISANGABE_FEHLT",
@@ -323,7 +353,7 @@ const BOOK_CODE_FEHLER = {
   [SAME_DAY_COLLECTION_UNAVAILABLE_CODE]: "ABHOLUNG_HEUTE_NICHT_PRUEFBAR",
   // 503, nichts beauftragt (Legal-Prüfung vor jedem Providerkontakt) — später erneut, kein offener Ausgang.
   LEGAL_DOCUMENTS_NOT_CONFIGURED: "BUCHUNG_DERZEIT_NICHT_MOEGLICH",
-  // 503, nichts beauftragt (Zulassungsgrenze VOR jedem Seiteneffekt) — gleich erneut, kein offener Ausgang.
+  // 503, nichts beauftragt (kein Platz frei, VOR jedem Seiteneffekt) — erneut möglich, kein offener Ausgang.
   BOOKING_CAPACITY_REACHED:       "BUCHUNG_AUSLASTUNG",
 };
 
@@ -527,7 +557,9 @@ export function mapBookUnreadableSuccess() {
 // Geworfene Fehler der finalen Buchung (Zeitlimit, Netzabbruch, Abbruch). Ob die Bestellung
 // zustande kam, ist clientseitig nicht feststellbar: die Anfrage kann den Server erreicht
 // haben. TG22 Paket B: deshalb in JEDEM Fall der offene Ausgang — nie „erneut versuchen".
-export function mapBookThrownError(_e) {
+// Nach einer Wartezeit auf einen freien Platz sagt der Text genau das — ebenfalls ohne neuen Versuch.
+export function mapBookThrownError(e) {
+  if (e?.nachWarten === true) return BOOK_FEHLER.WARTEN_UNTERBROCHEN;
   return BOOK_FEHLER.PRUEFUNG_LAEUFT;
 }
 

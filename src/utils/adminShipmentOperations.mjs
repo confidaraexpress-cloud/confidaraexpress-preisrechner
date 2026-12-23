@@ -350,13 +350,13 @@ export function reconciliationNotices(ops) {
       to: `/admin/reconciliation/${r.attemptId}`,
     });
   } else if (r.bookingWithoutOpenAttempt) {
-    // Gesperrt ohne offenen Versuch: der Beginn des Buchungsaufrufs ist unbekannt.
-    // Nie automatisch freigeben — das Runbook entscheidet.
+    // Gesperrt ohne offenen Versuch: ob eine Freigabe zulässig ist, prüft der Server in der
+    // Buchungsklärung („Gesperrte Sendungen“) — hier steht nur der Weg dorthin.
     out.push({
       kind: "booking_without_open_attempt",
       tone: "warning",
-      text: "Die Sendung ist gesperrt, ohne offenen Buchungsversuch — der Beginn des Buchungsaufrufs ist unbekannt. Nichts freigeben; nach Runbook prüfen.",
-      to: null,
+      text: "Die Sendung ist gesperrt, ohne offenen Buchungsversuch. Ob sie freigegeben werden kann, steht unter „Gesperrte Sendungen“.",
+      to: "/admin/reconciliation",
     });
   }
   if (ops.legacyWithoutAttempt) {

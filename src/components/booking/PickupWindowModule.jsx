@@ -1,6 +1,5 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState } from "react";
 import { isoDayDE } from "../../utils/formatters";
-import { getDraftPickupWindow, saveDraftPickupWindow } from "../../api/client";
 import {
   pickupTimeToMinutes as toMin,
   minutesToHHMM,
@@ -23,82 +22,36 @@ import { sameDayBookByText } from "../../utils/sameDayCollectionView.mjs";
 // Provider, keine ServiceID:
 //   • window_adjustable — „Gewünschter Abholtermin": Datum read-only plus ein frei anpassbares Von/Bis-Fenster
 //     INNERHALB der belegten Tarifgrenzen (pickupTimeFrom/Until) mit der Mindestdauer des Servers
-//     (pickupWindowMinMinutes, mindestens 120 Minuten). Beim Einstieg wird das gespeicherte Draftfenster HYDRIERT
-//     (GET, für GENAU dieses Angebot) — solange blockiert onHydrationChange die Buchung; ein Ladefehler ebenfalls.
-//     Auswahl wird auf dem Draft persistiert (POST, an dieses Angebot gebunden, fail-closed) und erst serverseitig
-//     im /book buchungswirksam. KEINE Uhrzeit an /shipment-rates.
+//     (pickupWindowMinMinutes, mindestens 120 Minuten). Der Abschnitt hält selbst KEINEN Stand: das Fenster kommt als
+//     `value` von der Buchungsseite (null = volles Fenster), jede Änderung geht sofort dorthin zurück. Laden, Speichern
+//     und die Buchungssperre dazu: hooks/usePickupWindow.js. KEINE Uhrzeit an /shipment-rates.
 //   • window_fixed — fester Zeitraum ohne Wahl (ein nicht verstellbarer JUMiNGO-Tarif, der Portalzeitraum).
 //   • ready_from — nur „Sendung bereit ab …": der Anbietervertrag kennt kein Ende, es entsteht keines.
 //   • date_only — nur der Abholtag; keine erfundene Uhrzeit.
 //   • none — Paketshopabgabe oder kein Abholtag: kein Abschnitt.
-// Ohne Wahl wird der Entwurf weder gelesen noch beschrieben, und eine noch im Seitenzustand liegende Auswahl
-// eines anderen Tarifs wird verworfen — sie darf weder die Buchung sperren noch eine Zusammenfassung verfälschen.
-// Zähler der Hydrierungsläufe über alle Instanzen des Abschnitts (siehe Hydrierung unten).
-let hydrierungsLauf = 0;
 
-export function PickupWindowModule({ tariff, ceShipmentId, value, onChange, onHydrationChange }) {
+/** Ladefehler des gespeicherten Fensters — in beiden Schritten derselbe Hinweis mit demselben Ausweg. */
+export function PickupLoadError({ onReload }) {
+  return (
+    <div className="booking-conflict-box mt-16 mb-16" role="alert" data-pickup-ladefehler>
+      <p className="booking-conflict-text">Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bis es geladen ist, kann nicht gebucht werden.</p>
+      <button type="button" className="btn btn-outline btn-full" onClick={onReload}>Abholzeitfenster erneut laden</button>
+    </div>
+  );
+}
+
+export function PickupWindowModule({ tariff, value, onChange, hydration, onReload, saveState = "idle" }) {
   const profil = pickupTimeProfileOf(tariff);
   const adjustable = profil.kind === PICKUP_PROFILE.ADJUSTABLE;
-  const offerId = typeof tariff?.offerId === "string" && tariff.offerId !== "" ? tariff.offerId : undefined;
   const boundFrom = adjustable ? toHHMM(profil.from) : "";
   const boundUntil = adjustable ? toHHMM(profil.until) : "";
   const bMin = toMin(boundFrom), bMax = toMin(boundUntil);
   const minDur = adjustable && Number.isFinite(profil.minMinutes) ? profil.minMinutes : 0;
-
-  const [from, setFrom] = useState(toHHMM(value?.from) || boundFrom);
-  const [until, setUntil] = useState(toHHMM(value?.until) || boundUntil);
+  const from = toHHMM(value?.from) || boundFrom;
+  const until = toHHMM(value?.until) || boundUntil;
   const [touched, setTouched] = useState(false);
-  const [hydrating, setHydrating] = useState(adjustable);
-  const [hydrateError, setHydrateError] = useState(false);
-  const [saveState, setSaveState] = useState("idle"); // idle|saving|saved|error
-  const timerRef = useRef(null);
-  const lastSentRef = useRef("");
-  const report = useRef(onHydrationChange);
-  report.current = onHydrationChange;
-  const change = useRef(onChange);
-  change.current = onChange;
-
-  // ── Hydrierung beim Einstieg: gespeichertes Draftfenster laden (nur adjustable) ──
-  // Blockiert die Buchung, bis geladen; Ladefehler blockiert ebenfalls (kein unbemerktes
-  // Buchen mit einem anderen als dem angezeigten Fenster). value (Eltern-State) hat Vorrang,
-  // wenn bereits gesetzt (Rückkehr auf Step 1 nach Schrittwechsel). Geladen wird der Wunsch
-  // FÜR DIESES ANGEBOT: einen Wunsch, der zu einem anderen Tarif gehört, meldet der Server als leer.
-  // Die Sperre lebt in der Buchungsseite, nicht hier: „Weiter" baut dieses Modul ab (Step 2), und
-  // eine danach eintreffende Antwort muss sie trotzdem lösen — sonst bliebe „Kostenpflichtig
-  // buchen" ohne Hinweis dauerhaft gesperrt. Verworfen wird nur die Antwort eines überholten
-  // Laufs, nie die nach dem Abbau. Überholt ist ein Lauf, sobald ein neuer beginnt — auch in einer
-  // neuen Instanz (Rückkehr auf Step 1), deshalb zählt `hydrierungsLauf` außerhalb der Komponente.
-  useEffect(() => {
-    const lauf = ++hydrierungsLauf;
-    const ueberholt = () => lauf !== hydrierungsLauf;
-    if (!adjustable) {
-      // Keine Wahl an diesem Angebot: nichts laden, nichts sperren — und keine fremde Auswahl stehen lassen.
-      report.current && report.current({ loading: false, error: false });
-      change.current && change.current(null);
-      return;
-    }
-    if (value && (value.from || value.until)) { setHydrating(false); report.current && report.current({ loading: false, error: false }); return; }
-    setHydrating(true); setHydrateError(false);
-    report.current && report.current({ loading: true, error: false });
-    getDraftPickupWindow(ceShipmentId, offerId)
-      .then(async (r) => {
-        if (ueberholt()) return;
-        if (r.status === 401 || r.status === 403) return; // zentraler Auth-Redirect
-        let d = null; try { d = await r.json(); } catch { d = null; }
-        if (ueberholt()) return;
-        if (r.ok && d && d.pickupTimeFrom && d.pickupTimeUntil) {
-          setFrom(toHHMM(d.pickupTimeFrom)); setUntil(toHHMM(d.pickupTimeUntil));
-          change.current && change.current({ from: toHHMM(d.pickupTimeFrom), until: toHHMM(d.pickupTimeUntil) });
-        } else if (r.ok) {
-          change.current && change.current(null); // NULL/NULL → volles Carrier-Fenster
-        } else {
-          setHydrateError(true); report.current && report.current({ loading: false, error: true }); setHydrating(false); return;
-        }
-        setHydrating(false); report.current && report.current({ loading: false, error: false });
-      })
-      .catch(() => { if (ueberholt()) return; setHydrateError(true); setHydrating(false); report.current && report.current({ loading: false, error: true }); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adjustable, ceShipmentId, offerId]);
+  const hydrating = hydration?.loading === true;
+  const hydrateError = hydration?.error === true;
 
   // Validierung + „volles Fenster"-Erkennung aus der geteilten Quelle der Wahrheit
   // (pickupWindowClient.mjs) — identisch zu den Tests, kein Mirror-Drift.
@@ -111,43 +64,27 @@ export function PickupWindowModule({ tariff, ceShipmentId, value, onChange, onHy
   // Beide Griffe halten jederzeit Carriergrenzen UND Mindestdauer ein — die
   // zentralen Clamp-Helfer sind die einzige Interaktions-Wahrheit (keine
   // Duplikat-Logik). from/until bleiben HH:mm-Strings; der Slider rechnet nur in
-  // Minuten und schreibt via minutesToHHMM zurück (verträgt Off-Raster-Draftwerte).
+  // Minuten und meldet via minutesToHHMM zurück (verträgt Off-Raster-Draftwerte).
+  // Das volle Fenster ist keine Einschränkung und geht als null hinaus.
   const SLIDER_STEP = 15;
   const selMin = toMin(from), selMax = toMin(until);
   const gap = pickupSliderGap(minDur, SLIDER_STEP);
   const fromPct = rangePercent(selMin, bMin, bMax);
   const untilPct = rangePercent(selMax, bMin, bMax);
+  const melde = (von, bis) => {
+    setTouched(true);
+    onChange(isFullCarrierWindow({ from: von, until: bis, boundFrom, boundUntil }) ? null : { from: von, until: bis });
+  };
   const onFromRange = (e) => {
     const v = clampPickupFrom(Number(e.target.value), selMax, bMin, gap);
     if (v == null) return;
-    setTouched(true); setFrom(minutesToHHMM(v));
+    melde(minutesToHHMM(v), until);
   };
   const onUntilRange = (e) => {
     const v = clampPickupUntil(Number(e.target.value), selMin, bMax, gap);
     if (v == null) return;
-    setTouched(true); setUntil(minutesToHHMM(v));
+    melde(from, minutesToHHMM(v));
   };
-
-  // ── Debounced-Persistenz NUR nach echter Nutzeränderung (nicht bei Hydrierung) ──
-  useEffect(() => {
-    if (!adjustable || !ceShipmentId || !touched || !valid || hydrating) return;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      const resolved = isFull ? null : { from, until };
-      const pickupTimeFrom = resolved ? resolved.from : null;
-      const pickupTimeUntil = resolved ? resolved.until : null;
-      const key = `${pickupTimeFrom}|${pickupTimeUntil}`;
-      if (key === lastSentRef.current) return;
-      lastSentRef.current = key;
-      change.current && change.current(resolved);
-      setSaveState("saving");
-      saveDraftPickupWindow({ ceShipmentId, offerId, pickupTimeFrom, pickupTimeUntil })
-        .then((r) => setSaveState(r && r.ok ? "saved" : "error"))
-        .catch(() => setSaveState("error"));
-    }, 600);
-    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, until, touched, valid, isFull, adjustable, ceShipmentId, offerId, hydrating]);
 
   if (profil.kind === PICKUP_PROFILE.NONE) return null;
   if (adjustable && (bMin == null || bMax == null)) return null;
@@ -200,9 +137,7 @@ export function PickupWindowModule({ tariff, ceShipmentId, value, onChange, onHy
         )}
 
         {adjustable && (hydrateError ? (
-          <div className="alert alert-error mt-12" role="alert">
-            Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie die Seite neu — eine Buchung ist bis dahin blockiert.
-          </div>
+          <PickupLoadError onReload={onReload} />
         ) : hydrating ? (
           <div className="text-sm text-muted mt-12"><span className="spinner spinner-dark" /> Abholzeitfenster wird geladen…</div>
         ) : (
@@ -240,14 +175,14 @@ export function PickupWindowModule({ tariff, ceShipmentId, value, onChange, onHy
             </p>
 
             {!valid && (
-              <div className="alert alert-error mt-12" role="alert">
+              <div className="alert alert-error mt-16" role="alert">
                 {belowMin
                   ? `Das Abholfenster muss mindestens ${fmtDur(minDur)} umfassen.`
                   : `Bitte eine Zeit zwischen ${boundFrom} und ${boundUntil} Uhr wählen (Beginn muss vor Ende liegen).`}
               </div>
             )}
-            {valid && touched && saveState === "error" && (
-              <div className="alert alert-error mt-12" role="alert">Speichern des Abholfensters fehlgeschlagen. Bitte erneut versuchen.</div>
+            {valid && saveState === "error" && (
+              <div className="alert alert-error mt-16" role="alert">Ihr Abholzeitfenster konnte nicht gespeichert werden. Beim Buchen wird es erneut versucht; ohne Speicherung wird nicht gebucht.</div>
             )}
             {valid && touched && !isFull && saveState === "saved" && (
               <p className="text-sm mt-8 pw-saved">Abholfenster gespeichert</p>

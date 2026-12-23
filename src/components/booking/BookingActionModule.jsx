@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { canSubmitBooking } from "../../utils/bookingGate";
 import { PREISAENDERUNG_ANSEHEN, PREISAENDERUNG_NEU_BERECHNEN } from "../../utils/priceChangeView.mjs";
 import { LAGERKONFLIKT_ZIEL_TEXT } from "../../utils/bookingErrors.mjs";
@@ -28,6 +28,20 @@ export function BookingActionModule({
   const bookingAllowed = canSubmitBooking({ agbAccepted, prohibitedGoodsAccepted, loading, insuranceBlocksBooking, pickupBlocksBooking, dropoffShopBlocksBooking })
     && voucherChecking !== true
     && legalBlocksBooking !== true;
+  // „Nicht weiter warten“ verschwindet mit der Wartefläche. Wer ihn per Tastatur ausgelöst hat, steht danach wieder auf dem
+  // Bestellknopf statt am Seitenanfang.
+  const bestellknopf = useRef(null);
+  const fokusZurueck = useRef(false);
+  useEffect(() => {
+    if (loading || !fokusZurueck.current) return;
+    fokusZurueck.current = false;
+    bestellknopf.current?.focus({ preventScroll: true });
+  }, [loading]);
+  const wartenBeenden = () => {
+    if (wartenEndet) return;
+    fokusZurueck.current = true;
+    onWartenBeenden();
+  };
   // Steht statt des Bestellknopfs eine Ersatzfläche (nichts beauftragt oder Ausgang offen), entfällt der Satz
   // über die Bestätigung nach der Buchung: neben „Die Buchung wurde nicht durchgeführt“ widerspräche er
   // (Audit, Zustände). Dieselbe Reihenfolge wie die Kette unten.
@@ -175,7 +189,7 @@ export function BookingActionModule({
           </button>
         </div>
       ) : (
-        <button className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
+        <button ref={bestellknopf} className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
           {loading
             ? <><span className="spinner" /> {wartet ? WARTEN_TEXT.knopf : "Sendung wird gebucht…"}</>
             : "Kostenpflichtig buchen"}
@@ -186,7 +200,7 @@ export function BookingActionModule({
         {wartet && (
           <>
             <p className="booking-conflict-text">{WARTEN_TEXT.hinweis}</p>
-            <button type="button" className="btn btn-outline btn-full" onClick={onWartenBeenden} disabled={wartenEndet}>
+            <button type="button" className="btn btn-outline btn-full" onClick={wartenBeenden} aria-disabled={wartenEndet || undefined}>
               {wartenEndet ? WARTEN_TEXT.endet : WARTEN_TEXT.beenden}
             </button>
           </>

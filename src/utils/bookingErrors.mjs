@@ -201,6 +201,13 @@ export const BOOK_FEHLER = {
     message: "Es wurde nichts beauftragt und nichts berechnet. Sie können die Buchung jederzeit erneut absenden.",
     retryable: true,
   },
+  // Die Verbindung brach ab, NACHDEM der Server mindestens einmal „kein Platz, nichts gebucht“ gesagt hatte
+  // (utils/bookingQueue.mjs). Ob der letzte Versuch ihn noch erreicht hat, ist offen — „entgegengenommen“ wäre falsch.
+  WARTEN_UNTERBROCHEN: {
+    title: "Verbindung unterbrochen",
+    message: "Die Verbindung wurde unterbrochen, während Ihre Buchung auf einen freien Platz wartete. Ob sie noch angenommen wurde, steht nicht fest. Bitte prüfen Sie zuerst unter „Sendungen“, ob die Buchung dort erscheint, bevor Sie erneut buchen.",
+    retryable: false,
+  },
   BUCHUNG_DERZEIT_NICHT_MOEGLICH: {
     title: "Buchung derzeit nicht möglich",
     message: "Die Vertragsunterlagen sind derzeit nicht abrufbar, deshalb ist die Buchung gerade nicht möglich. Es wurde nichts beauftragt und nichts berechnet. Bitte versuchen Sie es später erneut.",
@@ -532,7 +539,9 @@ export function mapBookUnreadableSuccess() {
 // Geworfene Fehler der finalen Buchung (Zeitlimit, Netzabbruch, Abbruch). Ob die Bestellung
 // zustande kam, ist clientseitig nicht feststellbar: die Anfrage kann den Server erreicht
 // haben. TG22 Paket B: deshalb in JEDEM Fall der offene Ausgang — nie „erneut versuchen".
-export function mapBookThrownError(_e) {
+// Nach einer Wartezeit auf einen freien Platz sagt der Text genau das — ebenfalls ohne neuen Versuch.
+export function mapBookThrownError(e) {
+  if (e?.nachWarten === true) return BOOK_FEHLER.WARTEN_UNTERBROCHEN;
   return BOOK_FEHLER.PRUEFUNG_LAEUFT;
 }
 

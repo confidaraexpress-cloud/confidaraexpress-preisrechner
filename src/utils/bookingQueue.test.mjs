@@ -3,15 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { BOOK_FEHLER, mapBookThrownError } from "./bookingErrors.mjs";
 import {
-  bucheSobaldPlatzFrei, istKeinPlatzFrei, KEIN_PLATZ_CODE, pauseMs, wartesteuerung, WARTEN_HOECHSTENS_MS, WARTEN_TEXT,
+  ANGENOMMEN_NACH_MS, bucheSobaldPlatzFrei, istKeinPlatzFrei, KEIN_PLATZ_CODE, pauseMs, wartesteuerung, WARTEN_HOECHSTENS_MS, WARTEN_TEXT,
 } from "./bookingQueue.mjs";
 
 const VOLL = { r: { status: 503 }, d: { code: KEIN_PLATZ_CODE, retryAfterSeconds: 5 } };
 const GEBUCHT = { r: { status: 201, ok: true }, d: { id: 1 } };
 
 /** Steuerung ohne echte Wartezeit; `inPause(n)` läuft in der n-ten Pause, `dauer(ms, n)` lässt die Uhr weiterlaufen. */
-function aufbau({ antworten, inPause = () => {}, uhrSprung = (ms) => ms }) {
+function aufbau({ antworten, inPause = () => {}, uhrSprung = (ms) => ms, online, nochDa }) {
   const steuerung = wartesteuerung();
   const z = { aufrufe: 0, pausen: [], phasen: [], jetzt: 0, steuerung };
   const schnell = {
@@ -23,7 +24,7 @@ function aufbau({ antworten, inPause = () => {}, uhrSprung = (ms) => ms }) {
     if (typeof a === "function") return a(z);
     if (a instanceof Error) throw a;
     return a;
-  }, { steuerung: schnell, onPhase: (p) => z.phasen.push(p), jetzt: () => z.jetzt, zufall: () => 0.5 });
+  }, { steuerung: schnell, onPhase: (p) => z.phasen.push(p), jetzt: () => z.jetzt, zufall: () => 0.5, ...(online && { online: () => online(z) }), ...(nochDa && { nochDa: () => nochDa(z) }) });
   return z;
 }
 
@@ -54,12 +55,39 @@ test("Q2 — jede andere Antwort beendet sofort: genau EINE Anfrage", async () =
   }
 });
 
-test("Q3 — Zeitlimit und Verbindungsabbruch gehen unverändert an die Seite, auch nach einer Wartezeit", async () => {
+test("Q3 — Zeitlimit und Verbindungsabbruch gehen an die Seite, auch nach einer Wartezeit", async () => {
   for (const antworten of [[new Error("timeout")], [VOLL, new Error("timeout")]]) {
     const z = aufbau({ antworten });
     await assert.rejects(z.lauf(), /timeout/);
     assert.equal(z.aufrufe, antworten.length, "nach dem Abbruch wird nie erneut gesendet");
   }
+});
+
+test("Q3b — bricht die Verbindung NACH einer Wartezeit ab, sagt die Seite das — nicht „entgegengenommen“; ohne Wartezeit bleibt alles wie bisher", async () => {
+  const vorher = await aufbau({ antworten: [new Error("timeout")] }).lauf().catch((e) => e);
+  assert.equal(vorher.nachWarten, undefined);
+  assert.equal(mapBookThrownError(vorher), BOOK_FEHLER.PRUEFUNG_LAEUFT);
+  const danach = await aufbau({ antworten: [VOLL, new TypeError("Failed to fetch")] }).lauf().catch((e) => e);
+  assert.equal(danach.cause.message, "Failed to fetch");
+  assert.equal(mapBookThrownError(danach), BOOK_FEHLER.WARTEN_UNTERBROCHEN);
+  assert.match(BOOK_FEHLER.WARTEN_UNTERBROCHEN.message, /steht nicht fest.*zuerst unter „Sendungen“/);
+  assert.doesNotMatch(BOOK_FEHLER.WARTEN_UNTERBROCHEN.message, /entgegengenommen|nichts beauftragt/);
+  assert.equal(BOOK_FEHLER.WARTEN_UNTERBROCHEN.retryable, false);
+});
+
+test("Q3c — ohne Verbindung wird nicht gesendet, sondern weiter gewartet; Abbruch und Obergrenze gelten auch dann", async () => {
+  const z = aufbau({ antworten: [VOLL, GEBUCHT], online: (s) => s.pausen.length >= 4 });
+  const e = await z.lauf();
+  assert.deepEqual([z.aufrufe, z.pausen.length, e.ende, e.d], [2, 4, null, { id: 1 }]);
+  const beendet = aufbau({ antworten: [VOLL, GEBUCHT], online: () => false, inPause: (n, s) => { if (n === 3) s.beenden(); } });
+  assert.deepEqual([(await beendet.lauf()).ende, beendet.aufrufe], ["beendet", 1]);
+  const nie = aufbau({ antworten: [VOLL, GEBUCHT], online: () => false });
+  assert.deepEqual([(await nie.lauf()).ende, nie.aufrufe], ["abgelaufen", 1]);
+});
+
+test("Q3d — hat der Kunde die Buchungsseite verlassen, wird nichts mehr gesendet, auch wenn sie noch im Dokument steht", async () => {
+  const z = aufbau({ antworten: [VOLL, GEBUCHT], nochDa: () => false });
+  assert.deepEqual([(await z.lauf()).ende, z.aufrufe], ["beendet", 1]);
 });
 
 test("Q4 — „Nicht weiter warten“ und Verlassen in der Pause: kein weiterer Aufruf", async () => {
@@ -114,6 +142,9 @@ test("Q9 — Verdrahtung: Verlassen und geänderte Angaben beenden das Warten; d
   assert.match(seite, /warteRef\.current\?\.beenden\(\); \},\n\s*\[agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile\]\);/);
   assert.match(seite, /if \(ende === "verlassen"\) return;/);
   assert.match(seite, /if \(ende === "beendet"\) \{\s*setError\(BOOK_FEHLER\.WARTEN_BEENDET\);/);
+  assert.match(seite, /online: \(\) => navigator\.onLine !== false,\s*nochDa: \(\) => window\.location\.pathname === startadresse,/);
+  // Vor der Zulassung liegen Netz und Anmeldung (bis zu 5 s im Andrang): „wird gebucht“ steht erst danach fest.
+  assert.ok(ANGENOMMEN_NACH_MS > 5000);
   // Während des Wartens kann gerade eine Anfrage laufen — „nichts beauftragt“ wäre in diesem Moment nicht belegt.
   assert.doesNotMatch(Object.values(WARTEN_TEXT).join(" "), /nichts beauftragt|nichts berechnet|BOOKING_|Anbieter|Server/i);
 });

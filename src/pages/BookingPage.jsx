@@ -1428,9 +1428,12 @@ export default function BookingPage() {
         return { r, d };
       };
       warteRef.current = wartesteuerung();
+      const startadresse = window.location.pathname;
       const { r, d, ende } = await bucheSobaldPlatzFrei(sendeBuchung, {
         steuerung: warteRef.current,
         onPhase: (phase) => setWartet(phase === "wartet"),
+        online: () => navigator.onLine !== false,
+        nochDa: () => window.location.pathname === startadresse,
       });
       setWartet(false); setWartenEndet(false);
       if (ende === "verlassen") return;

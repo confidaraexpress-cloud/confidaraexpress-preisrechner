@@ -10,6 +10,7 @@
 //   E5b 503 BOOKING_CAPACITY_REACHED (kein Buchungsplatz frei): die Seite wartet und sendet DIESELBE Buchung selbst erneut,
 //       bis ein Platz frei ist; genau eine Buchung, danach der Erfolgsbildschirm
 //   E5c „Nicht weiter warten“, eine zurückgenommene Bestätigung und das Verlassen der Seite: kein weiterer Aufruf
+//   E5e ohne Verbindung wird nicht gesendet; ein Abbruch nach dem Warten heißt nicht „entgegengenommen“
 //   E5d nach dem Warten gilt jede andere Antwort wie sonst: 503 ohne Code bleibt ein offener Ausgang ohne neuen Versuch
 //   E5  503 LEGAL_DOCUMENTS_NOT_CONFIGURED: „Buchung derzeit nicht möglich", nichts beauftragt, Bestellknopf bleibt,
 //       keine Klärung, kein automatisches Wiederholen — für beide Angebotsarten
@@ -396,7 +397,7 @@ test("E5c — „Nicht weiter warten“, eine zurückgenommene Bestätigung und 
     await zurBuchungsseite(page, JM);
     await bucheEinmal(page, p);
     await warteflaeche(page).waitFor({ state: "visible", timeout: 10000 });
-    if (weg === "knopf") await knopf(page, "Nicht weiter warten").click();
+    if (weg === "knopf") { await knopf(page, "Nicht weiter warten").focus(); await page.keyboard.press("Enter"); }
     if (weg === "bestaetigung") await page.getByRole("checkbox").nth(0).uncheck();
     if (weg === "verlassen") await page.evaluate(() => { window.history.pushState({}, "", "/dashboard?page=shipments"); window.dispatchEvent(new PopStateEvent("popstate")); });
     if (weg === "verlassen") {
@@ -407,6 +408,7 @@ test("E5c — „Nicht weiter warten“, eine zurückgenommene Bestätigung und 
       assert.equal(await warteflaeche(page).count(), 0, weg);
       assert.equal(await buchenKnopf(page).count(), 1, weg);
       assert.equal(await buchenKnopf(page).isEnabled(), weg === "knopf", weg);
+      if (weg === "knopf") assert.equal(await buchenKnopf(page).evaluate((k) => k === document.activeElement), true, "der Tastaturfokus ging mit der Wartefläche verloren");
     }
     const bei = p.book.length;
     await kurz(4800); // länger als die längste Pause (3 s + 40 %)
@@ -427,6 +429,30 @@ test("E5d — nach dem Warten bleibt eine 503 OHNE Code ein offener Ausgang: kei
   await kurz(2000);
   assert.equal(p.book.length, 2, "nach einem unklaren Ausgang wurde erneut gesendet");
   assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+test("E5e — Verbindung weg während des Wartens: offline wird nichts gesendet; bricht eine Anfrage ab, sagt die Seite genau das", async () => {
+  const { page, fehler } = await neueSeite();
+  const p = await setup(page, { buchung: () => KEIN_PLATZ });
+  await zurBuchungsseite(page, JM);
+  await bucheEinmal(page, p);
+  await warteflaeche(page).waitFor({ state: "visible", timeout: 10000 });
+  await page.context().setOffline(true);
+  await kurz(300); // eine gerade laufende Anfrage auslaufen lassen
+  const bei = p.book.length;
+  await kurz(3500);
+  assert.equal(p.book.length, bei, "ohne Verbindung wurde gesendet");
+  assert.equal(await warteflaeche(page).count(), 1, "ohne Verbindung wartet die Buchung weiter");
+  await page.route("**/api/jumingo/book", (r) => r.abort("connectionreset"));
+  await page.context().setOffline(false);
+  await knopf(page, "Zu meinen Sendungen").waitFor({ state: "visible", timeout: 10000 });
+  const text = norm(await page.locator(".booking-conflict-text").first().textContent());
+  assert.match(text, /^Die Verbindung wurde unterbrochen, während Ihre Buchung auf einen freien Platz wartete\./);
+  assert.doesNotMatch(text, /entgegengenommen/);
+  assert.equal(await buchenKnopf(page).count(), 0);
+  assert.equal(p.book.length, bei);
+  assert.deepEqual(fehler.filter((f) => !/ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(String(f))), []);
   await page.close();
 });
 

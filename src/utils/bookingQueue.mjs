@@ -15,6 +15,11 @@
 // zehn Minuten wird nicht mehr gesendet, damit in einem vergessenen oder aufgeweckten Fenster keine Buchung entsteht,
 // mit der niemand mehr rechnet.
 //
+// OHNE VERBINDUNG WIRD NICHT GESENDET: Nach dem Aufwecken eines Geräts endet die Pause oft, bevor das WLAN steht. Der
+// Versuch scheiterte dann sofort — und ein geworfener Fehler heißt immer „Ausgang offen“. Solange der Browser keine
+// Verbindung meldet, wird deshalb weiter gewartet. Bricht eine Anfrage trotzdem ab, trägt der Fehler `nachWarten`: die
+// Seite sagt dann, was sie weiß (utils/bookingErrors.mjs, WARTEN_UNTERBROCHEN), und nicht „entgegengenommen“.
+//
 // Der zentrale API-Client bleibt ohne Wiederholung (api/client.js): Die Regel gilt nur für diesen einen Fall.
 
 export const KEIN_PLATZ_CODE = "BOOKING_CAPACITY_REACHED";
@@ -22,8 +27,12 @@ export const KEIN_PLATZ_CODE = "BOOKING_CAPACITY_REACHED";
 /** Länger wartet eine Buchung nicht auf einen Platz. */
 export const WARTEN_HOECHSTENS_MS = 10 * 60 * 1000;
 
-/** Ohne Platz antwortet der Server in Millisekunden. Läuft die Anfrage länger, ist sie angenommen und wird gebucht. */
-export const ANGENOMMEN_NACH_MS = 1500;
+/**
+ * So lange nach einem erneuten Senden bleibt die Warteanzeige stehen. Ohne Platz antwortet der Server sofort — vor der
+ * Zulassung liegen aber Netzlaufzeit und die Anmeldung, die im Andrang bis zu fünf Sekunden auf eine Datenbankverbindung
+ * wartet. Erst danach ist belegt, dass die Buchung angenommen ist und ausgeführt wird.
+ */
+export const ANGENOMMEN_NACH_MS = 8000;
 
 const PAUSE_VORGABE_S = 5;
 
@@ -61,31 +70,42 @@ export function wartesteuerung() {
  * Sendet die Buchung und wartet, solange kein Platz frei ist.
  *
  * `sende()` führt genau EINE Anfrage aus und liefert `{ r, d }` (Antwort und gelesener Inhalt); ein geworfener Fehler
- * geht unverändert an den Aufrufer. Ergebnis ist die letzte Antwort, dazu `ende`: null (regulär), "beendet",
+ * geht an den Aufrufer, nach einer Wartezeit mit dem Merkmal `nachWarten`. Ergebnis ist die letzte Antwort, dazu `ende`: null (regulär), "beendet",
  * "verlassen" oder "abgelaufen". In den drei letzten Fällen ist nachweislich nichts beauftragt.
- * `onPhase` meldet "wartet" (kein Platz) und "bucht" (Anfrage angenommen) für die Anzeige.
+ * `onPhase` meldet "wartet" (kein Platz) und "bucht" (Anfrage angenommen) für die Anzeige. `online` sagt, ob der Browser
+ * eine Verbindung hat; `nochDa`, ob der Kunde noch auf der Buchungsseite ist — die Adresse wechselt beim Verlassen
+ * sofort, die Seite selbst wird erst abgebaut, wenn die nächste geladen ist.
  */
-export async function bucheSobaldPlatzFrei(sende, { steuerung, onPhase = () => {}, jetzt = Date.now, zufall = Math.random } = {}) {
+export async function bucheSobaldPlatzFrei(sende, {
+  steuerung, onPhase = () => {}, jetzt = Date.now, zufall = Math.random, online = () => true, nochDa = () => true,
+} = {}) {
   const beginn = jetzt();
+  let gewartet = false;
   for (;;) {
-    const uhr = setTimeout(() => onPhase("bucht"), ANGENOMMEN_NACH_MS);
+    const uhr = gewartet ? setTimeout(() => onPhase("bucht"), ANGENOMMEN_NACH_MS) : null;
     let antwort;
-    try { antwort = await sende(); } finally { clearTimeout(uhr); }
+    try { antwort = await sende(); } catch (e) {
+      throw gewartet ? Object.assign(new Error(`Verbindung nach dem Warten abgebrochen: ${e?.message ?? e}`, { cause: e }), { nachWarten: true }) : e;
+    } finally { clearTimeout(uhr); }
     if (!istKeinPlatzFrei(antwort.r.status, antwort.d)) return { ...antwort, ende: null };
     if (steuerung.ende) return { ...antwort, ende: steuerung.ende };
     const pause = pauseMs(antwort.d, zufall);
     if (jetzt() - beginn + pause > WARTEN_HOECHSTENS_MS) return { ...antwort, ende: "abgelaufen" };
+    gewartet = true;
     onPhase("wartet");
-    await steuerung.pause(pause);
-    if (steuerung.ende) return { ...antwort, ende: steuerung.ende };
-    // Nach der Pause erneut messen: ein zugeklapptes Gerät hält die Uhr der Pause an, nicht die Zeit.
-    if (jetzt() - beginn > WARTEN_HOECHSTENS_MS) return { ...antwort, ende: "abgelaufen" };
+    do {
+      await steuerung.pause(pause);
+      if (steuerung.ende) return { ...antwort, ende: steuerung.ende };
+      if (!nochDa()) return { ...antwort, ende: "beendet" };
+      // Nach der Pause erneut messen: ein zugeklapptes Gerät hält die Uhr der Pause an, nicht die Zeit.
+      if (jetzt() - beginn > WARTEN_HOECHSTENS_MS) return { ...antwort, ende: "abgelaufen" };
+    } while (!online());
   }
 }
 
 export const WARTEN_TEXT = Object.freeze({
   knopf: "Wartet auf einen freien Platz…",
-  hinweis: "Gerade buchen sehr viele Kunden gleichzeitig. Ihre Buchung wird automatisch gesendet, sobald ein Platz frei ist. Bitte lassen Sie diese Seite geöffnet.",
+  hinweis: "Gerade ist kein Buchungsplatz frei. Ihre Buchung wird automatisch gesendet, sobald ein Platz frei ist. Bitte lassen Sie diese Seite geöffnet.",
   beenden: "Nicht weiter warten",
   endet: "Warten wird beendet…",
 });

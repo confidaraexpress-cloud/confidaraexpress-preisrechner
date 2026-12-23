@@ -356,9 +356,9 @@ test("8 — Pflichtschalter ohne Passkey: die Anmeldung führt auch mit Deep Lin
 });
 
 /* ── Warten auf den Passkey (Vorfall 2026-12-23) ─────────────────────────────────────────────────────────────────────
-   Eine Passwort-Manager-Erweiterung ersetzt navigator.credentials.get und hält die Anfrage in ihrem eigenen Fenster
-   fest. Die Attrappe antwortet nie und beachtet auch kein Abbruchsignal; die spätere Antwort lässt sich auslösen. */
-const erweiterungHaeltFest = () => {
+   Zwei Fälle: Die Bestätigung selbst bleibt aus (Fälle 9, 11, 12), oder eine Passwort-Manager-Erweiterung überdeckt
+   navigator.credentials (Fall 13). Diese Attrappe hier antwortet nie und beachtet auch kein Abbruchsignal; die spätere Antwort lässt sich auslösen. */
+const anfrageBleibtHaengen = () => {
   window.__anfragen = 0;
   CredentialsContainer.prototype.get = function () {
     window.__anfragen += 1;
@@ -397,9 +397,20 @@ async function bisZumPasskey(page, basis = BASE) {
   await page.getByRole("button", { name: "Mit Passkey bestätigen" }).waitFor({ state: "visible" });
 }
 
+/** Virtueller Authenticator des Browsers mit dem Passkey „pk-1“ für localhost. */
+async function virtuellerAuthenticator(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal",
+    hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const schluessel = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
+  await cdp.send("WebAuthn.addCredential", { authenticatorId, credential: { credentialId: Buffer.from("pk-1").toString("base64"),
+    isResidentCredential: false, rpId: "localhost", privateKey: schluessel, signCount: 0 } });
+}
+
 test("9 — Anmeldung, die Passkey-Anfrage bleibt hängen: Hinweis, Abbruch, neuer Versuch und Wiederherstellungscode gehen", async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await page.addInitScript(erweiterungHaeltFest);
+  await page.addInitScript(anfrageBleibtHaengen);
   const state = await anmeldungMitPasskey(page);
   await bisZumPasskey(page);
   const knopf = page.getByRole("button", { name: "Mit Passkey bestätigen" });
@@ -437,13 +448,7 @@ test("9 — Anmeldung, die Passkey-Anfrage bleibt hängen: Hinweis, Abbruch, neu
 
 test("10 — Anmeldung mit Passkey: ein echter (virtueller) Authenticator bestätigt, die Antwort geht mit dem Ticket an den Server", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal",
-    hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  const schluessel = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
-  await cdp.send("WebAuthn.addCredential", { authenticatorId, credential: { credentialId: Buffer.from("pk-1").toString("base64"),
-    isResidentCredential: false, rpId: "localhost", privateKey: schluessel, signCount: 0 } });
+  await virtuellerAuthenticator(page);
   const state = await anmeldungMitPasskey(page, { optionen: { ...OPTIONEN.options, rpId: "localhost" } });
   // Passkeys brauchen einen Hostnamen, keine IP-Adresse.
   await bisZumPasskey(page, `http://localhost:${PORT}`);
@@ -462,7 +467,7 @@ test("10 — Anmeldung mit Passkey: ein echter (virtueller) Authenticator bestä
 
 test("11 — Bestätigung kritischer Aktionen, die Passkey-Anfrage bleibt hängen: „Abbrechen“ und Escape gehen, die Aktion läuft nicht", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await page.addInitScript(erweiterungHaeltFest);
+  await page.addInitScript(anfrageBleibtHaengen);
   const state = await setup(page, { security: MIT_PASSKEY,
     regenerate: [428, { error: "Bestätigung erforderlich", code: "STEP_UP_REQUIRED" }] });
   await page.goto(`${BASE}/admin/sicherheit`, { waitUntil: "networkidle" });
@@ -489,7 +494,7 @@ test("11 — Bestätigung kritischer Aktionen, die Passkey-Anfrage bleibt hänge
 test("12 — nach fünf Minuten ohne Antwort: Anmeldung zurück zum Passwort, Einrichtung ohne abgelaufene Optionen; Abbruch behält den Fokus", async () => {
   // Ticket und Herausforderung gelten auf dem Server fünf Minuten; danach darf kein Versuch mehr mit ihnen starten.
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await page.addInitScript(erweiterungHaeltFest);
+  await page.addInitScript(anfrageBleibtHaengen);
   await page.clock.install();
   const state = await anmeldungMitPasskey(page);
   await bisZumPasskey(page);
@@ -521,5 +526,59 @@ test("12 — nach fünf Minuten ohne Antwort: Anmeldung zurück zum Passwort, Ei
   await seite.getByText("Es kam keine Bestätigung an.", { exact: false }).waitFor({ state: "visible" });
   assert.equal(await erneut.count(), 0, "mit abgelaufenen Optionen darf kein neuer Passkey entstehen");
   assert.equal(await weiterer.isEnabled(), true);
+  await seite.close();
+});
+
+test("13 — eine Erweiterung überdeckt navigator.credentials: Anmeldung, Bestätigung und Einrichtung erreichen trotzdem den Browser", async () => {
+  const ueberdecken = () => {
+    window.__erweiterung = 0;
+    const festhalten = () => { window.__erweiterung += 1; return new Promise(() => {}); };
+    navigator.credentials.get = festhalten;
+    navigator.credentials.create = festhalten;
+  };
+  const lokal = `http://localhost:${PORT}`;
+  const optionen = { ...OPTIONEN.options, rpId: "localhost" };
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(ueberdecken);
+  await virtuellerAuthenticator(page);
+  const anmeldung = await anmeldungMitPasskey(page, { optionen });
+  await bisZumPasskey(page, lokal);
+  assert.equal(await page.evaluate(() => ["get", "create"].every((n) => Object.hasOwn(navigator.credentials, n))), true, "die Überdeckung ist nicht aktiv");
+  await page.getByRole("button", { name: "Mit Passkey bestätigen" }).click();
+  await page.waitForURL((u) => u.pathname === "/admin");
+  assert.equal(anmeldung.passkey.length, 1);
+  assert.equal(await page.evaluate(() => window.__erweiterung), 0, "die Anmeldung ging an die Erweiterung");
+  await page.close();
+
+  const seite = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await seite.addInitScript(ueberdecken);
+  await virtuellerAuthenticator(seite);
+  const state = await setup(seite, { security: MIT_PASSKEY,
+    regenerate: [428, { error: "Bestätigung erforderlich", code: "STEP_UP_REQUIRED" }] });
+  const eingerichtet = [];
+  await seite.route("**/auth/step-up/options", (route) => { state.stepUpOptions += 1; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ options: optionen }) }); });
+  await seite.route("**/auth/passkeys/registration/**", (route) => {
+    if (route.request().url().endsWith("/verify")) {
+      eingerichtet.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ passkey: { ...PASSKEY, id: 2 } }) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ options: { challenge: "ZTJl",
+      rp: { id: "localhost", name: "ConfidaraExpress" }, user: { id: "AQID", name: "a", displayName: "a" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }] } }) });
+  });
+  await seite.goto(`${lokal}/admin/sicherheit`, { waitUntil: "networkidle" });
+  const geprueft = seite.waitForRequest((r) => r.url().endsWith("/auth/step-up/verify") && r.method() === "POST");
+  await seite.locator("#adm-codes-erneuern").click();
+  await seite.locator("#adm-codes-bestaetigen").click();
+  await seite.locator("#adm-stepup-bestaetigen").click();
+  assert.equal((await geprueft).postDataJSON().response.id, "cGstMQ");
+  assert.equal(await seite.evaluate(() => window.__erweiterung), 0, "die Bestätigung ging an die Erweiterung");
+  await seite.goto(`${lokal}/admin/sicherheit`, { waitUntil: "networkidle" });
+  const angelegt = seite.waitForRequest((r) => r.url().endsWith("/auth/passkeys/registration/verify") && r.method() === "POST");
+  await seite.locator("#adm-passkey-weiterer").click();
+  await angelegt;
+  await seite.waitForTimeout(100);
+  assert.equal(eingerichtet.length, 1);
+  assert.equal(await seite.evaluate(() => window.__erweiterung), 0, "die Einrichtung ging an die Erweiterung");
   await seite.close();
 });

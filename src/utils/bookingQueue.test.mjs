@@ -70,19 +70,26 @@ test("Q3b — bricht die Verbindung NACH einer Wartezeit ab, sagt die Seite das 
   const danach = await aufbau({ antworten: [VOLL, new TypeError("Failed to fetch")] }).lauf().catch((e) => e);
   assert.equal(danach.cause.message, "Failed to fetch");
   assert.equal(mapBookThrownError(danach), BOOK_FEHLER.WARTEN_UNTERBROCHEN);
-  assert.match(BOOK_FEHLER.WARTEN_UNTERBROCHEN.message, /steht nicht fest.*zuerst unter „Sendungen“/);
+  assert.match(BOOK_FEHLER.WARTEN_UNTERBROCHEN.message, /NICHT erneut ab, auch nicht über ein neues Angebot/);
   assert.doesNotMatch(BOOK_FEHLER.WARTEN_UNTERBROCHEN.message, /entgegengenommen|nichts beauftragt/);
+  // Lief die erneute Anfrage länger, war sie angenommen: es gilt der übliche Text (Zeitlimit nach 150 s).
+  for (const [ms, soll] of [[ANGENOMMEN_NACH_MS - 1, "WARTEN_UNTERBROCHEN"], [ANGENOMMEN_NACH_MS, "PRUEFUNG_LAEUFT"], [150000, "PRUEFUNG_LAEUFT"]]) {
+    const e = await aufbau({ antworten: [VOLL, (s) => { s.jetzt += ms; throw new Error("timeout"); }] }).lauf().catch((x) => x);
+    assert.equal(mapBookThrownError(e), BOOK_FEHLER[soll], `Abbruch nach ${ms} ms`);
+  }
   assert.equal(BOOK_FEHLER.WARTEN_UNTERBROCHEN.retryable, false);
 });
 
 test("Q3c — ohne Verbindung wird nicht gesendet, sondern weiter gewartet; Abbruch und Obergrenze gelten auch dann", async () => {
-  const z = aufbau({ antworten: [VOLL, GEBUCHT], online: (s) => s.pausen.length >= 4 });
+  const z = aufbau({ antworten: [VOLL, GEBUCHT], online: (s) => s.pausen.length === 0 || s.pausen.length >= 4 });
   const e = await z.lauf();
   assert.deepEqual([z.aufrufe, z.pausen.length, e.ende, e.d], [2, 4, null, { id: 1 }]);
-  const beendet = aufbau({ antworten: [VOLL, GEBUCHT], online: () => false, inPause: (n, s) => { if (n === 3) s.beenden(); } });
+  const beendet = aufbau({ antworten: [VOLL, GEBUCHT], online: (s) => s.pausen.length === 0, inPause: (n, s) => { if (n === 3) s.beenden(); } });
   assert.deepEqual([(await beendet.lauf()).ende, beendet.aufrufe], ["beendet", 1]);
-  const nie = aufbau({ antworten: [VOLL, GEBUCHT], online: () => false });
-  assert.deepEqual([(await nie.lauf()).ende, nie.aufrufe], ["abgelaufen", 1]);
+  const nieWieder = aufbau({ antworten: [VOLL, GEBUCHT], online: (s) => s.pausen.length === 0 });
+  assert.deepEqual([(await nieWieder.lauf()).ende, nieWieder.aufrufe], ["ohneVerbindung", 1]);
+  const vonAnfang = aufbau({ antworten: [GEBUCHT], online: () => false });
+  assert.deepEqual([(await vonAnfang.lauf()).ende, vonAnfang.aufrufe], ["ohneVerbindung", 0], "offline geht auch die erste Anfrage nicht hinaus");
 });
 
 test("Q3d — hat der Kunde die Buchungsseite verlassen, wird nichts mehr gesendet, auch wenn sie noch im Dokument steht", async () => {
@@ -141,7 +148,7 @@ test("Q9 — Verdrahtung: Verlassen und geänderte Angaben beenden das Warten; d
   assert.match(seite, /useEffect\(\(\) => \(\) => \{ warteRef\.current\?\.verlassen\(\); \}, \[\]\);/);
   assert.match(seite, /warteRef\.current\?\.beenden\(\); \},\n\s*\[agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile\]\);/);
   assert.match(seite, /if \(ende === "verlassen"\) return;/);
-  assert.match(seite, /if \(ende === "beendet"\) \{\s*setError\(BOOK_FEHLER\.WARTEN_BEENDET\);/);
+  assert.match(seite, /if \(ende === "beendet" \|\| ende === "ohneVerbindung"\) \{\s*setError\(ende === "beendet" \? BOOK_FEHLER\.WARTEN_BEENDET : BOOK_FEHLER\.KEINE_VERBINDUNG\);\s*setLoading\(false\);\s*return;/);
   assert.match(seite, /online: \(\) => navigator\.onLine !== false,\s*nochDa: \(\) => window\.location\.pathname === startadresse,/);
   // Vor der Zulassung liegen Netz und Anmeldung (bis zu 5 s im Andrang): „wird gebucht“ steht erst danach fest.
   assert.ok(ANGENOMMEN_NACH_MS > 5000);

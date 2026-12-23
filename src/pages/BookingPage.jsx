@@ -1437,8 +1437,8 @@ export default function BookingPage() {
       });
       setWartet(false); setWartenEndet(false);
       if (ende === "verlassen") return;
-      if (ende === "beendet") {
-        setError(BOOK_FEHLER.WARTEN_BEENDET);
+      if (ende === "beendet" || ende === "ohneVerbindung") {
+        setError(ende === "beendet" ? BOOK_FEHLER.WARTEN_BEENDET : BOOK_FEHLER.KEINE_VERBINDUNG);
         setLoading(false);
         return;
       }

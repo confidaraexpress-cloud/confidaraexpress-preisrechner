@@ -201,11 +201,18 @@ export const BOOK_FEHLER = {
     message: "Es wurde nichts beauftragt und nichts berechnet. Sie können die Buchung jederzeit erneut absenden.",
     retryable: true,
   },
+  // Der Browser meldet keine Verbindung: gesendet wurde nichts (utils/bookingQueue.mjs).
+  KEINE_VERBINDUNG: {
+    title: "Keine Internetverbindung",
+    message: "Es wurde nichts beauftragt und nichts berechnet. Bitte prüfen Sie Ihre Verbindung und senden Sie die Buchung danach erneut ab.",
+    retryable: true,
+  },
   // Die Verbindung brach ab, NACHDEM der Server mindestens einmal „kein Platz, nichts gebucht“ gesagt hatte
   // (utils/bookingQueue.mjs). Ob der letzte Versuch ihn noch erreicht hat, ist offen — „entgegengenommen“ wäre falsch.
+  // Unter „Sendungen“ erscheint eine angenommene Buchung erst nach der Preisprüfung: eine leere Liste ist kein Freibrief.
   WARTEN_UNTERBROCHEN: {
     title: "Verbindung unterbrochen",
-    message: "Die Verbindung wurde unterbrochen, während Ihre Buchung auf einen freien Platz wartete. Ob sie noch angenommen wurde, steht nicht fest. Bitte prüfen Sie zuerst unter „Sendungen“, ob die Buchung dort erscheint, bevor Sie erneut buchen.",
+    message: "Die Verbindung wurde unterbrochen, während Ihre Buchung auf einen freien Platz wartete. Möglicherweise wurde sie noch angenommen und wird gerade ausgeführt. Bitte senden Sie die Buchung vorerst NICHT erneut ab, auch nicht über ein neues Angebot — es könnte sonst eine zweite Sendung entstehen. Eine angenommene Buchung finden Sie nach einigen Minuten unter „Sendungen“.",
     retryable: false,
   },
   BUCHUNG_DERZEIT_NICHT_MOEGLICH: {

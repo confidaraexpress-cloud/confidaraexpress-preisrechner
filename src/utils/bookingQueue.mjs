@@ -17,8 +17,9 @@
 //
 // OHNE VERBINDUNG WIRD NICHT GESENDET: Nach dem Aufwecken eines Geräts endet die Pause oft, bevor das WLAN steht. Der
 // Versuch scheiterte dann sofort — und ein geworfener Fehler heißt immer „Ausgang offen“. Solange der Browser keine
-// Verbindung meldet, wird deshalb weiter gewartet. Bricht eine Anfrage trotzdem ab, trägt der Fehler `nachWarten`: die
-// Seite sagt dann, was sie weiß (utils/bookingErrors.mjs, WARTEN_UNTERBROCHEN), und nicht „entgegengenommen“.
+// Verbindung meldet, wird deshalb weiter gewartet, und die erste Anfrage geht gar nicht erst hinaus. Bricht eine erneute
+// Anfrage trotzdem früh ab, trägt der Fehler `nachWarten`: ob sie angenommen wurde, ist offen (utils/bookingErrors.mjs,
+// WARTEN_UNTERBROCHEN). Lief sie schon länger, war sie angenommen — dann gilt der übliche Text.
 //
 // Der zentrale API-Client bleibt ohne Wiederholung (api/client.js): Die Regel gilt nur für diesen einen Fall.
 
@@ -70,8 +71,8 @@ export function wartesteuerung() {
  * Sendet die Buchung und wartet, solange kein Platz frei ist.
  *
  * `sende()` führt genau EINE Anfrage aus und liefert `{ r, d }` (Antwort und gelesener Inhalt); ein geworfener Fehler
- * geht an den Aufrufer, nach einer Wartezeit mit dem Merkmal `nachWarten`. Ergebnis ist die letzte Antwort, dazu `ende`: null (regulär), "beendet",
- * "verlassen" oder "abgelaufen". In den drei letzten Fällen ist nachweislich nichts beauftragt.
+ * geht an den Aufrufer, bei frühem Abbruch nach einer Wartezeit mit dem Merkmal `nachWarten`. Ergebnis ist die letzte Antwort, dazu `ende`: null (regulär), "beendet",
+ * "verlassen", "abgelaufen" oder "ohneVerbindung". Außer bei null ist nachweislich nichts beauftragt.
  * `onPhase` meldet "wartet" (kein Platz) und "bucht" (Anfrage angenommen) für die Anzeige. `online` sagt, ob der Browser
  * eine Verbindung hat; `nochDa`, ob der Kunde noch auf der Buchungsseite ist — die Adresse wechselt beim Verlassen
  * sofort, die Seite selbst wird erst abgebaut, wenn die nächste geladen ist.
@@ -79,13 +80,15 @@ export function wartesteuerung() {
 export async function bucheSobaldPlatzFrei(sende, {
   steuerung, onPhase = () => {}, jetzt = Date.now, zufall = Math.random, online = () => true, nochDa = () => true,
 } = {}) {
+  if (!online()) return { r: null, d: null, ende: "ohneVerbindung" };
   const beginn = jetzt();
   let gewartet = false;
   for (;;) {
     const uhr = gewartet ? setTimeout(() => onPhase("bucht"), ANGENOMMEN_NACH_MS) : null;
+    const gesendet = jetzt();
     let antwort;
     try { antwort = await sende(); } catch (e) {
-      throw gewartet ? Object.assign(new Error(`Verbindung nach dem Warten abgebrochen: ${e?.message ?? e}`, { cause: e }), { nachWarten: true }) : e;
+      throw gewartet && jetzt() - gesendet < ANGENOMMEN_NACH_MS ? Object.assign(new Error(`Verbindung nach dem Warten abgebrochen: ${e?.message ?? e}`, { cause: e }), { nachWarten: true }) : e;
     } finally { clearTimeout(uhr); }
     if (!istKeinPlatzFrei(antwort.r.status, antwort.d)) return { ...antwort, ende: null };
     if (steuerung.ende) return { ...antwort, ende: steuerung.ende };
@@ -98,7 +101,7 @@ export async function bucheSobaldPlatzFrei(sende, {
       if (steuerung.ende) return { ...antwort, ende: steuerung.ende };
       if (!nochDa()) return { ...antwort, ende: "beendet" };
       // Nach der Pause erneut messen: ein zugeklapptes Gerät hält die Uhr der Pause an, nicht die Zeit.
-      if (jetzt() - beginn > WARTEN_HOECHSTENS_MS) return { ...antwort, ende: "abgelaufen" };
+      if (jetzt() - beginn > WARTEN_HOECHSTENS_MS) return { ...antwort, ende: online() ? "abgelaufen" : "ohneVerbindung" };
     } while (!online());
   }
 }

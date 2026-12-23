@@ -28,14 +28,14 @@ export function BookingActionModule({
   const bookingAllowed = canSubmitBooking({ agbAccepted, prohibitedGoodsAccepted, loading, insuranceBlocksBooking, pickupBlocksBooking, dropoffShopBlocksBooking })
     && voucherChecking !== true
     && legalBlocksBooking !== true;
-  // „Nicht weiter warten“ verschwindet mit der Wartefläche. Wer ihn per Tastatur ausgelöst hat, steht danach wieder auf dem
-  // Bestellknopf statt am Seitenanfang.
-  const bestellknopf = useRef(null);
+  // „Nicht weiter warten“ verschwindet mit der Wartefläche. Der Fokus geht danach auf die Meldung darüber — nie auf den
+  // Bestellknopf: eine gehaltene oder doppelt gedrückte Eingabetaste würde sonst kostenpflichtig buchen.
+  const meldung = useRef(null);
   const fokusZurueck = useRef(false);
   useEffect(() => {
     if (loading || !fokusZurueck.current) return;
     fokusZurueck.current = false;
-    bestellknopf.current?.focus({ preventScroll: true });
+    meldung.current?.focus({ preventScroll: true });
   }, [loading]);
   const wartenBeenden = () => {
     if (wartenEndet) return;
@@ -58,7 +58,7 @@ export function BookingActionModule({
           Beide Formen werden deshalb ausdruecklich behandelt. */}
       {error && (typeof error === "string"
         ? <div className="alert alert-error">{error}</div>
-        : <div className="alert alert-error" role="alert">
+        : <div ref={meldung} tabIndex={-1} className="alert alert-error" role="alert">
             {error.title ? <strong>{error.title}</strong> : null}
             {error.title && error.message ? " " : null}
             {error.message ? <span>{error.message}</span> : null}
@@ -189,7 +189,7 @@ export function BookingActionModule({
           </button>
         </div>
       ) : (
-        <button ref={bestellknopf} className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
+        <button className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
           {loading
             ? <><span className="spinner" /> {wartet ? WARTEN_TEXT.knopf : "Sendung wird gebucht…"}</>
             : "Kostenpflichtig buchen"}

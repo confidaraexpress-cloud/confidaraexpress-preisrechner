@@ -636,6 +636,8 @@
   border-radius: var(--ce-pr-radius-control);
   background: var(--ce-color-surface);
 }
+/* Warten auf einen freien Buchungsplatz ist kein gescheiterter Auftrag: Tonkante in der Hinweisfarbe. */
+[data-ce-bereich="kunde"] .booking-warte-box { border-left-color: var(--ce-color-status-info-fg); }
 
 /* ── Seitenwechsel im Kundenbereich ──
    Der Inhalt einer neuen Seite blendet in 180 ms ein: Bewegung als Antwort auf die Navigation, nur Deckkraft

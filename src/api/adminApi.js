@@ -418,17 +418,6 @@ export function setAdminUserBillingMode(userId, billingMode) {
   });
 }
 
-// GET/PUT /admin/users/:id/booking-limit — die Buchungsgrenze eines Kontos (Buchungen je Zeitfenster). Gesendet wird
-// nur eine ganze Zahl; Grenzen, Passkey-Bestätigung und Protokoll liegen beim Backend.
-export const getAdminUserBookingLimit = (userId) =>
-  apiFetch(`/admin/users/${encodeURIComponent(userId)}/booking-limit`, { auth: true });
-export function setAdminUserBookingLimit(userId, bookingLimit) {
-  if (!Number.isSafeInteger(bookingLimit)) return Promise.reject(new Error("invalid_booking_limit"));
-  return apiFetch(`/admin/users/${encodeURIComponent(userId)}/booking-limit`, {
-    method: "PUT", auth: true, body: JSON.stringify({ bookingLimit }),
-  });
-}
-
 // PUT /admin/users/:id/credit-limit — den Buchungsrahmen eines Kontos setzen (Paket F / Backend
 // Paket E). Gesendet wird AUSSCHLIESSLICH der Betrag in Euro brutto als Zahl; das Backend prüft
 // 0 … 1.000.000 mit zwei Nachkommastellen erneut, sperrt die Kontozeile und protokolliert

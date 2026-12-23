@@ -116,6 +116,7 @@ import {
   completedBookingNavState, hasCompletedBookingState, readCompletedBookingState, BOOKING_COMPLETION_TEXT,
 } from "../utils/bookingCompletionMarker.mjs";
 import { orderConfirmationNumberOf } from "../utils/businessNumbers.mjs";
+import { bucheSobaldPlatzFrei, wartesteuerung } from "../utils/bookingQueue.mjs";
 import { VatModeToggle } from "../components/offers/VatModeToggle";
 import { normalizeVatMode, VAT_TEXT } from "../utils/vatDisplayView.mjs";
 import { CopyableNumber } from "../components/ui/CopyableNumber";
@@ -220,6 +221,10 @@ export default function BookingPage() {
   const [pickupResetting, setPickupResetting] = useState(false);
   const [pickupResetError, setPickupResetError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Kein Buchungsplatz frei: die Buchung wartet und wird selbst erneut gesendet (utils/bookingQueue.mjs).
+  const [wartet, setWartet] = useState(false);
+  const [wartenEndet, setWartenEndet] = useState(false);
+  const warteRef = useRef(null);
   const [error, setError] = useState("");
   const [booking, setBooking] = useState(null);
   const [agbAccepted, setAgbAccepted] = useState(false);
@@ -1205,6 +1210,13 @@ export default function BookingPage() {
     return parts.filter(Boolean).join(", ");
   };
 
+  // Warten auf einen Buchungsplatz: Verlässt der Kunde die Seite, wird nichts mehr gesendet. Ändert er währenddessen eine
+  // Angabe oder nimmt eine Bestätigung zurück, endet das Warten — gesendet würde sonst der Stand von vor der Änderung.
+  useEffect(() => () => { warteRef.current?.verlassen(); }, []);
+  const beendeWarten = () => { setWartenEndet(true); warteRef.current?.beenden(); };
+  useEffect(() => { warteRef.current?.beenden(); },
+    [agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile]);
+
   const doBook = async (optionen) => {
     if (!agbAccepted) return;
     // TG22 Golden Offer Contract: eine offene Preisänderung sperrt die Buchung. Weiter bucht nur die
@@ -1323,93 +1335,110 @@ export default function BookingPage() {
       // der bestehende Payload unverändert (EU/DE ohne customsData).
       // Gebaut vom gemeinsamen Erbauer — dieselbe Quelle wie die Gutschein-Vorschau.
       const customsPayload = buildCustomsPayload();
-      const r = await apiFetch(`/api/jumingo/book`, {
-        // 150 s: die serverseitige /book-Kette spricht den Provider mehrfach
-        // (Rates + PUT + cart/total + Order) mit Einzeltimeouts von in Summe
-        // deutlich über 100 s. Ein kürzeres Clientlimit würde eine noch
-        // laufende, gültige Buchung als Fehler anzeigen. KEIN automatischer
-        // Retry — ein Timeout heißt hier „Ausgang unbekannt" (mapBookThrownError).
-        method: "POST", auth: true, timeoutMs: 150000,
-        body: JSON.stringify({
-          // Der CE-Sendungshandle — die Providerreferenz löst der Server selbst auf.
-          ceShipmentId:    bookingData?.ceShipmentId,
-          // Die providerneutrale Angebotskennung. SIE bestimmt serverseitig, ueber wen
-          // gebucht wird — der Server schlaegt Provider und Tarif dazu selbst nach. Sie
-          // sagt fuer sich genommen nichts aus: kein Provider, kein Preis, kein Tarif.
-          //
-          // `tariffId`/`shipperTariffId` bleiben unveraendert daneben stehen. Sie WAEHLEN
-          // nichts mehr aus, sie stimmen nur zu: der Server vergleicht sie gegen seinen
-          // eigenen Datensatz und lehnt bei Abweichung ab. Fehlt die Kennung (ein Angebot
-          // aus einem aelteren Bundle), laeuft alles exakt wie bisher.
-          offerId:         tariff?.offerId,
-          tariffId:        tariff?.id,
-          shipperTariffId: tariff?.shipper_tariff_id,
-          // F3: Bei bewusst bestätigter Preisänderung (nur none-Pfad) den neuen
-          // Serverpreis als price_final senden — sonst der ursprüngliche
-          // Tarifpreis. Der Versicherungspfad nutzt weiterhin tariff.finalPrice
-          // (Drift-Gate dort ist confirmedTotalGross, unverändert).
-          price_final:     (!isInsured && confirmedFinalPriceRef.current != null)
-                             ? confirmedFinalPriceRef.current
-                             : tariff?.finalPrice,
-          sender:          buildParty("s"),
-          recipient:       buildParty("r"),
-          weight:          bookingData?.form?.weight,
-          // `content` bleibt unveränderter Teil des /book-Payloads. Das wirkungs-
-          // lose Eingabefeld wurde aus „Sendungsdetails" entfernt; der State
-          // `form.content` bleibt bewusst intern bestehen (Default "") und dient
-          // weiterhin als Fallback der Versicherungs-Inhaltsbeschreibung
-          // (contentDescription). Kein neu erzeugter content-Wert in diesem Slice.
-          //
-          // AUSNAHME seit TG-7: verlangt das Angebot die vorab erhobenen Angaben, wird
-          // das Feld GAR NICHT gesendet — dort liest der Server es nicht als Beschreibung,
-          // sondern als Behauptung über die eingefrorene Inhaltsangabe. Die Regel und ihre
-          // Begründung stehen in utils/shipmentDeclarations.mjs, nicht hier.
-          ...bookingContentPayload(form.content, noetigeAdressangaben),
-          // Optionale Referenznummer nur senden, wenn die Option aktiv ist UND
-          // nach trim ein Wert vorliegt → leerer Fall lässt den bestehenden
-          // Payload unverändert. Der Schalter ist damit die einzige Stelle, an
-          // der ein noch im Formular liegender Wert wirksam wird.
-          ...(referenceEnabled && form.reference.trim() ? { referenceNumber: form.reference.trim() } : {}),
-          // Optionale Zusatzempfänger — nur bei aktiver Option und befülltem Feld.
-          // Gesendet wird die Adresse selbst, NICHT der Schalterzustand: eine
-          // vorhandene Adresse IST die Aktivierung (so der Backendvertrag).
-          ...buildShipmentEmailPayload({
-            trackingEmailEnabled, trackingEmail,
-            labelTrackingEmailEnabled: effectiveLabelTrackingEmailEnabled, labelTrackingEmail,
+      // EINE Anfrage. Erneut gesendet wird sie nur, wenn der Server nachweislich nichts beauftragt hat, weil gerade
+      // kein Buchungsplatz frei war — Regel, Grenzen und Begründung: utils/bookingQueue.mjs.
+      const sendeBuchung = async () => {
+        const r = await apiFetch(`/api/jumingo/book`, {
+          // 150 s: die serverseitige /book-Kette spricht den Provider mehrfach
+          // (Rates + PUT + cart/total + Order) mit Einzeltimeouts von in Summe
+          // deutlich über 100 s. Ein kürzeres Clientlimit würde eine noch
+          // laufende, gültige Buchung als Fehler anzeigen. Nach einem Timeout wird
+          // NIE erneut gesendet — er heißt hier „Ausgang unbekannt" (mapBookThrownError).
+          method: "POST", auth: true, timeoutMs: 150000,
+          body: JSON.stringify({
+            // Der CE-Sendungshandle — die Providerreferenz löst der Server selbst auf.
+            ceShipmentId:    bookingData?.ceShipmentId,
+            // Die providerneutrale Angebotskennung. SIE bestimmt serverseitig, ueber wen
+            // gebucht wird — der Server schlaegt Provider und Tarif dazu selbst nach. Sie
+            // sagt fuer sich genommen nichts aus: kein Provider, kein Preis, kein Tarif.
+            //
+            // `tariffId`/`shipperTariffId` bleiben unveraendert daneben stehen. Sie WAEHLEN
+            // nichts mehr aus, sie stimmen nur zu: der Server vergleicht sie gegen seinen
+            // eigenen Datensatz und lehnt bei Abweichung ab. Fehlt die Kennung (ein Angebot
+            // aus einem aelteren Bundle), laeuft alles exakt wie bisher.
+            offerId:         tariff?.offerId,
+            tariffId:        tariff?.id,
+            shipperTariffId: tariff?.shipper_tariff_id,
+            // F3: Bei bewusst bestätigter Preisänderung (nur none-Pfad) den neuen
+            // Serverpreis als price_final senden — sonst der ursprüngliche
+            // Tarifpreis. Der Versicherungspfad nutzt weiterhin tariff.finalPrice
+            // (Drift-Gate dort ist confirmedTotalGross, unverändert).
+            price_final:     (!isInsured && confirmedFinalPriceRef.current != null)
+                               ? confirmedFinalPriceRef.current
+                               : tariff?.finalPrice,
+            sender:          buildParty("s"),
+            recipient:       buildParty("r"),
+            weight:          bookingData?.form?.weight,
+            // `content` bleibt unveränderter Teil des /book-Payloads. Das wirkungs-
+            // lose Eingabefeld wurde aus „Sendungsdetails" entfernt; der State
+            // `form.content` bleibt bewusst intern bestehen (Default "") und dient
+            // weiterhin als Fallback der Versicherungs-Inhaltsbeschreibung
+            // (contentDescription). Kein neu erzeugter content-Wert in diesem Slice.
+            //
+            // AUSNAHME seit TG-7: verlangt das Angebot die vorab erhobenen Angaben, wird
+            // das Feld GAR NICHT gesendet — dort liest der Server es nicht als Beschreibung,
+            // sondern als Behauptung über die eingefrorene Inhaltsangabe. Die Regel und ihre
+            // Begründung stehen in utils/shipmentDeclarations.mjs, nicht hier.
+            ...bookingContentPayload(form.content, noetigeAdressangaben),
+            // Optionale Referenznummer nur senden, wenn die Option aktiv ist UND
+            // nach trim ein Wert vorliegt → leerer Fall lässt den bestehenden
+            // Payload unverändert. Der Schalter ist damit die einzige Stelle, an
+            // der ein noch im Formular liegender Wert wirksam wird.
+            ...(referenceEnabled && form.reference.trim() ? { referenceNumber: form.reference.trim() } : {}),
+            // Optionale Zusatzempfänger — nur bei aktiver Option und befülltem Feld.
+            // Gesendet wird die Adresse selbst, NICHT der Schalterzustand: eine
+            // vorhandene Adresse IST die Aktivierung (so der Backendvertrag).
+            ...buildShipmentEmailPayload({
+              trackingEmailEnabled, trackingEmail,
+              labelTrackingEmailEnabled: effectiveLabelTrackingEmailEnabled, labelTrackingEmail,
+            }),
+            // Eigene Lieferscheinnummer — nur wenn das Feld überhaupt sichtbar war und
+            // etwas darinsteht. Ein unsichtbarer Restwert wird nie mitgebucht. Der Wert
+            // geht ausschließlich in die lokale Sendung, nie an den Provider.
+            ...(showExternalDeliveryNote && externalDeliveryNoteNumber.trim()
+              ? { externalDeliveryNoteNumber: externalDeliveryNoteNumber.trim() } : {}),
+            // Labeldruckformat — reiner Fulfillment-Parameter ohne Preis-/Drift-Einfluss.
+            // TG22 Paket B: NUR, wenn dieses Angebot eine Formatwahl anbietet und der Wert eine
+            // seiner Optionen ist (utils/labelFormatOptions.mjs). Sonst fehlt das Feld ganz.
+            ...labelFormatBookPayload(tariff, labelFormat),
+            // Gutschein: NUR der Code, und nur wenn er serverseitig bestätigt wurde. Es werden
+            // ausdrücklich KEINE Beträge, Prozentwerte oder Rabatthöhen mitgesendet — der Server
+            // ignorierte sie ohnehin und prüft den Gutschein unmittelbar vor der Bestellung
+            // erneut vollständig gegen den Provider. Der Code ist ein Wunsch, keine Zusage.
+            ...(voucherApplied && voucher.code ? { voucherCode: voucher.code } : {}),
+            // Legal-Buchungsschranke: NUR bei aktiver Schranke entstehen hier Felder — der
+            // gesehene Setschlüssel und die beiden Bestätigungen. Ist die Schranke aus (Standard),
+            // bleibt das Objekt leer und der Payload exakt der bisherige. Gesendet wird weder ein
+            // Zeitpunkt noch eine Dokument-ID: beides bestimmt der Server.
+            ...legalBookingPayload(legalContext, { agbAccepted, prohibitedGoodsAccepted }),
+            // TG22 Residential: für ein Angebot mit Art der Lieferadresse der Preisstand (Pflicht) und die
+            // gebundene Wahl als reiner Konsistenzwächter — nie ein Wert aus dem Sendungsformular. Steht
+            // VOR der Absicherung: deren bestätigter Preisstand aus der Neubepreisung gilt dann.
+            ...residentialBookPayload(tariff),
+            // TG124: der serverseitig zu bindende Abgabe-Paketshop — nur bei Bedarf + gültiger Auswahl.
+            ...dropoffParcelShopBookPayload(tariff, selectedDropoffShop, dropoffSupportsShopSearch),
+            ...insurancePayload,
+            ...customsPayload,
           }),
-          // Eigene Lieferscheinnummer — nur wenn das Feld überhaupt sichtbar war und
-          // etwas darinsteht. Ein unsichtbarer Restwert wird nie mitgebucht. Der Wert
-          // geht ausschließlich in die lokale Sendung, nie an den Provider.
-          ...(showExternalDeliveryNote && externalDeliveryNoteNumber.trim()
-            ? { externalDeliveryNoteNumber: externalDeliveryNoteNumber.trim() } : {}),
-          // Labeldruckformat — reiner Fulfillment-Parameter ohne Preis-/Drift-Einfluss.
-          // TG22 Paket B: NUR, wenn dieses Angebot eine Formatwahl anbietet und der Wert eine
-          // seiner Optionen ist (utils/labelFormatOptions.mjs). Sonst fehlt das Feld ganz.
-          ...labelFormatBookPayload(tariff, labelFormat),
-          // Gutschein: NUR der Code, und nur wenn er serverseitig bestätigt wurde. Es werden
-          // ausdrücklich KEINE Beträge, Prozentwerte oder Rabatthöhen mitgesendet — der Server
-          // ignorierte sie ohnehin und prüft den Gutschein unmittelbar vor der Bestellung
-          // erneut vollständig gegen den Provider. Der Code ist ein Wunsch, keine Zusage.
-          ...(voucherApplied && voucher.code ? { voucherCode: voucher.code } : {}),
-          // Legal-Buchungsschranke: NUR bei aktiver Schranke entstehen hier Felder — der
-          // gesehene Setschlüssel und die beiden Bestätigungen. Ist die Schranke aus (Standard),
-          // bleibt das Objekt leer und der Payload exakt der bisherige. Gesendet wird weder ein
-          // Zeitpunkt noch eine Dokument-ID: beides bestimmt der Server.
-          ...legalBookingPayload(legalContext, { agbAccepted, prohibitedGoodsAccepted }),
-          // TG22 Residential: für ein Angebot mit Art der Lieferadresse der Preisstand (Pflicht) und die
-          // gebundene Wahl als reiner Konsistenzwächter — nie ein Wert aus dem Sendungsformular. Steht
-          // VOR der Absicherung: deren bestätigter Preisstand aus der Neubepreisung gilt dann.
-          ...residentialBookPayload(tariff),
-          // TG124: der serverseitig zu bindende Abgabe-Paketshop — nur bei Bedarf + gültiger Auswahl.
-          ...dropoffParcelShopBookPayload(tariff, selectedDropoffShop, dropoffSupportsShopSearch),
-          ...insurancePayload,
-          ...customsPayload,
-        }),
+        });
+        // Body defensiv lesen: leerer Body oder eine HTML-Fehlerseite (Proxy/502)
+        // warf hier früher einen rohen JSON-Parserfehler bis ins Kundenbanner.
+        let d = null;
+        try { d = await r.json(); } catch { d = null; }
+        return { r, d };
+      };
+      warteRef.current = wartesteuerung();
+      const { r, d, ende } = await bucheSobaldPlatzFrei(sendeBuchung, {
+        steuerung: warteRef.current,
+        onPhase: (phase) => setWartet(phase === "wartet"),
       });
-      // Body defensiv lesen: leerer Body oder eine HTML-Fehlerseite (Proxy/502)
-      // warf hier früher einen rohen JSON-Parserfehler bis ins Kundenbanner.
-      let d = null;
-      try { d = await r.json(); } catch { d = null; }
+      setWartet(false); setWartenEndet(false);
+      if (ende === "verlassen") return;
+      if (ende === "beendet") {
+        setError(BOOK_FEHLER.WARTEN_BEENDET);
+        setLoading(false);
+        return;
+      }
       // Serverseitiger Zollrechnungs-Guard (stabile Codes, statusunabhängig). Zurück
       // zum Customs-/Übersichtsschritt, Felder markieren, KEIN Auto-Retry/-Upload/
       // -Delete/-Book. Bei DOCUMENT_REQUIRED/MODE_CONFLICT genau EIN kontrollierter GET.
@@ -1788,6 +1817,7 @@ export default function BookingPage() {
       // Netzabbruch/Timeout: kein „Failed to fetch" mehr im Banner.
       // TG22 Paket B: ein Zeitlimit oder Verbindungsabbruch der FINALEN Buchung sagt nicht, ob
       // bestellt wurde. Offener Ausgang: der Bestellknopf wird ersetzt, nie „erneut versuchen".
+      setWartet(false); setWartenEndet(false);
       setConflict(mapBookThrownError(e).message);
     }
     setLoading(false);
@@ -2658,6 +2688,9 @@ export default function BookingPage() {
                   inventoryNotice={inventoryNotice}
                   onNavigateInventory={(ziel) => navigate(`/dashboard?page=${ziel}`)}
                   loading={loading}
+                  wartet={wartet}
+                  wartenEndet={wartenEndet}
+                  onWartenBeenden={beendeWarten}
                   agbAccepted={agbAccepted}
                   prohibitedGoodsAccepted={prohibitedGoodsAccepted}
                   insuranceBlocksBooking={insuranceBlocksBooking}

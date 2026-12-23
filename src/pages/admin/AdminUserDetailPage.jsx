@@ -57,7 +57,6 @@ import { BillingModeRequestsPanel } from "../../components/admin/BillingModeRequ
 import { AccountManagerSection } from "../../components/admin/AccountManagerSection";
 // Paket F: der Buchungsrahmen — Werte aus `credit` der Detailantwort, Änderung per PUT mit Bestätigung.
 import { CreditLimitSection } from "../../components/admin/CreditLimitSection";
-import { BookingLimitSection } from "../../components/admin/BookingLimitSection";
 import { selectCredit, CREDIT_ADMIN_TEXT } from "../../utils/creditLimitView.mjs";
 import { PreliveTestBadge } from "../../components/admin/PreliveTestBadge";
 import { setAdminUserBillingMode, setAdminUserCreditLimit } from "../../api/adminApi";
@@ -842,11 +841,6 @@ export default function AdminUserDetailPage() {
             successText={clSuccess}
             onSave={saveCreditLimit}
           />
-        )}
-
-        {/* 3f) Buchungsgrenze — Buchungen je Zeitfenster; selbstladend, nur für Kundenkonten. */}
-        {roleOf(u) !== "admin" && roleOf(u) !== "sales_partner" && (
-          <BookingLimitSection userId={idOf(u)} />
         )}
 
         {/* 4) Aktivität und Zahlung — EINE Quelle für die Debitorenwerte (früher

@@ -1,12 +1,10 @@
-// E2E: gesperrte Sendungen (Buchungsklärung) und Buchungsgrenze (Kundendetail) im Adminbereich.
+// E2E: gesperrte Sendungen (Buchungsklärung) im Adminbereich.
 // Echter Dev-Server, echtes Chromium, GEMOCKTES Backend — keine Buchung, kein Konto, kein Anbieter.
 //
 //   S1 — Liste in drei Breiten: Zustände, Aktion nur bei freigebbarer Sendung, kein Überlauf
 //   S2 — Freigabe: Bestätigung, genau EIN POST mit confirm: true, Meldung, Liste neu; Abbrechen sendet nichts
 //   S3 — 409: Grund des Servers statt Code, Liste neu; 428 ohne Bestätigung: nichts ausgeführt
 //   S4 — leer, Fehler mit Wiederholung, älteres Backend (404) ohne Abschnitt; die Hauptliste bleibt heil
-//   B1 — Grenze: ungültige Eingabe ohne Request; Bestätigung → genau EIN PUT mit Zahl; Serverwert steht im Feld
-//   B2 — älteres Backend (404) und Adminkonto ohne Karte; Ladefehler mit Wiederholung
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -31,11 +29,10 @@ const ALLE = [Z(41), Z(42, { releasable: false, retryAfterSeconds: 600, ageSecon
 let server, browser;
 const fehler = [];
 
-async function seite(breite, hoehe, { items = ALLE, listenStatus = 200, freigabe = null, grenzeStatus = 200 } = {}) {
+async function seite(breite, hoehe, { items = ALLE, listenStatus = 200, freigabe = null } = {}) {
   const page = await browser.newPage({ viewport: { width: breite, height: hoehe } });
   page.on("pageerror", (e) => fehler.push(String(e)));
-  const z = { items: [...items], listenStatus, grenzeStatus, listen: 0, posts: [], puts: [],
-    grenze: { bookingLimit: 30, custom: false, defaultBookingLimit: 30, maxBookingLimit: 120, priceQuoteLimit: 120, windowMinutes: 15 } };
+  const z = { items: [...items], listenStatus, listen: 0, posts: [] };
   await page.route("**/api.confidaraexpress.de/**", async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
@@ -53,18 +50,6 @@ async function seite(breite, hoehe, { items = ALLE, listenStatus = 200, freigabe
       z.items = z.items.filter((i) => i.shipmentId !== Number(m[1]));
       return json({ status: "released", shipmentId: Number(m[1]) });
     }
-    if (p.endsWith("/booking-limit")) {
-      if (z.grenzeStatus !== 200) return json({ error: "Fehler" }, z.grenzeStatus);
-      if (req.method() === "PUT") {
-        const b = req.postDataJSON();
-        z.puts.push(b);
-        z.grenze = { ...z.grenze, bookingLimit: b.bookingLimit, custom: b.bookingLimit !== 30, priceQuoteLimit: b.bookingLimit * 4 };
-      }
-      return json(z.grenze);
-    }
-    const u = p.match(/\/admin\/users\/(\d+)$/);
-    if (u) return json({ user: { id: Number(u[1]), name: "Max Mustermann", email: "max@example.test", company_name: "Muster Logistik GmbH",
-      role: u[1] === "8" ? "admin" : "customer", status: "approved", country: "DE", customer_number: "CE-K-10031", payment_term: 7 }, summary: {} });
     return json({});
   });
   await page.addInitScript(() => localStorage.setItem("ce_token", "e2e-admin-token"));
@@ -167,51 +152,5 @@ test("S4 — leer, Fehler mit Wiederholung, älteres Backend: die Hauptliste ble
   await alt.page.locator(".empty-title").waitFor({ timeout: 20000 });
   await alt.page.locator("#adm-stuck-claims").waitFor({ state: "detached" });
   await alt.page.close();
-});
-
-test("B1 — Grenze: ungültig ohne Request; gültig mit Bestätigung genau ein PUT, danach der Serverwert", async () => {
-  const { page, z } = await seite(1440, 1000);
-  await oeffnen(page, "/admin/users/7");
-  const karte = page.locator("#adm-booking-limit-section"), feld = page.locator("#adm-booking-limit-input");
-  await feld.waitFor({ timeout: 20000 });
-  assert.equal(await feld.inputValue(), "30");
-  assert.match(norm(await karte.innerText()), /Standard.*Buchungen je 15 Minuten 30 Preisabfragen je 15 Minuten 120/);
-  for (const falsch of ["500", "abc", "30"]) {
-    await feld.fill(falsch);
-    await karte.getByRole("button", { name: "Grenze speichern" }).click();
-    await page.locator("#adm-booking-limit-input-error").waitFor();
-    assert.equal(await feld.getAttribute("aria-invalid"), "true");
-  }
-  assert.deepEqual(z.puts, []);
-  await feld.fill("90");
-  await karte.getByRole("button", { name: "Grenze speichern" }).click();
-  assert.match(norm(await page.getByRole("dialog").innerText()), /bis zu 90 statt 30 Buchungen je 15 Minuten/);
-  await page.getByRole("dialog").getByRole("button", { name: "Grenze setzen" }).click();
-  await karte.getByText("Buchungsgrenze auf 90 gesetzt.").waitFor();
-  assert.deepEqual(z.puts, [{ bookingLimit: 90 }]);
-  assert.match(norm(await karte.innerText()), /Angehoben.*Preisabfragen je 15 Minuten 360/);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await keinUeberlauf(page, "Kundendetail 390px");
-  await page.close();
-});
-
-test("B2 — älteres Backend und Adminkonto ohne Karte; Ladefehler lässt sich wiederholen", async () => {
-  const alt = await seite(1440, 900, { grenzeStatus: 404 });
-  await oeffnen(alt.page, "/admin/users/7");
-  await alt.page.locator("#adm-account-manager-section").waitFor({ timeout: 20000 });
-  await alt.page.locator("#adm-booking-limit-section").waitFor({ state: "detached" });
-  await alt.page.close();
-  const admin = await seite(1440, 900);
-  await oeffnen(admin.page, "/admin/users/8");
-  await admin.page.locator(".adm-cards").waitFor({ timeout: 20000 });
-  assert.equal(await admin.page.locator("#adm-booking-limit-section").count(), 0);
-  await admin.page.close();
-  const kaputt = await seite(390, 844, { grenzeStatus: 500 });
-  await oeffnen(kaputt.page, "/admin/users/7");
-  await kaputt.page.getByText("Die Buchungsgrenze konnte nicht geladen werden.").waitFor({ timeout: 20000 });
-  kaputt.z.grenzeStatus = 200;
-  await kaputt.page.locator("#adm-booking-limit-section").getByRole("button", { name: "Erneut laden" }).click();
-  await kaputt.page.locator("#adm-booking-limit-input").waitFor();
-  await kaputt.page.close();
   assert.deepEqual(fehler, [], "Seitenfehler im Browser");
 });

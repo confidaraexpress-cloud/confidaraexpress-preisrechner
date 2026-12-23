@@ -185,15 +185,20 @@ export const BOOK_FEHLER = {
   // Neuberechnung repariert ihn nicht, ein späterer Versuch derselben Buchung schon; der Bestellknopf bleibt,
   // und nichts wird automatisch wiederholt. Gilt ausschließlich für DIESEN Code — ein 503 ohne Code bleibt ein
   // offener Ausgang.
-  // ─── Zulassungsgrenze (Lastanalyse 2026-11-23, B-05): `503 BOOKING_CAPACITY_REACHED` ───────────────
-  // Der Server nimmt nur eine begrenzte Zahl gleichzeitiger Buchungen an. Ist die Grenze erreicht, weist er die
-  // Anfrage SOFORT ab — vor Buchungsbudget, Sperre, Buchungsversuch und jedem Anbieterkontakt. Es ist also
-  // nachweislich nichts beauftragt; dieselbe Buchung trägt wenige Sekunden später. Der Bestellknopf bleibt, und
-  // nichts wird automatisch wiederholt — der zweite Versuch ist ein bewusster Klick. Gilt ausschließlich für
-  // DIESEN Code: ein 503 ohne Code bleibt ein offener Ausgang.
+  // ─── Kein Buchungsplatz frei (Lastanalyse 2026-11-23, B-05): `503 BOOKING_CAPACITY_REACHED` ───────────────
+  // Der Server führt nur eine begrenzte Zahl Buchungen gleichzeitig aus. Ist kein Platz frei, antwortet er SOFORT —
+  // vor Sperre, Buchungsversuch und jedem Anbieterkontakt. Es ist also nachweislich nichts beauftragt. Die Buchungsseite
+  // wartet dann und sendet dieselbe Buchung selbst erneut (utils/bookingQueue.mjs, seit 2026-12-23); diese beiden Texte
+  // erscheinen erst, wenn das Warten endet: nach zehn Minuten oder auf Wunsch des Kunden. Der Bestellknopf bleibt.
+  // Gilt ausschließlich für DIESEN Code: ein 503 ohne Code bleibt ein offener Ausgang.
   BUCHUNG_AUSLASTUNG: {
     title: "Gerade sehr viele Buchungen",
-    message: "Im Moment werden sehr viele Buchungen gleichzeitig verarbeitet. Es wurde nichts beauftragt und nichts berechnet. Bitte versuchen Sie es in wenigen Sekunden erneut.",
+    message: "Im Moment werden sehr viele Buchungen gleichzeitig verarbeitet. Es wurde nichts beauftragt und nichts berechnet. Bitte versuchen Sie es in wenigen Minuten erneut.",
+    retryable: true,
+  },
+  WARTEN_BEENDET: {
+    title: "Warten beendet",
+    message: "Es wurde nichts beauftragt und nichts berechnet. Sie können die Buchung jederzeit erneut absenden.",
     retryable: true,
   },
   BUCHUNG_DERZEIT_NICHT_MOEGLICH: {
@@ -283,7 +288,7 @@ const SAME_DAY_FEHLER_JE_ART = Object.freeze({
 //
 // ─── TG-Abschluss (2026-10-12): drei weitere „nichts beauftragt"-Antworten ───────────
 //   LEGAL_DOCUMENTS_NOT_CONFIGURED  503     nichts beauftragt          später erneut (diese Tabelle)
-//   BOOKING_CAPACITY_REACHED        503     nichts beauftragt          gleich erneut (Zulassungsgrenze, 2026-11-24)
+//   BOOKING_CAPACITY_REACHED        503     nichts beauftragt          wartet und sendet selbst erneut (bookingQueue)
 //   INSUFFICIENT_STOCK u. a.        409     nichts beauftragt (Lager)  Bestand/Auftrag prüfen, neu berechnen
 //                                                                      (`lagerkonfliktBeimBuchen`)
 //   PRICE_INPUTS_MISSING            400     nichts beauftragt          Art der Lieferadresse neu wählen oder
@@ -323,7 +328,7 @@ const BOOK_CODE_FEHLER = {
   [SAME_DAY_COLLECTION_UNAVAILABLE_CODE]: "ABHOLUNG_HEUTE_NICHT_PRUEFBAR",
   // 503, nichts beauftragt (Legal-Prüfung vor jedem Providerkontakt) — später erneut, kein offener Ausgang.
   LEGAL_DOCUMENTS_NOT_CONFIGURED: "BUCHUNG_DERZEIT_NICHT_MOEGLICH",
-  // 503, nichts beauftragt (Zulassungsgrenze VOR jedem Seiteneffekt) — gleich erneut, kein offener Ausgang.
+  // 503, nichts beauftragt (kein Platz frei, VOR jedem Seiteneffekt) — erneut möglich, kein offener Ausgang.
   BOOKING_CAPACITY_REACHED:       "BUCHUNG_AUSLASTUNG",
 };
 

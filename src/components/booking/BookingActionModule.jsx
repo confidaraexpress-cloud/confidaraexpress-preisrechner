@@ -2,6 +2,7 @@ import React from "react";
 import { canSubmitBooking } from "../../utils/bookingGate";
 import { PREISAENDERUNG_ANSEHEN, PREISAENDERUNG_NEU_BERECHNEN } from "../../utils/priceChangeView.mjs";
 import { LAGERKONFLIKT_ZIEL_TEXT } from "../../utils/bookingErrors.mjs";
+import { WARTEN_TEXT } from "../../utils/bookingQueue.mjs";
 
 // Buchungsaktion — Fehlermeldung, Konflikt-/Adressfehler-Zweige und der
 // verbindliche Buchen-Button. REINE DARSTELLUNG; alle Zustände/Handler kommen
@@ -14,6 +15,8 @@ export function BookingActionModule({
   priceChangeNotice, onReviewPriceChange, priceChangeActionRef,
   // Paket F: Buchungsrahmen — Vorab-Hinweis (reine Anzeige) und der 409-Befund „ausgeschöpft".
   creditHint = null, creditNotice = "", onNavigateInvoices,
+  // Kein Buchungsplatz frei: die Buchung wartet und wird selbst erneut gesendet (utils/bookingQueue.mjs).
+  wartet = false, wartenEndet = false, onWartenBeenden,
   onBook, onNavigateShipments, onNavigateNew, onRecalculate, onNavigateProfile, onNavigateInventory, userEmail,
 }) {
   // Während einer laufenden Gutscheinprüfung ist der anzuzeigende Endbetrag nicht bestimmt —
@@ -173,9 +176,22 @@ export function BookingActionModule({
         </div>
       ) : (
         <button className="btn btn-primary btn-full booking-book-btn" onClick={onBook} disabled={!bookingAllowed}>
-          {loading ? <><span className="spinner" /> Sendung wird gebucht…</> : "Kostenpflichtig buchen"}
+          {loading
+            ? <><span className="spinner" /> {wartet ? WARTEN_TEXT.knopf : "Sendung wird gebucht…"}</>
+            : "Kostenpflichtig buchen"}
         </button>
       )}
+      {/* Die Statusfläche steht immer im Dokument: Vorlesehilfen melden nur Änderungen in einer vorhandenen Fläche. */}
+      <div role="status" className={wartet ? "booking-conflict-box booking-warte-box" : undefined}>
+        {wartet && (
+          <>
+            <p className="booking-conflict-text">{WARTEN_TEXT.hinweis}</p>
+            <button type="button" className="btn btn-outline btn-full" onClick={onWartenBeenden} disabled={wartenEndet}>
+              {wartenEndet ? WARTEN_TEXT.endet : WARTEN_TEXT.beenden}
+            </button>
+          </>
+        )}
+      </div>
       {/* Paket F: Vorab-Hinweis zum Buchungsrahmen — nur, wenn der Betrag den Spielraum übersteigt
           oder der Rahmen ausgeschöpft ist. Der Bestellknopf bleibt: der Server entscheidet unter
           Sperre, und eine inzwischen beglichene Rechnung darf nicht gesperrt werden. */}

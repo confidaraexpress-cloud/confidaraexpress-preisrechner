@@ -1295,6 +1295,8 @@
 .booking-conflict-text { margin: 0 0 12px 0; color: var(--ce-color-text-primary); font-size: var(--ce-text-body-size); line-height: 1.5; }
 /* Offene Preisänderung: zwei Handlungen untereinander (ansehen / neu berechnen). */
 .booking-conflict-actions { display: flex; flex-direction: column; gap: 8px; }
+/* Buchung wartet auf einen freien Platz: steht UNTER dem Bestellknopf, nicht an seiner Stelle. */
+.booking-warte-box { margin-top: 12px; }
 
 /* ── F3: Preisdrift-Dialog („Preisänderung erkannt") — Premium-Overlay ──────────
    Erscheint bei /book 409 PRICE_CHANGED (none-Pfad). Ruhige Blau/Navy-Optik

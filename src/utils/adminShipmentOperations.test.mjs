@@ -106,8 +106,8 @@ test("Hinweise: offen mit Link, überfällig benannt, gesperrt ohne offenen Vers
   const gesperrt = selectOperations(OPS({ legacyWithoutAttempt: true, bookingAttempts: [],
     reconciliation: { open: false, attemptId: null, bookingWithoutOpenAttempt: true } }));
   assert.deepEqual(reconciliationNotices(gesperrt).map((n) => [n.kind, n.to]),
-    [["booking_without_open_attempt", null], ["legacy", null]]);
-  assert.match(reconciliationNotices(gesperrt)[0].text, /Beginn des Buchungsaufrufs ist unbekannt/);
+    [["booking_without_open_attempt", "/admin/reconciliation"], ["legacy", null]]);
+  assert.match(reconciliationNotices(gesperrt)[0].text, /ohne offenen Buchungsversuch.*Gesperrte Sendungen/);
   assert.equal(reconciliationNotices(gesperrt)[1].text, "Altbestand – kein Booking Attempt vorhanden.");
 
   assert.deepEqual(reconciliationNotices(selectOperations(OPS())), [], "eine normal gebuchte Sendung hat keinen Hinweis");

@@ -154,3 +154,40 @@ jobs:
           echo "$ERGEBNISSE" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$ERGEBNISSE" | jq -e 'length > 0 and (to_entries | all(.value.result == "success"))' > /dev/null \
             || { echo "::error::Mindestens ein Prüfjob ist nicht grün — die CI ist rot."; exit 1; }
+
+  # ─── Freigabe zur Bereitstellung (seit 2026-12-24) ─────────────────────────────────────────────
+  # Der Produktionsserver stellt nur bereit, was hier freigegeben ist: Nach vollständig grünem Lauf auf main setzt
+  # dieser Job den Zweig `ci-gruen` auf GENAU den geprüften Commit. Der Server liest nur diesen Zweig; ein roter,
+  # abgebrochener oder noch laufender Stand kann also nicht live gehen. `ci-gruen` wird nie von Hand gepflegt.
+  #   • Nur vorwärts (`force=false`): Wird ein älterer Lauf später fertig als ein neuerer, bleibt der neuere stehen.
+  #   • Push auf main oder der manuelle Ersatzlauf auf main (workflow_dispatch oben) — nie ein Pull Request.
+  #   • Einziger Job mit Schreibrecht; er lädt weder Quelltext noch fremde Aktionen.
+  freigabe:
+    name: Freigabe zur Bereitstellung
+    needs: [ergebnis]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Geprüften Stand freigeben
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/ci-gruen" --silent 2>/dev/null; then
+            if gh api -X PATCH "repos/$REPO/git/refs/heads/ci-gruen" -f sha="$SHA" -F force=false --silent; then
+              echo "ci-gruen steht auf $SHA."
+            else
+              stand=$(gh api "repos/$REPO/compare/$SHA...ci-gruen" --jq .status)
+              if [ "$stand" = ahead ] || [ "$stand" = identical ]; then
+                echo "Ein neuerer geprüfter Stand ist schon freigegeben."
+              else
+                echo "::error::ci-gruen ließ sich nicht auf $SHA setzen (Vergleich: $stand)."; exit 1
+              fi
+            fi
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/ci-gruen -f sha="$SHA" --silent
+            echo "ci-gruen angelegt auf $SHA."
+          fi

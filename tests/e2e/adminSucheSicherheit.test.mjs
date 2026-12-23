@@ -485,3 +485,41 @@ test("11 — Bestätigung kritischer Aktionen, die Passkey-Anfrage bleibt hänge
   }
   await page.close();
 });
+
+test("12 — nach fünf Minuten ohne Antwort: Anmeldung zurück zum Passwort, Einrichtung ohne abgelaufene Optionen; Abbruch behält den Fokus", async () => {
+  // Ticket und Herausforderung gelten auf dem Server fünf Minuten; danach darf kein Versuch mehr mit ihnen starten.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(erweiterungHaeltFest);
+  await page.clock.install();
+  const state = await anmeldungMitPasskey(page);
+  await bisZumPasskey(page);
+  await page.getByRole("button", { name: "Mit Passkey bestätigen" }).click();
+  await page.getByRole("button", { name: "Bestätigung abbrechen" }).waitFor({ state: "visible" });
+  await page.clock.fastForward(5 * 60 * 1000 + 1000);
+  await page.getByText("Die Anmeldung ist abgelaufen.", { exact: false }).waitFor({ state: "visible" });
+  assert.equal(await page.getByRole("button", { name: "Anmelden", exact: true }).isEnabled(), true);
+  assert.equal(state.passkey.length, 0);
+  await page.close();
+
+  const seite = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await seite.addInitScript(() => { CredentialsContainer.prototype.create = () => new Promise(() => {}); });
+  await seite.clock.install();
+  await setup(seite, { security: MIT_PASSKEY });
+  await seite.route("**/auth/passkeys/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ options: {
+    challenge: "ZTJl", rp: { id: "confidaraexpress.de", name: "ConfidaraExpress" }, user: { id: "AQID", name: "a", displayName: "a" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }] } }) }));
+  await seite.goto(`${BASE}/admin/sicherheit`, { waitUntil: "domcontentloaded" });
+  const weiterer = seite.locator("#adm-passkey-weiterer");
+  const erneut = seite.locator(".adm-sicherheit-fehlerblock").getByRole("button", { name: "Erneut versuchen" });
+  await weiterer.click();
+  await seite.getByRole("button", { name: "Bestätigung abbrechen" }).click();
+  await seite.clock.runFor(50);
+  await erneut.waitFor({ state: "visible" });
+  assert.equal(await weiterer.evaluate((el) => el === document.activeElement), true, "der Fokus ging beim Abbrechen verloren");
+  await erneut.click();
+  await seite.getByRole("button", { name: "Bestätigung abbrechen" }).waitFor({ state: "visible" });
+  await seite.clock.fastForward(5 * 60 * 1000 + 1000);
+  await seite.getByText("Es kam keine Bestätigung an.", { exact: false }).waitFor({ state: "visible" });
+  assert.equal(await erneut.count(), 0, "mit abgelaufenen Optionen darf kein neuer Passkey entstehen");
+  assert.equal(await weiterer.isEnabled(), true);
+  await seite.close();
+});

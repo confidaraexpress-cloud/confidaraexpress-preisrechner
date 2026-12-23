@@ -129,13 +129,14 @@ function PasskeyEintrag({ p, einzig, onUmbenannt, onEntfernen, gesperrt }) {
   );
 }
 
-// Während der Browser auf das Gerät wartet: Abbruch immer, Erklärung nach einigen Sekunden.
-function PasskeyWarten({ vorgang }) {
+// Während der Browser auf das Gerät wartet: Abbruch immer, Erklärung nach einigen Sekunden. „Abbrechen“ verschwindet mit
+// dem Warten, deshalb kehrt der Fokus auf den Einrichtungsknopf zurück.
+function PasskeyWarten({ vorgang, fokusRef }) {
   if (!vorgang.wartet) return null;
   return (
     <>
       {vorgang.hinweis && <p className="adm-sicherheit-hinweis" role="status">{PASSKEY_TEXTE.wartehinweis}</p>}
-      <button type="button" className="btn btn-outline btn-sm" onClick={vorgang.abbrechen}>{PASSKEY_TEXTE.abbrechen}</button>
+      <button type="button" className="btn btn-outline btn-sm" onClick={() => { vorgang.abbrechen(); setTimeout(() => fokusRef.current?.focus(), 0); }}>{PASSKEY_TEXTE.abbrechen}</button>
     </>
   );
 }
@@ -157,6 +158,7 @@ export default function AdminSicherheitPage() {
   const [dialogLaeuft, setDialogLaeuft] = useState(false);
   const inFlight = useRef(false);
   const passkey = usePasskeyVorgang();
+  const einrichtenRef = useRef(null);
   const verfuegbar = passkeysVerfuegbar();
 
   const laden = useCallback(async () => {
@@ -181,7 +183,8 @@ export default function AdminSicherheitPage() {
     try {
       antwort = await passkey.ausfuehren((signal) => passkeyErstellen(optionen, { signal }));
     } catch (e) {
-      setOffeneOptionen(optionen);
+      // Nach der Höchstdauer sind die Optionen abgelaufen: mit ihnen entstünde ein Passkey, den der Server ablehnt.
+      setOffeneOptionen(e?.name === "TimeoutError" ? null : optionen);
       setFehler(passkeyFehlertext(e, { einrichtung: true }));
       return;
     }
@@ -308,11 +311,11 @@ export default function AdminSicherheitPage() {
                 <input id={`${uid}-pw`} className="field-input adm-sicherheit-input" type="password" autoComplete="current-password"
                   value={passwort} onChange={(e) => setPasswort(e.target.value)} aria-describedby={`${uid}-pw-hilfe`} />
                 <p className="adm-sicherheit-hilfe" id={`${uid}-pw-hilfe`}>{T.einrichtenPasswortHilfe}</p>
-                <button type="submit" className="btn btn-primary adm-sicherheit-haupt" id="adm-passkey-einrichten"
+                <button type="submit" ref={einrichtenRef} className="btn btn-primary adm-sicherheit-haupt" id="adm-passkey-einrichten"
                   disabled={laeuft || !verfuegbar} aria-busy={laeuft ? "true" : undefined}>
                   {laeuft ? T.einrichtenLaeuft : T.einrichtenKnopf}
                 </button>
-                <PasskeyWarten vorgang={passkey} />
+                <PasskeyWarten vorgang={passkey} fokusRef={einrichtenRef} />
               </form>
             ) : (
               <>
@@ -323,11 +326,11 @@ export default function AdminSicherheitPage() {
                   ))}
                 </ul>
                 <p className="adm-sicherheit-text">{T.weitererText}</p>
-                <button type="button" className="btn btn-outline btn-sm" id="adm-passkey-weiterer" onClick={() => einrichten()}
+                <button type="button" ref={einrichtenRef} className="btn btn-outline btn-sm" id="adm-passkey-weiterer" onClick={() => einrichten()}
                   disabled={laeuft || !verfuegbar} aria-busy={laeuft ? "true" : undefined}>
                   {laeuft ? T.einrichtenLaeuft : T.weitererKnopf}
                 </button>
-                <PasskeyWarten vorgang={passkey} />
+                <PasskeyWarten vorgang={passkey} fokusRef={einrichtenRef} />
               </>
             )}
           </section>

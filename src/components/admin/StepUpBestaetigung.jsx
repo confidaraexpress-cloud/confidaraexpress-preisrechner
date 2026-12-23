@@ -87,7 +87,10 @@ export function StepUpBestaetigung() {
         const optionen = optionenRef.current;
         antwort = await passkey.ausfuehren((signal) => passkeyBestaetigen(optionen, { signal }));
       } catch (e) {
-        if (!e?.selbstAbgebrochen) setFehler(passkeyFehlertext(e));
+        if (e?.selbstAbgebrochen) return;
+        setFehler(passkeyFehlertext(e));
+        // Nach der Höchstdauer ist die Herausforderung abgelaufen: für den nächsten Klick neue Optionen holen.
+        if (e?.name === "TimeoutError") optionenHolen();
         return;
       }
       const r = await bestaetigungPruefen(antwort);

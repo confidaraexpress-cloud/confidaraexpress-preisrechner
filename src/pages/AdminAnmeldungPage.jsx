@@ -215,7 +215,10 @@ export default function AdminAnmeldungPage() {
       try {
         antwort = await passkey.ausfuehren((signal) => passkeyBestaetigen(zweiter.passkeyOptions, { signal }));
       } catch (err) {
-        if (!err?.selbstAbgebrochen) setFehler(passkeyFehlertext(err));
+        if (err?.selbstAbgebrochen) return;
+        // Nach der Höchstdauer ist auch das Anmeldeticket abgelaufen: gleich zurück zum Passwort statt in eine Ablehnung.
+        if (err?.name === "TimeoutError") zweiterSchrittAbgelehnt({ status: 401 }, { code: "LOGIN_TICKET_INVALID" });
+        else setFehler(passkeyFehlertext(err));
         return;
       }
       const r = await adminPasskeyAnmelden({ loginTicket: zweiter.loginTicket, response: antwort });

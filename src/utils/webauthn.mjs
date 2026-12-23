@@ -100,36 +100,70 @@ export function passkeysVerfuegbar(umgebung = globalThis) {
     && typeof umgebung.navigator.credentials.get === "function");
 }
 
+/** Nach dieser Zeit ohne Antwort erklärt die Oberfläche, wo das Bestätigungsfenster sein kann. */
+export const PASSKEY_HINWEIS_NACH_MS = 6 * 1000;
+/** Spätestens dann endet das Warten: Anmeldeticket und Herausforderung gelten auf dem Server höchstens fünf Minuten. */
+export const PASSKEY_HOECHSTDAUER_MS = 5 * 60 * 1000;
+
 export const PASSKEY_TEXTE = Object.freeze({
   abgebrochen: "Die Bestätigung wurde abgebrochen oder ist abgelaufen. Bitte versuchen Sie es erneut.",
   schonVorhanden: "Auf diesem Gerät ist bereits ein Passkey für Ihr Konto gespeichert.",
   falscheAdresse: "Passkeys sind auf dieser Adresse nicht verfügbar. Bitte öffnen Sie den Adminbereich über confidaraexpress.de.",
   nichtUnterstuetzt: "Dieser Browser unterstützt keine Passkeys. Bitte verwenden Sie einen aktuellen Browser oder einen Wiederherstellungscode.",
   allgemein: "Der Passkey konnte nicht verwendet werden. Bitte versuchen Sie es erneut.",
+  keineAntwort: "Es kam keine Bestätigung an. Bitte versuchen Sie es erneut.",
+  wartehinweis: "Kein Bestätigungsfenster zu sehen? Ein Passwort-Manager im Browser kann die Anfrage übernommen haben. Wählen Sie in seinem Fenster die Option für Gerät oder Hardware-Schlüssel, oder brechen Sie ab und versuchen Sie es erneut.",
+  abbrechen: "Bestätigung abbrechen",
 });
 
 /** Fehler des Browsers (DOMException) → verständlicher Satz. Nie die Rohmeldung. */
 export function passkeyFehlertext(fehler, { einrichtung = false } = {}) {
   const name = fehler && fehler.name;
   if (name === "NotAllowedError" || name === "AbortError") return PASSKEY_TEXTE.abgebrochen;
+  if (name === "TimeoutError") return PASSKEY_TEXTE.keineAntwort;
   if (name === "InvalidStateError") return einrichtung ? PASSKEY_TEXTE.schonVorhanden : PASSKEY_TEXTE.allgemein;
   if (name === "SecurityError") return PASSKEY_TEXTE.falscheAdresse;
   if (name === "NotSupportedError") return PASSKEY_TEXTE.nichtUnterstuetzt;
   return PASSKEY_TEXTE.allgemein;
 }
 
+/* Wartet auf den Browser, aber nie unbegrenzt und immer abbrechbar. Eine Erweiterung, die navigator.credentials ersetzt,
+   muss weder das Abbruchsignal noch die Zeitvorgabe der Optionen beachten; deshalb entscheidet hier das Rennen und
+   nicht allein das Signal. Eine Antwort nach dem Ende wird verworfen und nie an den Server geschickt. */
+async function mitAbbruch(aufruf, { signal, hoechstdauerMs = PASSKEY_HOECHSTDAUER_MS } = {}) {
+  const fehlerMit = (name, zusatz) => Object.assign(new Error("Passkey-Anfrage beendet"), { name }, zusatz);
+  const selbst = () => fehlerMit("AbortError", { selbstAbgebrochen: true });
+  if (signal && signal.aborted) throw selbst();
+  const regler = new AbortController();
+  let uhr;
+  let beiAbbruch;
+  const ende = new Promise((_, ablehnen) => {
+    beiAbbruch = () => { ablehnen(selbst()); regler.abort(); };
+    if (signal) signal.addEventListener("abort", beiAbbruch, { once: true });
+    uhr = setTimeout(() => { ablehnen(fehlerMit("TimeoutError")); regler.abort(); }, hoechstdauerMs);
+  });
+  try {
+    return await Promise.race([aufruf(regler.signal), ende]);
+  } finally {
+    clearTimeout(uhr);
+    if (signal) signal.removeEventListener("abort", beiAbbruch);
+  }
+}
+
 /** Fragt den Authenticator nach einer Bestätigung (Anmeldung, Step-up) und liefert die JSON-Antwort. */
-export async function passkeyBestaetigen(optionenJson, { signal } = {}) {
+export async function passkeyBestaetigen(optionenJson, { signal, hoechstdauerMs } = {}) {
   if (!passkeysVerfuegbar()) { const e = new Error("nicht unterstützt"); e.name = "NotSupportedError"; throw e; }
-  const cred = await navigator.credentials.get({ publicKey: anfrageOptionen(optionenJson), signal });
+  const publicKey = anfrageOptionen(optionenJson);
+  const cred = await mitAbbruch((s) => navigator.credentials.get({ publicKey, signal: s }), { signal, hoechstdauerMs });
   if (!cred) { const e = new Error("keine Antwort"); e.name = "NotAllowedError"; throw e; }
   return bestaetigungAlsJson(cred);
 }
 
 /** Legt mit dem Authenticator einen neuen Passkey an und liefert die JSON-Antwort. */
-export async function passkeyErstellen(optionenJson, { signal } = {}) {
+export async function passkeyErstellen(optionenJson, { signal, hoechstdauerMs } = {}) {
   if (!passkeysVerfuegbar()) { const e = new Error("nicht unterstützt"); e.name = "NotSupportedError"; throw e; }
-  const cred = await navigator.credentials.create({ publicKey: erstellOptionen(optionenJson), signal });
+  const publicKey = erstellOptionen(optionenJson);
+  const cred = await mitAbbruch((s) => navigator.credentials.create({ publicKey, signal: s }), { signal, hoechstdauerMs });
   if (!cred) { const e = new Error("keine Antwort"); e.name = "NotAllowedError"; throw e; }
   return registrierungAlsJson(cred);
 }

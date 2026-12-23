@@ -126,7 +126,7 @@ export const PASSKEY_TEXTE = Object.freeze({
   nichtUnterstuetzt: "Dieser Browser unterstützt keine Passkeys. Bitte verwenden Sie einen aktuellen Browser oder einen Wiederherstellungscode.",
   allgemein: "Der Passkey konnte nicht verwendet werden. Bitte versuchen Sie es erneut.",
   keineAntwort: "Es kam keine Bestätigung an. Bitte versuchen Sie es erneut.",
-  wartehinweis: "Kein Bestätigungsfenster zu sehen? Es kann hinter einem anderen Fenster liegen. Sie können die Bestätigung abbrechen und es erneut versuchen.",
+  wartehinweis: "Kein Bestätigungsfenster zu sehen? Es kann hinter einem anderen Fenster liegen oder zu Ihrem Passwort-Manager gehören. Sie können die Bestätigung abbrechen und es erneut versuchen.",
   abbrechen: "Bestätigung abbrechen",
 });
 

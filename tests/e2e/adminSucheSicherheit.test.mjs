@@ -544,6 +544,7 @@ test("13 — eine Erweiterung überdeckt navigator.credentials: Anmeldung, Best�
   await virtuellerAuthenticator(page);
   const anmeldung = await anmeldungMitPasskey(page, { optionen });
   await bisZumPasskey(page, lokal);
+  assert.equal(await page.evaluate(() => ["get", "create"].every((n) => Object.hasOwn(navigator.credentials, n))), true, "die Überdeckung ist nicht aktiv");
   await page.getByRole("button", { name: "Mit Passkey bestätigen" }).click();
   await page.waitForURL((u) => u.pathname === "/admin");
   assert.equal(anmeldung.passkey.length, 1);
@@ -571,12 +572,13 @@ test("13 — eine Erweiterung überdeckt navigator.credentials: Anmeldung, Best�
   await seite.locator("#adm-codes-bestaetigen").click();
   await seite.locator("#adm-stepup-bestaetigen").click();
   assert.equal((await geprueft).postDataJSON().response.id, "cGstMQ");
+  assert.equal(await seite.evaluate(() => window.__erweiterung), 0, "die Bestätigung ging an die Erweiterung");
   await seite.goto(`${lokal}/admin/sicherheit`, { waitUntil: "networkidle" });
   const angelegt = seite.waitForRequest((r) => r.url().endsWith("/auth/passkeys/registration/verify") && r.method() === "POST");
   await seite.locator("#adm-passkey-weiterer").click();
   await angelegt;
   await seite.waitForTimeout(100);
   assert.equal(eingerichtet.length, 1);
-  assert.equal(await seite.evaluate(() => window.__erweiterung), 0, "Bestätigung oder Einrichtung ging an die Erweiterung");
+  assert.equal(await seite.evaluate(() => window.__erweiterung), 0, "die Einrichtung ging an die Erweiterung");
   await seite.close();
 });

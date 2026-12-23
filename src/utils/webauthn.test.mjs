@@ -151,3 +151,25 @@ test("W9 — eine rechtzeitige Antwort und ein Fehler des Browsers kommen unver�
     await assert.rejects(passkeyBestaetigen(ANFRAGE), (e) => e.name === "NotAllowedError" && !e.selbstAbgebrochen);
   });
 });
+
+test("W10 — eine Erweiterung überdeckt get und create: gefragt wird trotzdem der Browser selbst", async () => {
+  class CredentialsContainer {
+    async get() { return { id: "Cgs", rawId: bytes(10, 11), type: "public-key",
+      response: { clientDataJSON: bytes(1), authenticatorData: bytes(4), signature: bytes(5, 6), userHandle: null } }; }
+    async create() { return { id: "Cgs", rawId: bytes(10, 11), type: "public-key",
+      response: { clientDataJSON: bytes(1), attestationObject: bytes(2) } }; }
+  }
+  let erweiterung = 0;
+  const ersetzt = Object.assign(new CredentialsContainer(), { get: () => { erweiterung += 1; return nie(); }, create: () => { erweiterung += 1; return nie(); } });
+  const vorher = globalThis.CredentialsContainer;
+  globalThis.CredentialsContainer = CredentialsContainer;
+  try {
+    await mitBrowser(ersetzt, async () => {
+      assert.equal((await passkeyBestaetigen(ANFRAGE, { hoechstdauerMs: 500 })).response.signature, "BQY");
+      assert.equal((await passkeyErstellen(EINRICHTUNG, { hoechstdauerMs: 500 })).id, "Cgs");
+    });
+  } finally {
+    if (vorher === undefined) delete globalThis.CredentialsContainer; else globalThis.CredentialsContainer = vorher;
+  }
+  assert.equal(erweiterung, 0, "die Erweiterung darf die Anfrage nicht bekommen");
+});

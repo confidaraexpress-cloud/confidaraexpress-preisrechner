@@ -100,6 +100,20 @@ export function passkeysVerfuegbar(umgebung = globalThis) {
     && typeof umgebung.navigator.credentials.get === "function");
 }
 
+/* Fragt den Browser selbst, nicht eine Erweiterung. Passwort-Manager (belegt an Bitwarden 2026.11) legen eigene Fassungen
+   von get und create auf navigator.credentials und halten die Anfrage fest, bis jemand in ihrem Fenster antwortet; der
+   Passkey des Geräts kam dadurch nie an die Reihe. Die Funktionen des Browsers liegen unverändert am Prototyp.
+   Folge: Admin-Passkeys liegen auf dem Gerät oder Handy, nie im Tresor einer Erweiterung, in dem oft auch das Passwort
+   steht. Prüfungen von Browser und Server bleiben dieselben. */
+function browserAnfrage(art, optionen) {
+  const behaelter = navigator.credentials;
+  const Klasse = globalThis.CredentialsContainer;
+  const original = Klasse && Klasse.prototype[art];
+  return typeof original === "function" && behaelter instanceof Klasse
+    ? original.call(behaelter, optionen)
+    : behaelter[art](optionen);
+}
+
 /** Nach dieser Zeit ohne Antwort erklärt die Oberfläche, wo das Bestätigungsfenster sein kann. */
 export const PASSKEY_HINWEIS_NACH_MS = 6 * 1000;
 /** Spätestens dann endet das Warten: Anmeldeticket und Herausforderung gelten auf dem Server höchstens fünf Minuten. */
@@ -112,7 +126,7 @@ export const PASSKEY_TEXTE = Object.freeze({
   nichtUnterstuetzt: "Dieser Browser unterstützt keine Passkeys. Bitte verwenden Sie einen aktuellen Browser oder einen Wiederherstellungscode.",
   allgemein: "Der Passkey konnte nicht verwendet werden. Bitte versuchen Sie es erneut.",
   keineAntwort: "Es kam keine Bestätigung an. Bitte versuchen Sie es erneut.",
-  wartehinweis: "Kein Bestätigungsfenster zu sehen? Ein Passwort-Manager im Browser kann die Anfrage übernommen haben. Wählen Sie in seinem Fenster die Option für Gerät oder Hardware-Schlüssel, oder brechen Sie ab und versuchen Sie es erneut.",
+  wartehinweis: "Kein Bestätigungsfenster zu sehen? Es kann hinter einem anderen Fenster liegen. Sie können die Bestätigung abbrechen und es erneut versuchen.",
   abbrechen: "Bestätigung abbrechen",
 });
 
@@ -127,7 +141,7 @@ export function passkeyFehlertext(fehler, { einrichtung = false } = {}) {
   return PASSKEY_TEXTE.allgemein;
 }
 
-/* Wartet auf den Browser, aber nie unbegrenzt und immer abbrechbar. Eine Erweiterung, die navigator.credentials ersetzt,
+/* Wartet auf den Browser, aber nie unbegrenzt und immer abbrechbar. Ein Browser oder eine Erweiterung dazwischen
    muss weder das Abbruchsignal noch die Zeitvorgabe der Optionen beachten; deshalb entscheidet hier das Rennen und
    nicht allein das Signal. Eine Antwort nach dem Ende wird verworfen und nie an den Server geschickt. */
 async function mitAbbruch(aufruf, { signal, hoechstdauerMs = PASSKEY_HOECHSTDAUER_MS } = {}) {
@@ -154,7 +168,7 @@ async function mitAbbruch(aufruf, { signal, hoechstdauerMs = PASSKEY_HOECHSTDAUE
 export async function passkeyBestaetigen(optionenJson, { signal, hoechstdauerMs } = {}) {
   if (!passkeysVerfuegbar()) { const e = new Error("nicht unterstützt"); e.name = "NotSupportedError"; throw e; }
   const publicKey = anfrageOptionen(optionenJson);
-  const cred = await mitAbbruch((s) => navigator.credentials.get({ publicKey, signal: s }), { signal, hoechstdauerMs });
+  const cred = await mitAbbruch((s) => browserAnfrage("get", { publicKey, signal: s }), { signal, hoechstdauerMs });
   if (!cred) { const e = new Error("keine Antwort"); e.name = "NotAllowedError"; throw e; }
   return bestaetigungAlsJson(cred);
 }
@@ -163,7 +177,7 @@ export async function passkeyBestaetigen(optionenJson, { signal, hoechstdauerMs 
 export async function passkeyErstellen(optionenJson, { signal, hoechstdauerMs } = {}) {
   if (!passkeysVerfuegbar()) { const e = new Error("nicht unterstützt"); e.name = "NotSupportedError"; throw e; }
   const publicKey = erstellOptionen(optionenJson);
-  const cred = await mitAbbruch((s) => navigator.credentials.create({ publicKey, signal: s }), { signal, hoechstdauerMs });
+  const cred = await mitAbbruch((s) => browserAnfrage("create", { publicKey, signal: s }), { signal, hoechstdauerMs });
   if (!cred) { const e = new Error("keine Antwort"); e.name = "NotAllowedError"; throw e; }
   return registrierungAlsJson(cred);
 }

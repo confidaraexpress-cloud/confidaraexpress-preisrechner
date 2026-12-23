@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pickupTimeProfileOf, pickupSummaryOf, PICKUP_PROFILE, PICKUP_SECTION_TEXT } from "./pickupContractView.mjs";
+import { pickupTimeProfileOf, pickupSummaryOf, pickupWindowForBooking, PICKUP_PROFILE, PICKUP_SECTION_TEXT } from "./pickupContractView.mjs";
 import { sameDayBookByText, sameDayUntilText } from "./sameDayCollectionView.mjs";
 
 const HIER = path.dirname(fileURLToPath(import.meta.url));
@@ -127,10 +127,17 @@ test("Q1 — Modul ohne Provider- und ServiceID-Weiche, Varianten nur aus dem Pr
   for (const weiche of [/serviceId/i, /provider_service/i, /jumingo/i, /transglobal/i, /\b(110|137|124)\b/, /publicCarrierId/]) {
     assert.ok(!weiche.test(modul), `Weiche im Modul: ${weiche}`);
   }
+  // Der Abschnitt lebt nur in Schritt 1 und hält deshalb keinen Stand: kein Abruf, keine Uhr, kein eigener Zustand
+  // für das Fenster — sonst zeigt und bucht die Seite wieder Verschiedenes (Befund 2026-12-23).
+  for (const verboten of ["DraftPickupWindow", "setTimeout", "useEffect", "setFrom", "setUntil"]) {
+    assert.ok(!modul.includes(verboten), `der Abschnitt verwaltet das Fenster wieder selbst: ${verboten}`);
+  }
   // Der Entwurf wird nur bei einer Wahl gelesen oder beschrieben — mit dem Angebotsbezug.
-  assert.ok(modul.includes("getDraftPickupWindow(ceShipmentId, offerId)"));
-  assert.ok(modul.includes("saveDraftPickupWindow({ ceShipmentId, offerId, pickupTimeFrom, pickupTimeUntil })"));
-  assert.ok(/if \(!adjustable\) \{[\s\S]{0,400}change\.current && change\.current\(null\);[\s\S]{0,40}return;/.test(modul),
+  const hook = ohneKommentar(lies("hooks/usePickupWindow.js"));
+  assert.ok(hook.includes("getDraftPickupWindow(ceShipmentId, offerId)"));
+  assert.ok(hook.includes("pickupWindowSaver(saveDraftPickupWindow,"));
+  assert.ok(hook.includes("saver.setze({ ceShipmentId, offerId, pickupTimeFrom:"));
+  assert.ok(/setPickupWindow\(null\);\s*if \(!adjustable\) \{ setHydration\(FERTIG\); saver\.setze\(null\); return undefined; \}/.test(hook),
     "ohne Wahl wird eine alte Auswahl nicht verworfen");
 });
 
@@ -149,17 +156,42 @@ test("Q3 — Client: Lesen und Speichern tragen das Angebot, ohne leeren Paramet
   assert.ok(client.includes("...(angebot ? { offerId: angebot } : {})"));
 });
 
-// „Weiter" baut den Abschnitt ab (Schritt 2); die Sperre der Buchung lebt in der Seite. Eine Antwort, die erst
-// danach eintrifft, muss sie lösen — verworfen wird nur ein überholter Lauf (Browserbeleg:
-// tests/e2e/pickupWindowStepChange.test.mjs).
-test("Q4 — Hydrierung: der Abbau verwirft die Antwort nicht, nur ein überholter Lauf wird ignoriert", () => {
-  const modul = ohneKommentar(lies("components/booking/PickupWindowModule.jsx"));
-  assert.ok(!/alive = false/.test(modul), "der Abbau des Abschnitts verwirft die Antwort wieder");
-  // Gezählt wird über alle Instanzen: nach der Rückkehr auf Schritt 1 ist ein Lauf der alten Instanz überholt.
-  assert.ok(/^let hydrierungsLauf = 0;$[\s\S]*export function PickupWindowModule/m.test(modul),
-    "der Zähler steht nicht auf Modulebene vor der Komponente");
-  assert.ok(modul.includes("const lauf = ++hydrierungsLauf;"), "der Lauf der Hydrierung wird nicht gezählt");
-  assert.ok(modul.includes("const ueberholt = () => lauf !== hydrierungsLauf;"));
-  // Vor und nach dem Lesen der Antwort sowie im Fehlerzweig — sonst meldet ein überholter Lauf seinen Stand.
-  assert.equal((modul.match(/if \(ueberholt\(\)\) return;/g) || []).length, 3, "nicht jeder Zweig prüft den Lauf");
+// „Weiter" baut den Abschnitt ab (Schritt 2); Laden und Sperre leben deshalb in der Seite. Verworfen wird nur die Antwort
+// eines überholten Laufs (Browserbeleg: tests/e2e/pickupWindowStepChange.test.mjs).
+test("Q4 — Laden: einmal je Entwurf und Angebot, unabhängig vom Schritt; ein überholter Lauf meldet nichts", () => {
+  const hook = ohneKommentar(lies("hooks/usePickupWindow.js"));
+  assert.ok(hook.includes("}, [adjustable, ceShipmentId, offerId, versuch, saver]);"), "das Laden hängt an etwas anderem");
+  assert.ok(hook.includes("return () => { gilt = false; };"));
+  // Vor dem Abruf, vor und nach dem Lesen der Antwort sowie im Fehlerzweig.
+  assert.equal((hook.match(/!gilt|\(gilt \?|if \(gilt\)/g) || []).length, 4, "nicht jeder Zweig prüft den Lauf");
+  assert.ok(hook.includes("if (zurueck && hydration.error) setVersuch("), "nach einem Ladefehler gibt es keinen neuen Versuch");
+});
+
+test("Q5 — Buchung: erst speichern, dann genau das angezeigte Fenster senden; ohne Speicherung keine Anfrage", () => {
+  const seite = ohneKommentar(lies("pages/BookingPage.jsx"));
+  const buchen = seite.slice(seite.indexOf("const doBook = async"));
+  const speichern = buchen.indexOf("!(await pickupSaver.sofort()) && pickupSaver.letzterStatus !== 404");
+  const abbruch = buchen.indexOf("BOOK_FEHLER.ABHOLFENSTER_NICHT_GESPEICHERT");
+  const gezeigt = buchen.indexOf("const gezeigtesAbholfenster = pickupWindowForBooking(tariff, pickupWindow);");
+  const anfrage = buchen.indexOf("apiFetch(`/api/jumingo/book`");
+  assert.ok(speichern > 0 && speichern < abbruch && abbruch < gezeigt && gezeigt < anfrage, [speichern, abbruch, gezeigt, anfrage].join());
+  assert.ok(buchen.includes("...(gezeigtesAbholfenster ? { pickupWindow: gezeigtesAbholfenster } : {}),"));
+  assert.ok(lies("components/booking/BookingLiveSummary.jsx").includes("pickupSummaryOf(tariff, pickupWindow)"), "die Zusammenfassung liest eine andere Quelle");
+});
+
+test("Q6 — das Fenster der Buchung ist das der Zusammenfassung, in jeder Variante", () => {
+  const basis = { serviceType: "pickup", pickupDate: "2026-12-28", pickupTimeFrom: "09:00:00", pickupTimeUntil: "17:00:00" };
+  const wahl = { from: "12:00", until: "15:00" };
+  const verstellbar = { ...basis, pickupWindowAdjustable: true, pickupWindowMinMinutes: 120 };
+  assert.deepEqual(pickupWindowForBooking(verstellbar, wahl), wahl);
+  assert.deepEqual(pickupWindowForBooking(verstellbar, null), { from: "09:00", until: "17:00" }, "volles Fenster, als HH:MM");
+  assert.deepEqual(pickupWindowForBooking(basis, wahl), { from: "09:00", until: "17:00" }, "ein fester Zeitraum bleibt fest");
+  assert.equal(pickupWindowForBooking({ serviceType: "pickup", pickupDate: "2026-12-28", collectionReadyFrom: "09:00" }, wahl), null, "„bereit ab“ kennt kein Ende");
+  assert.equal(pickupWindowForBooking({ serviceType: "pickup", pickupDate: "2026-12-28" }, wahl), null);
+  assert.equal(pickupWindowForBooking({ ...verstellbar, serviceType: "dropoff" }, wahl), null);
+  assert.equal(pickupWindowForBooking({ ...basis, pickupTimeUntil: "abends" }, null), null, "Unlesbares wird nicht gesendet");
+  for (const [t, w] of [[verstellbar, wahl], [{ ...verstellbar, pickupTimeFrom: "09:00", pickupTimeUntil: "17:00" }, null]]) {
+    const b = pickupWindowForBooking(t, w);
+    assert.equal(pickupSummaryOf(t, w).time, `${b.from}–${b.until} Uhr`);
+  }
 });

@@ -12,8 +12,11 @@
 //
 // DREI WEGE HINAUS: „Nicht weiter warten“ (wirkt in der Pause sofort; läuft gerade eine Anfrage, gilt erst deren
 // Antwort — sie kann bereits angenommen sein), das Verlassen der Seite (kein weiterer Aufruf) und die Obergrenze: nach
-// zehn Minuten wird nicht mehr gesendet, damit in einem vergessenen oder aufgeweckten Fenster keine Buchung entsteht,
-// mit der niemand mehr rechnet.
+// einer Stunde wird nicht mehr gesendet. Bis 2026-12-23 waren es zehn Minuten — zu wenig für Tarife, die der Server nur
+// einzeln buchen kann, und für viele Buchungen zugleich. Damit in einem vergessenen, danach aufgeweckten Fenster keine
+// Buchung entsteht, mit der niemand mehr rechnet, endet das Warten auch dann, wenn das Gerät geruht hat: eine Pause
+// von Sekunden hat dann Minuten gedauert (UNTERBROCHEN_AB_MS). Ein Tab im Hintergrund ist keine Unterbrechung — der
+// Browser weckt ihn etwa einmal je Minute.
 //
 // OHNE VERBINDUNG WIRD NICHT GESENDET: Nach dem Aufwecken eines Geräts endet die Pause oft, bevor das WLAN steht. Der
 // Versuch scheiterte dann sofort — und ein geworfener Fehler heißt immer „Ausgang offen“. Solange der Browser keine
@@ -26,7 +29,10 @@
 export const KEIN_PLATZ_CODE = "BOOKING_CAPACITY_REACHED";
 
 /** Länger wartet eine Buchung nicht auf einen Platz. */
-export const WARTEN_HOECHSTENS_MS = 10 * 60 * 1000;
+export const WARTEN_HOECHSTENS_MS = 60 * 60 * 1000;
+
+/** So viel länger als geplant darf eine Pause dauern; darüber hat das Gerät geruht oder der Browser den Tab angehalten. */
+export const UNTERBROCHEN_AB_MS = 5 * 60 * 1000;
 
 /**
  * So lange nach einem erneuten Senden bleibt die Warteanzeige stehen. Ohne Platz antwortet der Server sofort — vor der
@@ -80,6 +86,7 @@ export function wartesteuerung() {
 export async function bucheSobaldPlatzFrei(sende, {
   steuerung, onPhase = () => {}, jetzt = Date.now, zufall = Math.random, online = () => true, nochDa = () => true,
 } = {}) {
+  if (steuerung?.ende) return { r: null, d: null, ende: steuerung.ende }; // vor der ersten Anfrage verlassen oder beendet
   if (!online()) return { r: null, d: null, ende: "ohneVerbindung" };
   const beginn = jetzt();
   let gewartet = false;
@@ -97,11 +104,13 @@ export async function bucheSobaldPlatzFrei(sende, {
     gewartet = true;
     onPhase("wartet");
     do {
+      const pausiertUm = jetzt();
       await steuerung.pause(pause);
       if (steuerung.ende) return { ...antwort, ende: steuerung.ende };
       if (!nochDa()) return { ...antwort, ende: "beendet" };
       // Nach der Pause erneut messen: ein zugeklapptes Gerät hält die Uhr der Pause an, nicht die Zeit.
-      if (jetzt() - beginn > WARTEN_HOECHSTENS_MS) return { ...antwort, ende: online() ? "abgelaufen" : "ohneVerbindung" };
+      const geruht = jetzt() - pausiertUm - pause > UNTERBROCHEN_AB_MS;
+      if (geruht || jetzt() - beginn > WARTEN_HOECHSTENS_MS) return { ...antwort, ende: online() ? "abgelaufen" : "ohneVerbindung" };
     } while (!online());
   }
 }

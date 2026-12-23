@@ -113,13 +113,28 @@ test("Q5 — Beenden während einer laufenden Anfrage: deren Antwort gilt — ge
   assert.deepEqual([(await voll.lauf()).ende, voll.aufrufe, voll.pausen.length], ["beendet", 1, 0]);
 });
 
-test("Q6 — nach zehn Minuten wird nicht mehr gesendet, auch nicht nach dem Aufwecken eines zugeklappten Geräts", async () => {
+test("Q6 — nach einer Stunde wird nicht mehr gesendet, auch nicht nach dem Aufwecken eines zugeklappten Geräts", async () => {
+  assert.equal(WARTEN_HOECHSTENS_MS, 60 * 60 * 1000);
   const lang = aufbau({ antworten: [VOLL] });
   assert.equal((await lang.lauf()).ende, "abgelaufen");
   assert.equal(lang.aufrufe, WARTEN_HOECHSTENS_MS / 5000 + 1);
   const zugeklappt = aufbau({ antworten: [VOLL, GEBUCHT], uhrSprung: () => 3 * 60 * 60 * 1000 });
   const e = await zugeklappt.lauf();
   assert.deepEqual([e.ende, zugeklappt.aufrufe], ["abgelaufen", 1], "eine Buchung, mit der niemand mehr rechnet");
+  // Auch eine kürzere Ruhe zählt, obwohl die Stunde längst nicht um ist …
+  const mittagspause = aufbau({ antworten: [VOLL, GEBUCHT], uhrSprung: () => 20 * 60 * 1000 });
+  assert.deepEqual([(await mittagspause.lauf()).ende, mittagspause.aufrufe], ["abgelaufen", 1]);
+  // … ein Tab im Hintergrund nicht: der Browser weckt ihn etwa einmal je Minute, das Warten geht weiter.
+  const hintergrund = aufbau({ antworten: [VOLL, VOLL, GEBUCHT], uhrSprung: () => 60 * 1000 });
+  assert.deepEqual([(await hintergrund.lauf()).ende, hintergrund.aufrufe], [null, 3]);
+});
+
+test("Q6b — vor der ersten Anfrage verlassen oder beendet: es wird gar nichts gesendet", async () => {
+  for (const art of ["beenden", "verlassen"]) {
+    const a = aufbau({ antworten: [GEBUCHT] });
+    a.steuerung[art]();
+    assert.deepEqual([(await a.lauf()).ende, a.aufrufe], [a.steuerung.ende, 0], art);
+  }
 });
 
 test("Q7 — die Pausen streuen um den Hinweis des Servers und bleiben in festen Grenzen", () => {

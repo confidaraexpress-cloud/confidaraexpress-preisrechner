@@ -10,7 +10,16 @@
 //   • A — Antwort nach „Weiter": bis dahin gesperrt, danach frei; die Buchung geht genau einmal hinaus.
 //   • B — ein gespeichertes Fenster, das erst nach „Weiter" eintrifft, steht danach in der Zusammenfassung.
 //   • C — ein Ladefehler nach „Weiter" hält die Sperre (fail-closed), es wird nicht gebucht.
-//   • D — zurück auf Schritt 1 lädt der Abschnitt neu; die verspätete Antwort des alten Laufs ändert nichts mehr.
+//   • D — zurück auf Schritt 1, während noch geladen wird: kein zweiter Abruf, die eine Antwort gilt.
+//
+// Angezeigt = gewählt = gebucht (Befund 2026-12-23): „Weiter" kurz nach einer Änderung verlor die Auswahl, gebucht wurde
+// ein anderes Fenster als angezeigt. Die Buchung nennt dem Server jetzt das angezeigte Fenster.
+//   • E — DER BEFUND: Regler bewegen und sofort „Weiter": Zusammenfassung, Entwurf und Buchung tragen dasselbe Fenster.
+//   • F — das Speichern scheitert: es wird nicht gebucht; der nächste Klick speichert und bucht dann.
+//   • G — in Schritt 2 eine andere Seite öffnen und zurück: das gespeicherte Fenster steht wieder da und wird gebucht.
+//   • H — zurück auf das volle Fenster, solange noch gespeichert wird: die Rückkehr auf Schritt 1 holt nichts Altes zurück.
+//   • I — der Entwurf ist kein Entwurf mehr (404): die Antwort der Buchung entscheidet, nicht das Speichern.
+//   • J — Schließen, während gebucht wird: der Browser fragt nach; danach nicht mehr.
 //
 // Kein echtes Backend, keine Bestellung.
 import { test } from "node:test";
@@ -51,10 +60,11 @@ const TARIF = {
 
 let server, browser;
 
-/** Jede Anfrage des Abholfensters bekommt der Reihe nach ihre Antwort aus `antworten`; eine Antwort mit
+/** `speichern(n, body)` antwortet auf die n-te Speicherung (Status), `buchen(n)` auf die n-te Buchung ({status, json}).
+ *  Jede Anfrage des Abholfensters bekommt der Reihe nach ihre Antwort aus `antworten`; eine Antwort mit
  *  `halten: true` wartet, bis der Test sie mit `freigeben(i)` freigibt. */
-async function setupRoutes(page, antworten) {
-  const protokoll = { abholGet: 0, book: [] };
+async function setupRoutes(page, antworten, { speichern = () => 200, buchen = () => null } = {}) {
+  const protokoll = { abholGet: 0, gespeichert: [], book: [], reihenfolge: [] };
   const halte = antworten.map(() => { let frei; const warte = new Promise((r) => { frei = r; }); return { warte, frei }; });
   const freigeben = (i = 0) => halte[i].frei();
   await page.route("**/api.confidaraexpress.de/**", async (route) => {
@@ -79,8 +89,18 @@ async function setupRoutes(page, antworten) {
       if (antworten[i].halten) await halte[i].warte;
       return json(antworten[i].body, antworten[i].status ?? 200);
     }
+    if (p.includes("/api/jumingo/draft/pickup-window")) {
+      const { pickupTimeFrom, pickupTimeUntil, offerId } = req.postDataJSON();
+      protokoll.gespeichert.push({ pickupTimeFrom, pickupTimeUntil, offerId });
+      protokoll.reihenfolge.push("speichern");
+      const status = await speichern(protokoll.gespeichert.length, { pickupTimeFrom, pickupTimeUntil });
+      return json(status === 200 ? { ok: true, pickupTimeFrom, pickupTimeUntil } : { error: "abgelehnt" }, status);
+    }
     if (p.includes("/api/jumingo/book")) {
       protokoll.book.push(req.postDataJSON());
+      protokoll.reihenfolge.push("buchen");
+      const antwort = await buchen(protokoll.book.length);
+      if (antwort) return json(antwort.json, antwort.status);
       return json({
         message: "Sendung gebucht", ceShipmentId: CE_SHIPMENT_ID, invoiceNumber: "CE-RE26-00034",
         businessOrderNumber: "CE-BS26-00034", dueDate: null, amount: 11.08, billingMode: "single",
@@ -94,8 +114,15 @@ async function setupRoutes(page, antworten) {
   return { protokoll, freigeben };
 }
 
-/** Bis Schritt 2 mit beiden Bestätigungen — „Weiter" kommt, während das Abholfenster noch lädt. */
-async function weiterVorDerAntwort(page, protokoll) {
+async function bestaetigeAlles(page) {
+  await page.waitForSelector(".booking-blatt--buchung", { timeout: 20000 });
+  for (const feld of await page.locator(".booking-blatt input[type=checkbox]").all()) {
+    if (!(await feld.isChecked())) await feld.check();
+  }
+}
+
+/** Bis Schritt 1 — die Anfrage des Abholfensters ist hinausgegangen. */
+async function bisSchritt1(page, protokoll) {
   await page.goto(`${BASE}/dashboard?page=new`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".offers-form-section", { timeout: 20000 });
   await fuelleVersandformular(page, { paket: { ...STANDARD_PAKET, packageCount: "1" } });
@@ -105,12 +132,30 @@ async function weiterVorDerAntwort(page, protokoll) {
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
   for (let i = 0; i < 100 && protokoll.abholGet === 0; i++) await page.waitForTimeout(50);
   assert.equal(protokoll.abholGet, 1, "Schritt 1 hat das gespeicherte Abholfenster nicht angefragt");
-  await page.getByRole("button", { name: /^Weiter/ }).first().click();
-  await page.waitForSelector(".booking-blatt--buchung", { timeout: 20000 });
-  for (const feld of await page.locator(".booking-blatt input[type=checkbox]").all()) {
-    if (!(await feld.isChecked())) await feld.check();
-  }
 }
+
+/** Bis Schritt 2 mit beiden Bestätigungen — „Weiter" kommt, während das Abholfenster noch lädt. */
+async function weiterVorDerAntwort(page, protokoll) {
+  await bisSchritt1(page, protokoll);
+  await page.getByRole("button", { name: /^Weiter/ }).first().click();
+  await bestaetigeAlles(page);
+}
+
+const LEER = { body: { pickupTimeFrom: null, pickupTimeUntil: null } };
+/** Den Regler setzen und im SELBEN Zug „Weiter" drücken — schneller als jede Speicheruhr. */
+const setzeRegler = (page, { von, bis, weiter = false }) => page.evaluate(([v, b, w]) => {
+  const setze = (sel, zeit) => {
+    if (!zeit) return;
+    const el = document.querySelector(sel);
+    const [h, m] = zeit.split(":").map(Number);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(h * 60 + m));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  setze(".pw-range--from", v); setze(".pw-range--until", b);
+  if (w) [...document.querySelectorAll("button")].find((k) => /^Weiter/.test(k.textContent.trim())).click();
+}, [von, bis, weiter]);
+const zusammenfassung = (page) => page.locator(".booking-side").innerText();
+const wartetAufText = (page, text) => page.waitForFunction((t) => document.querySelector(".booking-side")?.innerText.includes(t), text, { timeout: 10000 });
 
 const buchenKnopf = (page) => page.locator(".booking-book-btn");
 const wirdFrei = (page) => page.waitForFunction(() => document.querySelector(".booking-book-btn")?.disabled === false, null, { timeout: 10000 });
@@ -182,23 +227,134 @@ test("C — ein Ladefehler nach „Weiter“ hält die Sperre: es wird nicht geb
   await page.close();
 });
 
-test("D — zurück auf Schritt 1: die verspätete Antwort des alten Laufs ändert das Fenster nicht mehr", async () => {
+test("D — zurück auf Schritt 1, während noch geladen wird: kein zweiter Abruf, die eine Antwort gilt", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  const { protokoll, freigeben } = await setupRoutes(page, [
-    { halten: true, body: { pickupTimeFrom: "10:00:00", pickupTimeUntil: "14:00:00", adjustable: true } },
-    { body: { pickupTimeFrom: "11:00:00", pickupTimeUntil: "15:00:00", adjustable: true } },
-  ]);
+  const { protokoll, freigeben } = await setupRoutes(page, [{ halten: true, body: { pickupTimeFrom: "10:00:00", pickupTimeUntil: "14:00:00", adjustable: true } }]);
   await weiterVorDerAntwort(page, protokoll);
-  // Zurück auf Schritt 1: der Abschnitt entsteht neu und lädt erneut (die erste Antwort steht noch aus).
   await page.locator(".booking-blatt-zurueck").click();
-  await page.waitForFunction(() => document.querySelector(".booking-side")?.innerText.includes("11:00–15:00"), null, { timeout: 10000 });
-  assert.equal(protokoll.abholGet, 2);
-
+  await page.getByText("Abholzeitfenster wird geladen").waitFor({ timeout: 10000 });
   freigeben(0);
-  await page.waitForTimeout(1500);
-  const seite = await page.locator(".booking-side").innerText();
-  assert.ok(seite.includes("11:00–15:00") && !seite.includes("10:00–14:00"),
-    "die verspätete Antwort des alten Laufs hat das Fenster überschrieben");
+  await wartetAufText(page, "10:00–14:00");
+  assert.match(await page.locator(".pw-time-val").innerText(), /10:00–14:00 Uhr/);
+  assert.equal(protokoll.abholGet, 1);
   assert.equal(protokoll.book.length, 0);
+  await page.close();
+});
+
+test("E — DER BEFUND: Regler bewegen und sofort „Weiter“ — angezeigt, gespeichert und gebucht ist dasselbe Fenster", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const fehler = [];
+  page.on("pageerror", (e) => fehler.push(String(e)));
+  const { protokoll } = await setupRoutes(page, [LEER]);
+  await bisSchritt1(page, protokoll);
+  await page.waitForSelector(".pw-range--from", { timeout: 10000 });
+  await setzeRegler(page, { von: "12:00", bis: "15:00", weiter: true });
+  await bestaetigeAlles(page);
+  assert.ok((await zusammenfassung(page)).includes("12:00–15:00"), "die Zusammenfassung zeigt nicht das gewählte Fenster");
+  await buchenKnopf(page).click();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  assert.deepEqual(protokoll.gespeichert, [{ pickupTimeFrom: "12:00", pickupTimeUntil: "15:00", offerId: TARIF.offerId }]);
+  assert.deepEqual(protokoll.reihenfolge, ["speichern", "buchen"], "erst der Entwurf, dann die Buchung");
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00" }]);
+  assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+test("F — das Speichern scheitert: es wird nicht gebucht; der nächste Klick speichert und bucht dann", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  let gesund = false;
+  const { protokoll } = await setupRoutes(page, [LEER], { speichern: () => (gesund ? 200 : 503) });
+  await bisSchritt1(page, protokoll);
+  await page.waitForSelector(".pw-range--from", { timeout: 10000 });
+  await setzeRegler(page, { von: "12:00", bis: "15:00", weiter: true });
+  await bestaetigeAlles(page);
+  await buchenKnopf(page).click();
+  await page.getByText("Ihr Abholzeitfenster konnte nicht gespeichert werden.").first().waitFor({ timeout: 10000 });
+  assert.equal(protokoll.book.length, 0, "gebucht, obwohl der Entwurf ein anderes Fenster trägt");
+  gesund = true;
+  await buchenKnopf(page).click();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00" }]);
+  await page.close();
+});
+
+test("G — in Schritt 2 eine andere Seite öffnen und zurück: das gespeicherte Fenster steht wieder da und wird gebucht", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const { protokoll } = await setupRoutes(page, [LEER, { body: { pickupTimeFrom: "12:00", pickupTimeUntil: "15:00" } }]);
+  await bisSchritt1(page, protokoll);
+  await page.waitForSelector(".pw-range--from", { timeout: 10000 });
+  await setzeRegler(page, { von: "12:00", bis: "15:00", weiter: true });
+  await page.waitForSelector(".booking-blatt--buchung", { timeout: 20000 });
+  // Sofort weg, noch vor der Speicherpause: die Auswahl geht mit, und erst danach wird wieder geladen.
+  await page.locator(".sidebar").getByRole("button", { name: "Sendungen", exact: true }).click();
+  await page.locator(".booking-blatt").waitFor({ state: "detached", timeout: 10000 });
+  await page.goBack();
+  await bestaetigeAlles(page);
+  await wartetAufText(page, "12:00–15:00");
+  assert.equal(protokoll.abholGet, 2, "nach der Rückkehr in Schritt 2 wurde das gespeicherte Fenster nicht geladen");
+  assert.deepEqual(protokoll.gespeichert, [{ pickupTimeFrom: "12:00", pickupTimeUntil: "15:00", offerId: TARIF.offerId }]);
+  await wirdFrei(page);
+  await buchenKnopf(page).click();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "12:00", until: "15:00" }]);
+  await page.close();
+});
+
+test("H — zurück auf das volle Fenster, noch nicht gespeichert: die Rückkehr auf Schritt 1 holt nichts Altes zurück", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  let loslassen; const gehalten = new Promise((r) => { loslassen = r; });
+  const { protokoll } = await setupRoutes(page, [{ body: { pickupTimeFrom: "12:00", pickupTimeUntil: "15:00" } }],
+    { speichern: async () => { await gehalten; return 200; } });
+  await bisSchritt1(page, protokoll);
+  await wartetAufText(page, "12:00–15:00");
+  await setzeRegler(page, { von: "09:00", bis: "17:00", weiter: true });
+  await bestaetigeAlles(page);
+  assert.ok((await zusammenfassung(page)).includes("09:00–17:00"));
+  await page.locator(".booking-blatt-zurueck").click();
+  await page.waitForSelector(".pw-range--from", { timeout: 10000 });
+  await page.waitForTimeout(400);
+  assert.match(await page.locator(".pw-time-val").innerText(), /09:00–17:00 Uhr/);
+  assert.equal(protokoll.abholGet, 1);
+  await page.getByRole("button", { name: /^Weiter/ }).first().click();
+  await bestaetigeAlles(page);
+  await buchenKnopf(page).click();
+  await page.waitForTimeout(500);
+  assert.equal(protokoll.book.length, 0, "gebucht, bevor der Entwurf das gewählte Fenster trägt");
+  loslassen();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  assert.deepEqual(protokoll.gespeichert, [{ pickupTimeFrom: null, pickupTimeUntil: null, offerId: TARIF.offerId }]);
+  assert.deepEqual(protokoll.book.map((b) => b.pickupWindow), [{ from: "09:00", until: "17:00" }], "auch das volle Fenster wird ausdrücklich genannt");
+  await page.close();
+});
+
+test("I — der Entwurf ist kein Entwurf mehr (404): die Antwort der Buchung entscheidet, nicht das Speichern", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const { protokoll } = await setupRoutes(page, [LEER], { speichern: () => 404,
+    buchen: () => ({ status: 409, json: { code: "OFFER_ALREADY_USED", error: "Dieses Angebot wurde bereits verwendet." } }) });
+  await bisSchritt1(page, protokoll);
+  await page.waitForSelector(".pw-range--from", { timeout: 10000 });
+  await setzeRegler(page, { von: "12:00", bis: "15:00", weiter: true });
+  await bestaetigeAlles(page);
+  await buchenKnopf(page).click();
+  await page.getByRole("button", { name: /Zu meinen Sendungen/ }).first().waitFor({ timeout: 10000 });
+  assert.equal(protokoll.book.length, 1);
+  assert.equal(await buchenKnopf(page).count(), 0, "die schon gebuchte Sendung lässt sich erneut absenden");
+  await page.close();
+});
+
+test("J — Schließen, während gebucht wird: der Browser fragt nach; vorher und danach nicht", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  let loslassen; const gehalten = new Promise((r) => { loslassen = r; });
+  const { protokoll } = await setupRoutes(page, [LEER], { buchen: async () => { await gehalten; return null; } });
+  await weiterVorDerAntwort(page, protokoll);
+  await wirdFrei(page);
+  const fragtNach = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  assert.equal(await fragtNach(), false, "vor der Buchung stört keine Rückfrage");
+  await buchenKnopf(page).click();
+  for (let n = 0; n < 60 && protokoll.book.length === 0; n++) await page.waitForTimeout(50);
+  assert.equal(await fragtNach(), true, "ein versehentliches Schließen während der Buchung bleibt ohne Rückfrage");
+  loslassen();
+  await page.waitForSelector(".booking-success-title", { timeout: 20000 });
+  assert.equal(await fragtNach(), false, "nach der Buchung stört keine Rückfrage");
   await page.close();
 });

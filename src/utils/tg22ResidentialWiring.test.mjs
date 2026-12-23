@@ -184,7 +184,7 @@ test("W12 — Aufstellung und Erfolg: Bestandteile aus dem Price-View bzw. der B
 test("W13 — API: genau die Felder des Vertrags, über den einen Client", () => {
   assert.match(client, /export function loadPriceInputOptions\(\{ offerId, offerRevision \}, \{ signal \} = \{\}\) \{\s*return apiFetch\(`\/api\/offers\/price-input-options`, \{\s*method: "POST",\s*auth: true,\s*body: JSON\.stringify\(\{ offerId, offerRevision \}\),/);
   assert.match(client, /return apiFetch\(`\/api\/offers\/price-inputs`, \{\s*method: "POST",\s*auth: true,\s*body: JSON\.stringify\(\{ offerId, offerRevision, optionsId, deliveryIsResidential, expectedShippingGross \}\),/);
-  assert.match(booking, /import \{ apiFetch, repriceInsurance, saveDraftPickupWindow, checkVoucher, loadPriceInputOptions, bindPriceInputs \} from "\.\.\/api\/client";/);
+  assert.match(booking, /import \{ apiFetch, repriceInsurance, checkVoucher, loadPriceInputOptions, bindPriceInputs \} from "\.\.\/api\/client";/);
   assert.doesNotMatch(booking, /fetch\(`\/api\/offers/, "ein zweiter Weg zum Backend");
 });
 

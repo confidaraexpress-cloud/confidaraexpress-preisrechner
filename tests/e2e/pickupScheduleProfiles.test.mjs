@@ -344,6 +344,12 @@ test("E — PICKUP_WINDOW_CHANGED: Dialog mit neuem Fenster, „Neues Zeitfenste
   await warteBis(async () => protokoll.fenster.some((f) => f.methode === "POST" && f.pickupTimeFrom === null));
   await page.waitForSelector("#pickup-drift-title", { state: "detached", timeout: 5000 });
   assert.equal(protokoll.book.length, 1, "nach dem Dialog wurde ungefragt erneut gebucht");
+  assert.deepEqual(protokoll.book[0].pickupWindow, { from: "13:00", until: "15:00" }, "die Buchung nennt das angezeigte Fenster");
+  // Danach zeigt die Seite das NEUE Fenster — und genau dieses geht mit der nächsten, bewussten Buchung hinaus.
+  await warteBis(async () => (await inhalt(page.locator(".booking-side"))).includes("14:00–18:00"));
+  await page.getByRole("button", { name: /Kostenpflichtig buchen/ }).click();
+  await warteBis(async () => protokoll.book.length === 2);
+  assert.deepEqual(protokoll.book[1].pickupWindow, { from: "14:00", until: "18:00" });
   assert.deepEqual(fehler, []);
   await context.close();
 });

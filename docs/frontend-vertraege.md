@@ -75,12 +75,20 @@ keine ServiceID. Gleiche Klassen, Zeilen und Typografie wie bisher (`calc-panel`
   eine noch im Seitenzustand liegende Auswahl; `pickupSummaryOf` übernimmt eine Auswahl nur an einem verstellbaren
   Fenster.
 - **409 `PICKUP_WINDOW_CHANGED`:** Der Dialog nennt ein neues Fenster nur, wenn der Server eines nennt; bei
-  `adjustable: false` heißt es fest vorgegeben.
-- **Laden des gespeicherten Fensters:** Solange es lädt oder das Laden scheitert, ist „Kostenpflichtig buchen“ gesperrt.
-  Die Sperre lebt in der Buchungsseite. Verlässt der Kunde Schritt 1, bevor die Antwort da ist, löst sie die Sperre
-  trotzdem (ein gespeichertes Fenster steht dann in der Zusammenfassung); verworfen wird nur die Antwort eines
-  überholten Laufs — überholt ist ein Lauf, sobald ein neuer beginnt, auch nach der Rückkehr auf Schritt 1. Ein
-  Ladefehler sperrt weiter.
+  `adjustable: false` heißt es fest vorgegeben. „Neues Zeitfenster übernehmen“ (nur mit neuen Zeiten) verwirft den alten
+  Wunsch und übernimmt die neuen Grenzen ins Angebot der Seite; gebucht wird erst mit einem neuen Klick.
+- **Angezeigt = gewählt = gebucht (2026-12-23):** Laden, Auswahl und Speichern gehören der Buchungsseite
+  (`hooks/usePickupWindow.js`), nicht dem Abschnitt — er lebt nur in Schritt 1, hält keinen Stand und meldet jede
+  Änderung sofort. Gespeichert wird nach 600 ms Ruhe (`utils/pickupWindowSaver.mjs`: nie zwei Anfragen zugleich, der
+  letzte Stand gewinnt), beim Verlassen der Seite und **vor jeder Buchung**. Gelingt das Speichern nicht, geht keine
+  Buchung hinaus (Ausnahme 404: Den Entwurf gibt es nicht mehr — was gilt, sagt die Antwort der Buchung). Der
+  Buchungskörper trägt `pickupWindow: { from, until }` aus derselben Quelle wie die Zusammenfassung
+  (`pickupWindowForBooking`), auch beim vollen und beim festen Fenster; „bereit ab“ und ein reiner Abholtag tragen keines.
+- **Schließen des Browsers:** Solange die Buchung wartet oder läuft, fragt der Browser nach (`beforeunload`).
+- **Laden des gespeicherten Fensters:** einmal je Entwurf und Angebot, unabhängig vom Schritt — auch bei der Rückkehr
+  auf Schritt 2. Solange es lädt oder das Laden scheitert, ist „Kostenpflichtig buchen“ gesperrt. Verworfen wird nur die
+  Antwort eines überholten Laufs (anderes Angebot, verlassene Seite). Ein Ladefehler sperrt weiter; die Rückkehr auf
+  Schritt 1 lädt erneut.
 - **Tests:** `src/utils/pickupTimeProfile.test.mjs`, E2E `tests/e2e/pickupScheduleProfiles.test.mjs` (A–L: alle Varianten,
   120/180 Minuten, Wiederherstellung, 409, Same-Day, Tarifwechsel, 768/390 px, Tastatur und Touch) und
   `tests/e2e/pickupWindowStepChange.test.mjs` (Antwort erst nach „Weiter“: frei, gespeichertes Fenster, Ladefehler,

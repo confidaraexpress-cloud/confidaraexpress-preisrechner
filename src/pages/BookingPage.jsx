@@ -6,7 +6,7 @@ import { packageSummaryLine, packageSummaryLineTexts, buildPartyPayload } from "
 import { hasExtraPackageLines, packageLinesKey } from "../utils/packageLines.mjs";
 import { PackageLinesDisclosure } from "../components/booking/PackageLinesDisclosure";
 import { bookingBillingNotice, BILLING_MODE_TEXT, BILLING_MODE_UNAVAILABLE_CODE } from "../utils/billingModeView.mjs";
-import { apiFetch, repriceInsurance, saveDraftPickupWindow, checkVoucher, loadPriceInputOptions, bindPriceInputs } from "../api/client";
+import { apiFetch, repriceInsurance, checkVoucher, loadPriceInputOptions, bindPriceInputs } from "../api/client";
 import { FormAlert } from "../components/ui/FormAlert";
 import { Icon } from "../components/ui/Icon";
 import { mapBookRestError, mapBookThrownError, mapBookUnreadableSuccess, istOffenerAusgang,
@@ -117,6 +117,8 @@ import {
 } from "../utils/bookingCompletionMarker.mjs";
 import { orderConfirmationNumberOf } from "../utils/businessNumbers.mjs";
 import { bucheSobaldPlatzFrei, wartesteuerung } from "../utils/bookingQueue.mjs";
+import { usePickupWindow } from "../hooks/usePickupWindow";
+import { pickupWindowForBooking } from "../utils/pickupContractView.mjs";
 import { VatModeToggle } from "../components/offers/VatModeToggle";
 import { normalizeVatMode, VAT_TEXT } from "../utils/vatDisplayView.mjs";
 import { CopyableNumber } from "../components/ui/CopyableNumber";
@@ -210,13 +212,11 @@ export default function BookingPage() {
   // Schritt 1 oder 2 aus dem laufenden Vorgang; Schritt 3 (Erfolgsbildschirm)
   // wird NIE wiederhergestellt — er gehört zu einer abgeschlossenen Buchung.
   const [step, setStep] = useState(() => startzustand.step);
-  // Kundengewähltes Abholzeitfenster (nur Pickup) — im Seiten-State, damit die Auswahl den
-  // Schrittwechsel übersteht; die Draft-Persistenz übernimmt PickupWindowModule. {from,until}|null.
-  const [pickupWindow, setPickupWindow] = useState(null);
-  // P0: Hydrierungsstatus des gespeicherten Abholfensters, vom PickupWindowModule gemeldet —
-  // blockiert die Buchung, solange geladen wird ODER ein Ladefehler vorliegt. pickupWindowChanged
-  // hält die /book-409-Antwort (neue frische Carrier-Grenzen) für den Spezialdialog.
-  const [pickupHydration, setPickupHydration] = useState({ loading: false, error: false });
+  // Kundengewähltes Abholzeitfenster (nur Pickup): Laden, Auswahl und Speichern gehören der Seite und überstehen den
+  // Schrittwechsel (hooks/usePickupWindow.js). `pickupHydration` blockiert die Buchung, solange geladen wird ODER ein
+  // Ladefehler vorliegt. pickupWindowChanged hält die /book-409-Antwort (neue frische Carrier-Grenzen) für den Spezialdialog.
+  const { pickupWindow, waehle: waehlePickupWindow, hydration: pickupHydration, saveState: pickupSaveState, saver: pickupSaver } =
+    usePickupWindow({ tariff: bookingData?.tariff, ceShipmentId: bookingData?.ceShipmentId, step });
   const [pickupWindowChanged, setPickupWindowChanged] = useState(null); // { availableFrom, availableUntil, minimumMinutes, adjustable } | null
   const [pickupResetting, setPickupResetting] = useState(false);
   const [pickupResetError, setPickupResetError] = useState("");
@@ -1214,6 +1214,14 @@ export default function BookingPage() {
   // Angabe oder nimmt eine Bestätigung zurück, endet das Warten — gesendet würde sonst der Stand von vor der Änderung.
   useEffect(() => () => { warteRef.current?.verlassen(); }, []);
   const beendeWarten = () => { setWartenEndet(true); warteRef.current?.beenden(); };
+  // Solange die Buchung wartet oder läuft, fragt der Browser vor dem Schließen oder Neuladen nach. Wer trotzdem geht:
+  // eine wartende Buchung wird nicht gesendet; eine laufende führt der Server zu Ende, sie steht unter „Sendungen".
+  useEffect(() => {
+    if (!loading) return undefined;
+    const warnen = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warnen);
+    return () => window.removeEventListener("beforeunload", warnen);
+  }, [loading]);
   useEffect(() => { warteRef.current?.beenden(); },
     [agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile]);
 
@@ -1312,6 +1320,18 @@ export default function BookingPage() {
     }
     setError(""); setConflict(""); setAddressError(""); setRecalcNotice(""); setInventoryNotice(null); setCreditNotice(""); setPriceAcceptNotice(""); setProfileHint(""); setBillingModeHint(""); setLoading(true);
     try {
+      warteRef.current = wartesteuerung();
+      const startadresse = window.location.pathname;
+      // Erst muss der Entwurf das gewählte Abholzeitfenster tragen; sonst wird nicht gebucht. Meist steht es längst,
+      // dann geht hier keine Anfrage hinaus. 404: der Entwurf ist kein Entwurf mehr (etwa in einem anderen Fenster
+      // gebucht) — was dann gilt, sagt die Antwort der Buchung, nicht das Speichern.
+      if (tariff?.serviceType === "pickup" && !(await pickupSaver.sofort()) && pickupSaver.letzterStatus !== 404) {
+        setError(navigator.onLine === false ? BOOK_FEHLER.KEINE_VERBINDUNG : BOOK_FEHLER.ABHOLFENSTER_NICHT_GESPEICHERT);
+        setLoading(false);
+        return;
+      }
+      // Das Fenster, das der Kunde sieht — dieselbe Quelle wie die Zusammenfassung. Der Server bucht genau dieses.
+      const gezeigtesAbholfenster = pickupWindowForBooking(tariff, pickupWindow);
       // /book erwartet insuranceSelection VERSCHACHTELT (nicht wie /reprice flach).
       // confirmedTotalGross ist reines Drift-Gate (nie Preisquelle) — nur bei
       // Standard/Premium senden. Für "none" nur { type: "none" }.
@@ -1401,6 +1421,7 @@ export default function BookingPage() {
             // TG22 Paket B: NUR, wenn dieses Angebot eine Formatwahl anbietet und der Wert eine
             // seiner Optionen ist (utils/labelFormatOptions.mjs). Sonst fehlt das Feld ganz.
             ...labelFormatBookPayload(tariff, labelFormat),
+            ...(gezeigtesAbholfenster ? { pickupWindow: gezeigtesAbholfenster } : {}),
             // Gutschein: NUR der Code, und nur wenn er serverseitig bestätigt wurde. Es werden
             // ausdrücklich KEINE Beträge, Prozentwerte oder Rabatthöhen mitgesendet — der Server
             // ignorierte sie ohnehin und prüft den Gutschein unmittelbar vor der Bestellung
@@ -1427,8 +1448,6 @@ export default function BookingPage() {
         try { d = await r.json(); } catch { d = null; }
         return { r, d };
       };
-      warteRef.current = wartesteuerung();
-      const startadresse = window.location.pathname;
       const { r, d, ende } = await bucheSobaldPlatzFrei(sendeBuchung, {
         steuerung: warteRef.current,
         onPhase: (phase) => setWartet(phase === "wartet"),
@@ -2146,17 +2165,26 @@ export default function BookingPage() {
   // buchen"). Schlägt das Zurücksetzen fehl, bleibt der Dialog offen: der alte
   // Wunsch bliebe sonst gespeichert und würde beim nächsten /book erneut 409 → das
   // ist fail-closed und wird als Fehler im Dialog gemeldet.
+  //
+  // Mit dem Wunsch wechseln auch die Grenzen des Angebots auf dieser Seite: Zusammenfassung und nächste Buchung nennen
+  // das NEUE Fenster. Blieben die alten Grenzen stehen, zeigte die Seite ein Fenster, das es nicht mehr gibt.
   const acceptNewPickupWindow = async () => {
     const sid = bookingData?.ceShipmentId;
+    const { availableFrom, availableUntil, minimumMinutes, adjustable } = pickupWindowChanged;
     setPickupResetError("");
     setPickupResetting(true);
     try {
       if (sid) {
-        const r = await saveDraftPickupWindow({ ceShipmentId: sid, pickupTimeFrom: null, pickupTimeUntil: null });
-        if (r.status === 401 || r.status === 403) { setPickupResetting(false); return; } // zentraler Auth-Redirect
-        if (!r.ok) { setPickupResetting(false); setPickupResetError("Das Zeitfenster konnte nicht zurückgesetzt werden. Bitte erneut versuchen."); return; }
+        waehlePickupWindow(null);
+        const gespeichert = await pickupSaver.sofort();
+        const status = pickupSaver.letzterStatus;
+        if (!gespeichert && (status === 401 || status === 403)) { setPickupResetting(false); return; } // zentraler Auth-Redirect
+        if (!gespeichert) { setPickupResetting(false); setPickupResetError("Das Zeitfenster konnte nicht zurückgesetzt werden. Bitte erneut versuchen."); return; }
       }
-      setPickupWindow(null);
+      uebernimmGebundenesAngebot({
+        ...tariff, pickupTimeFrom: availableFrom, pickupTimeUntil: availableUntil,
+        pickupWindowAdjustable: adjustable === true, pickupWindowMinMinutes: minimumMinutes,
+      });
       setPickupWindowChanged(null);
       setPickupResetting(false);
     } catch {
@@ -2395,10 +2423,10 @@ export default function BookingPage() {
             {tariff.serviceType === "pickup" && (
               <PickupWindowModule
                 tariff={tariff}
-                ceShipmentId={bookingData?.ceShipmentId}
                 value={pickupWindow}
-                onChange={setPickupWindow}
-                onHydrationChange={setPickupHydration}
+                onChange={waehlePickupWindow}
+                hydration={pickupHydration}
+                saveState={pickupSaveState}
               />
             )}
 
@@ -2864,8 +2892,7 @@ export default function BookingPage() {
           >
             <h2 id="pickup-drift-title" className="price-drift-title">Abholzeitfenster geändert</h2>
             <p id="pickup-drift-desc" className="price-drift-desc">
-              Das verfügbare Abholzeitfenster hat sich seit Ihrer Auswahl geändert. Ihr zuvor
-              gewähltes Fenster ist nicht mehr verfügbar.
+              Das bisher angezeigte Abholzeitfenster ist nicht mehr verfügbar. Es wurde nichts gebucht.
             </p>
 
             {/* Ohne neues Fenster (der Tarif nennt keines mehr) steht hier keine erfundene Zeit — nur der Satz darunter. */}
@@ -2897,14 +2924,17 @@ export default function BookingPage() {
               >
                 Angebote neu berechnen
               </button>
-              <button
-                type="button"
-                className="btn btn-primary price-drift-btn"
-                onClick={acceptNewPickupWindow}
-                disabled={pickupResetting}
-              >
-                {pickupResetting ? <><span className="spinner" /> Wird übernommen…</> : "Neues Zeitfenster übernehmen"}
-              </button>
+              {/* Ohne neue Zeiten gibt es nichts zu übernehmen — dann bleibt nur die Neuberechnung. */}
+              {pickupWindowChanged.availableFrom && pickupWindowChanged.availableUntil && (
+                <button
+                  type="button"
+                  className="btn btn-primary price-drift-btn"
+                  onClick={acceptNewPickupWindow}
+                  disabled={pickupResetting}
+                >
+                  {pickupResetting ? <><span className="spinner" /> Wird übernommen…</> : "Neues Zeitfenster übernehmen"}
+                </button>
+              )}
             </div>
           </div>
         </div>

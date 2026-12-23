@@ -189,7 +189,7 @@ export const BOOK_FEHLER = {
   // Der Server führt nur eine begrenzte Zahl Buchungen gleichzeitig aus. Ist kein Platz frei, antwortet er SOFORT —
   // vor Sperre, Buchungsversuch und jedem Anbieterkontakt. Es ist also nachweislich nichts beauftragt. Die Buchungsseite
   // wartet dann und sendet dieselbe Buchung selbst erneut (utils/bookingQueue.mjs, seit 2026-12-23); diese beiden Texte
-  // erscheinen erst, wenn das Warten endet: nach zehn Minuten oder auf Wunsch des Kunden. Der Bestellknopf bleibt.
+  // erscheinen erst, wenn das Warten endet: nach einer Stunde, nach einem Ruhezustand des Geräts oder auf Wunsch des Kunden. Der Bestellknopf bleibt.
   // Gilt ausschließlich für DIESEN Code: ein 503 ohne Code bleibt ein offener Ausgang.
   BUCHUNG_AUSLASTUNG: {
     title: "Gerade sehr viele Buchungen",
@@ -199,6 +199,14 @@ export const BOOK_FEHLER = {
   WARTEN_BEENDET: {
     title: "Warten beendet",
     message: "Es wurde nichts beauftragt und nichts berechnet. Sie können die Buchung jederzeit erneut absenden.",
+    retryable: true,
+  },
+  // Das gewählte Abholzeitfenster ließ sich vor der Buchung nicht speichern (utils/pickupWindowSaver.mjs): die
+  // Buchungsanfrage ging gar nicht erst hinaus. Bewusst ohne „neu berechnen“: ob DIESE Sendung in einem anderen
+  // Fenster schon gebucht ist, weiß die Seite hier nicht — ein neues Angebot lüde zu einer zweiten ein.
+  ABHOLFENSTER_NICHT_GESPEICHERT: {
+    title: "Abholzeitfenster nicht gespeichert",
+    message: "Ihr Abholzeitfenster konnte nicht gespeichert werden. Die Buchung wurde deshalb nicht abgesendet. Bitte versuchen Sie es in einem Moment erneut.",
     retryable: true,
   },
   // Der Browser meldet keine Verbindung: gesendet wurde nichts (utils/bookingQueue.mjs).
@@ -278,7 +286,8 @@ const SAME_DAY_FEHLER_JE_ART = Object.freeze({
 //   COLLECTION_DATE_MISSING         409     nichts beauftragt          neu berechnen
 //   COLLECTION_SLOT_REQUIRED        409     nichts beauftragt          neu berechnen  (TG110 GLS Portal)
 //   LABEL_FORMAT_NOT_SUPPORTED      400     nichts beauftragt          neu berechnen
-// Beide tragen mit derselben Angebotskennung nicht: ohne Abholtag gibt es keinen Auftrag, und
+//   INVALID_PICKUP_WINDOW           400     nichts beauftragt          neu berechnen
+// Sie tragen mit derselben Angebotskennung nicht: ohne Abholtag gibt es keinen Auftrag, und
 // ein Format, das dieses Angebot nicht kennt, entsteht nur aus einem veralteten Angebotsstand.
 //
 // ─── Buchungssicherheit: OFFER_ALREADY_USED ist KEIN „nichts beauftragt" ────────────
@@ -333,6 +342,8 @@ const BOOK_CODE_FEHLER = {
   // nichts beauftragt, und dieselbe Angebotskennung traegt ohne gueltigen Abholtag nicht — neu berechnen.
   COLLECTION_SLOT_REQUIRED:       "NEU_BERECHNEN",
   LABEL_FORMAT_NOT_SUPPORTED:     "NEU_BERECHNEN",
+  // 400: das angezeigte Abholzeitfenster ist für den Server unlesbar — nichts beauftragt, das Angebot trägt es nicht.
+  INVALID_PICKUP_WINDOW:          "NEU_BERECHNEN",
   // TG22 Residential — PRICE_INPUTS_REQUIRED: die Lieferadresse ist nicht gebunden; die Seite führt
   // zurück an die Auswahl. PRICE_INPUTS_NOT_SUPPORTED: das Angebot kennt die Angabe nicht (mehr).
   PRICE_INPUTS_REQUIRED:          "PREISANGABE_FEHLT",

@@ -138,6 +138,6 @@ test("7 — der Label-Download der Buchungsseite nutzt den CE-Handle aus der Buc
 test("8 — auch das Abholzeitfenster adressiert über den CE-Handle", () => {
   // TG22 Paket A: der Entwurf vor der Buchung wird ebenfalls über shipments.id adressiert
   // (serverseitig weiterhin mit status='draft'); die Providerreferenz löst das Backend auf.
-  assert.match(bookingPage, /<PickupWindowModule[\s\S]{0,200}ceShipmentId=\{bookingData\?\.ceShipmentId\}/);
+  assert.match(bookingPage, /usePickupWindow\(\{ tariff: bookingData\?\.tariff, ceShipmentId: bookingData\?\.ceShipmentId, step \}\)/);
   assert.doesNotMatch(bookingPage, /bookingData\?\.shipmentId\b/);
 });

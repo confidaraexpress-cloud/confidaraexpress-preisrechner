@@ -89,8 +89,7 @@ test("5b — keine Sendeoperation der Buchungsseite nennt eine Providerreferenz"
     /checkVoucher\(\{\s*ceShipmentId:\s*bookingData\?\.ceShipmentId,/,
     /ceShipmentId:\s*bookingData\?\.ceShipmentId,\s*offerId:\s*tariff\?\.offerId,/,
     /useCommercialInvoice\(\{ shipmentId: bookingData\?\.ceShipmentId, enabled: customsRequired \}\)/,
-    /saveDraftPickupWindow\(\{ ceShipmentId: sid, pickupTimeFrom: null, pickupTimeUntil: null \}\)/,
-    /<PickupWindowModule[\s\S]{0,200}ceShipmentId=\{bookingData\?\.ceShipmentId\}/,
+    /usePickupWindow\(\{ tariff: bookingData\?\.tariff, ceShipmentId: bookingData\?\.ceShipmentId, step \}\)/,
   ]) {
     assert.match(BOOKING, anker);
   }

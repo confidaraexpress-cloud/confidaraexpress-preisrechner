@@ -42,7 +42,7 @@
  */
 
 import { handoverMode, HANDOVER_DROPOFF, HANDOVER_PICKUP } from "./handoverMode.mjs";
-import { isPickupWindowAdjustable } from "./pickupWindowClient.mjs";
+import { isPickupWindowAdjustable, toHHMM } from "./pickupWindowClient.mjs";
 
 const text = (w) => (typeof w === "string" && w.trim() !== "" ? w.trim() : null);
 
@@ -136,6 +136,37 @@ export function pickupWindowDetailText(vertrag) {
 }
 
 /**
+ * Das Von/Bis-Fenster, das die Buchungsseite fuer dieses Angebot ANZEIGT — die Wahl des Kunden an einem verstellbaren
+ * Fenster, sonst das Fenster des Angebots; `null` ohne echtes Fenster. Zusammenfassung und Buchung lesen beide diese
+ * Stelle: was dasteht, ist das, was gebucht wird (Befund 2026-12-23).
+ */
+function angezeigtesFenster(tarif, wahl) {
+  const vertrag = pickupContractOf(tarif);
+  if (!vertrag.windowFrom || !vertrag.windowUntil) return null;
+  const w = wahl && typeof wahl === "object" ? wahl : {};
+  const von = text(w.from), bis = text(w.until);
+  // Einheitlicher Abholtermin (2026-10-24): eine Wahl gibt es nur an einem VERSTELLBAREN Fenster. Ein fester
+  // Zeitraum (etwa der Portalzeitraum 09:00–17:00) bleibt fest — auch wenn noch eine Auswahl im Seitenzustand liegt.
+  return isPickupWindowAdjustable(tarif) && von && bis
+    ? { from: von, until: bis }
+    : { from: vertrag.windowFrom, until: vertrag.windowUntil };
+}
+
+/**
+ * Das angezeigte Fenster fuer den Buchungsauftrag (`pickupWindow` in /book): genau dieses darf der Server buchen —
+ * kann er es nicht, fragt er nach (409 PICKUP_WINDOW_CHANGED). Nur bei einer Fahrerabholung mit echtem Fenster;
+ * „bereit ab" und „nur Datum" kennen kein Ende und senden nichts.
+ *
+ * @returns {{from: string, until: string}|null}  Zeiten als "HH:MM"
+ */
+export function pickupWindowForBooking(tarif, gewaehltesFenster) {
+  if (handoverMode(tarif) !== HANDOVER_PICKUP) return null;
+  const f = angezeigtesFenster(tarif, gewaehltesFenster);
+  const from = f ? toHHMM(f.from) : "", until = f ? toHHMM(f.until) : "";
+  return from && until ? { from, until } : null;
+}
+
+/**
  * Die Abholangabe der Buchungsflaechen (ausgewaehltes Angebot, Live-Leiste): Tag und Zeitzeile.
  *
  * TG22 Golden Offer Contract — bis hierher bildeten beide Flaechen die Zeile selbst. Jetzt lesen
@@ -151,14 +182,8 @@ export function pickupWindowDetailText(vertrag) {
  */
 export function pickupSummaryOf(tarif, gewaehltesFenster) {
   const vertrag = pickupContractOf(tarif);
-  const wahl = gewaehltesFenster && typeof gewaehltesFenster === "object" ? gewaehltesFenster : {};
-  const von = text(wahl.from);
-  const bis = text(wahl.until);
-  // Einheitlicher Abholtermin (2026-10-24): eine Wahl gibt es nur an einem VERSTELLBAREN Fenster. Ein fester
-  // Zeitraum (etwa der Portalzeitraum 09:00–17:00) bleibt fest — auch wenn noch eine Auswahl im Seitenzustand liegt.
-  const zeit = vertrag.windowFrom && vertrag.windowUntil && isPickupWindowAdjustable(tarif) && von && bis
-    ? `${von}–${bis} Uhr`
-    : pickupTimeText(vertrag);
+  const fenster = angezeigtesFenster(tarif, gewaehltesFenster);
+  const zeit = fenster ? `${fenster.from}–${fenster.until} Uhr` : pickupTimeText(vertrag);
   return Object.freeze({ day: vertrag.day, time: zeit, dayAdjusted: vertrag.dayAdjusted, handover: vertrag.handover });
 }
 

@@ -345,7 +345,11 @@ test("13 — der Abholfensterkonflikt (PICKUP_WINDOW_CHANGED) ist funktional unv
   assert.match(bookingPage, /d\?\.code === "PICKUP_WINDOW_CHANGED"/);
   assert.match(bookingPage, /const acceptNewPickupWindow = /);
   assert.match(bookingPage, /const handlePickupWindowRecalculate = /);
-  assert.match(bookingPage, /saveDraftPickupWindow\(\{ ceShipmentId: sid, pickupTimeFrom: null, pickupTimeUntil: null \}\)/);
+  // Seit 2026-12-23: der alte Wunsch wird verworfen, gespeichert UND das Angebot trägt die neuen Grenzen.
+  const annehmen = bookingPage.slice(bookingPage.indexOf("const acceptNewPickupWindow = "));
+  const [verwerfen, speichern, grenzen] = ["waehlePickupWindow(null);", "await pickupSaver.sofort()", "uebernimmGebundenesAngebot({"].map((x) => annehmen.indexOf(x));
+  assert.ok(verwerfen > 0 && verwerfen < speichern && speichern < grenzen, [verwerfen, speichern, grenzen].join());
+  assert.ok(!annehmen.slice(0, annehmen.indexOf("/* ── Sichtbares")).includes("doBook("), "nach dem Dialog wird nie von selbst gebucht");
 });
 
 /* ══════════ 14 — Buchungserfolg zeigt dieselben Geschäftsnummern ═════════ */

@@ -1,33 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Ohne lastmod: ein Datum, das niemand pflegt, ist falsch und schadet mehr, als es nützt.
+     Abgleich mit src/utils/seitenKoepfe.mjs: seitenKoepfe.test.mjs. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://confidaraexpress.de/login</loc>
-    <lastmod>2026-06-15</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://confidaraexpress.de/impressum</loc>
-    <lastmod>2026-06-04</lastmod>
-    <changefreq>yearly</changefreq>
-    <priority>0.3</priority>
-  </url>
-  <url>
-    <loc>https://confidaraexpress.de/datenschutz</loc>
-    <lastmod>2026-06-04</lastmod>
-    <changefreq>yearly</changefreq>
-    <priority>0.3</priority>
-  </url>
-  <url>
-    <loc>https://confidaraexpress.de/agb</loc>
-    <lastmod>2026-06-04</lastmod>
-    <changefreq>yearly</changefreq>
-    <priority>0.3</priority>
-  </url>
-  <url>
-    <loc>https://confidaraexpress.de/widerruf</loc>
-    <lastmod>2026-06-04</lastmod>
-    <changefreq>yearly</changefreq>
-    <priority>0.3</priority>
-  </url>
+  <url><loc>https://confidaraexpress.de/</loc></url>
+  <url><loc>https://confidaraexpress.de/login</loc></url>
+  <url><loc>https://confidaraexpress.de/register</loc></url>
+  <url><loc>https://confidaraexpress.de/impressum</loc></url>
+  <url><loc>https://confidaraexpress.de/widerruf</loc></url>
+  <url><loc>https://confidaraexpress.de/versicherungsinformationen</loc></url>
 </urlset>

@@ -79,11 +79,23 @@ test("„CI-Ergebnis“ wartet auf jeden anderen Job, läuft immer und verlangt 
   assert.match(block, /\n {4}name: CI-Ergebnis\n/);
   assert.match(block, /\n {4}if: always\(\)\n/);
   const needs = block.match(/needs: \[([^\]]+)\]/)[1].split(",").map((s) => s.trim()).sort();
-  assert.deepEqual(needs, jobs.filter((j) => j !== "ergebnis").sort());
+  assert.deepEqual(needs, jobs.filter((j) => j !== "ergebnis" && j !== "freigabe").sort());
   assert.match(block, /all\(\.value\.result == "success"\)/);
 });
 
 test("PWA-C11-Stabilitätsprüfung: drei unabhängige Durchläufe bleiben im Workflow", () => {
   assert.match(JOBS_BLOCK, /for durchlauf in 1 2 3; do/);
   assert.match(JOBS_BLOCK, /node --test --test-name-pattern="C11" tests\/e2e\/pwaInstallCta\.test\.mjs/);
+});
+
+test("„Freigabe zur Bereitstellung“: nur nach grüner CI auf main, nur vorwärts, einziger Job mit Schreibrecht", () => {
+  const rumpf = JOBS_BLOCK.slice(JOBS_BLOCK.indexOf("\n  freigabe:\n"));
+  // Ohne `if: always()` überspringt GitHub den Job, sobald der Sammelstatus nicht grün ist.
+  assert.match(rumpf, /\n {4}needs: \[ergebnis\]\n/);
+  assert.deepEqual([...rumpf.matchAll(/^\s+if: (.*)$/gm)].map((m) => m[1]), ["github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"]);
+  assert.doesNotMatch(rumpf, /continue-on-error|uses:|force=true|--force/, "keine fremden Aktionen, kein stilles Weiterlaufen, nie zurück");
+  assert.match(rumpf, /SHA: \$\{\{ github\.sha \}\}/, "freigegeben wird genau der geprüfte Commit");
+  assert.match(rumpf, /git\/refs\/heads\/ci-gruen" -f sha="\$SHA" -F force=false/);
+  assert.match(rumpf, /\n {4}permissions:\n {6}contents: write\n {4}steps:/);
+  assert.equal((WORKFLOW.match(/:\s*write(-all)?\b/g) || []).length, 1, "nur dieser Job darf schreiben");
 });

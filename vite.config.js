@@ -22,12 +22,17 @@
 // index.html. Aus dem fertigen admin-login.html entsteht zusätzlich admin-app-login.html: dasselbe dunkle Gerüst mit dem
 // Kopf der Admin-App (nur Manifest, Symbol und App-Name ausgetauscht) — so installiert der Browser auch von der Anmeldung
 // aus die Admin-App. Die Weiche wählt das Dokument zusätzlich nach dem Host (src/utils/appHost.mjs), wie nginx.
+//
+// Öffentliche Leseseiten (2026-12-24): aus der fertigen index.html entsteht je Seite seiten/<name>.html mit eigenem
+// Titel, eigener Beschreibung und eigener maßgeblicher Adresse (src/utils/seitenKoepfe.mjs). nginx liefert sie unter
+// ihrem Pfad. Entwicklungs- und Vorschauserver zeigen dort weiter index.html — geprüft wird der Kopf am Build.
 import { defineConfig } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { statischeAuthSeite } from "./src/utils/kundenAuthPfad.mjs";
 import { appDokumentFuer, appVonHost, APP_KUNDE } from "./src/utils/appHost.mjs";
 import { adminAppLoginHtml } from "./src/utils/appDokumente.mjs";
+import { seitenDokumente } from "./src/utils/seitenDokumente.mjs";
 
 const REPO = path.dirname(fileURLToPath(import.meta.url));
 const GERUESTE = ["login.html", "register.html", "admin-login.html"];
@@ -98,6 +103,10 @@ function authSeitengeruest() {
         let adminAppLogin;
         try { adminAppLogin = adminAppLoginHtml(bundle["admin-login.html"].source); } catch (e) { this.error(e.message); }
         this.emitFile({ type: "asset", fileName: "admin-app-login.html", source: adminAppLogin });
+        // Impressum, Rechtsseiten usw.: dieselbe Anwendung mit eigenem Kopf.
+        try {
+          for (const [fileName, source] of seitenDokumente(String(index.source))) this.emitFile({ type: "asset", fileName, source });
+        } catch (e) { this.error(e.message); }
       },
     },
   };

@@ -6,6 +6,7 @@ import { ShippingFlowProvider } from "./context/ShippingFlowContext";
 import { ParcelShopFinderProvider } from "./context/ParcelShopFinderContext";
 import { LoadingScreen } from "./components/common/LoadingScreen";
 import { ScrollToTop } from "./components/common/ScrollToTop";
+import { SeitenTitel } from "./components/common/SeitenTitel";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { AdminRoute } from "./routes/AdminRoute";
 import { PartnerRoute } from "./routes/PartnerRoute";
@@ -162,6 +163,7 @@ export default function App() {
     <ParcelShopFinderProvider>
     <Suspense fallback={<LoadingScreen dunkel={adminPfad} kunde={kundenPfad} />}>
       <ScrollToTop />
+      <SeitenTitel />
       <Routes>
         <Route element={<AuthAreaBoundary />}>
           <Route path="/login"    element={<AuthPage />} />

@@ -30,16 +30,37 @@
     <!-- Blue Light (2026-11-16): Host Grotesk trägt die Titel der Anmeldung und aller Bereiche. Vorgeladen steht der
          Titel wie der Text oben schon im ersten Bild in seiner Schrift, statt nach dem Laden auszutauschen. -->
     <link rel="preload" href="/src/assets/fonts/hostgrotesk-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="canonical" href="https://confidaraexpress.de/login" />
+    <!-- Dieses Dokument ist die Startseite „/". Öffentliche Leseseiten bekommen im Build einen eigenen Kopf
+         (src/utils/seitenKoepfe.mjs), Anmeldung und Registrierung haben eigene Dokumente. Bis 2026-12-24 stand hier
+         /login als maßgebliche Adresse — Suchmaschinen hielten damit jede Seite für eine Kopie der Anmeldung. -->
+    <link rel="canonical" href="https://confidaraexpress.de/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ConfidaraExpress" />
     <meta property="og:locale" content="de_DE" />
-    <meta property="og:url" content="https://confidaraexpress.de/login" />
+    <meta property="og:url" content="https://confidaraexpress.de/" />
     <meta property="og:title" content="ConfidaraExpress | Kundenportal" />
     <meta property="og:description" content="ConfidaraExpress – Ihr B2B-Versandportal. Preise vergleichen, Sendungen buchen und verwalten." />
+    <!-- Vorschaubild für geteilte Links: das vorhandene App-Symbol, passend zur Karte „summary". -->
+    <meta property="og:image" content="https://confidaraexpress.de/app-icon-512-v1.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="ConfidaraExpress" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="ConfidaraExpress | Kundenportal" />
     <meta name="twitter:description" content="ConfidaraExpress – Ihr B2B-Versandportal. Preise vergleichen, Sendungen buchen und verwalten." />
+    <!-- Unternehmensangabe für Suchmaschinen: nur, was im Impressum veröffentlicht ist (seitenKoepfe.test.mjs gleicht mit
+         companyProfile.js ab) — bewusst ohne Rechtsform, Personen und Register. Datenblock, kein Skript (CSP). -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "ConfidaraExpress",
+      "url": "https://confidaraexpress.de/",
+      "logo": "https://confidaraexpress.de/app-icon-512-v1.png",
+      "email": "support@confidaraexpress.de",
+      "telephone": "+4916092717124"
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>

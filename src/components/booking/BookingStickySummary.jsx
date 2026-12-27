@@ -52,7 +52,10 @@ export function BookingStickySummary({ tariff, priceView, observeRef, vatMode })
       layer.style.setProperty("--booking-sticky-top", `${oben}px`);
 
       beobachter = new IntersectionObserver(
-        ([eintrag]) => {
+        (eintraege) => {
+          // Unter Last liefert der Browser mehrere Wechsel in einem Aufruf, ältester zuerst. Nur der letzte gilt noch —
+          // mit dem ersten bliebe die Leiste am Seitenanfang über dem Inhalt stehen.
+          const eintrag = eintraege[eintraege.length - 1];
           // Nur „nach oben herausgescrollt" zählt. Ohne die zweite Bedingung
           // erschiene die Leiste auch, solange die große Zusammenfassung noch
           // UNTER dem Sichtfeld liegt (z. B. direkt nach einem Schrittwechsel).

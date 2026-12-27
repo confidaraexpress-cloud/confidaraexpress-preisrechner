@@ -57,6 +57,7 @@ import { BillingModeRequestsPanel } from "../../components/admin/BillingModeRequ
 import { AccountManagerSection } from "../../components/admin/AccountManagerSection";
 // Paket F: der Buchungsrahmen — Werte aus `credit` der Detailantwort, Änderung per PUT mit Bestätigung.
 import { CreditLimitSection } from "../../components/admin/CreditLimitSection";
+import { OwnPickupSection } from "../../components/admin/OwnPickupSection";
 import { selectCredit, CREDIT_ADMIN_TEXT } from "../../utils/creditLimitView.mjs";
 import { PreliveTestBadge } from "../../components/admin/PreliveTestBadge";
 import { setAdminUserBillingMode, setAdminUserCreditLimit } from "../../api/adminApi";
@@ -780,6 +781,9 @@ export default function AdminUserDetailPage() {
         {roleOf(u) !== "admin" && roleOf(u) !== "sales_partner" && (
           <AccountManagerSection userId={idOf(u)} refreshKey={statusOf(u)} />
         )}
+
+        {/* 2c) Eigene UPS-Tagesabholung (2026-12-27) — nur für Kundenkonten; selbstladend, eingeklappt. */}
+        {roleOf(u) !== "admin" && roleOf(u) !== "sales_partner" && <OwnPickupSection userId={idOf(u)} />}
 
         <h2 className="adm-group-title" id="adm-user-group-preise">Preise</h2>
         {/* 3) Kontostatus und Konditionen — Status, Rolle, individueller

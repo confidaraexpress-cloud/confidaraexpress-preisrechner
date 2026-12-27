@@ -44,7 +44,7 @@ export function hasNewerVersion(currentEntry, fetchedHtml) {
 /** Im laufenden Versandvorgang wird kein Update-Hinweis gezeigt: dort hätte
  *  ein Neuladen die ungespeicherten Eingaben gekostet. */
 export function updateNoticeSuppressed({ pathname = "", page = "" } = {}) {
-  return pathname === "/booking" || page === "new";
+  return pathname === "/booking" || page === "new" || page === "shipmentplan";
 }
 
 // Hinweistexte der Shell. `navigator.onLine` dient ausschließlich diesem

@@ -15,6 +15,8 @@ import { revealOffers } from "../utils/revealOffers.mjs";
 import { resumeInitialState, missingFieldsHint } from "../utils/newShipmentResume.mjs";
 import { validatePostalCode, postalCodeExample, postalCodeHint, postalCodeInputMode, postalCodeMaxLength, isPostalCodeRequired } from "../utils/postalCode";
 import { OffersList } from "../components/offers/OffersList";
+import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
+import { useShipmentComparison } from "../hooks/useShipmentComparison";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
 import { OfferComparisonLoadingOverlay } from "../components/offers/OfferComparisonLoadingOverlay";
 import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
@@ -47,6 +49,7 @@ import {
 } from "../utils/newShipmentForm.mjs";
 import {
   dezimal, formPackageLines, formPatchFromPackageLines, hasExtraPackageLines, hasMixedPackageLines, packageLinesKey, PACKAGE_LINE_ERROR_ORDER,
+  packageLinesTotalCount,
 } from "../utils/packageLines.mjs";
 import { PackageLinesEditor } from "../components/shipping/PackageLinesEditor";
 // Premium-Redesign (Konzept B, Betreiberentscheidung 2026-10-27): das Paket nimmt die eingegebenen Maße an.
@@ -264,7 +267,7 @@ const SHIPPING_MODE_OPTIONS = [
   { id: "express",  icon: "zap",     label: "Express",           desc: "Schnellste verfügbare Zustellung"       },
 ];
 
-export default function NewShipmentPage({ prefillAddress, onPrefillApplied, prefillInventory, onInventoryPrefillApplied, resumeDraft, onResumeApplied, registerLeaveGuard, commitLeave } = {}) {
+export default function NewShipmentPage({ prefillAddress, onPrefillApplied, prefillInventory, onInventoryPrefillApplied, resumeDraft, onResumeApplied, registerLeaveGuard, commitLeave, onOpenPlan } = {}) {
   // Nur die Länder, die ConfidaraExpress heute anbietet — die Liste kommt vom Server
   // (GET /api/shipping/launch-scope), nicht aus einer zweiten Aufzählung im Client.
   // Zwei Listen: der ABSENDER ist auf die Versandursprünge beschränkt, der Empfänger nicht.
@@ -1271,6 +1274,12 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const zeitOptionen = useMemo(() => deliveryDeadlineOptions(tariffs), [tariffs]);
 
   const sorted = React.useMemo(() => sortiereAngebote(filtered, sortMode), [filtered, sortMode]);
+  // Paketvergleich (2026-12-27): ab zwei Paketen, nach einer fertigen Berechnung, unabhängig von der Tarifliste. Eine
+  // Lagersendung wird nie aufgeteilt — ihre Artikel sind keinem einzelnen Paket zugeordnet.
+  const paketvergleich = useShipmentComparison({
+    ceShipmentId, deliverBy: form.latestDeliveryDate || undefined,
+    enabled: hasResults && !loading && tariffs.length > 0 && !inventoryContext && packageLinesTotalCount(formPackageLines(form)) >= 2,
+  });
 
   // TG-L2: die zu späten Angebote — eingeklappt in der Gruppe „Zu spät", sortiert wie die sichtbare Liste.
   // Dieselbe Regel wie `filtered` (utils/offersFilterView.mjs), rein clientseitig, kein Request.
@@ -2458,6 +2467,10 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
             <div className="dft-resume-info" role="status" id="ns-firmen-hinweis">
               <span>{firmenHinweis}</span>
             </div>
+          )}
+          {!loading && (
+            <ShipmentCompareCard key={ceShipmentId} status={paketvergleich.status} comparison={paketvergleich.comparison} reason={paketvergleich.reason}
+              onRetry={paketvergleich.retry} vatMode={vatMode} onPlanCreated={onOpenPlan} onOpenPlan={onOpenPlan} />
           )}
           <OffersList
             sorted={sorted}

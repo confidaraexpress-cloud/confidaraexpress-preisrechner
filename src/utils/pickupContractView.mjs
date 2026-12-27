@@ -161,7 +161,7 @@ function angezeigtesFenster(tarif, wahl) {
  * @returns {{from: string, until: string, full: boolean}|null}  Zeiten als "HH:MM"
  */
 export function pickupWindowForBooking(tarif, gewaehltesFenster) {
-  if (handoverMode(tarif) !== HANDOVER_PICKUP) return null;
+  if (handoverMode(tarif) !== HANDOVER_PICKUP || tarif.handoverMode === "own_daily_pickup") return null;   // eigene Tagesabholung: kein beauftragtes Fenster
   const f = angezeigtesFenster(tarif, gewaehltesFenster);
   const from = f ? toHHMM(f.from) : "", until = f ? toHHMM(f.until) : "";
   if (!from || !until) return null;

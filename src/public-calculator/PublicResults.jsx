@@ -6,6 +6,7 @@ import {
   sortPublicOffers,
 } from "../utils/publicCalculatorView.mjs";
 import { PublicOfferCard } from "./PublicOfferCard.jsx";
+import { PublicCompare } from "./PublicCompare.jsx";
 import { useOfferRefresh } from "../hooks/useOfferRefresh";
 import { OFFER_REFRESH_TEXT } from "../utils/offerRefresh.mjs";
 import { Werte } from "../components/ui/Werte.jsx";
@@ -156,6 +157,7 @@ export function PublicResults({ host, phase, ergebnis, anfrage, langsam, sekunde
       inhalt = (
         <>
           {ausgang === OUTCOME.PARTIAL && <Hinweis ton="warning" titel={t.title} text={t.message} id="pc-partial" />}
+          {ergebnis.compareToken && <PublicCompare key={ergebnis.compareToken} token={ergebnis.compareToken} />}
           {gemischt && <p className="pc-packages-note" id="pc-packages-note">{OFFERS_MIXED_PACKAGES_NOTE}</p>}
           <Liste key={ergebnis.request ? JSON.stringify(ergebnis.request) : "liste"} ergebnis={ergebnis}
             puls={puls} onPuls={() => setPuls((an) => !an)} onRefresh={onRetry} />

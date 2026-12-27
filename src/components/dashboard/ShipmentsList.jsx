@@ -34,6 +34,7 @@ import { BOOKING_IN_REVIEW_TEXT, isBookingInReview } from "../../utils/customerB
 // Block C: der beim Buchen gebundene Abgabe-Paketshop — nur aus dem Serverfeld `dropoff_location`.
 import { boundDropoffLocationLine, DROPOFF_LOCATION_LABEL } from "../../utils/dropoffParcelShop.mjs";
 import { listeMitFokus } from "../../utils/kundenSuche.mjs";
+import { OWN_PICKUP_TEXT, OWN_DAILY_PICKUP, ownPickupShipmentText } from "../../utils/ownPickupView.mjs";
 
 // Die Gewichtsangabe einer Sendung — bei unterschiedlichen Paketen die Summe („3 Pakete · 31 kg gesamt“,
 // Canonical v2.79; die API liefert dann `package_lines`), sonst wie bisher das Gewicht.
@@ -275,7 +276,7 @@ function KennzahlFilterLeiste({ filter, onClear }) {
   );
 }
 
-export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShipment, onCancellationRequested, hasMore, loadingMore, loadMoreError, onLoadMore, fokus = null, kpiFilter = null, onClearKpi = null }) {
+export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShipment, onCancellationRequested, hasMore, loadingMore, loadMoreError, onLoadMore, fokus = null, kpiFilter = null, onClearKpi = null, hinweis = null }) {
   // Kopfsuche (Premium-Redesign): der gesuchte Eintrag steht hervorgehoben in der Liste — stand er nicht in den
   // geladenen Seiten, vorn. Zeile und Karte tragen data-suche-fokus; die sichtbare scrollt in den Blick.
   const anzeige = React.useMemo(() => listeMitFokus(shipments, fokus), [shipments, fokus]);
@@ -408,6 +409,7 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
             {notice.text}
           </div>
         )}
+        {hinweis}
         {kpiFilter && <KennzahlFilterLeiste filter={kpiFilter} onClear={onClearKpi} />}
         {kpiFilter && kpiFilter.status === "unavailable" ? (
           // Fail-closed (altes Backend ohne Filter): keine ungefilterte Liste unter einem Filtertitel.
@@ -500,6 +502,9 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                                 <span className="shipment-id-nr mono ce-wert">{nums.trackingNumber}</span>
                               </span>
                             )}
+                            {s.handover_mode === OWN_DAILY_PICKUP && (
+                              <span className="shipment-id-sub">{OWN_PICKUP_TEXT.badge}{s.handover_under_review === true ? `: ${OWN_PICKUP_TEXT.underReview}` : ""}</span>
+                            )}
                             {nums.customerReference && (
                               <span className="shipment-id-sub mono">Ref: <Werte>{nums.customerReference}</Werte></span>
                             )}
@@ -556,6 +561,12 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                                 <dt className="shipment-detail-label">Carrier</dt>
                                 <dd className="shipment-detail-value">{s.selected_carrier ? resolveCarrierName(s.selected_carrier) : "—"}</dd>
                               </div>
+                              {ownPickupShipmentText(s) && (
+                                <div className="shipment-detail-item">
+                                  <dt className="shipment-detail-label">Übergabe</dt>
+                                  <dd className="shipment-detail-value">{ownPickupShipmentText(s)}</dd>
+                                </div>
+                              )}
                               {shipmentServiceNameOf(s) && (
                                 <div className="shipment-detail-item">
                                   <dt className="shipment-detail-label">{SHIPMENT_SERVICE_LABEL}</dt>
@@ -651,6 +662,12 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                       <span>{s.selected_carrier ? resolveCarrierName(s.selected_carrier) : "—"}</span>
                     </span>
                   </div>
+                  {ownPickupShipmentText(s) && (
+                    <div className="ce-list-card-row">
+                      <span className="ce-list-card-key">Übergabe</span>
+                      <span className="ce-list-card-val">{ownPickupShipmentText(s)}</span>
+                    </div>
+                  )}
                   {shipmentServiceNameOf(s) && (
                     <div className="ce-list-card-row">
                       <span className="ce-list-card-key">{SHIPMENT_SERVICE_LABEL}</span>

@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { DEMO_BASIS, DEMO_TEXTE, DEMO_ZIELE, istDemoPfad } from "./demoModus.mjs";
 import { arbeitsspeicher, speicherAbschirmen } from "./demoSpeicher.mjs";
 import { demoNetzErlaubt, netzSperren } from "./demoNetz.mjs";
-import { demoAngebote, demoAntwort, demoZuruecksetzen } from "./demoBackend.mjs";
+import { demoAngebote, demoAntwort, demoVergleich, demoZuruecksetzen } from "./demoBackend.mjs";
+import { readShipmentComparison } from "../utils/shipmentPlanView.mjs";
 import { BOOKING_SUCCESS_TEXT } from "../utils/bookingSuccessActions.mjs";
 
 const HIER = path.dirname(fileURLToPath(import.meta.url));
@@ -208,6 +209,25 @@ test("10 — Unbekanntes und Nichtsimuliertes: nie ein stiller Erfolg", async ()
   const abbruch = new AbortController();
   abbruch.abort();
   await assert.rejects(demoAntwort("/kunde/shipments", { signal: abbruch.signal }), { name: "AbortError" });
+});
+
+test("10b — Paketvergleich in der Demo: Auskunft aus denselben Beispielpreisen, vorbereiten und buchen gibt es nicht", async () => {
+  demoZuruecksetzen();
+  const zwei = { recipient: { country: "DE" }, packages: { packageLines: [{ quantity: 2, weight: 6, length: 30, width: 20, height: 15 }] } };
+  assert.deepEqual(demoVergleich({ ...zwei, packages: { packageLines: [{ quantity: 1, weight: 6 }] } }), { available: false, reason: "single_parcel" });
+  await ohneNetz(async () => {
+    await anfrage("/api/jumingo/calculate-price", { method: "POST", body: JSON.stringify(zwei) });
+    const r = await anfrage("/api/shipment-plans/compare", { method: "POST", body: "{}" });
+    const v = readShipmentComparison(r.daten);
+    assert.ok(v, "die Seite liest die Demo-Antwort wie eine echte");
+    assert.equal(v.booking.enabled, false);
+    assert.equal(v.comparisons[0].separate.guided, false);
+    const ups = demoAngebote(zwei).tariffs.find((t) => t.publicCarrierId === "ups");
+    assert.equal(v.comparisons[0].joint.totals.netCents, Math.round(ups.netPrice * 100), "gemeinsam = Preis der Karte darunter");
+    assert.equal((await anfrage("/api/shipment-plans", { method: "POST", body: "{}" })).status, 409);
+    assert.deepEqual((await anfrage("/api/shipment-plans")).daten, { plans: [] });
+    assert.equal((await anfrage("/api/offers/own-pickup/status", { method: "POST", body: "{}" })).daten.offered, false);
+  });
 });
 
 test("11 — Beispielangebote folgen Gewicht und Strecke, ohne Einkaufsquelle im sichtbaren Text", () => {

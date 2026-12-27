@@ -1,0 +1,63 @@
+// Öffentlicher Preisrechner: gemeinsam oder einzeln — neutral, nur Serverzahlen, nichts Vertrauliches.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { PUBLIC_COMPARE_TEXT, readCompareToken, readPublicComparison } from "./publicCompareView.mjs";
+import { calculatorIntentNotice, normalizeCalculatorIntent, publicQuoteToShipmentTransfer, resolveCalculatorIntent } from "./calculatorShipmentHandoff.mjs";
+
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const lies = (...p) => fs.readFileSync(path.join(SRC, ...p), "utf8").replace(/\r\n/g, "\n");
+const klar = (s) => s.replace(/\u00a0/g, " ");
+const weg = (shipments, netPrice, priceStatus, extra = {}) => ({ shipments, netPrice, vatAmount: 1, finalPrice: netPrice + 1, priceStatus, deliveryDateMin: "2026-12-29",
+  deliveryDateMax: "2026-12-30", deliveryEstimated: true, sameDaySurchargeNet: null, ...extra });
+const antwort = (extra = {}) => ({ available: true, comparisons: [{ serviceLabel: "UPS Standard", publicCarrierId: "ups", serviceType: "pickup", collectionDate: "2026-12-28", currency: "EUR",
+  joint: weg(1, 46.56, "from"), separate: weg(2, 28.16, "from"), difference: { netPrice: 18.4, lower: "separate" }, handoffToken: `h1.${"a".repeat(40)}`, ...extra }] });
+const PK = `pk1_${"A".repeat(22)}`;
+
+test("1 — zwei Wege, ein neutraler Satz zum Unterschied, der Vorbehalt bleibt", () => {
+  const [v] = readPublicComparison(antwort());
+  assert.equal(klar(v.separate.price), "ab 28,16 €");
+  assert.equal(v.separate.count, "2 Sendungen");
+  assert.match(v.separate.delivery, /^Letzte Zustellung voraussichtlich Mi\., 30\.12\.$/);
+  assert.equal(klar(v.difference), "Einzeln kostet der Versand voraussichtlich 18,40 € netto weniger.");
+  assert.match(klar(readPublicComparison(antwort({ difference: { netPrice: 10.61, lower: "joint" } }))[0].difference), /^Gemeinsam kostet/);
+  assert.equal(readPublicComparison(antwort({ difference: { netPrice: 0, lower: "equal" } }))[0].difference, "Beide Wege kosten gleich viel.");
+  assert.doesNotMatch(readPublicComparison(antwort({ difference: null }))[0].difference, /\d/);
+});
+
+test("2 — ohne Gegenstück, ohne Preis oder in fremder Form erscheint nichts", () => {
+  assert.equal(readPublicComparison({ available: false }), null);
+  assert.equal(readPublicComparison(antwort({ joint: null })), null);
+  assert.equal(readPublicComparison(antwort({ separate: weg(2, null, "from") })), null);
+  assert.equal(readPublicComparison(null), null);
+  assert.equal(readCompareToken({ compareToken: "<script>" }), null);
+  assert.equal(readCompareToken({ compareToken: `c1.${"a".repeat(3000)}` })?.length, 3003);
+  assert.equal(readCompareToken({}), null, "ein älterer Server ohne Token: kein Vergleich, kein Fehler");
+});
+
+test("3 — die Wörter versprechen nichts und nennen keine Einkaufsquelle", () => {
+  const alles = `${Object.values(PUBLIC_COMPARE_TEXT).join(" ")} ${lies("public-calculator", "PublicCompare.jsx")}`;
+  assert.doesNotMatch(alles, /garantier|günstigst|Bestpreis|Ersparnis|sparen Sie|jumingo|transglobal|Tagesabholung/i);
+});
+
+test("4 — genau eine Nachfrage je Berechnung, ohne Cookies, abgebrochen beim Verlassen, ohne Speicher", () => {
+  const k = lies("public-calculator", "PublicCompare.jsx");
+  assert.equal((k.match(/requestPublicComparison\(/g) || []).length, 1);
+  assert.match(k, /return \(\) => abbruch\.abort\(\);\s*\}, \[token\]\);/);
+  assert.doesNotMatch(k, /setInterval|setTimeout|Storage/);
+  const api = lies("api", "publicCalculatorApi.js");
+  assert.match(api, /export function requestPublicComparison[\s\S]{0,140}credentials: "omit"/);
+});
+
+test("5 — „einzeln“ reist als Absicht: nichts wird ausgewählt, der Preis nicht übernommen", () => {
+  const patch = publicQuoteToShipmentTransfer({ input: { from_country: "DE", to_country: "DE" }, label: "UPS · Standard",
+    selection: { productKey: PK, priceStatus: "from", netPrice: 28.16, vatAmount: 5.36, finalPrice: 33.52, currency: "EUR", shipAs: "separate" } });
+  assert.equal(patch.calculatorIntent.shipAs, "separate");
+  const r = resolveCalculatorIntent([{ productKey: PK, offerId: "a".repeat(32), bookable: true }], patch.calculatorIntent);
+  assert.deepEqual([r.outcome, r.offer, r.publicPrice], ["separate", null, null]);
+  assert.match(calculatorIntentNotice({ intent: patch.calculatorIntent }), /einzeln versenden mit UPS · Standard/);
+  assert.match(calculatorIntentNotice({ resolution: r }), /Vergleich finden Sie über der Angebotsliste\. Ausgewählt ist noch nichts\./);
+  assert.equal("shipAs" in normalizeCalculatorIntent({ source: "public_calculator", productKey: PK, label: "x", shipAs: "alles" }), false);
+});

@@ -90,6 +90,8 @@ export function normalizeCalculatorIntent(raw) {
     return Object.freeze({
       source: PUBLIC_CALCULATOR_INTENT_SOURCE, offerId: null, tariffId: null, label, productKey,
       publicPrice: oeffentlicherPreis(raw.publicPrice),
+      // Paketvergleich (2026-12-27): „einzeln versenden“ ist eine Absicht für den Vergleich, kein Angebot der Liste.
+      ...(raw.shipAs === "separate" ? { shipAs: "separate" } : {}),
     });
   }
   const offerId = typeof raw.offerId === "string" && raw.offerId.trim() !== "" && raw.offerId.trim().length <= 64
@@ -196,6 +198,7 @@ export function publicQuoteToShipmentTransfer({ input, selection, label } = {}) 
       productKey: auswahl.productKey,
       label,
       publicPrice: auswahl,
+      shipAs: auswahl.shipAs,
     }),
   };
 }
@@ -214,6 +217,9 @@ export function resolveCalculatorIntent(tariffs, intent) {
   if (!absicht) return null;
   const liste = Array.isArray(tariffs) ? tariffs : [];
   if (absicht.source === PUBLIC_CALCULATOR_INTENT_SOURCE) {
+    if (absicht.shipAs === "separate") {
+      return Object.freeze({ outcome: "separate", offer: null, label: absicht.label, source: PUBLIC_CALCULATOR_INTENT_SOURCE, publicPrice: null });
+    }
     // Derselbe productKey in der Kundenantwort — genau ein auswählbarer Treffer oder keiner.
     const gleich = liste.filter((t) => t && typeof t === "object" && t.productKey === absicht.productKey);
     const angebot = gleich.length === 1 && offerSelectable(gleich[0]) ? gleich[0] : null;
@@ -235,9 +241,14 @@ export function resolveCalculatorIntent(tariffs, intent) {
  *   offene Absicht                → sie ist sichtbar, und der Weg (ergänzen, neu vergleichen) ist genannt
  *   aufgelöst, Angebot markiert    → nur solange genau dieses Angebot ausgewählt ist
  *   aufgelöst, nicht zuzuordnen    → ehrlich, ohne Grund zu erfinden
+ *   „einzeln versenden“            → verweist auf den Vergleich; ausgewählt wird nichts
  */
 export function calculatorIntentNotice({ intent = null, resolution = null, selected = null } = {}) {
   const absicht = normalizeCalculatorIntent(intent);
+  if (absicht && absicht.shipAs === "separate") {
+    return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden mit ${absicht.label}. Bitte ergänzen Sie die fehlenden `
+      + "Angaben und vergleichen Sie die Angebote. Beide Wege werden dabei mit Ihren Konditionen neu berechnet.";
+  }
   if (absicht) {
     return `Ihr Angebot aus dem Preisrechner: ${absicht.label}. Bitte ergänzen Sie die fehlenden Angaben und `
       + "vergleichen Sie die Angebote — Preis und Verfügbarkeit werden dabei mit Ihren vollständigen Angaben neu berechnet.";
@@ -247,6 +258,10 @@ export function calculatorIntentNotice({ intent = null, resolution = null, selec
     return resolution.offer && sameOffer(resolution.offer, selected)
       ? `Ihr Angebot aus dem Preisrechner ist ausgewählt: ${resolution.label}. Der Preis wurde mit Ihren vollständigen Angaben neu berechnet.`
       : "";
+  }
+  if (resolution.outcome === "separate") {
+    return "Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden. Den neu berechneten Vergleich finden Sie über der Angebotsliste. "
+      + "Ausgewählt ist noch nichts.";
   }
   if (resolution.outcome === "unmatched") {
     return `Das im Preisrechner gewählte Angebot (${resolution.label}) lässt sich nach der neuen Berechnung `

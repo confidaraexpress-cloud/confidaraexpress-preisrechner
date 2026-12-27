@@ -320,6 +320,43 @@ export function demoAngebote(body) {
   };
 }
 
+/** Gemeinsam oder einzeln: dieselben Beispielpreise, einmal für alle Pakete und einmal je Paket. Vorbereiten lässt sich
+ *  in der Demo nichts (`guided: false`); Kennung und Beträge sind Beispielwerte. */
+export function demoVergleich(anfrage) {
+  const paket = (anfrage && (anfrage.packages || anfrage.package)) || {};
+  const zeilen = Array.isArray(paket.packageLines) ? paket.packageLines : [{ ...paket, quantity: paket.count }];
+  const arten = zeilen.map((p) => ({ weight: zahl(p.weight), length: zahl(p.length), width: zahl(p.width), height: zahl(p.height), count: Math.max(1, Number(p.quantity) || 1) }));
+  const anzahl = arten.reduce((s, a) => s + a.count, 0);
+  if (anzahl < 2) return { available: false, reason: "single_parcel" };
+  const ups = (a) => demoAngebote(a).tariffs.find((t) => t.publicCarrierId === "ups");
+  const alle = ups(anfrage);
+  const cent = (n) => Math.round(n * 100);
+  const summe = (liste) => liste.reduce((s, [t, n]) => ({ netCents: s.netCents + n * cent(t.netPrice), vatCents: s.vatCents + n * cent(t.vatAmount), grossCents: s.grossCents + n * cent(t.finalPrice) }),
+    { netCents: 0, vatCents: 0, grossCents: 0 });
+  const option = (kind, shipments, totals, groups) => ({
+    optionKey: `demo-${kind}`, kind, shipments, totals, priceStatus: "estimate", extrapolated: kind !== "joint", collectionCostKnown: true, openInputs: [],
+    lastDeliveryDateMin: alle.deliveryProjection.dateMin, lastDeliveryDateMax: alle.deliveryProjection.dateMax, deliveryEstimated: true,
+    sameDaySurchargeNetCents: null, groups, guided: false,
+  });
+  const joint = option("joint", 1, summe([[alle, 1]]), [{ shipments: 1, parcelsPerShipment: anzahl }]);
+  const separate = option("separate", anzahl, summe(arten.map((a) => [ups({ ...anfrage, packages: { packageLines: [{ ...a, quantity: 1 }] } }), a.count])),
+    arten.map((a) => ({ shipments: a.count, parcelsPerShipment: 1 })));
+  const netCents = joint.totals.netCents - separate.totals.netCents;
+  let nr = 0;
+  return {
+    available: true, comparisonId: "de".repeat(16), expiresAt: new Date(Date.now() + 25 * 60000).toISOString(),
+    parcels: { count: anzahl, types: arten.map((a) => ({ ...a, positions: Array.from({ length: a.count }, () => ++nr) })) },
+    coverage: { status: "partial", quotedGroups: 1 + arten.length, possibleGroups: null, failedGroups: 0 },
+    booking: { enabled: false, needsDetails: false, maxShipments: null },
+    comparisons: [{
+      key: "demo-ups", serviceLabel: "UPS Standard", publicCarrierId: "ups", fulfillmentMode: "pickup", collectionDate: alle.pickupDate.slice(0, 10), currency: "EUR",
+      deviatesFromDate: false, recommended: netCents > 0 ? "separate" : "joint",
+      difference: { status: "provisional", comparedKind: "separate", netCents, grossCents: joint.totals.grossCents - separate.totals.grossCents },
+      joint, separate, grouped: null,
+    }],
+  };
+}
+
 // ── Zustand dieser Seitenladung ─────────────────────────────────────────────────────────────────────────────
 let zustand = null;
 function z() {
@@ -961,6 +998,7 @@ function route(methode, pfad, query, optionen) {
   if (pfad === "/api/jumingo/calculate-price") {
     const antwort = demoAngebote(body);
     for (const t of antwort.tariffs) st.angebote.set(t.offerId, t);
+    st.anfrage = body;
     return json(antwort);
   }
   if (pfad === "/api/jumingo/draft/pickup-window") {
@@ -968,6 +1006,11 @@ function route(methode, pfad, query, optionen) {
     const tag = isoDatum(werktag(1));
     return json({ pickupWindow: null, availableFrom: `${tag}T09:00:00`, availableUntil: `${tag}T17:00:00`, minimumMinutes: 120, adjustable: true });
   }
+  // Paketvergleich (2026-12-27): Auskunft zur letzten Berechnung. Eine Auswahl vorbereiten, eigene Tagesabholung und
+  // Buchung mehrerer Sendungen gibt es in der Demo nicht.
+  if (pfad === "/api/shipment-plans/compare") return methode === "POST" ? json(demoVergleich(st.anfrage)) : nichtVerfuegbar();
+  if (pfad === "/api/shipment-plans" && methode === "GET") return json({ plans: [] });
+  if (pfad === "/api/offers/own-pickup/status") return json({ offered: false });
   if (pfad === "/api/jumingo/cart-total") return json({ voucher: { applied: false }, totals: null });
   if (pfad === "/api/jumingo/book") return json(buchen(body), 201);
   if (pfad === "/api/insurance/reprice") return methode === "POST" ? neubepreisung(body) : nichtVerfuegbar();
@@ -989,6 +1032,7 @@ function route(methode, pfad, query, optionen) {
 function wartezeit(pfad) {
   if (pfad === "/api/jumingo/calculate-price") return 1400;
   if (pfad === "/api/jumingo/book") return 1800;
+  if (pfad === "/api/shipment-plans/compare") return 900;
   // Neubepreisung und Bindung brauchen einen Moment — so sind Lade- und Sperrzustand der Auswahl zu sehen.
   if (pfad === "/api/insurance/reprice" || pfad === "/api/offers/price-inputs") return 700;
   if (pfad === "/api/offers/price-input-options") return 600;

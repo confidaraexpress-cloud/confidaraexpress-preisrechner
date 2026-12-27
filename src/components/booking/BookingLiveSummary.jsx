@@ -8,6 +8,7 @@ import { INSURANCE_TYPE_TRANSIT_COVER } from "../../utils/coverInsuranceView.mjs
 import { COVER_INSURANCE_TEXT } from "../../utils/insuranceTerms.mjs";
 import { handoverInfo, deliveryInfo, priceInfo, PRICE_CHANGED_HINT, surchargeSummaryNote, vatIncludedNote } from "../../utils/bookingSummaryView.mjs";
 import { pickupSummaryOf, pickupAdjustedNote } from "../../utils/pickupContractView.mjs";
+import { OWN_PICKUP_TEXT, ownPickupDayText } from "../../utils/ownPickupView.mjs";
 import { sameDaySummaryNote } from "../../utils/sameDayCollectionView.mjs";
 import { isGrossVatMode, VAT_TEXT } from "../../utils/vatDisplayView.mjs";
 
@@ -34,10 +35,10 @@ export function BookingLiveSummary({ tariff, priceView, pickupWindow, vatMode })
   // ein Fenster trägt) → das Carrier-Fenster → die reine „bereit ab"-Zeit. Die letzte Stufe
   // wird NIE zu einem Fenster ergänzt. Die Zeit gehört ausschließlich zur Abholung.
   const abholung = pickupSummaryOf(tariff, pickupWindow);
-  const handoverDate = abholung.day ? isoDayDE(abholung.day) : null;
+  const handoverDate = handover.isOwnPickup ? ownPickupDayText(tariff.handoverDate) : abholung.day ? isoDayDE(abholung.day) : null;
   const win = handover.isPickup ? abholung.time : null;
   // Derselbe Hinweis wie auf der Angebotskarte: der Tag ist der frueheste moegliche, nicht der gewaehlte.
-  const abholHinweis = pickupAdjustedNote(abholung);
+  const abholHinweis = handover.isOwnPickup ? OWN_PICKUP_TEXT.noCollection : pickupAdjustedNote(abholung);
 
   // ── Zustellung ──
   const zustellung = deliveryInfo(tariff);

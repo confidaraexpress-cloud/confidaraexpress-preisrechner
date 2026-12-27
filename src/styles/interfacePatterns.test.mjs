@@ -463,7 +463,7 @@ test("12 — Phase 3 fasst weder Routing noch API noch Businesslogik an", () => 
   // +1 „deliverynotes“, ebenfalls hinten.
   const dashPage = read("../pages/DashboardPage.jsx");
   assert.match(dashPage,
-    /\["overview", "new", "drafts", "addressbook", "shipments", "invoices", "profile", "tracking", "support",\s*\n?\s*"inventory", "products", "stock", "orders", "movements", "deliverynotes"\]/,
+    /\["overview", "new", "drafts", "addressbook", "shipments", "invoices", "profile", "tracking", "support",\s*\n?\s*"inventory", "products", "stock", "orders", "movements", "deliverynotes", "shipmentplan"\]/,
     "die Seitenliste des Dashboards hat sich geändert");
 
   const pkg = JSON.parse(read("../../package.json"));

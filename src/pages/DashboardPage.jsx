@@ -128,7 +128,7 @@ const PAGE_HEADERS = {
   shipmentplan: {
     eyebrow: "Versand",
     title: "Mehrere Sendungen",
-    subtitle: "Prüfen Sie die gewählte Aufteilung und bestätigen Sie alle Sendungen gemeinsam.",
+    subtitle: "Ihre gewählte Aufteilung mit Preisen, Bestätigung und aktuellem Stand.",
   },
   shipments: {
     eyebrow: "Verwaltung",
@@ -563,6 +563,17 @@ export default function DashboardPage() {
       setInvoicesRefreshError(false);
     } catch { if (!silent) setInvoicesRefreshError(true); }
   }, []);
+
+  // Aus „Mehrere Sendungen“ heraus wird im selben Dashboard gebucht: Beim Verlassen sind Sendungs- und Rechnungsliste
+  // älter als die Buchung und werden einmal neu geholt (die Übersicht holt die Sendungen schon oben).
+  const vorigeSeite = useRef(page);
+  useEffect(() => {
+    const prev = vorigeSeite.current;
+    vorigeSeite.current = page;
+    if (prev !== "shipmentplan" || page === "shipmentplan") return;
+    if (page !== "overview") reloadShipments();
+    reloadInvoices();
+  }, [page, reloadShipments, reloadInvoices]);
 
   // Nach einer Stornierungsanfrage: betroffene Zeile optimistisch auf den
   // gemeldeten Cancellation-Status setzen (Button verschwindet sofort) und

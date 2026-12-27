@@ -1274,11 +1274,13 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const zeitOptionen = useMemo(() => deliveryDeadlineOptions(tariffs), [tariffs]);
 
   const sorted = React.useMemo(() => sortiereAngebote(filtered, sortMode), [filtered, sortMode]);
-  // Paketvergleich (2026-12-27): ab zwei Paketen, nach einer fertigen Berechnung, unabhängig von der Tarifliste. Eine
+  // Paketvergleich (2026-12-27): ab zwei Paketen, nach einer fertigen Berechnung. Ohne ein einziges Angebot wird nur bei
+  // verschiedenen Paketen gefragt — dort ist oft nur die gemeinsame Sendung gesperrt, die einzelnen Pakete nicht. Eine
   // Lagersendung wird nie aufgeteilt — ihre Artikel sind keinem einzelnen Paket zugeordnet.
   const paketvergleich = useShipmentComparison({
     ceShipmentId, deliverBy: form.latestDeliveryDate || undefined,
-    enabled: hasResults && !loading && tariffs.length > 0 && !inventoryContext && packageLinesTotalCount(formPackageLines(form)) >= 2,
+    enabled: hasResults && !loading && !inventoryContext && packageLinesTotalCount(formPackageLines(form)) >= 2
+      && (tariffs.length > 0 || hasMixedPackageLines(formPackageLines(form))),
   });
 
   // TG-L2: die zu späten Angebote — eingeklappt in der Gruppe „Zu spät", sortiert wie die sichtbare Liste.

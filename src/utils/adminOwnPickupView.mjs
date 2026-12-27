@@ -23,7 +23,7 @@ export const ADMIN_OWN_PICKUP_TEXT = Object.freeze({
 });
 
 export const WEEKDAYS = Object.freeze([[1, "Mo"], [2, "Di"], [3, "Mi"], [4, "Do"], [5, "Fr"]]);
-export const PICKUP_TYPES = Object.freeze([["daily", "Tägliche Abholung (Daily Pickup)"], ["smart", "Smart Pickup"]]);
+export const PICKUP_TYPES = Object.freeze([["daily", "Täglich (Daily Pickup)"], ["smart", "Smart Pickup"]]);
 export const PICKUP_STATUS = Object.freeze({ active: "Aktiv", paused: "Pausiert", revoked: "Beendet" });
 const FAKTEN = Object.freeze({
   acceptedWithoutCollection: "Annahme ohne Abholauftrag", labelValidSameDay: "Etikett am selben Tag gültig",

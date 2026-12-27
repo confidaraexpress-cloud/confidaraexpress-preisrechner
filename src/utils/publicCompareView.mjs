@@ -6,7 +6,7 @@ import { formatEuro, shortDay, PRICE_TEXT } from "./publicCalculatorView.mjs";
 
 const objekt = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const text = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
-const TOKEN = /^[A-Za-z0-9._~-]{16,8192}$/;
+const TOKEN = /^[A-Za-z0-9._~-]{16,24576}$/;
 
 export const PUBLIC_COMPARE_TEXT = Object.freeze({
   title: "Gemeinsam oder einzeln versenden?",

@@ -39,7 +39,7 @@ const varianten = (v) => [v.joint, v.separate, v.grouped].filter(Boolean);
 // „Niedrigerer Preis“ steht nur an einer Aufteilung, die der Server empfiehlt und deren Unterschied er beziffert.
 const istEmpfohlen = (v, o) => v.recommended === o.kind && o.kind !== "joint" && !!v.difference && v.difference.status !== "unknown";
 
-export function ShipmentCompareCard({ status, comparison, reason, onRetry, vatMode, onPlanCreated, onOpenPlan }) {
+export function ShipmentCompareCard({ status, comparison, reason, onRetry, vatMode, onPlanCreated, onOpenPlan, onContinue = null }) {
   const titelId = useId();
   const [vorbereitung, setVorbereitung] = useState(null);
 
@@ -71,6 +71,11 @@ export function ShipmentCompareCard({ status, comparison, reason, onRetry, vatMo
       aria-expanded={vorbereitung?.optionKey === option.optionKey}
       onClick={() => setVorbereitung({ optionKey: option.optionKey, vergleich, option })}>
       {option.kind === "separate" ? "Einzeln versenden vorbereiten" : "Gruppen vorbereiten"}
+    </button>
+  ) : onContinue && booking.enabled && booking.needsDetails && option.kind === "separate" ? (
+    // Im Rechner stehen nur Orte: Der Wunsch reist mit den Eingaben weiter, Preise werden dort neu berechnet.
+    <button type="button" className="btn btn-outline" id="vpl-weiter-separate" onClick={() => onContinue(vergleich.serviceLabel)}>
+      Einzeln versenden vormerken
     </button>
   ) : null);
   const liste = (v) => (

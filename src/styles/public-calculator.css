@@ -3046,14 +3046,15 @@
   line-height: 1.5rem;
 }
 
-.pc-compare-liste {
+/* Die Grundregel .pc-page p/ul (margin: 0) ist spezifischer als eine einzelne Klasse; deshalb mit .pc-compare davor. */
+.pc-compare .pc-compare-liste {
   display: grid;
   gap: var(--ce-space-3);
-  margin-block: var(--ce-space-3);
+  margin-block: var(--ce-space-3) var(--ce-space-4);
 }
 
 @media (min-width: 640px) {
-  .pc-compare-liste {
+  .pc-compare .pc-compare-liste {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -3065,6 +3066,7 @@
 }
 
 .pc-compare-name {
+  margin: 0;
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.375rem;
@@ -3088,6 +3090,6 @@
   font-weight: 600;
 }
 
-.pc-compare-umfang {
-  margin-block: var(--ce-space-2) var(--ce-space-3);
+.pc-compare .pc-compare-umfang {
+  margin-block: var(--ce-space-1) var(--ce-space-4);
 }

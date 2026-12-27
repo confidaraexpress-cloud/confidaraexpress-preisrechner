@@ -220,6 +220,12 @@ test("10b — Paketvergleich in der Demo: Auskunft aus denselben Beispielpreisen
     const r = await anfrage("/api/shipment-plans/compare", { method: "POST", body: "{}" });
     const v = readShipmentComparison(r.daten);
     assert.ok(v, "die Seite liest die Demo-Antwort wie eine echte");
+    // Eine Paketart kommt flach an: aus „Neue Sendung“ unter `packages`, aus dem Rechner auf oberster Ebene.
+    const flach = { packageCount: 2, weight: 6, length: 30, width: 20, height: 15 };
+    for (const form of [{ recipient: { country: "DE" }, packages: flach }, { to_country: "DE", ...flach }]) {
+      assert.deepEqual(demoVergleich(form).comparisons[0].separate.totals, v.comparisons[0].separate.totals);
+      assert.deepEqual(demoAngebote(form).tariffs.map((t) => t.netPrice), demoAngebote(zwei).tariffs.map((t) => t.netPrice));
+    }
     assert.equal(v.booking.enabled, false);
     assert.equal(v.comparisons[0].separate.guided, false);
     const ups = demoAngebote(zwei).tariffs.find((t) => t.publicCarrierId === "ups");

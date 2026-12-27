@@ -13,6 +13,7 @@ import { isLegalSetChanged, legalBookingPayload, legalGateBlocks, legalSetChange
 import { REFERENCE_MAX_LENGTH, sanitizeReferenceInput } from "../utils/referenceNumber.mjs";
 import { useLegalBookingContext } from "../hooks/useLegalBookingContext";
 import { downloadLabel } from "../utils/downloadLabel";
+import { LABEL_TEXT_NICHT_BEREIT, isLabelNotReady } from "../utils/labelErrors.mjs";
 import { dtDE } from "../utils/formatters";
 import { TermsModule } from "../components/booking/TermsModule";
 import { OwnPickupPanel } from "../components/booking/OwnPickupPanel";
@@ -111,7 +112,13 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
     if (legalContext.setKey) letzterKontext.current = legalContext;
   }, [legalContext]);
 
-  const uebernimm = useCallback((neu) => { planRef.current = neu; setPlan(neu); }, []);
+  // Eine Zustimmung gilt für genau das, was dabei auf der Seite stand: Ändern sich Preis, Tag oder Übergabe, ist sie weg.
+  const uebernimm = useCallback((neu) => {
+    const alt = planRef.current;
+    const grundlage = (p) => JSON.stringify([p.planId, p.totals.grossCents, p.collectionDate, p.ownPickup, p.handoverDate, p.lastDeliveryDateMax]);
+    if (alt && grundlage(alt) !== grundlage(neu)) { setAgb(false); setGueter(false); }
+    planRef.current = neu; setPlan(neu);
+  }, []);
   const leseStand = useCallback(async ({ signal } = {}) => {
     const r = await getShipmentPlan(planId, { signal });
     const d = await lies(r);
@@ -168,7 +175,11 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
     const d = await lies(r);
     const neu = r.ok ? readShipmentPlan(d) : null;
     if (!lebt.current) return { neu: null, code: null };
-    if (neu) { uebernimm(neu); return { neu, code: null }; }
+    if (neu) {
+      uebernimm(neu);
+      if (neu.parts.some((t) => t.rejection === "legal_changed")) { setAgb(false); setGueter(false); await reloadLegalContext(); }
+      return { neu, code: null };
+    }
     const code = d && typeof d.code === "string" ? d.code : null;
     setMeldung({ ton: "error", text: planErrorText(r.status, d), planId: d && typeof d.planId === "string" && d.planId !== planId ? d.planId : null });
     if (isLegalSetChanged(r.status, d)) { setAgb(false); setGueter(false); await reloadLegalContext(); }
@@ -279,9 +290,10 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
     setLabelStand((s) => ({ ...s, [teil.position]: { laeuft: true } }));
     try {
       await downloadLabel(teil.shipmentId, teil.orderConfirmationNumber || undefined);
-      if (lebt.current) setLabelStand((s) => ({ ...s, [teil.position]: null }));
+      if (lebt.current) setLabelStand((s) => ({ ...s, [teil.position]: { geladen: true } }));
     } catch (f) {
-      if (lebt.current) setLabelStand((s) => ({ ...s, [teil.position]: { fehler: f.message } }));
+      // „Noch nicht bereit" ist ein Wartezustand, kein Fehler (wie auf der Erfolgsseite der Einzelbuchung).
+      if (lebt.current) setLabelStand((s) => ({ ...s, [teil.position]: isLabelNotReady(f) ? { wartet: true } : { fehler: f.message } }));
     }
   };
 
@@ -332,7 +344,10 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
             <span className="vpl-preis-zweit">{preis.primary.amount} {preis.primary.suffix}, MwSt. {centsText(plan.totals.vatCents)}</span>
             {preisVorher !== null && <span className="vpl-preis-vorher">vorher {centsText(preisVorher)} inkl. MwSt.</span>}
           </dd></div>
-          {plan.difference && phase !== "closed" && <div><dt>Vergleich</dt><dd>{differenceText(plan.difference, "net")}</dd></div>}
+          {plan.bookedTotals && plan.counts.booked > 0 && plan.counts.booked < plan.counts.shipments && (
+            <div><dt>Davon gebucht</dt><dd>{centsText(plan.bookedTotals.grossCents)} inkl. MwSt. für {shipmentsText(plan.counts.booked)}</dd></div>
+          )}
+          {plan.difference && plan.counts.booked === 0 && phase !== "closed" && <div><dt>Vergleich</dt><dd>{differenceText(plan.difference, "net")}</dd></div>}
         </dl>
       </section>
 
@@ -436,11 +451,13 @@ function Teil({ teil, anzahl, label, onLabel }) {
       {gebucht && teil.ownPickup && <p className="vpl-teil-zeile">{OWN_PICKUP_TEXT.badge}{teil.handoverUnderReview ? `: ${OWN_PICKUP_TEXT.underReview}` : ""}</p>}
       {gebucht && teil.trackingNumber && <p className="vpl-teil-zeile">Sendungsnummer <CopyableNumber value={teil.trackingNumber} label="Sendungsnummer" /></p>}
       {teil.rejection && <p className="vpl-teil-zeile vpl-teil-grund">{rejectionText(teil.rejection)}</p>}
-      {gebucht && (teil.labelReady ? (
+      {/* Manche Etiketten holt der Server erst beim Abruf. Der Knopf steht deshalb bei jeder gebuchten Sendung. */}
+      {gebucht && (
         <button type="button" className="btn btn-outline btn-sm" id={`vpl-label-${teil.position}`} onClick={onLabel} disabled={!!label?.laeuft}>
-          {label?.laeuft ? <><span className="spinner spinner-dark" /> Wird geladen …</> : `Versandlabel ${teil.position} herunterladen`}
+          {label?.laeuft ? <><span className="spinner spinner-dark" /> Wird geladen …</> : `Versandlabel ${teil.position} ${teil.labelReady || label?.geladen ? "herunterladen" : "abrufen"}`}
         </button>
-      ) : <p className="vpl-teil-zeile">Das Versandlabel folgt. Sie finden es dann auch unter „Sendungen“.</p>)}
+      )}
+      {label?.wartet && <p className="vpl-teil-zeile" role="status">{LABEL_TEXT_NICHT_BEREIT}</p>}
       {label?.fehler && <p className="field-error" role="alert">{label.fehler}</p>}
     </li>
   );

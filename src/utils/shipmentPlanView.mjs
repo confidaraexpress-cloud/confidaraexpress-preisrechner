@@ -131,7 +131,7 @@ export function readShipmentPlan(body) {
     fulfillmentMode: d.fulfillmentMode === "dropoff" ? "dropoff" : "pickup", collectionDate: tag(d.collectionDate),
     ownPickup: d.handoverMode === "own_daily_pickup", handoverDate: tag(d.handoverDate),
     deliveryIsResidential: typeof d.deliveryIsResidential === "boolean" ? d.deliveryIsResidential : null,
-    createdAt: text(d.createdAt), totals, openTotals, counts, parts, bookingEnabled: d.bookingEnabled === true,
+    createdAt: text(d.createdAt), totals, openTotals, bookedTotals: leseBetrag(d.bookedTotals), counts, parts, bookingEnabled: d.bookingEnabled === true,
     joint: joint && ganzzahl(joint.netCents) !== null && ganzzahl(joint.grossCents) !== null
       ? { netCents: joint.netCents, grossCents: joint.grossCents, exact: joint.exact === true } : null,
     difference: leseUnterschied(d.difference), lastDeliveryDateMax: tag(d.lastDeliveryDateMax),
@@ -166,7 +166,11 @@ export const OPTION_TITLE = Object.freeze({
 
 /** „2 Sendungen mit je 1 Paket“, bei Gruppen „1 Sendung mit 3 Paketen und 2 Sendungen mit je 1 Paket“. */
 export function compositionText(option) {
-  const teile = [...option.groups].sort((a, b) => b.parcels - a.parcels).map((g) => {
+  // Verschiedene Pakete stehen beim Server in eigenen Gruppen; hier zählt nur, wie viele Pakete eine Sendung hat.
+  const jeAnzahl = new Map();
+  for (const g of option.groups) jeAnzahl.set(g.parcels, (jeAnzahl.get(g.parcels) || 0) + g.shipments);
+  const gruppen = [...jeAnzahl].map(([parcels, shipments]) => ({ parcels, shipments }));
+  const teile = gruppen.sort((a, b) => b.parcels - a.parcels).map((g) => {
     const pakete = g.parcels === 1 ? "1 Paket" : `${g.parcels} Paketen`;
     return g.shipments === 1 ? `1 Sendung mit ${pakete}` : `${g.shipments} Sendungen mit je ${pakete}`;
   });

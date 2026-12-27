@@ -221,6 +221,19 @@ test("H1 — Preisrechner: der Knopf übergibt explizit und ersetzt einen alten 
   assert.ok(!/apiFetch|netPrice|finalPrice|\/book|\/booking/.test(k), "handleBook rechnet, ruft oder bucht");
 });
 
+test("H1b — Paketvergleich: „einzeln versenden“ reist mit den Eingaben, ohne Angebot und ohne Preis; ausgewählt wird nichts", () => {
+  const rechner = { form: { from_country: "DE", from_zip: "10115", from_city: "Berlin", to_country: "DE", to_zip: "80331", to_city: "München", packageCount: "2", weight: "6", length: "30", width: "20", height: "15" },
+    shippingDate: "2026-12-28", serviceFilter: "all", shippingModeFilter: "all", vatMode: "net" };
+  const uebergabe = calculatorSelectionToShipmentTransfer({ calculator: rechner, label: "UPS Standard", shipAs: "separate" });
+  assert.deepEqual([uebergabe.form.packageCount, uebergabe.form.r_city, uebergabe.ceShipmentId, uebergabe.selected], ["2", "München", null, null]);
+  assert.deepEqual({ ...uebergabe.calculatorIntent }, { source: "calculator", offerId: null, tariffId: null, label: "UPS Standard", shipAs: "separate" });
+  assert.match(calculatorIntentNotice({ intent: uebergabe.calculatorIntent }), /Pakete einzeln versenden mit UPS Standard/);
+  const aufloesung = resolveCalculatorIntent([{ id: 1, offerId: "a".repeat(32), bookable: true }], uebergabe.calculatorIntent);
+  assert.deepEqual([aufloesung.outcome, aufloesung.offer], ["separate", null]);
+  assert.equal(normalizeCalculatorIntent({ source: "calculator", label: " ", shipAs: "separate" }), null);
+  assert.equal(normalizeCalculatorIntent({ source: "calculator", label: "UPS", shipAs: "grouped" }), null, "nur der bekannte Wunsch gilt");
+});
+
 test("H2 — „Neue Sendung“: Absicht gespiegelt, nach der Neuberechnung genau einmal aufgelöst, beim Reset verworfen", () => {
   const seite = ohneKommentare(lies("src/pages/NewShipmentPage.jsx"));
   assert.match(seite, /inventoryContext, calculatorIntent,\s*calculatedAt: calculatedAtRef\.current,/);

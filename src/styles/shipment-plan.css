@@ -31,6 +31,8 @@
 }
 .vpl-option--empfohlen { border-color: var(--ce-color-brand); }
 .vpl-option-kopf, .vpl-teil-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ce-space-1) var(--ce-space-2); }
+/* Der Status steht direkt am Titel: rechts außen läge er auf breiten Bildschirmen unter der schwebenden Servicekarte. */
+.vpl-teil-kopf { justify-content: flex-start; column-gap: var(--ce-space-3); }
 .vpl-option-titel, .vpl-teil-titel, .vpl-vorbereitung-titel, .vpl-weiterer-titel, .own-pickup-titel {
   margin: 0; font-family: var(--ce-font-sans); font-size: var(--ce-text-body-size); font-weight: 600; line-height: 1.4; color: var(--ce-color-text-primary);
 }

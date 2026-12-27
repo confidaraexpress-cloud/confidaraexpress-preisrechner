@@ -94,6 +94,11 @@ export function normalizeCalculatorIntent(raw) {
       ...(raw.shipAs === "separate" ? { shipAs: "separate" } : {}),
     });
   }
+  // Paketvergleich im Kundenrechner: Die Absicht „einzeln versenden“ hat kein Angebot, nur den Namen der Leistung.
+  if (raw.shipAs === "separate") {
+    const name = typeof raw.label === "string" ? raw.label.trim().slice(0, 160) : "";
+    return name === "" ? null : Object.freeze({ source: CALCULATOR_INTENT_SOURCE, offerId: null, tariffId: null, label: name, shipAs: "separate" });
+  }
   const offerId = typeof raw.offerId === "string" && raw.offerId.trim() !== "" && raw.offerId.trim().length <= 64
     ? raw.offerId.trim() : null;
   const tariffId = typeof raw.tariffId === "number" && Number.isFinite(raw.tariffId)
@@ -117,8 +122,9 @@ export function normalizeCalculatorIntent(raw) {
  *                                 shippingModeFilter, vatMode }
  * @param {object} arg.tariff      das gewählte Angebot (nur Identität wird gelesen)
  * @param {string} arg.label       Anzeigename „Carrier · Service" aus den bestehenden Anzeigehelfern
+ * @param {"separate"} [arg.shipAs] Paketvergleich: „einzeln versenden“ statt eines Angebots
  */
-export function calculatorSelectionToShipmentTransfer({ calculator, tariff, label } = {}) {
+export function calculatorSelectionToShipmentTransfer({ calculator, tariff, label, shipAs } = {}) {
   const c = calculator && typeof calculator === "object" ? calculator : {};
   const f = c.form && typeof c.form === "object" ? c.form : {};
   const form = createEmptyShipmentForm();
@@ -160,6 +166,7 @@ export function calculatorSelectionToShipmentTransfer({ calculator, tariff, labe
       offerId: typeof t.offerId === "string" ? t.offerId : null,
       tariffId: t.id ?? null,
       label,
+      shipAs,
     }),
   };
 }
@@ -215,11 +222,11 @@ export function publicQuoteToShipmentTransfer({ input, selection, label } = {}) 
 export function resolveCalculatorIntent(tariffs, intent) {
   const absicht = normalizeCalculatorIntent(intent);
   if (!absicht) return null;
+  if (absicht.shipAs === "separate") {
+    return Object.freeze({ outcome: "separate", offer: null, label: absicht.label, source: absicht.source, publicPrice: null });
+  }
   const liste = Array.isArray(tariffs) ? tariffs : [];
   if (absicht.source === PUBLIC_CALCULATOR_INTENT_SOURCE) {
-    if (absicht.shipAs === "separate") {
-      return Object.freeze({ outcome: "separate", offer: null, label: absicht.label, source: PUBLIC_CALCULATOR_INTENT_SOURCE, publicPrice: null });
-    }
     // Derselbe productKey in der Kundenantwort — genau ein auswählbarer Treffer oder keiner.
     const gleich = liste.filter((t) => t && typeof t === "object" && t.productKey === absicht.productKey);
     const angebot = gleich.length === 1 && offerSelectable(gleich[0]) ? gleich[0] : null;

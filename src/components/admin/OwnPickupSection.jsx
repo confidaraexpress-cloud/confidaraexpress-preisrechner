@@ -54,13 +54,13 @@ export function OwnPickupSection({ userId }) {
       {stand.data && (
         <>
           <p className="adm-support-hint">{T.help} <AdminInfoTip label="Unterschied zu Smart Pickup">{T.smartHint}</AdminInfoTip></p>
-          <p className="adm-note" id="adm-own-pickup-release"><span>{releaseText(stand.data.release)}</span></p>
+          <p className="adm-note mt-8" id="adm-own-pickup-release"><span>{releaseText(stand.data.release)}</span></p>
           {meldung && <p className="profile-saved mt-8" role="status">{meldung}</p>}
-          {stand.data.pickups.length === 0 && <p className="adm-addr-note">{T.empty}</p>}
+          {stand.data.pickups.length === 0 && <p className="adm-addr-note mt-8">{T.empty}</p>}
           {stand.data.pickups.map((p) => (offen === p.id ? (
             <Formular key={p.id} start={p.form} onSave={(f) => speichern(p.id, f)} onCancel={() => setOffen(null)} vorhanden />
           ) : (
-            <div className="adm-sp-history-item" key={p.id}>
+            <div className="adm-sp-history-item mt-8" key={p.id}>
               <p><strong>{pickupSummary(p)}</strong> <span className={`badge ${p.status === "active" ? "badge-green" : "badge-gray"}`}>{PICKUP_STATUS[p.status]}</span></p>
               <p className="adm-support-hint">{PICKUP_TYPES.find(([k]) => k === p.form.pickupType)[1]}, {weekdaysText(p.form.weekdays)}, Übergabe bis {p.form.latestHandover} Uhr{p.accountMatches ? "" : ". Gilt für ein anderes Anbieterkonto und wird deshalb nicht angeboten"}</p>
               {p.status !== "revoked" && <button type="button" className="btn btn-outline btn-sm" disabled={offen !== null} onClick={() => { setMeldung(null); setOffen(p.id); }}>Bearbeiten</button>}
@@ -80,7 +80,7 @@ function Formular({ start, onSave, onCancel, vorhanden = false }) {
   const [busy, setBusy] = useState(false);
   const [fehler, setFehler] = useState("");
   const [beenden, setBeenden] = useState(false);
-  const setze = (k) => (e) => { const w = e.target.value; setF((a) => ({ ...a, [k]: w })); };
+  const setze = (k) => (e) => { const w = e.target.value; setFehler(""); setF((a) => ({ ...a, [k]: w })); };
   const feld = (k, label, extra = {}) => (
     <div className="field">
       <label className="field-label" htmlFor={`adm-op-${k}`}>{label}</label>
@@ -95,7 +95,7 @@ function Formular({ start, onSave, onCancel, vorhanden = false }) {
   };
   const absenden = (e) => { e.preventDefault(); if (f.status === "revoked") setBeenden(true); else senden(); };
   return (
-    <form className="adm-sp-history-item" onSubmit={absenden} noValidate aria-label={vorhanden ? "Abholung bearbeiten" : T.add}>
+    <form className="adm-sp-history-item mt-8" onSubmit={absenden} noValidate aria-label={vorhanden ? "Abholung bearbeiten" : T.add}>
       <div className="vpl-werte">
         <div className="field">
           <label className="field-label" htmlFor="adm-op-pickupType">Art der Abholung</label>
@@ -125,7 +125,7 @@ function Formular({ start, onSave, onCancel, vorhanden = false }) {
         {WEEKDAYS.map(([n, t]) => (
           <label className="vpl-wahl" key={n} htmlFor={`adm-op-tag-${n}`}>
             <input type="checkbox" id={`adm-op-tag-${n}`} checked={f.weekdays.includes(n)}
-              onChange={(e) => { const an = e.target.checked; setF((a) => ({ ...a, weekdays: an ? [...a.weekdays, n] : a.weekdays.filter((x) => x !== n) })); }} />{t}
+              onChange={(e) => { const an = e.target.checked; setFehler(""); setF((a) => ({ ...a, weekdays: an ? [...a.weekdays, n] : a.weekdays.filter((x) => x !== n) })); }} />{t}
           </label>
         ))}
       </fieldset>

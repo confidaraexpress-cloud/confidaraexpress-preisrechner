@@ -2151,12 +2151,12 @@ export default function BookingPage() {
   };
 
   // ── Eigene UPS-Tagesabholung: Stand lesen, wählen, zurücknehmen ────────────────────────────────
-  const uebergabeOfferId = tariff?.serviceType === "pickup" && typeof tariff.offerId === "string" && Number.isSafeInteger(tariff.offerRevision)
-    ? tariff.offerId : null;
+  const uebergabeOfferId = tariff?.serviceType === "pickup" && typeof tariff.offerId === "string" ? tariff.offerId : null;
+  const uebergabeRevision = offerRevisionOf(tariff);   // ein frisches Angebot nennt noch keinen Preisstand: 0
   useEffect(() => {
     if (!uebergabeOfferId || !residentialRequired || step === 3) return undefined;
     const abbruch = new AbortController();
-    getOwnPickupStatus({ offerId: uebergabeOfferId, offerRevision: tariff.offerRevision }, { signal: abbruch.signal }).then(async (r) => {
+    getOwnPickupStatus({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision }, { signal: abbruch.signal }).then(async (r) => {
       // 409: ein neuer Preisstand ist unterwegs — die Bindung der Lieferadresse holt ihn, danach fragt dieser Effekt erneut.
       const d = r.ok ? await r.json() : null;
       if (abbruch.signal.aborted || r.status === 409) return;
@@ -2165,18 +2165,18 @@ export default function BookingPage() {
       // Der Server führt die Wahl. Weicht das Angebot auf dieser Seite ab (Neuladen, zweiter Tab), folgt es ihm.
       if (stand && stand.bound !== isOwnPickupTariff(tariff) && (stand.selected || !stand.bound)) {
         uebernimmGebundenesAngebot(tariffWithHandover(tariff,
-          { selected: stand.selected, offerRevision: tariff.offerRevision, shippingDate: stand.shippingDate }, { samePrice: true }));
+          { selected: stand.selected, offerRevision: uebergabeRevision, shippingDate: stand.shippingDate }, { samePrice: true }));
       }
     }).catch(() => { /* ohne Antwort bleibt die gewöhnliche Abholung, wie sie ist */ });
     return () => abbruch.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uebergabeOfferId, tariff?.offerRevision, residentialRequired, step === 3, ownPickupRound]);
+  }, [uebergabeOfferId, uebergabeRevision, residentialRequired, step === 3, ownPickupRound]);
 
   const aendereUebergabe = async (angaben) => {
     if (ownPickupBusy || !uebergabeOfferId) return;
     setOwnPickupBusy(true); setOwnPickupError("");
     try {
-      const r = await selectOwnPickup({ offerId: uebergabeOfferId, offerRevision: tariff.offerRevision, ...angaben });
+      const r = await selectOwnPickup({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision, ...angaben });
       let d = null; try { d = await r.json(); } catch { d = null; }
       const neu = r.ok ? tariffWithHandover(tariff, d) : null;
       if (!neu) {

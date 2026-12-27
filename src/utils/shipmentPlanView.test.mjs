@@ -39,7 +39,7 @@ const plan = (stati, extra = {}) => {
   return {
     planId: ID, revision: 3, state: "confirmed", kind: "separate", serviceLabel: "UPS Standard", publicCarrierId: "ups", fulfillmentMode: "pickup",
     collectionDate: "2026-12-28", handoverMode: null, handoverDate: null, currency: "EUR", deliveryIsResidential: false, createdAt: "2026-12-27T10:00:00Z",
-    totals: betrag(4224, 804), openTotals: betrag(1408, 268), joint: null, difference: null, lastDeliveryDateMax: "2026-12-30",
+    totals: betrag(4224, 804), openTotals: betrag(1408, 268), bookedTotals: betrag(1408, 268), joint: null, difference: null, lastDeliveryDateMax: "2026-12-30",
     counts: { shipments: parts.length, booked: n("booked", "label_ready"), unclear: n("unclear"), running: n("running"), open: n("open"), rejected: n("rejected", "missing") },
     bookingEnabled: true, parts, ...extra,
   };
@@ -80,6 +80,8 @@ test("3 — der Unterschied steht nur so sicher da, wie der Server ihn nennt", (
 
 test("4 — Zusammensetzung, Übergabe, Termin und Vorbehalte in Worten", () => {
   assert.equal(compositionText({ shipments: 3, groups: [{ shipments: 2, parcels: 1 }, { shipments: 1, parcels: 3 }] }), "1 Sendung mit 3 Paketen und 2 Sendungen mit je 1 Paket");
+  assert.equal(compositionText({ shipments: 2, groups: [{ shipments: 1, parcels: 1 }, { shipments: 1, parcels: 1 }] }), "2 Sendungen mit je 1 Paket",
+    "zwei verschiedene Pakete, je eine Sendung");
   assert.equal(handoverText({ fulfillmentMode: "pickup", collectionDate: "2026-12-28" }), "Abholung am 28.12.2026");
   assert.equal(handoverText({ fulfillmentMode: "pickup", collectionDate: "2026-12-28", ownPickup: true }), "Übergabe an Ihre eigene UPS-Tagesabholung");
   assert.match(lastDeliveryText("2026-12-30", 3), /^Letzte Sendung voraussichtlich bis 30\.12\.2026$/);

@@ -256,13 +256,17 @@ function demoStufengrenzen(warenwert) {
 }
 
 /** Beispielangebote zu einer Anfrage: Preise aus Gewicht und Strecke, nachvollziehbar und klar als Beispiel. */
+// Paketzeilen einer Anfrage: „Neue Sendung“ schickt sie unter `packages`, der Rechner auf oberster Ebene; eine Paketart
+// kommt flach (packageCount, weight, …), mehrere als `packageLines`.
+function demoPaketzeilen(b) {
+  const paket = b.packages || b.package || b;
+  if (Array.isArray(paket.packageLines)) return paket.packageLines;
+  return [{ quantity: Number(paket.packageCount ?? paket.count) || 1, weight: paket.weight, length: paket.length, width: paket.width, height: paket.height }];
+}
+
 export function demoAngebote(body) {
   const b = body && typeof body === "object" ? body : {};
-  const paket = b.packages || b.package || {};
-  const zeilen = Array.isArray(paket.packageLines) ? paket.packageLines : null;
-  const gewicht = zeilen
-    ? zeilen.reduce((s, z) => s + zahl(z.weight) * (Number(z.quantity) || 1), 0)
-    : zahl(paket.weight ?? b.weight) * (Number(paket.count ?? b.packageCount ?? 1) || 1);
+  const gewicht = demoPaketzeilen(b).reduce((s, z) => s + zahl(z.weight) * (Number(z.quantity) || 1), 0);
   const g = Math.max(1, gewicht || 2);
   const ziel = String((b.recipient && b.recipient.country) || b.to_country || b.toCountry || "DE").toUpperCase();
   const grenzen = demoStufengrenzen(b.declarations && b.declarations.goodsValue);
@@ -323,9 +327,7 @@ export function demoAngebote(body) {
 /** Gemeinsam oder einzeln: dieselben Beispielpreise, einmal für alle Pakete und einmal je Paket. Vorbereiten lässt sich
  *  in der Demo nichts (`guided: false`); Kennung und Beträge sind Beispielwerte. */
 export function demoVergleich(anfrage) {
-  const paket = (anfrage && (anfrage.packages || anfrage.package)) || {};
-  const zeilen = Array.isArray(paket.packageLines) ? paket.packageLines : [{ ...paket, quantity: paket.count }];
-  const arten = zeilen.map((p) => ({ weight: zahl(p.weight), length: zahl(p.length), width: zahl(p.width), height: zahl(p.height), count: Math.max(1, Number(p.quantity) || 1) }));
+  const arten = demoPaketzeilen(anfrage || {}).map((p) => ({ weight: zahl(p.weight), length: zahl(p.length), width: zahl(p.width), height: zahl(p.height), count: Math.max(1, Number(p.quantity) || 1) }));
   const anzahl = arten.reduce((s, a) => s + a.count, 0);
   if (anzahl < 2) return { available: false, reason: "single_parcel" };
   const ups = (a) => demoAngebote(a).tariffs.find((t) => t.publicCarrierId === "ups");

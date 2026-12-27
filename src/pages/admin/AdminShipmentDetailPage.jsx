@@ -493,7 +493,7 @@ export default function AdminShipmentDetailPage() {
                 </li>
               ))}
             </ul>
-            <p className="adm-addr-note">Zusammen: Kunde netto {ops.shipmentPlan.netText}, Einkauf netto {ops.shipmentPlan.purchaseText}, verbleibend {ops.shipmentPlan.remainingText}.
+            <p className="adm-addr-note mt-8">Zusammen: Kunde netto {ops.shipmentPlan.netText}, Einkauf netto {ops.shipmentPlan.purchaseText}, verbleibend {ops.shipmentPlan.remainingText}.
               {ops.shipmentPlan.jointText ? ` Gemeinsam in einer Sendung: Kunde netto ${ops.shipmentPlan.jointText}.` : ""}</p>
           </div>
         )}

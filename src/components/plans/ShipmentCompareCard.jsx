@@ -39,11 +39,17 @@ const varianten = (v) => [v.joint, v.separate, v.grouped].filter(Boolean);
 // „Niedrigerer Preis“ steht nur an einer Aufteilung, die der Server empfiehlt und deren Unterschied er beziffert.
 const istEmpfohlen = (v, o) => v.recommended === o.kind && o.kind !== "joint" && !!v.difference && v.difference.status !== "unknown";
 
-export function ShipmentCompareCard({ status, comparison, reason, onRetry, vatMode, onPlanCreated, onOpenPlan, onContinue = null }) {
+/* Eine bleibende Hülle über alle Zustände: Wächst die Fläche von „wird verglichen“ zum Ergebnis, bleibt ihre Oberkante
+   stehen, statt dass der Browser die Liste darunter festhält und den Vergleich aus dem Bild schiebt. */
+export function ShipmentCompareCard(props) {
+  if (props.status === "idle") return null;
+  return <div className="vpl-platz"><Vergleichsflaeche {...props} /></div>;
+}
+
+function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPlanCreated, onOpenPlan, onContinue = null }) {
   const titelId = useId();
   const [vorbereitung, setVorbereitung] = useState(null);
 
-  if (status === "idle") return null;
   if (status === "loading") {
     return (
       <section className="vpl-vergleich vpl-vergleich--laedt" role="status">

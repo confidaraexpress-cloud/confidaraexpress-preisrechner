@@ -118,7 +118,8 @@ async function seite({ recht = RECHT, compare = () => ({ body: vergleich() }), p
 }
 
 test.before(async () => {
-  server = spawn("npx", ["vite", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], DEV_SERVER_SPAWN);
+  server = spawn("npx", ["vite", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"],
+    { stdio: "ignore", ...DEV_SERVER_SPAWN });
   for (let i = 0; i < 120; i++) {
     try { const r = await fetch(`${BASE}/`); if (r.ok) break; } catch { /* startet noch */ }
     await new Promise((r) => setTimeout(r, 500));
@@ -177,7 +178,7 @@ test("V3 — vorbereiten, einmal bestätigen, je Sendung ein Aufruf; nichts läu
   await p.zustimmen(); await p.page.locator("#vpl-buchen").dblclick(); await p.phase("done");
   assert.deepEqual([p.anzahl("/confirm"), p.anzahl("/parts/next")], [1, 2], "Doppelklick bestätigt einmal");
   const c = p.rufe.find((r) => r.pfad.endsWith("/confirm")).body;
-assert.deepEqual(c, { revision: 1, confirmedTotalGrossCents: 3352, legalSetKey: RECHT.setKey, termsAccepted: true, prohibitedGoodsAccepted: true });
+  assert.deepEqual(c, { revision: 1, confirmedTotalGrossCents: 3352, legalSetKey: RECHT.setKey, termsAccepted: true, prohibitedGoodsAccepted: true });
   assert.equal(norm(await p.page.locator("#vpl-stand-titel").innerText()), "Alle 2 Sendungen sind gebucht");
   await p.ende();
 });
@@ -248,4 +249,20 @@ test("V6 — vier Breiten ohne Querscrollen, lange Texte, Ziele ab 44 px", async
   await p.page.click("#vpl-anlegen"); await p.phase("confirm"); await pruefe("Bestätigen");
   await p.zustimmen(); await p.page.click("#vpl-buchen"); await p.phase("unclear"); await pruefe("Teilerfolg");
   await p.ende();
+});
+
+test("V9 — das Ergebnis erscheint im Bild, auch wenn es nach der Liste kommt; „Zurück“ aus der Buchung fragt nicht noch einmal", async () => {
+  const tarife = Array.from({ length: 9 }, (_, i) => ({ ...TARIF, id: `${TARIF.id}-${i}`, offerId: String(i).repeat(32) }));
+  for (const breite of [1440, 390]) {
+    const p = await seite({ breite, tarife, compare: async () => { await new Promise((r) => setTimeout(r, 900)); return { body: vergleich() }; } });
+    await p.formular(); await berechneAngebote(p.page); await p.page.waitForSelector("#paketvergleich");
+    await p.page.waitForTimeout(400);
+    const lage = await p.page.evaluate(() => { const r = document.getElementById("paketvergleich").getBoundingClientRect(); return { oben: Math.round(r.top), hoehe: window.innerHeight }; });
+    assert.ok(lage.oben >= -4 && lage.oben < lage.hoehe / 2, `${breite}: Oberkante des Vergleichs bei ${lage.oben} px`);
+    await p.page.locator(".offer-card button.offer-cta-btn").first().click(); await p.page.waitForURL(/\/booking/);
+    await p.page.locator("button").filter({ hasText: /^Zurück$/ }).first().click(); await p.page.waitForURL(/\/dashboard/);
+    await p.page.waitForSelector("#paketvergleich");
+    assert.equal(p.anzahl("/compare"), 1, `${breite}: genau eine Anfrage je Berechnung`);
+    await p.ende();
+  }
 });

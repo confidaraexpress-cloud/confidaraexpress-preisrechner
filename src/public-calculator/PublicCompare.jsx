@@ -25,8 +25,9 @@ export function PublicCompare({ token }) {
   if (stand.status === "none") return null;
   const v = stand.paar;
   const ziel = v ? handoffUrl(v.handoffToken) : null;
+  // Eine bleibende Hülle: Beim Wechsel von „wird verglichen“ zum Ergebnis behält der Bereich seine Oberkante.
   return (
-    <>
+    <div>
       <p className="pc-sr-only" aria-live="polite" id="pc-compare-status">{v ? T.announced : ""}</p>
       {!v ? <p className="pc-compare-laden" id="pc-compare-loading">{T.loading}</p> : (
         <section className="pc-compare" id="pc-compare" aria-labelledby="pc-compare-title">
@@ -51,6 +52,6 @@ export function PublicCompare({ token }) {
           )}
         </section>
       )}
-    </>
+    </div>
   );
 }

@@ -456,3 +456,24 @@ Die öffentliche Demo unter `/demo` zeigt die **echten** Kundenseiten mit Beispi
 - **Untergrenze:** neue Werte unter 25 % sperren das Speichern schon am Feld; `400 MARKUP_BELOW_MINIMUM` (Tarif und Klasse bzw. beim Kundenaufschlag `field`) erscheint am genannten Feld (`utils/customerMarkup.mjs` `markupSaveError`). Bestandswerte unter 25 % bleiben sichtbar und unverändert.
 - **Darstellung:** Zahl und Einheit mit geschütztem Leerzeichen (`NB` in `utils/adminTariffMarkupView.mjs`); Zeilenraster und Tabellen nach Kartenbreite (Container-Query `adm-po`, `styles/admin.css`).
 - **Tests:** `utils/adminTariffMarkupView.test.mjs`, `utils/customerMarkup.test.mjs`; Browser: `tests/e2e/adminTariffMarkups.test.mjs` (A–J) mit dem synthetischen Mock `tests/e2e/helpers/tariffMarkupsMock.mjs` (keine Produktivpreise); Sichtprüfung `node tests/e2e/helpers/tariffMarkupsCapture.mjs --out <ordner> [--axe <axe.min.js>]`.
+
+### Paketvergleich und geführte Aufteilung (Betreiberauftrag 2026-12-27) — wirksam nach Merge
+
+Backendvertrag: `docs/BACKEND_ARCHITECTURE.md` §33. Der Server liefert Beträge, Anzahl, Termine, Unterschied und dessen
+Gewissheit fertig. Die Oberfläche prüft die Form und wählt Wörter; sie addiert, vergleicht und rundet keine Preise.
+
+- **Wo:** `components/plans/ShipmentCompareCard.jsx` über der Tarifliste in „Neue Sendung“ und im angemeldeten Rechner, `public-calculator/PublicCompare.jsx` im öffentlichen Rechner. Erst ab zwei Paketen; ein Paket zeigt nichts. Antwort in unerwarteter Form, Fehler oder eine API ohne diesen Weg: keine Karte, die Tarifliste bleibt unberührt.
+- **Abruf** (`hooks/useShipmentComparison.js`): einmal je Preisberechnung über deren `ceShipmentId`, nie je Tastendruck, ohne Wiederholung. Eine Antwort zu einer überholten Berechnung wird verworfen.
+- **Wörter** (`utils/shipmentPlanView.mjs`, `utils/publicCompareView.mjs`): Ein Unterschied steht nur bei `difference.status = "confirmed"` ohne Vorbehalt, bei `provisional` mit „voraussichtlich“, bei `unknown` ohne Betrag. Termine heißen „voraussichtlich“ und meinen die letzte Sendung. Genannt werden Sendungen und Abholaufträge, nie Fahrerbesuche. Kein „günstigster Preis“, kein „garantiert“.
+- **Weg zur Aufteilung:** `booking.guided` entscheidet. Ohne Adressen (`needsDetails`) merkt der Rechner nur den Wunsch vor (`shipAs: "separate"` in `utils/calculatorShipmentHandoff.mjs`), „Neue Sendung“ rechnet neu. Der öffentliche Rechner übergibt denselben Wunsch im bestehenden, verschlüsselten Übergabetoken; dort gezeigte Preise sind nur Vergleichswert, gerechnet wird nach der Anmeldung neu.
+- **Seite „Mehrere Sendungen“** (`pages/ShipmentPlanPage.jsx`, im Dashboard als `page: "shipmentplan"`; die Kennung steht nur im History-State, nie in der Adresse): prüfen, einmal bestätigen, je Aufruf von `parts/next` bucht der Server genau einen Teil. Die Zustimmung gilt für den gezeigten Stand: Ändern sich Preis, Tag oder Übergabe, sind die Haken wieder leer. Neuladen, Zurück und ein zweiter Tab zeigen den gespeicherten Stand; gebuchte Teile bucht niemand erneut.
+- **Teilerfolg:** „x von y gebucht“, „Davon gebucht“ mit dem Betrag des Servers, je Sendung ihr Zustand. Ein unklarer Teil heißt „Buchung wird geprüft“ und sperrt den Rest ohne Wiederholungsknopf. Offene Auswahlen stehen über der Sendungsliste (`OpenPlansNotice.jsx`).
+- **Tests:** `utils/shipmentPlanView.test.mjs`, `publicCompareView.test.mjs`, `calculatorShipmentHandoff.test.mjs`, Browser `tests/e2e/shipmentPlan.test.mjs`; mit echtem Server: Backend `tests/manual/browser-paketvergleich.js`.
+
+### Eigene UPS-Tagesabholung (Betreiberauftrag 2026-12-27) — wirksam nach Merge
+
+- **Wo:** `components/booking/OwnPickupPanel.jsx` auf der Buchungsseite, nur wenn der Server sie für genau dieses Angebot anbietet (`utils/ownPickupView.mjs`). Die Oberfläche leitet sie nie aus Tarifname, Kundennummer oder Uhrzeit ab. Im öffentlichen Rechner gibt es sie nicht.
+- **Ablauf:** Absenderadresse, „Versandtag heute“, „Wir beauftragen keine zusätzliche Abholung“ und zwei Bestätigungen: Die Abholung besteht dort heute, die Übergabe steht noch bevor. Kein Abholtag, kein Zeitfenster. Preis und Frist kommen nach der Wahl neu vom Server.
+- **Getrennt** von „Abholung heute beauftragen“ und Paketshop. Fehlende Abholdaten führen nie in diesen Modus. Ist die Wahl nicht mehr zulässig, erscheint der Grund mit dem Weg zurück zur normalen Abholung; umgestellt wird nichts von selbst.
+- **Nach der Buchung:** „Paket heute Ihrer eigenen UPS-Tagesabholung mitgeben“ statt eines Abholtermins. Ein Befund („Übergabe wird geprüft“) oder ein vergangener Versandtag ohne Scan verweist auf den Kundenservice und verspricht keine Zustellung.
+- **Verwaltung:** `components/admin/OwnPickupSection.jsx` im Kundendetail (Adresse, Wochentage, letzte Übergabezeit, Gültigkeit, Beleg, pausieren).

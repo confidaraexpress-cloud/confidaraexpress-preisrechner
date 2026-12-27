@@ -92,6 +92,7 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
   const [preisVorher, setPreisVorher] = useState(null);
   const [abholung, setAbholung] = useState(null);
   const [abholFehler, setAbholFehler] = useState("");
+  const [abholungOffen, setAbholungOffen] = useState(false);   // gewählt, aber noch nicht übernommen
   const [agb, setAgb] = useState(false);
   const [gueter, setGueter] = useState(false);
   const [gueterFehler, setGueterFehler] = useState("");
@@ -128,20 +129,30 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
   }, [planId, uebernimm]);
 
   const ladeAlles = useCallback(async (signal) => {
+    const fertig = (ergebnis) => {
+      if ((signal && signal.aborted) || !lebt.current) return;
+      setLaden(ergebnis);
+      // Steht schon ein Stand auf der Seite, sagt sie, dass er nicht aktualisiert werden konnte.
+      if (ergebnis !== "ready" && planRef.current) {
+        setMeldung({ ton: "error", text: ergebnis === "missing" ? "Diese Auswahl gibt es nicht mehr." : `${PLAN_FEHLER.netz} Der gezeigte Stand kann veraltet sein.` });
+      }
+    };
     setLaden("loading");
     try {
       const { neu, status } = await leseStand({ signal });
-      if (!(signal && signal.aborted)) setLaden(neu ? "ready" : status === 404 ? "missing" : "error");
-    } catch {
-      if (!(signal && signal.aborted)) setLaden("error");
-    }
+      fertig(neu ? "ready" : status === 404 ? "missing" : "error");
+    } catch { fertig("error"); }
   }, [leseStand]);
   useEffect(() => { const a = new AbortController(); ladeAlles(a.signal); return () => a.abort(); }, [ladeAlles]);
 
   const phase = plan ? planPhase(plan) : null;
+  // „Keine Antwort erhalten“ gilt nur, bis der nachgelesene Stand die Antwort gibt.
+  useEffect(() => { if (["done", "closed"].includes(phase)) setMeldung((m) => (m && m.unklar ? null : m)); }, [phase]);
 
   // Eigene UPS-Tagesabholung: nur fragen, solange noch nichts gebucht ist und die Auswahl eine Abholung trägt.
   const fragtAbholung = !!plan && ["confirm", "refresh"].includes(phase) && plan.counts.booked === 0 && plan.fulfillmentMode === "pickup";
+  // Danach bleibt nur der Rückweg: für den offenen Rest doch eine Abholung beauftragen.
+  const bietetAbholung = !!plan && ["confirm", "refresh"].includes(phase) && plan.counts.booked > 0 && plan.ownPickup;
   const revision = plan ? plan.revision : null;
   useEffect(() => {
     if (!fragtAbholung) { setAbholung(null); return undefined; }
@@ -213,11 +224,12 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
   const bucheRest = async () => {
     setArbeit("buchen");
     let ohnePlatz = 0;
+    let abgelaufen = false;
     try {
       while (lebt.current && planRef.current && planPhase(planRef.current) === "resume") {
         const vorher = planRef.current;
-        const { neu } = await antwortVerarbeiten(await bookNextPlanPart(planId, vorher.revision));
-        if (!neu) break;
+        const { neu, code } = await antwortVerarbeiten(await bookNextPlanPart(planId, vorher.revision));
+        if (!neu) { abgelaufen = code === "PLAN_REFRESH_REQUIRED"; break; }
         if (neu.counts.booked === vorher.counts.booked && planPhase(neu) === "resume") {
           ohnePlatz += 1;
           if (ohnePlatz >= KAPAZITAET_MAX) {
@@ -229,16 +241,22 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
       }
     } catch {
       if (lebt.current) {
-        setMeldung({ ton: "error", text: PLAN_FEHLER.unklar });
+        setMeldung({ ton: "error", text: PLAN_FEHLER.unklar, unklar: true });
         try { await leseStand(); } catch { /* der Knopf „Stand aktualisieren“ bleibt */ }
       }
     }
+    if (abgelaufen && lebt.current) { await pruefePreise({ still: true }); return; }
     if (lebt.current) { setArbeit(null); zumKopf(); }
   };
 
   const bestaetigen = async (e) => {
     e.preventDefault();
     if (arbeit || !plan) return;
+    if (abholungOffen) {
+      setMeldung({ ton: "error", text: OWN_PICKUP_TEXT.pending });
+      document.getElementById("own-pickup-uebernehmen")?.focus();
+      return;
+    }
     if (!agb || !gueter) {
       setGueterFehler(gueter ? "" : "Bitte bestätigen Sie, dass keine ausgeschlossenen Gegenstände enthalten sind.");
       setMeldung({ ton: "error", text: "Bitte bestätigen Sie beide Angaben zu den Vertragsbedingungen." });
@@ -256,7 +274,7 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
       if (code === "PLAN_REFRESH_REQUIRED" && lebt.current) { await pruefePreise({ still: true }); return; }
     } catch {
       if (lebt.current) {
-        setMeldung({ ton: "error", text: PLAN_FEHLER.unklar });
+        setMeldung({ ton: "error", text: PLAN_FEHLER.unklar, unklar: true });
         try { await leseStand(); } catch { /* siehe oben */ }
       }
     }
@@ -364,8 +382,20 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
         <section className="calc-panel vpl-uebergabe">
           <OwnPickupPanel key={`${abholung.selected}-${plan.revision}`} status={abholung} busy={arbeit === "uebergabe"} error={abholFehler}
             collectionText={plan.collectionDate ? `${handoverText({ ...plan, ownPickup: false })}, im Preis enthalten.` : ""}
+            onPendingChange={setAbholungOffen}
             onSelect={(b) => aendereUebergabe({ selected: true, ...b })}
             onDeselect={() => aendereUebergabe({ selected: false, confirmedPickupToday: false, confirmedHandoverPending: false })} />
+        </section>
+      )}
+
+      {bietetAbholung && !buchtGerade && (
+        <section className="calc-panel vpl-uebergabe">
+          <p className="own-pickup-zeile">{OWN_PICKUP_TEXT.changeRest}</p>
+          {abholFehler && <p className="field-error" role="alert">{abholFehler}</p>}
+          <button type="button" className="btn btn-outline" id="own-pickup-aendern" disabled={arbeit !== null}
+            onClick={() => aendereUebergabe({ selected: false, confirmedPickupToday: false, confirmedHandoverPending: false })}>
+            {arbeit === "uebergabe" ? <><span className="spinner spinner-dark" /> Wird geändert …</> : OWN_PICKUP_TEXT.change}
+          </button>
         </section>
       )}
 
@@ -409,7 +439,7 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
           </button>
         )}
         {["running", "unclear", "handover"].includes(phase) && !buchtGerade && (
-          <button type="button" className="btn btn-outline" id="vpl-aktualisieren" onClick={() => ladeAlles()} disabled={laden === "loading"}>Stand aktualisieren</button>
+          <button type="button" className="btn btn-outline" id="vpl-aktualisieren" onClick={() => { setMeldung(null); ladeAlles(); }} disabled={laden === "loading"}>Stand aktualisieren</button>
         )}
         {plan.counts.booked > 0 && !buchtGerade && <button type="button" className="btn btn-outline" onClick={onShipments}>Zu den Sendungen</button>}
         {["done", "closed"].includes(phase) && <button type="button" className="btn btn-outline" onClick={onNewShipment}>Neue Sendung</button>}

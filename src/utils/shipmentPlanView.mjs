@@ -53,7 +53,8 @@ function leseOption(v, kind) {
   }
   return {
     optionKey: o.optionKey, kind, shipments, totals, priceStatus: o.priceStatus, groups,
-    needsAddressType: Array.isArray(o.openInputs) && o.openInputs.length > 0,
+    needsAddressType: Array.isArray(o.openInputs) && o.openInputs.includes("deliveryIsResidential"),
+    needsGoodsValues: Array.isArray(o.openInputs) && o.openInputs.includes("goodsValueSplit"),
     extrapolated: o.extrapolated === true, collectionCostKnown: o.collectionCostKnown !== false,
     lastDeliveryDateMax: tag(o.lastDeliveryDateMax), lastDeliveryDateMin: tag(o.lastDeliveryDateMin),
     sameDaySurchargeNetCents: ganzzahl(o.sameDaySurchargeNetCents), guided: o.guided === true,
@@ -132,6 +133,7 @@ export function readShipmentPlan(body) {
     ownPickup: d.handoverMode === "own_daily_pickup", handoverDate: tag(d.handoverDate),
     deliveryIsResidential: typeof d.deliveryIsResidential === "boolean" ? d.deliveryIsResidential : null,
     createdAt: text(d.createdAt), totals, openTotals, bookedTotals: leseBetrag(d.bookedTotals), counts, parts, bookingEnabled: d.bookingEnabled === true,
+    reservationExpired: d.state === "confirmed" && d.reservedUntil === null,
     joint: joint && ganzzahl(joint.netCents) !== null && ganzzahl(joint.grossCents) !== null
       ? { netCents: joint.netCents, grossCents: joint.grossCents, exact: joint.exact === true } : null,
     difference: leseUnterschied(d.difference), lastDeliveryDateMax: tag(d.lastDeliveryDateMax),
@@ -194,6 +196,7 @@ export function lastDeliveryText(datum, shipments) {
 export function priceCaveatText(option) {
   if (option.priceStatus === "unknown" || !option.collectionCostKnown) return "Die Kosten der Abholung sind für diese Variante nicht bekannt.";
   if (option.needsAddressType) return "Preis für eine Geschäftsadresse. An eine Privatadresse kann ein Zuschlag dazukommen.";
+  if (option.needsGoodsValues) return "Vorläufiger Preis. Den Warenwert je Paket geben Sie beim Vorbereiten an.";
   if (option.extrapolated) return "Aus dem Preis einer Sendung berechnet. Vor der Buchung wird jede Sendung einzeln geprüft.";
   return "";
 }
@@ -284,7 +287,8 @@ export function planPhase(plan) {
   if (counts.running > 0) return "running";
   if (plan.parts.some((p) => p.handoverUnderReview)) return "handover";
   if (!plan.bookingEnabled) return "blocked";
-  if (counts.rejected > 0) return "refresh";
+  // Nach Ablauf der Reservierung bucht der Server nichts mehr: erst neu prüfen, dann neu bestätigen.
+  if (counts.rejected > 0 || plan.reservationExpired) return "refresh";
   return state === "confirmed" ? "resume" : "confirm";
 }
 
@@ -293,7 +297,7 @@ export function planHeadline(plan) {
   const { counts } = plan;
   const gebucht = `${counts.booked} von ${counts.shipments} Sendungen gebucht`;
   switch (planPhase(plan)) {
-    case "done": return { tone: "success", title: counts.shipments === 1 ? "Die Sendung ist gebucht" : `Alle ${counts.shipments} Sendungen sind gebucht`,
+    case "done": return { tone: "success", title: counts.shipments === 1 ? "Die Sendung ist gebucht" : counts.shipments === 2 ? "Beide Sendungen sind gebucht" : `Alle ${counts.shipments} Sendungen sind gebucht`,
       text: "Jede Sendung hat ihre eigene Sendungsnummer und ihr eigenes Versandlabel." };
     case "closed": return { tone: "info", title: counts.booked > 0 ? `Auswahl beendet, ${gebucht}` : "Auswahl beendet",
       text: counts.booked > 0 ? "Die gebuchten Sendungen bleiben bestehen. Die übrigen wurden nicht beauftragt." : "Es wurde nichts beauftragt." };
@@ -304,7 +308,10 @@ export function planHeadline(plan) {
     case "running": return { tone: "info", title: "Eine Sendung wird gerade gebucht", text: "Der Stand aktualisiert sich gleich." };
     case "blocked": return { tone: "info", title: counts.booked > 0 ? `${gebucht}` : "Buchung derzeit nicht möglich",
       text: "Die gemeinsame Buchung mehrerer Einzelsendungen ist derzeit nicht freigeschaltet. Es wurde nichts Weiteres beauftragt." };
-    case "refresh": return { tone: "error", title: counts.booked > 0 ? `${gebucht}` : "Noch nichts gebucht",
+    case "refresh": return counts.rejected === 0
+      ? { tone: "info", title: counts.booked > 0 ? gebucht : "Noch nichts gebucht",
+        text: "Seit Ihrer Bestätigung ist zu viel Zeit vergangen. Prüfen Sie die Preise der offenen Sendungen neu und bestätigen Sie sie dann." }
+      : { tone: "error", title: counts.booked > 0 ? `${gebucht}` : "Noch nichts gebucht",
       text: "Mindestens eine Sendung konnte nicht gebucht werden. Prüfen Sie die Preise der offenen Sendungen neu und bestätigen Sie sie dann." };
     case "resume": return { tone: "info", title: `${gebucht}`,
       text: "Sie haben die Auswahl bestätigt, aber noch nicht alle Sendungen sind gebucht." };

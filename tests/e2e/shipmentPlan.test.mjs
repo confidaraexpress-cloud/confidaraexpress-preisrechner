@@ -53,7 +53,7 @@ const stand = (stati, extra = {}) => {
   return {
     planId: PLAN, revision: 1, state: "prepared", kind: "separate", serviceLabel: "UPS Standard", publicCarrierId: "ups", fulfillmentMode: "pickup", collectionDate: "2026-10-27",
     handoverMode: null, handoverDate: null, currency: "EUR", deliveryIsResidential: null, createdAt: "2026-10-26T10:00:00Z", closedAt: null, preparedAt: "2026-10-26T10:00:00Z",
-    reservedUntil: null, totals: euro(1408 * stati.length, 268 * stati.length), openTotals: euro(1408 * n((s) => !fertig(s)), 268 * n((s) => !fertig(s))),
+    reservedUntil: extra.state === "confirmed" ? "2099-01-01T00:00:00Z" : null, totals: euro(1408 * stati.length, 268 * stati.length), openTotals: euro(1408 * n((s) => !fertig(s)), 268 * n((s) => !fertig(s))),
     bookedTotals: euro(1408 * n(fertig), 268 * n(fertig)), joint: null, difference: null, lastDeliveryDateMax: "2026-10-29", bookingEnabled: true,
     counts: { shipments: stati.length, booked: n(fertig), unclear: n((s) => s === "unclear"), running: 0, open: n((s) => s === "open"), rejected: n((s) => s === "rejected") },
     parts: stati.map((status, i) => ({
@@ -68,7 +68,7 @@ let server, browser;
 const RECHT = { enabled: true, setKey: "CE-B2B-2026-10", documents: [["terms", "Allgemeine Geschäftsbedingungen"], ["privacy", "Datenschutzerklärung"], ["b2b_contract_information", "B2B-Vertragsinformationen"]]
   .map(([type, label]) => ({ type, version: "2026-10", label, url: `/api/legal/${type}/2026-10` })) };
 
-async function seite({ recht = RECHT, compare = () => ({ body: vergleich() }), plan = null, confirm = null, next = null, tarife = [TARIF], breite = 1440 } = {}) {
+async function seite({ recht = RECHT, compare = () => ({ body: vergleich() }), plan = null, confirm = null, next = null, tarife = [TARIF], breite = 1440, refresh = null, abholung = null, anlegenMs = 0, anlegen = null } = {}) {
   const page = await browser.newPage({ viewport: { width: breite, height: 1000 }, locale: "de-DE", timezoneId: "Europe/Berlin" });
   const p = { page, rufe: [], fehler: [], plan };
   page.on("pageerror", (e) => p.fehler.push(String(e)));
@@ -81,14 +81,23 @@ async function seite({ recht = RECHT, compare = () => ({ body: vergleich() }), p
       const a = await compare(p.rufe.filter((r) => r.pfad.endsWith("/compare")).length, body);
       return a.status ? json(a.body || {}, a.status) : json(a.body);
     }
+    if (pfad === "/api/shipment-plans" && methode === "POST" && anlegenMs) await new Promise((r) => setTimeout(r, anlegenMs));
+    const abgelehnt = anlegen && pfad === "/api/shipment-plans" && methode === "POST" ? anlegen(body) : null;
+    if (abgelehnt) return json(abgelehnt.body, abgelehnt.status);
     if (pfad === "/api/shipment-plans" && methode === "POST") { p.plan = stand(["open", "open"]); return json(p.plan, 201); }
     if (pfad === "/api/shipment-plans") return json({ plans: [] });
     if (pfad === `/api/shipment-plans/${PLAN}`) return p.plan ? json(p.plan) : json({ code: "PLAN_NOT_FOUND" }, 404);
     if (pfad.endsWith("/confirm")) {
-      const a = confirm ? confirm(p, body) : { body: (p.plan = { ...p.plan, state: "confirmed", revision: p.plan.revision + 1 }) };
+      const a = confirm ? confirm(p, body) : { body: (p.plan = { ...p.plan, state: "confirmed", reservedUntil: "2099-01-01T00:00:00Z", revision: p.plan.revision + 1 }) };
       return json(a.body, a.status || 200);
     }
-    if (pfad.endsWith("/parts/next")) { p.plan = next(p); return json(p.plan); }
+    if (pfad.endsWith("/parts/next")) {
+      const a = next(p);
+      if (a.status) return json(a.body, a.status);
+      p.plan = a; return json(p.plan);
+    }
+    if (pfad.endsWith("/refresh")) { p.plan = refresh(p); return json(p.plan); }
+    if (/shipment-plans\/.+\/own-pickup$/.test(pfad)) return methode === "POST" ? json(p.plan = refresh(p, body)) : json(abholung || {});
     if (pfad.endsWith("/api/shipping/launch-scope")) return json({ countries: LAENDER, originCountries: ["DE"] });
     if (pfad.endsWith("/kundenbereich")) return json({ user: USER });
     if (pfad.endsWith("/api/legal/booking-context")) return json(recht);
@@ -179,7 +188,7 @@ test("V3 — vorbereiten, einmal bestätigen, je Sendung ein Aufruf; nichts läu
   assert.deepEqual([p.anzahl("/confirm"), p.anzahl("/parts/next")], [1, 2], "Doppelklick bestätigt einmal");
   const c = p.rufe.find((r) => r.pfad.endsWith("/confirm")).body;
   assert.deepEqual(c, { revision: 1, confirmedTotalGrossCents: 3352, legalSetKey: RECHT.setKey, termsAccepted: true, prohibitedGoodsAccepted: true });
-  assert.equal(norm(await p.page.locator("#vpl-stand-titel").innerText()), "Alle 2 Sendungen sind gebucht");
+  assert.equal(norm(await p.page.locator("#vpl-stand-titel").innerText()), "Beide Sendungen sind gebucht");
   await p.ende();
 });
 
@@ -265,4 +274,81 @@ test("V9 — das Ergebnis erscheint im Bild, auch wenn es nach der Liste kommt; 
     assert.equal(p.anzahl("/compare"), 1, `${breite}: genau eine Anfrage je Berechnung`);
     await p.ende();
   }
+});
+
+test("V10 — die Reservierung ist abgelaufen: neu prüfen und neu bestätigen statt immer derselben Meldung", async () => {
+  const p = await seite({
+    next: () => ({ status: 409, body: { code: "PLAN_REFRESH_REQUIRED", error: "Die Preise müssen vor der Buchung neu geprüft werden." } }),
+    refresh: () => stand(["booked", "open"], { revision: 5 }),
+  });
+  await p.zumPlan();
+  p.plan = stand(["booked", "open"], { state: "confirmed", revision: 4 });
+  await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("resume");
+  await p.page.click("#vpl-weiter"); await p.phase("confirm");
+  assert.deepEqual([p.anzahl("/parts/next"), p.anzahl("/refresh"), p.anzahl("/confirm")], [1, 1, 0], "geprüft wird, bestätigt nicht");
+  assert.match(norm(await p.page.locator(".vpl-meldung").innerText()), /Bitte bestätigen Sie die Auswahl/);
+  // Schon beim Öffnen abgelaufen: gleich der richtige Knopf.
+  p.plan = stand(["booked", "open"], { state: "confirmed", revision: 5, reservedUntil: null });
+  await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("refresh");
+  assert.equal(await p.page.locator("#vpl-weiter").count(), 0);
+  await p.page.click("#vpl-pruefen"); await p.phase("confirm");
+  await p.ende();
+});
+
+test("V11 — wer während der Prüfung ein Angebot wählt, bleibt auf der Buchungsseite", async () => {
+  const p = await seite({ anlegenMs: 1500 });
+  await p.formular(); await berechneAngebote(p.page);
+  await p.page.click("#vpl-vorbereiten-separate"); await p.page.click("#vpl-anlegen");
+  await p.page.locator(".offer-card button.offer-cta-btn").first().click(); await p.page.waitForURL(/\/booking/);
+  await p.page.waitForTimeout(2000);
+  assert.match(p.page.url(), /\/booking/);
+  await p.ende();
+});
+
+test("V12 — eigene UPS-Tagesabholung: gewählt ist nicht übernommen; nach einem Teilerfolg bleibt der Weg zur Abholung", async () => {
+  const p = await seite({
+    abholung: { offered: true, available: true, selected: false, bound: false, shippingDate: "2026-10-27", selectableUntil: "16:45", senderAddress: { company: "Test GmbH", streetAndNumber: "Teststr. 1", postalCode: "10115", city: "Berlin" } },
+    refresh: () => stand(["booked", "open"], { revision: 7 }),
+  });
+  await p.zumPlan(); await p.zustimmen();
+  await p.page.getByRole("radio", { name: /Eigene UPS-Tagesabholung/ }).check();
+  await p.page.click("#vpl-buchen");
+  assert.match(norm(await p.page.locator(".vpl-meldung").innerText()), /noch nicht übernommen/);
+  assert.equal(p.anzahl("/confirm"), 0);
+  assert.equal(await p.page.evaluate(() => document.activeElement.id), "own-pickup-uebernehmen");
+  p.plan = stand(["booked", "rejected"], { revision: 6, handoverMode: "own_daily_pickup", handoverDate: "2026-10-27" });
+  await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("refresh");
+  await p.page.click("#own-pickup-aendern"); await p.phase("confirm");
+  assert.equal(p.rufe.find((r) => r.methode === "POST" && r.pfad.endsWith("/own-pickup")).body.selected, false);
+  await p.ende();
+});
+
+test("V13 — „Stand aktualisieren“ ohne Verbindung sagt es; danach verschwindet die Meldung mit dem neuen Stand", async () => {
+  const p = await seite();
+  await p.zumPlan();
+  p.plan = stand(["booked", "unclear"], { state: "confirmed", revision: 4 });
+  await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("unclear");
+  const weg = (route) => route.abort();
+  await p.page.route(`**/api/shipment-plans/${PLAN}`, weg);
+  await p.page.click("#vpl-aktualisieren");
+  await p.page.waitForSelector(".vpl-meldung");
+  assert.match(norm(await p.page.locator(".vpl-meldung").innerText()), /kann veraltet sein/);
+  await p.page.unroute(`**/api/shipment-plans/${PLAN}`, weg);
+  p.plan = stand(["booked", "booked"], { state: "completed", revision: 4 });
+  await p.page.click("#vpl-aktualisieren"); await p.phase("done");
+  assert.equal(await p.page.locator(".vpl-meldung").count(), 0);
+  await p.ende();
+});
+
+test("V14 — verlangt erst die Preisprüfung die Adressart, erscheint die Frage; mit der Antwort geht es weiter", async () => {
+  const p = await seite({ anlegen: (b) => (typeof b.deliveryIsResidential === "boolean" ? null
+    : { status: 422, body: { code: "ADDRESS_TYPE_REQUIRED", error: "Bitte geben Sie an, ob die Zustelladresse eine Privatadresse ist." } }) });
+  await p.formular(); await berechneAngebote(p.page);
+  await p.page.click("#vpl-vorbereiten-separate");
+  assert.equal(await p.page.locator('.vpl-vorbereitung input[type="radio"]').count(), 0);
+  await p.page.click("#vpl-anlegen");
+  await p.page.getByRole("radio", { name: "Privatadresse" }).check();
+  await p.page.click("#vpl-anlegen"); await p.phase("confirm");
+  assert.equal(p.rufe.filter((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").at(-1).body.deliveryIsResidential, true);
+  await p.ende();
 });

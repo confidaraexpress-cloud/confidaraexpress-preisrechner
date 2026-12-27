@@ -756,11 +756,6 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     try { el.focus({ preventScroll: true }); } catch { el.focus(); }
   }, [bestaetigungsFokus]);
   const requestFocus = (field) => { if (field) setFocusRequest({ field, at: Date.now() }); };
-  // Hinweis zur Angebotsabsicht aus dem Preisrechner — offen, ausgewählt oder nicht zuzuordnen.
-  // Abgeleitet, keine eigene Wahrheit; ohne Übergabe ist er leer und erscheint nicht.
-  const calculatorHinweis = calculatorIntentNotice({
-    intent: calculatorIntent, resolution: calculatorIntentResolution, selected,
-  });
   // Übernahme aus dem öffentlichen Preisrechner: der neu berechnete Preis NEBEN dem öffentlichen —
   // nur bei genau einem Treffer und solange genau dieses Angebot ausgewählt ist.
   const preisvergleich = publicPriceComparison({ resolution: calculatorIntentResolution, selected });
@@ -1281,6 +1276,11 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     ceShipmentId, deliverBy: form.latestDeliveryDate || undefined,
     enabled: hasResults && !loading && !inventoryContext && packageLinesTotalCount(formPackageLines(form)) >= 2
       && (tariffs.length > 0 || hasMixedPackageLines(formPackageLines(form))),
+  });
+  // Hinweis zur Angebotsabsicht aus dem Preisrechner — offen, ausgewählt oder nicht zuzuordnen.
+  // Abgeleitet, keine eigene Wahrheit; ohne Übergabe ist er leer und erscheint nicht.
+  const calculatorHinweis = calculatorIntentNotice({
+    intent: calculatorIntent, resolution: calculatorIntentResolution, selected, comparison: paketvergleich.status,
   });
 
   // TG-L2: die zu späten Angebote — eingeklappt in der Gruppe „Zu spät", sortiert wie die sichtbare Liste.

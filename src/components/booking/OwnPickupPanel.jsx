@@ -1,16 +1,23 @@
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { OWN_PICKUP_TEXT as T, ownPickupDayText, ownPickupDeadlineText } from "../../utils/ownPickupView.mjs";
 
 // Übergabe an die eigene UPS-Tagesabholung — EINE Darstellung für Buchungsseite und Versandauswahl.
 //
 // REINE DARSTELLUNG: `status` kommt geprüft aus readOwnPickupStatus, gespeichert wird beim Aufrufer. Die beiden
 // Bestätigungen leben nur hier und nur bis zum Absenden; der Server verlangt und prüft sie erneut.
-export function OwnPickupPanel({ status, collectionText, busy = false, error = "", onSelect, onDeselect }) {
+export function OwnPickupPanel({ status, collectionText, busy = false, error = "", onSelect, onDeselect, onPendingChange = null }) {
   const id = useId();
   const [eigene, setEigene] = useState(status.selected);
   const [heute, setHeute] = useState(false);
   const [steht, setSteht] = useState(false);
   const [fehlt, setFehlt] = useState(false);
+  // Gewählt, aber noch nicht übernommen: Die Seite darf so nicht weitergehen — sonst würde doch eine Abholung beauftragt.
+  const offen = eigene && status.available && !status.selected;
+  useEffect(() => {
+    if (!onPendingChange) return undefined;
+    onPendingChange(offen);
+    return () => onPendingChange(false);
+  }, [offen, onPendingChange]);
 
   if (!status.available) {
     return (

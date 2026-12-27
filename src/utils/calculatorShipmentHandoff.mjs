@@ -248,9 +248,9 @@ export function resolveCalculatorIntent(tariffs, intent) {
  *   offene Absicht                → sie ist sichtbar, und der Weg (ergänzen, neu vergleichen) ist genannt
  *   aufgelöst, Angebot markiert    → nur solange genau dieses Angebot ausgewählt ist
  *   aufgelöst, nicht zuzuordnen    → ehrlich, ohne Grund zu erfinden
- *   „einzeln versenden“            → verweist auf den Vergleich; ausgewählt wird nichts
+ *   „einzeln versenden“            → verweist auf den Vergleich, wenn einer da ist; ausgewählt wird nichts
  */
-export function calculatorIntentNotice({ intent = null, resolution = null, selected = null } = {}) {
+export function calculatorIntentNotice({ intent = null, resolution = null, selected = null, comparison = "ready" } = {}) {
   const absicht = normalizeCalculatorIntent(intent);
   if (absicht && absicht.shipAs === "separate") {
     return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden mit ${absicht.label}. Bitte ergänzen Sie die fehlenden `
@@ -267,8 +267,9 @@ export function calculatorIntentNotice({ intent = null, resolution = null, selec
       : "";
   }
   if (resolution.outcome === "separate") {
-    return "Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden. Den neu berechneten Vergleich finden Sie über der Angebotsliste. "
-      + "Ausgewählt ist noch nichts.";
+    const wo = comparison === "ready" || comparison === "loading"
+      ? "Den neu berechneten Vergleich finden Sie über der Angebotsliste." : "Für die jetzigen Angaben liegt kein Vergleich vor.";
+    return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden. ${wo}${selected ? "" : " Ausgewählt ist noch nichts."}`;
   }
   if (resolution.outcome === "unmatched") {
     return `Das im Preisrechner gewählte Angebot (${resolution.label}) lässt sich nach der neuen Berechnung `

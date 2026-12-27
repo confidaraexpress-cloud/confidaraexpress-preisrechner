@@ -59,5 +59,7 @@ test("5 — „einzeln“ reist als Absicht: nichts wird ausgewählt, der Preis 
   assert.deepEqual([r.outcome, r.offer, r.publicPrice], ["separate", null, null]);
   assert.match(calculatorIntentNotice({ intent: patch.calculatorIntent }), /einzeln versenden mit UPS · Standard/);
   assert.match(calculatorIntentNotice({ resolution: r }), /Vergleich finden Sie über der Angebotsliste\. Ausgewählt ist noch nichts\./);
+  assert.match(calculatorIntentNotice({ resolution: r, comparison: "idle" }), /liegt kein Vergleich vor\. Ausgewählt ist noch nichts\.$/);
+  assert.doesNotMatch(calculatorIntentNotice({ resolution: r, selected: { offerId: "x" } }), /noch nichts/);
   assert.equal("shipAs" in normalizeCalculatorIntent({ source: "public_calculator", productKey: PK, label: "x", shipAs: "alles" }), false);
 });

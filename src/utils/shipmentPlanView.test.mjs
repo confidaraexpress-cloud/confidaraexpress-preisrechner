@@ -105,13 +105,26 @@ test("5 — Warenwert je Paket nur bei verschiedenen Paketen und nur mit vollst�
   assert.deepEqual(["49,90", "49.90", "1.200", "1.200,50", "0", "-3", "abc", "", "1,234"].map(parseGoodsValue), [49.9, 49.9, 1200, 1200.5, null, null, null, null, null]);
 });
 
+test("5b — nur die offene Adressart fragt nach der Adressart; der Warenwert je Paket hat einen eigenen Hinweis", () => {
+  const mit = (openInputs) => {
+    const basis = vergleich();
+    return readShipmentComparison({ ...basis, comparisons: [{ ...basis.comparisons[0], separate: option("separate", 2, betrag(2816, 536), { priceStatus: "estimate", extrapolated: true, openInputs }) }] });
+  };
+  const sep = (c) => c.comparisons[0].separate;
+  assert.deepEqual([sep(mit(["goodsValueSplit"])).needsAddressType, priceCaveatText(sep(mit(["goodsValueSplit"])))], [false, "Vorläufiger Preis. Den Warenwert je Paket geben Sie beim Vorbereiten an."]);
+  assert.deepEqual([sep(mit(["goodsValueSplit", "deliveryIsResidential"])).needsAddressType, /Geschäftsadresse/.test(priceCaveatText(sep(mit(["deliveryIsResidential"]))))], [true, true]);
+});
+
 test("6 — der Stand einer Auswahl: Teilerfolg heißt nie „alles gebucht“, Unklares sperrt den Rest", () => {
   const faelle = [
     [["booked", "label_ready", "booked"], {}, "done", /^Alle 3 Sendungen sind gebucht$/],
+    [["booked", "booked"], {}, "done", /^Beide Sendungen sind gebucht$/],
     [["booked", "booked", "unclear"], {}, "unclear", /^2 von 3 Sendungen gebucht, eine wird geprüft$/],
     [["booked", "running", "open"], {}, "running", /wird gerade gebucht/],
     [["booked", "rejected", "open"], {}, "refresh", /^1 von 3 Sendungen gebucht$/],
     [["booked", "open", "open"], {}, "resume", /^1 von 3 Sendungen gebucht$/],
+    [["booked", "open", "open"], { reservedUntil: null }, "refresh", /^1 von 3 Sendungen gebucht$/],
+    [["open", "open"], { reservedUntil: null }, "refresh", /^Noch nichts gebucht$/],
     [["open", "open", "open"], { state: "prepared" }, "confirm", /prüfen und bestätigen/],
     [["booked", "open", "open"], { bookingEnabled: false }, "blocked", /^1 von 3 Sendungen gebucht$/],
     [[{ status: "booked", handoverMode: "own_daily_pickup", handoverUnderReview: true }, "open"], {}, "handover", /eine Übergabe wird geprüft/],
@@ -160,7 +173,7 @@ test("10 — Buchen: je Aufruf eine Sendung, kein automatischer Neustart, nach e
   const s = lies("pages", "ShipmentPlanPage.jsx");
   assert.equal((s.match(/bookNextPlanPart\(/g) || []).length, 1, "genau eine Stelle bucht");
   assert.match(s, /while \(lebt\.current && planRef\.current && planPhase\(planRef\.current\) === "resume"\)/);
-  assert.match(s, /setMeldung\(\{ ton: "error", text: PLAN_FEHLER\.unklar \}\);\s*try \{ await leseStand\(\); \}/);
+  assert.match(s, /setMeldung\(\{ ton: "error", text: PLAN_FEHLER\.unklar, unklar: true \}\);\s*try \{ await leseStand\(\); \}/);
   assert.equal((s.match(/bucheRest\(\)/g) || []).length, 2, "nur nach der Bestätigung und über „Weiter buchen“");
   assert.match(s, /confirmedTotalGrossCents: plan\.openTotals\.grossCents/, "bestätigt wird genau der gezeigte Betrag");
 });

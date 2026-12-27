@@ -519,6 +519,8 @@ export default function BookingPage() {
   const [ownPickup, setOwnPickup]           = useState(null);
   const [ownPickupBusy, setOwnPickupBusy]   = useState(false);
   const [ownPickupError, setOwnPickupError] = useState("");
+  const [ownPickupPending, setOwnPickupPending] = useState(false);   // gewählt, aber noch nicht übernommen
+  const ownPickupRejected = useRef("");   // die Ablehnung, die gerade als Seitenmeldung steht
   const [ownPickupRound, setOwnPickupRound] = useState(0);   // nach einer Ablehnung erneut nachfragen
 
   /* ── Eigene Lieferscheinnummer ──────────────────────────────────────────────
@@ -2185,6 +2187,8 @@ export default function BookingPage() {
         // Neuer Preisstand: Die Lieferadresse wird neu bestätigt. Eine gewählte Absicherung hebt erst diese Bindung auf und
         // sagt es dem Kunden (bindeZuschlag) — hier wird nichts still abgewählt.
         setOwnPickup((s) => (s ? { ...s, selected: d.selected, bound: d.selected } : s));
+        const erledigt = ownPickupRejected.current;
+        if (erledigt) setError((alt) => (alt === erledigt ? "" : alt));
         uebernimmGebundenesAngebot(neu);
         setResBoundValue(null); setResPendingValue(null); setResNotice(OWN_PICKUP_TEXT.rebind);
         setRepriceResult(null); setRepriceStale(false);
@@ -2198,7 +2202,8 @@ export default function BookingPage() {
   // Kunde wählt in Schritt 1 selbst neu — nie wechselt die Seite von sich aus zur beauftragten Abholung.
   function eigeneAbholungAbgelehnt(d) {
     if (d?.code !== OWN_PICKUP_UNAVAILABLE_CODE) return false;
-    setError(ownPickupErrorText(409, d));
+    ownPickupRejected.current = ownPickupErrorText(409, d);
+    setError(ownPickupRejected.current);
     setOwnPickupRound((n) => n + 1);
     setStep(1);
     return true;
@@ -2363,6 +2368,12 @@ export default function BookingPage() {
       setError("Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie es erneut, bevor Sie fortfahren.");
       return;
     }
+    // Eigene UPS-Tagesabholung gewählt, aber nicht übernommen: Das Angebot trüge noch die beauftragte Abholung.
+    if (ownPickupPending) {
+      setError(OWN_PICKUP_TEXT.pending);
+      document.getElementById("own-pickup-uebernehmen")?.focus();
+      return;
+    }
     // Zusatzempfänger: eine aktivierte Option braucht eine gültige Adresse. Der
     // Fehler wird erst hier sichtbar — ein gerade eingeschaltetes, noch leeres
     // Feld soll nicht sofort rot sein. Das Backend prüft dieselbe Regel erneut
@@ -2508,6 +2519,7 @@ export default function BookingPage() {
               <div className="calc-panel mb-16" id="booking-own-pickup">
                 <div className="calc-panel-body">
                   <OwnPickupPanel key={`${ownPickup.available}-${ownPickup.selected}`} status={ownPickup} busy={ownPickupBusy} error={ownPickupError}
+                    onPendingChange={setOwnPickupPending}
                     onSelect={(b) => aendereUebergabe({ selected: true, ...b })} onDeselect={() => aendereUebergabe({ selected: false })} />
                 </div>
               </div>

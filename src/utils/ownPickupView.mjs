@@ -30,6 +30,8 @@ export const OWN_PICKUP_TEXT = Object.freeze({
   confirmBoth: "Bitte bestätigen Sie beide Angaben.",
   apply: "Übergabe übernehmen",
   change: "Doch Abholung beauftragen",
+  pending: "Sie haben die eigene UPS-Tagesabholung gewählt, aber noch nicht übernommen. Bitte übernehmen Sie sie oder wählen Sie „Abholung beauftragen“.",
+  changeRest: "Für die offenen Sendungen können Sie stattdessen eine Abholung beauftragen. Tag und Preis werden dabei neu geprüft.",
   loadError: "Ob Ihre eigene UPS-Tagesabholung möglich ist, konnte gerade nicht geprüft werden.",
   failed: "Die Übergabe konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
   rebind: "Bitte bestätigen Sie die Art der Lieferadresse. Der Preis gilt dann für die gewählte Übergabe.",

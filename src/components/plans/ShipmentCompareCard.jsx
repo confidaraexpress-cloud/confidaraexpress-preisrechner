@@ -144,17 +144,21 @@ function Vorbereitung({ comparison, option, vergleich, onAbbrechen, onPlanCreate
   const kopf = useRef(null);
   const zeilen = needsParcelValues(comparison) ? parcelRows(comparison) : [];
   const [privat, setPrivat] = useState(null);
+  const [fragtAdressart, setFragtAdressart] = useState(option.needsAddressType);
   const [werte, setWerte] = useState({});
   const [fehler, setFehler] = useState({});
   const [meldung, setMeldung] = useState(null);
   const [laeuft, setLaeuft] = useState(false);
   useEffect(() => { kopf.current?.focus({ preventScroll: false }); }, []);
+  // Wer inzwischen auf einer anderen Seite ist, wird nicht zurückgeholt. „Neue Sendung“ nennt die angelegte Auswahl.
+  const lebt = useRef(true);
+  useEffect(() => { lebt.current = true; return () => { lebt.current = false; }; }, []);
 
   const absenden = async (e) => {
     e.preventDefault();
     if (laeuft) return;
     const f = {};
-    if (option.needsAddressType && privat === null) f.adresse = "Bitte wählen Sie die Art der Lieferadresse.";
+    if (fragtAdressart && privat === null) f.adresse = "Bitte wählen Sie die Art der Lieferadresse.";
     const parcelValues = [];
     for (const z of zeilen || []) {
       const n = parseGoodsValue(werte[z.nr]);
@@ -177,9 +181,13 @@ function Vorbereitung({ comparison, option, vergleich, onAbbrechen, onPlanCreate
       });
       let d = null;
       try { d = await r.json(); } catch { d = null; }
+      if (!lebt.current) return;
       if (r.ok && d && d.planId) { onPlanCreated(d.planId); return; }
+      // Erst die frische Preisprüfung kann ergeben, dass ein Teil die Adressart braucht: dann erscheint die Frage.
+      if (d && d.code === "ADDRESS_TYPE_REQUIRED") setFragtAdressart(true);
       setMeldung({ text: planErrorText(r.status, d), planId: d && typeof d.planId === "string" ? d.planId : null });
     } catch {
+      if (!lebt.current) return;
       setMeldung({ text: PLAN_FEHLER.netz, planId: null });
     }
     setLaeuft(false);
@@ -191,7 +199,7 @@ function Vorbereitung({ comparison, option, vergleich, onAbbrechen, onPlanCreate
         {OPTION_TITLE[option.kind]} mit {vergleich.serviceLabel}
       </h4>
       <p className="vpl-option-hinweis">Wir prüfen jede Sendung einzeln und zeigen Ihnen danach den Gesamtpreis. Bestellt wird dabei noch nichts.</p>
-      {option.needsAddressType && (
+      {fragtAdressart && (
         <fieldset className="vpl-feldgruppe" aria-describedby={fehler.adresse ? `${basis}-adresse-fehler` : undefined}>
           <legend>Art der Lieferadresse</legend>
           {[[false, "geschaeft", "Geschäftsadresse"], [true, "privat", "Privatadresse"]].map(([wert, id, name]) => (

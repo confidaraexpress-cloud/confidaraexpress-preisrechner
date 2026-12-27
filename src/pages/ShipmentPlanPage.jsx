@@ -249,14 +249,18 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
     if (lebt.current) { setArbeit(null); zumKopf(); }
   };
 
+  // Gewählt, aber nicht übernommen: weder bestätigen noch neu prüfen — beides verlöre die Wahl stillschweigend.
+  const uebergabeOffen = () => {
+    if (!abholungOffen) return false;
+    setMeldung({ ton: "error", text: OWN_PICKUP_TEXT.pending });
+    document.getElementById("own-pickup-uebernehmen")?.focus();
+    return true;
+  };
+
   const bestaetigen = async (e) => {
     e.preventDefault();
     if (arbeit || !plan) return;
-    if (abholungOffen) {
-      setMeldung({ ton: "error", text: OWN_PICKUP_TEXT.pending });
-      document.getElementById("own-pickup-uebernehmen")?.focus();
-      return;
-    }
+    if (uebergabeOffen()) return;
     if (!agb || !gueter) {
       setGueterFehler(gueter ? "" : "Bitte bestätigen Sie, dass keine ausgeschlossenen Gegenstände enthalten sind.");
       setMeldung({ ton: "error", text: "Bitte bestätigen Sie beide Angaben zu den Vertragsbedingungen." });
@@ -429,7 +433,7 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
 
       <div className="vpl-aktionen vpl-aktionen--seite">
         {phase === "refresh" && !buchtGerade && (
-          <button type="button" className="btn btn-primary" id="vpl-pruefen" onClick={() => pruefePreise()} disabled={arbeit !== null}>
+          <button type="button" className="btn btn-primary" id="vpl-pruefen" onClick={() => { if (!uebergabeOffen()) pruefePreise(); }} disabled={arbeit !== null}>
             {arbeit === "pruefen" ? <><span className="spinner" /> Preise werden geprüft …</> : "Offene Sendungen neu prüfen"}
           </button>
         )}

@@ -316,6 +316,13 @@ test("V12 — eigene UPS-Tagesabholung: gewählt ist nicht übernommen; nach ein
   assert.match(norm(await p.page.locator(".vpl-meldung").innerText()), /noch nicht übernommen/);
   assert.equal(p.anzahl("/confirm"), 0);
   assert.equal(await p.page.evaluate(() => document.activeElement.id), "own-pickup-uebernehmen");
+  // Auch „neu prüfen“ geht erst weiter, wenn die Wahl übernommen ist.
+  p.plan = stand(["rejected", "open"], { revision: 5 });
+  await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("refresh");
+  await p.page.getByRole("radio", { name: /Eigene UPS-Tagesabholung/ }).check();
+  await p.page.click("#vpl-pruefen");
+  assert.match(norm(await p.page.locator(".vpl-meldung").innerText()), /noch nicht übernommen/);
+  assert.equal(p.anzahl("/refresh"), 0);
   p.plan = stand(["booked", "rejected"], { revision: 6, handoverMode: "own_daily_pickup", handoverDate: "2026-10-27" });
   await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("refresh");
   await p.page.click("#own-pickup-aendern"); await p.phase("confirm");
@@ -351,4 +358,16 @@ test("V14 — verlangt erst die Preisprüfung die Adressart, erscheint die Frage
   await p.page.click("#vpl-anlegen"); await p.phase("confirm");
   assert.equal(p.rufe.filter((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").at(-1).body.deliveryIsResidential, true);
   await p.ende();
+});
+
+test("V15 — nach „Zurück“ gilt nur ein gültiger Vergleich weiter: ein abgelaufener und eine Pause werden neu gefragt", async () => {
+  for (const erste of [{ ...vergleich(), expiresAt: "2026-01-01T00:00:00Z" }, { available: false, reason: "quota" }]) {
+    const p = await seite({ compare: (() => { let n = 0; return () => ({ body: n++ === 0 ? erste : vergleich() }); })() });
+    await p.formular(); await berechneAngebote(p.page); await p.page.waitForSelector("#paketvergleich, .vpl-ohne-vergleich");
+    await p.page.locator(".offer-card button.offer-cta-btn").first().click(); await p.page.waitForURL(/\/booking/);
+    await p.page.locator("button").filter({ hasText: /^Zurück$/ }).first().click(); await p.page.waitForURL(/\/dashboard/);
+    await p.page.waitForSelector("#vpl-vorbereiten-separate");
+    assert.equal(p.anzahl("/compare"), 2);
+    await p.ende();
+  }
 });

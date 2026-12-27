@@ -16,16 +16,19 @@ import { readShipmentComparison } from "../utils/shipmentPlanView.mjs";
 const LEER = Object.freeze({ status: "idle", comparison: null, reason: null });
 const LAEDT = Object.freeze({ status: "loading", comparison: null, reason: null });
 let letzter = null;
+// Gemerkt wird nur, was weiter gilt: ein noch nicht abgelaufener Vergleich oder „dieser Server kennt den Weg nicht“.
+// Ein vorübergehender Grund (Pause, Ausfall) wird beim nächsten Öffnen neu gefragt.
+const gilt = (l) => !!l && (l.stand.status === "idle" || (l.stand.status === "ready" && Date.parse(l.stand.comparison.expiresAt || "") > Date.now()));
 
 export function useShipmentComparison({ ceShipmentId, enabled, deliverBy }) {
   const aktiv = enabled === true && Number.isSafeInteger(ceShipmentId) && ceShipmentId > 0;
   const schluessel = aktiv ? `${ceShipmentId}|${deliverBy || ""}` : null;
-  const [fertig, setFertig] = useState(() => letzter);
+  const [fertig, setFertig] = useState(() => (gilt(letzter) ? letzter : null));
   const [versuch, setVersuch] = useState(0);
 
   useEffect(() => {
     if (schluessel === null) return undefined;
-    if (letzter && letzter.schluessel === schluessel) { setFertig(letzter); return undefined; }
+    if (gilt(letzter) && letzter.schluessel === schluessel) { setFertig(letzter); return undefined; }
     const abbruch = new AbortController();
     const melde = (stand) => {
       if (abbruch.signal.aborted) return;

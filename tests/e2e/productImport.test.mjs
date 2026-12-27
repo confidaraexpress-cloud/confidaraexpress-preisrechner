@@ -243,7 +243,8 @@ test("3 — ein unterbrochener Vorgang wird beim Öffnen zur Fortsetzung angebot
     await page.getByRole("button", { name: "Artikel importieren" }).click();
     const d = dialog(page);
     await d.getByRole("button", { name: "Übernahme fortsetzen" }).waitFor();
-    assert.match(await d.innerText(), /Übernahme unterbrochen/);
+    // Der Knopf steht schon da, bevor der Dialog den Vorgang als unterbrochen ausweist: auf den Text warten, nicht sofort lesen.
+    await d.getByText(/Übernahme unterbrochen/).waitFor();
     assert.ok(sz.zeilenAbfragen.includes("problems"));
   } finally {
     await page.close();

@@ -13,6 +13,7 @@ import { revealOffers } from "../utils/revealOffers.mjs";
 import { OffersList } from "../components/offers/OffersList";
 import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
 import { useShipmentComparison } from "../hooks/useShipmentComparison";
+import { useHandoverChoices } from "../hooks/useHandoverChoices";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
 import { OfferComparisonLoadingOverlay } from "../components/offers/OfferComparisonLoadingOverlay";
 import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
@@ -152,6 +153,8 @@ export default function CalculatorPage() {
   // ── Results ──
   const [tariffs, setTariffs]       = useState(flowInit ? flowInit.tariffs : []);
   const [selected, setSelected]     = useState(flowInit ? flowInit.selected : null);
+  // Zwei Übergabewege an einem Tarif (2026-12-28): die Wahl je Angebot; sie reist als Wunsch nach „Neue Sendung“ mit.
+  const [uebergabeWahl, waehleUebergabe] = useHandoverChoices({ tariffs, selected, setSelected });
   const [loading, setLoading]       = useState(false);
   // `error` trägt jetzt { title, message } statt eines einzelnen Strings, damit
   // die Meldung das Problem benennt UND die Korrektur erklärt.
@@ -669,8 +672,8 @@ export default function CalculatorPage() {
     enabled: hasResults && !loading && packageLinesTotalCount(formPackageLines(form)) >= 2
       && (tariffs.length > 0 || hasMixedPackageLines(formPackageLines(form))),
   });
-  const handleSeparat = useCallback((label) => {
-    const uebergabe = calculatorSelectionToShipmentTransfer({ calculator: uebergabeRef.current, label, shipAs: "separate" });
+  const handleSeparat = useCallback((label, handover = null) => {
+    const uebergabe = calculatorSelectionToShipmentTransfer({ calculator: uebergabeRef.current, label, shipAs: "separate", handover });
     setFlowScope("calculator", { scrollY: Math.round(window.scrollY || 0) });
     clearFlowScope("shipment");
     setFlowScope("shipment", uebergabe);
@@ -907,6 +910,8 @@ export default function CalculatorPage() {
             vatMode={vatMode}
             onVatToggle={setVatMode}
             senderPrefill={senderPrefill}
+            handoverChoices={uebergabeWahl}
+            onHandoverChoice={waehleUebergabe}
           />
           </div>
         )}

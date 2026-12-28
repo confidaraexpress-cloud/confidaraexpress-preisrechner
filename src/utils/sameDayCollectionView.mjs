@@ -21,6 +21,7 @@
    Die Texte nennen weder Einkaufsquelle noch Anbietercode, Abholschluss des Anbieters oder einen
    Positionstext einer Anbieterrechnung. */
 import { money, isoDayDE } from "./formatters.js";
+import { showsOwnPickup } from "./ownPickupOffer.mjs";
 import { readPriceComponents, PRICE_COMPONENT_TYPE, PRICE_COMPONENT_LABELS } from "./priceComponentsView.mjs";
 import {
   OFFER_SAME_DAY_UNAVAILABLE_TEXT, OFFER_SAME_DAY_UNCONFIRMED_TEXT, OFFER_SAME_DAY_UNVERIFIABLE_TEXT,
@@ -103,7 +104,8 @@ export function sameDayUnavailableBookingText(body) {
 export function sameDayOfferView(tariff) {
   const t = istObjekt(tariff) ? tariff : {};
   // Übergabe an die eigene UPS-Tagesabholung (2026-12-27): keine beauftragte Abholung, also weder Frist noch Zuschlag.
-  if (t.pickupToday !== true || t.handoverMode === "own_daily_pickup") return null;
+  // Dasselbe gilt schon für die Wahl an der Tarifkarte (2026-12-28).
+  if (t.pickupToday !== true || showsOwnPickup(t)) return null;
   const until = uhrzeit(t.pickupTodayUntil);
   const surchargeNet = betrag(t.sameDaySurchargeNet);
   const surchargeGross = betrag(t.sameDaySurchargeGross);
@@ -149,7 +151,7 @@ export function sameDayDetailValue(view) {
  */
 export function sameDayDeadlineText(tariff) {
   const t = istObjekt(tariff) ? tariff : {};
-  if (t.pickupToday !== true) return null;
+  if (t.pickupToday !== true || showsOwnPickup(t)) return null;
   const u = uhrzeit(t.pickupTodayUntil);
   return u === null ? null : `buchbar bis ${u} Uhr`;
 }

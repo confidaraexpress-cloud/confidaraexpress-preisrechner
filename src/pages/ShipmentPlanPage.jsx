@@ -8,7 +8,10 @@ import {
   parcelsText, planErrorText, planHeadline, planNeedsReload, planPhase, readShipmentPlan, readShipmentPlanList, rejectionText,
   shipmentsText, totalsText,
 } from "../utils/shipmentPlanView.mjs";
-import { OWN_PICKUP_TEXT, ownPickupDayText, ownPickupErrorText, readOwnPickupStatus } from "../utils/ownPickupView.mjs";
+import {
+  OWN_PICKUP_TEXT, ownPickupConfirmationKey, ownPickupConfirmationPayload, ownPickupDayText, ownPickupErrorText, readOwnPickupStatus,
+} from "../utils/ownPickupView.mjs";
+import { COLLECTION, OWN_DAILY_PICKUP } from "../utils/ownPickupOffer.mjs";
 import { isLegalSetChanged, legalBookingPayload, legalGateBlocks, legalSetChangedBetween } from "../utils/legalBookingView.mjs";
 import { REFERENCE_MAX_LENGTH, sanitizeReferenceInput } from "../utils/referenceNumber.mjs";
 import { useLegalBookingContext } from "../hooks/useLegalBookingContext";
@@ -17,6 +20,7 @@ import { LABEL_TEXT_NICHT_BEREIT, isLabelNotReady } from "../utils/labelErrors.m
 import { dtDE } from "../utils/formatters";
 import { TermsModule } from "../components/booking/TermsModule";
 import { OwnPickupPanel } from "../components/booking/OwnPickupPanel";
+import { OwnPickupConfirmation } from "../components/booking/OwnPickupConfirmation";
 import { CopyableNumber } from "../components/ui/CopyableNumber";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui/StateView";
 
@@ -90,9 +94,11 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
   const [arbeit, setArbeit] = useState(null);       // null | "pruefen" | "buchen" | "beenden" | "uebergabe"
   const [meldung, setMeldung] = useState(null);     // { ton, text, planId? }
   const [preisVorher, setPreisVorher] = useState(null);
-  const [abholung, setAbholung] = useState(null);
+  const [abholung, setAbholung] = useState({ revision: null, status: null });   // der Stand gilt nur für seine Revision
+  const [abholRunde, setAbholRunde] = useState(0);
   const [abholFehler, setAbholFehler] = useState("");
-  const [abholungOffen, setAbholungOffen] = useState(false);   // gewählt, aber noch nicht übernommen
+  const [abholBestaetigt, setAbholBestaetigt] = useState(null);   // Schlüssel des bestätigten Stands
+  const [abholHinweis, setAbholHinweis] = useState("");
   const [agb, setAgb] = useState(false);
   const [gueter, setGueter] = useState(false);
   const [gueterFehler, setGueterFehler] = useState("");
@@ -149,20 +155,27 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
   // „Keine Antwort erhalten“ gilt nur, bis der nachgelesene Stand die Antwort gibt.
   useEffect(() => { if (["done", "closed"].includes(phase)) setMeldung((m) => (m && m.unklar ? null : m)); }, [phase]);
 
-  // Eigene UPS-Tagesabholung: nur fragen, solange noch nichts gebucht ist und die Auswahl eine Abholung trägt.
+  // Eigene UPS-Tagesabholung: wählbar, solange noch nichts gebucht ist und die Auswahl eine Abholung trägt.
   const fragtAbholung = !!plan && ["confirm", "refresh"].includes(phase) && plan.counts.booked === 0 && plan.fulfillmentMode === "pickup";
   // Danach bleibt nur der Rückweg: für den offenen Rest doch eine Abholung beauftragen.
   const bietetAbholung = !!plan && ["confirm", "refresh"].includes(phase) && plan.counts.booked > 0 && plan.ownPickup;
+  // In beiden Fällen nennt der Server den Text der Bestätigung — passend zur Zahl der offenen Pakete.
+  const liestAbholung = fragtAbholung || bietetAbholung;
   const revision = plan ? plan.revision : null;
   useEffect(() => {
-    if (!fragtAbholung) { setAbholung(null); return undefined; }
+    if (!liestAbholung) return undefined;
     const abbruch = new AbortController();
-    getPlanOwnPickup(planId, { signal: abbruch.signal }).then(async (r) => {
-      const s = r.ok ? readOwnPickupStatus(await lies(r)) : null;
-      if (!abbruch.signal.aborted) setAbholung(s);
-    }).catch(() => { if (!abbruch.signal.aborted) setAbholung(null); });
+    const fertig = (status) => { if (!abbruch.signal.aborted) setAbholung({ revision, status }); };
+    getPlanOwnPickup(planId, { signal: abbruch.signal })
+      .then(async (r) => fertig(r.ok ? readOwnPickupStatus(await lies(r)) : null))
+      .catch(() => fertig(null));
     return () => abbruch.abort();
-  }, [fragtAbholung, planId, revision]);
+  }, [liestAbholung, planId, revision, abholRunde]);
+  // EINE Bestätigung für alle offenen Teile. Sie gilt für genau diesen Stand; ein neuer Preis oder Tag braucht eine neue.
+  const abholStand = abholung.revision === revision ? abholung.status : undefined;
+  const abholSchluessel = ownPickupConfirmationKey(planId, revision, abholStand);
+  const uebergabeBestaetigt = abholSchluessel !== null && (abholStand.confirmed || abholBestaetigt === abholSchluessel);
+  const pruefeUebergabeErneut = () => { setAbholHinweis(""); setAbholung({ revision: null, status: abholung.status }); setAbholRunde((n) => n + 1); };
 
   // Läuft eine Buchung ohne diese Seite (Neuladen, zweiter Tab), wird der Stand begrenzt oft nachgelesen.
   const laeuftWoanders = phase === "running" && arbeit !== "buchen";
@@ -249,18 +262,14 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
     if (lebt.current) { setArbeit(null); zumKopf(); }
   };
 
-  // Gewählt, aber nicht übernommen: weder bestätigen noch neu prüfen — beides verlöre die Wahl stillschweigend.
-  const uebergabeOffen = () => {
-    if (!abholungOffen) return false;
-    setMeldung({ ton: "error", text: OWN_PICKUP_TEXT.pending });
-    document.getElementById("own-pickup-uebernehmen")?.focus();
-    return true;
-  };
-
   const bestaetigen = async (e) => {
     e.preventDefault();
     if (arbeit || !plan) return;
-    if (uebergabeOffen()) return;
+    if (plan.ownPickup && !uebergabeBestaetigt) {
+      setAbholHinweis(OWN_PICKUP_TEXT.confirmMissing);
+      document.getElementById("own-pickup-bestaetigung")?.focus();
+      return;
+    }
     if (!agb || !gueter) {
       setGueterFehler(gueter ? "" : "Bitte bestätigen Sie, dass keine ausgeschlossenen Gegenstände enthalten sind.");
       setMeldung({ ton: "error", text: "Bitte bestätigen Sie beide Angaben zu den Vertragsbedingungen." });
@@ -271,11 +280,14 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
       const { neu, code } = await antwortVerarbeiten(await confirmShipmentPlan(planId, {
         revision: plan.revision, confirmedTotalGrossCents: plan.openTotals.grossCents,
         ...legalBookingPayload(legalContext, { agbAccepted: agb, prohibitedGoodsAccepted: gueter }),
+        ...(plan.ownPickup && !abholStand.confirmed ? ownPickupConfirmationPayload(abholStand) : {}),
         ...(referenz.trim() ? { referenceNumber: referenz.trim() } : {}),
         ...(trackingMail.trim() ? { trackingEmail: trackingMail.trim() } : {}),
       }));
       if (neu) { setPreisVorher(null); await bucheRest(); return; }
       if (code === "PLAN_REFRESH_REQUIRED" && lebt.current) { await pruefePreise({ still: true }); return; }
+      // Die Übergabe gilt nicht mehr wie bestätigt: Stand neu lesen, die Bestätigung beginnt von vorn.
+      if (code && code.startsWith("OWN_PICKUP_") && lebt.current) { setAbholBestaetigt(null); pruefeUebergabeErneut(); }
     } catch {
       if (lebt.current) {
         setMeldung({ ton: "error", text: PLAN_FEHLER.unklar, unklar: true });
@@ -382,13 +394,13 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
         </ol>
       </section>
 
-      {fragtAbholung && abholung && !buchtGerade && (
+      {fragtAbholung && abholung.status && !buchtGerade && (
         <section className="calc-panel vpl-uebergabe">
-          <OwnPickupPanel key={`${abholung.selected}-${plan.revision}`} status={abholung} busy={arbeit === "uebergabe"} error={abholFehler}
+          <OwnPickupPanel status={abholung.status} busy={arbeit === "uebergabe"} error={abholFehler}
+            chosen={plan.ownPickup ? OWN_DAILY_PICKUP : COLLECTION} onRetry={pruefeUebergabeErneut}
             collectionText={plan.collectionDate ? `${handoverText({ ...plan, ownPickup: false })}, im Preis enthalten.` : ""}
-            onPendingChange={setAbholungOffen}
-            onSelect={(b) => aendereUebergabe({ selected: true, ...b })}
-            onDeselect={() => aendereUebergabe({ selected: false, confirmedPickupToday: false, confirmedHandoverPending: false })} />
+            onSelect={() => { if (!arbeit) aendereUebergabe({ selected: true, confirmAtBooking: true }); }}
+            onDeselect={() => { if (!arbeit) aendereUebergabe({ selected: false }); }} />
         </section>
       )}
 
@@ -397,7 +409,7 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
           <p className="own-pickup-zeile">{OWN_PICKUP_TEXT.changeRest}</p>
           {abholFehler && <p className="field-error" role="alert">{abholFehler}</p>}
           <button type="button" className="btn btn-outline" id="own-pickup-aendern" disabled={arbeit !== null}
-            onClick={() => aendereUebergabe({ selected: false, confirmedPickupToday: false, confirmedHandoverPending: false })}>
+            onClick={() => aendereUebergabe({ selected: false })}>
             {arbeit === "uebergabe" ? <><span className="spinner spinner-dark" /> Wird geändert …</> : OWN_PICKUP_TEXT.change}
           </button>
         </section>
@@ -420,6 +432,11 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
               </div>
             </div>
           </details>
+          {plan.ownPickup && (
+            <OwnPickupConfirmation status={abholStand} checked={uebergabeBestaetigt} disabled={arbeit !== null}
+              error={uebergabeBestaetigt ? "" : abholHinweis} onRetry={pruefeUebergabeErneut}
+              onChange={(ja) => { setAbholBestaetigt(ja ? abholSchluessel : null); if (ja) setAbholHinweis(""); }} />
+          )}
           <TermsModule accepted={agb} onChange={setAgb} prohibitedAccepted={gueter} mehrereSendungen={offen > 1}
             onProhibitedChange={(w) => { setGueter(w); if (w) setGueterFehler(""); }} prohibitedError={gueterFehler} legalContext={legalContext} />
           <p className="vpl-summe">Sie bestätigen {shipmentsText(offen)} für zusammen <strong>{centsText(plan.openTotals.grossCents)}</strong> inkl. MwSt.</p>
@@ -433,7 +450,7 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
 
       <div className="vpl-aktionen vpl-aktionen--seite">
         {phase === "refresh" && !buchtGerade && (
-          <button type="button" className="btn btn-primary" id="vpl-pruefen" onClick={() => { if (!uebergabeOffen()) pruefePreise(); }} disabled={arbeit !== null}>
+          <button type="button" className="btn btn-primary" id="vpl-pruefen" onClick={() => pruefePreise()} disabled={arbeit !== null}>
             {arbeit === "pruefen" ? <><span className="spinner" /> Preise werden geprüft …</> : "Offene Sendungen neu prüfen"}
           </button>
         )}

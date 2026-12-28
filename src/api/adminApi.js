@@ -425,6 +425,9 @@ export const getAdminUserOwnPickups = (userId) => apiFetch(ownPickupsPath(userId
 export const saveAdminUserOwnPickup = (userId, pickupId, body) => apiFetch(
   pickupId === null ? ownPickupsPath(userId) : `${ownPickupsPath(userId)}/${encodeURIComponent(pickupId)}`,
   { method: pickupId === null ? "POST" : "PUT", auth: true, body: JSON.stringify(body) });
+// PUT /admin/users/:id/own-pickup-lock — die Selbstbedienung dieses Kontos sperren oder freigeben (2026-12-28).
+export const setAdminUserOwnPickupLock = (userId, locked) => apiFetch(`/admin/users/${encodeURIComponent(userId)}/own-pickup-lock`,
+  { method: "PUT", auth: true, body: JSON.stringify({ locked: locked === true }) });
 
 // PUT /admin/users/:id/credit-limit — den Buchungsrahmen eines Kontos setzen (Paket F / Backend
 // Paket E). Gesendet wird AUSSCHLIESSLICH der Betrag in Euro brutto als Zahl; das Backend prüft

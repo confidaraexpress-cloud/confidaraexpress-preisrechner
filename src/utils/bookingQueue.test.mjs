@@ -161,7 +161,7 @@ test("Q8 — die echte Pause endet sofort, wenn der Kunde das Warten beendet", a
 test("Q9 — Verdrahtung: Verlassen und geänderte Angaben beenden das Warten; die Anzeige behauptet nichts Falsches", () => {
   const seite = readFileSync(new URL("../pages/BookingPage.jsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.match(seite, /useEffect\(\(\) => \(\) => \{ warteRef\.current\?\.verlassen\(\); \}, \[\]\);/);
-  assert.match(seite, /warteRef\.current\?\.beenden\(\); \},\n\s*\[agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile\]\);/);
+  assert.match(seite, /warteRef\.current\?\.beenden\(\); \},\n\s*\[agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile, ownPickupBestaetigt\]\);/);
   assert.match(seite, /if \(ende === "verlassen"\) return;/);
   assert.match(seite, /if \(ende === "beendet" \|\| ende === "ohneVerbindung"\) \{\s*setError\(ende === "beendet" \? BOOK_FEHLER\.WARTEN_BEENDET : BOOK_FEHLER\.KEINE_VERBINDUNG\);\s*setLoading\(false\);\s*return;/);
   assert.match(seite, /online: \(\) => navigator\.onLine !== false,\s*nochDa: \(\) => window\.location\.pathname === startadresse,/);

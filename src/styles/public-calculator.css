@@ -46,6 +46,8 @@
    Kundenbereich, ohne index.css. */
 @import './paketbuehne.css';
 @import './nachtkarte.css';
+/* Zwei Übergabewege an einem Tarif — dieselbe Fassung wie die Angebotskarte im Kundenbereich (2026-12-28). */
+@import './handover-choice.css';
 /* Titelstile (2026-11-13): die Headline trägt die Bühnenfassung der Signatur — dieselbe Datei wie im Kundenbereich. */
 @import './titelstile.css';
 
@@ -1764,6 +1766,10 @@
   border-top: 1px solid var(--ce-color-border-subtle);
 }
 
+/* Zwei Übergabewege (2026-12-28): die Wahl steht vor Preis und Aktion, in der breiten Karte unter dem Ablauf. */
+.pc-offer-wahl { grid-area: wahl; min-width: 0; }
+.pc-offer--wahl { grid-template-areas: "head" "ablauf" "wahl" "hints" "abschluss"; }
+
 .pc-offer-zeile {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1891,6 +1897,10 @@
     column-gap: var(--ce-space-6);
     row-gap: var(--ce-space-3);
   }
+  .pc-offer--wahl {
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas: "head abschluss" "hints abschluss" "ablauf ablauf" "wahl wahl";
+  }
   .pc-offer-ablauf {
     padding-top: var(--ce-space-4);
     border-top: 1px solid var(--ce-color-border-subtle);
@@ -1930,6 +1940,10 @@
     grid-template-areas: "head ablauf abschluss" "hints ablauf abschluss";
     column-gap: var(--ce-space-7);
     padding: var(--ce-space-5) var(--ce-space-6);
+  }
+  .pc-offer--wahl {
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "head ablauf abschluss" "hints wahl abschluss";
   }
   .pc-offer-ablauf {
     align-self: center;
@@ -3064,6 +3078,9 @@
   border-radius: var(--ce-radius-sm);
   background: var(--ce-color-surface-subtle);
 }
+
+.pc-compare-weg--eigen { margin-block: var(--ce-space-3); }
+.pc-compare-aktionen { display: flex; flex-wrap: wrap; gap: var(--ce-space-3); }
 
 .pc-compare-name {
   margin: 0;

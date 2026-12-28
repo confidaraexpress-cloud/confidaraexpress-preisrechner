@@ -3,6 +3,7 @@
 // Der Server liefert Summen, Termine und den Unterschied fertig; hier wird nichts addiert. Neutral formuliert: „Unterschied“
 // und „weniger“, nie eine Empfehlung oder ein Versprechen. Alles netto wie die Karten darunter.
 import { formatEuro, shortDay, PRICE_TEXT } from "./publicCalculatorView.mjs";
+import { HANDOVER_CHOICE_TEXT } from "./ownPickupOffer.mjs";
 
 const objekt = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const text = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
@@ -17,6 +18,10 @@ export const PUBLIC_COMPARE_TEXT = Object.freeze({
   scope: "Verglichen wurden eine gemeinsame Sendung und lauter Einzelsendungen mit derselben Leistung und demselben Versandtag. Teilgruppen prüfen wir im Kundenbereich.",
   estimate: "Hochgerechnet aus dem Preis für ein Paket. Verbindlich wird der Preis im Kundenbereich.",
   action: "Einzeln versenden vormerken",
+  // Dieselben Einzelsendungen, jede der eigenen UPS-Tagesabholung mitgegeben (2026-12-28) — eine eigene Möglichkeit.
+  separateOwnPickup: "Einzeln mit Daily Pickup",
+  ownPickupHint: HANDOVER_CHOICE_TEXT.ownHint,
+  ownPickupAction: "Einzeln mit Daily Pickup vormerken",
 });
 
 export const readCompareToken = (body) => (objekt(body) && typeof body.compareToken === "string" && TOKEN.test(body.compareToken) ? body.compareToken : null);
@@ -52,11 +57,31 @@ export function readPublicComparison(body) {
       handover: `${o.serviceType === "dropoff" ? "Abgabe im Paketshop" : "Abholung"}${tag ? ` ${tag}` : ""}`,
       joint, separate, difference: joint ? unterschied(o.difference, joint, separate) : null,
       handoffToken: text(o.handoffToken),
+      // Fehlt der Weg oder ist er nicht lesbar, entfällt nur er — der Vergleich selbst bleibt.
+      separateOwnPickup: eigeneAbholung(o.separateOwnPickup),
     };
   }).filter(Boolean);
   // Ohne gemeinsame Sendung fehlt die Gegenüberstellung.
   const paare = zeilen.filter((z) => z.joint);
   return paare.length > 0 ? paare.slice(0, 1) : null;
+}
+
+function eigeneAbholung(v) {
+  const o = objekt(v);
+  const weg = option(o);
+  const tag = o ? shortDay(o.shippingDate) : null;
+  if (!weg || !tag) return null;
+  const d = objekt(o.difference);
+  const betrag = d ? formatEuro(d.netPrice) : null;
+  // Verglichen wird mit dem Weg, den der Server nennt — am selben Tag. Ohne belegten Vergleich steht kein Unterschied da.
+  const gegen = !d ? null : d.comparedTo === "joint" ? "als gemeinsam mit Abholung" : d.comparedTo === "separate" ? "als einzeln mit Abholung" : null;
+  let satz = null;
+  if (betrag !== null && gegen) {
+    if (d.lower === "equal") satz = `Gleicher Preis ${gegen.replace(/^als /, "wie ")}.`;
+    else if (d.lower === "ownPickup") satz = `${betrag} netto günstiger ${gegen}.`;
+    else if (d.lower === "comparedTo") satz = `${betrag} netto teurer ${gegen}.`;
+  }
+  return { ...weg, handover: `Übergabe heute, ${tag}`, difference: satz, handoffToken: text(o.handoffToken) };
 }
 
 function unterschied(v, joint, separate) {

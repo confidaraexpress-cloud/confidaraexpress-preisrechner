@@ -1,8 +1,10 @@
 // Eigene UPS-Tagesabholung und geführte Aufteilung in der Verwaltung — Texte und Antwortprüfung (2026-12-27).
 //
-// Hinterlegt wird eine Abholung nur mit Beleg (UPS-Vertrag des Kunden). Hinterlegen schaltet nichts frei: Ob der Weg
-// beim Anbieter bestätigt und eingeschaltet ist, sagt der Server in `release`.
+// Seit 2026-12-28 braucht der Kunde keinen Eintrag: Er bestätigt seine Tagesabholung je Buchung selbst. Die Verwaltung
+// behält den Ausnahmeweg — eine mit Beleg hinterlegte Abholung geht der Erklärung vor — und die Sperre je Konto. Ob der
+// Weg beim Anbieter bestätigt und eingeschaltet ist, sagt der Server in `release`.
 import { centsText } from "./shipmentPlanView.mjs";
+import { dtDE } from "./formatters.js";
 
 const objekt = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const text = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
@@ -11,10 +13,20 @@ const cent = (v) => (Number.isSafeInteger(v) ? v : null);
 
 export const ADMIN_OWN_PICKUP_TEXT = Object.freeze({
   title: "Eigene UPS-Tagesabholung",
-  help: "Der Kunde hat an dieser Adresse einen eigenen Vertrag über eine tägliche UPS-Abholung und gibt Pakete dort mit. Wir beauftragen dann keine Abholung.",
+  help: "Der Kunde wählt Daily Pickup selbst am UPS-Tarif und bestätigt seine eigene Tagesabholung mit jeder Buchung. Ein Eintrag hier ist nicht nötig.",
+  entryHint: "Hinterlegen Sie eine Abholung nur, wenn der UPS-Vertrag vorlag und Tage oder Uhrzeit festliegen sollen. Der Eintrag geht der Erklärung des Kunden vor.",
+  lock: "Selbstbedienung sperren",
+  unlock: "Sperre aufheben",
+  locked: "Selbstbedienung gesperrt",
+  lockFreeHint: "Der Kunde kann Daily Pickup selbst wählen.",
+  lockHint: "Der Kunde kann Daily Pickup nicht wählen. Reguläre Abholungen und andere Tarife sind nicht betroffen.",
+  lockConfirm: "Der Kunde kann Daily Pickup danach nicht mehr wählen, auch nicht mit einer noch offenen Auswahl. Gebuchte Sendungen bleiben unverändert.",
+  lockSaved: "Selbstbedienung gesperrt.",
+  unlockSaved: "Sperre aufgehoben.",
+  lockError: "Die Sperre konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
   loadError: "Die hinterlegten Abholungen konnten nicht geladen werden.",
   saveError: "Die Abholung konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
-  empty: "Keine eigene Abholung hinterlegt.",
+  empty: "Keine Abholung hinterlegt. Der Kunde kann Daily Pickup trotzdem wählen, solange die Selbstbedienung nicht gesperrt ist.",
   add: "Abholung hinterlegen",
   save: "Speichern",
   saved: "Gespeichert.",
@@ -42,7 +54,10 @@ export function readAdminOwnPickups(body) {
   const d = objekt(body);
   if (!d || !Array.isArray(d.ownPickups) || !objekt(d.release)) return null;
   const r = d.release;
+  const s = objekt(d.selfService);
   return {
+    // `null`: ein Server ohne diese Sperre — dann gibt es hier auch keinen Schalter.
+    selfService: s && typeof s.locked === "boolean" ? { locked: s.locked, lockedAt: text(s.lockedAt) } : null,
     pickups: d.ownPickups.map(objekt).filter((p) => p && Number.isSafeInteger(p.id)).map((p) => ({
       id: p.id, status: Object.hasOwn(PICKUP_STATUS, p.status) ? p.status : "revoked",
       accountMatches: p.accountMatches === true,
@@ -53,8 +68,14 @@ export function readAdminOwnPickups(body) {
       },
     })),
     release: { enabled: r.enabled === true, confirmed: r.providerConfirmed === true, testOnly: r.testOnly === true, accountKnown: r.accountKnown === true,
-      missing: angaben(r.missingFacts), unobserved: angaben(r.unobservedFacts) },
+      missing: angaben(r.missingFacts), unobserved: angaben(r.unobservedFacts), held: ["all", "account"].includes(r.held) ? r.held : null },
   };
+}
+
+/** Automatisch angehalten: Ein Anbieterbefund ist offen. Aufgehoben wird das über die Klärung, nicht hier. */
+export function heldText(release) {
+  if (release.held === null) return null;
+  return `${release.held === "all" ? "Für alle Kunden angehalten" : "Für diesen Kunden angehalten"}: Der Anbieter hat zu einer Daily-Pickup-Sendung eine Abholung gebucht oder berechnet. Bitte klären Sie den Fall in der Betriebssicht.`;
 }
 
 /** Der Freigabestand in einem Satz. */
@@ -67,7 +88,7 @@ export function releaseText(release) {
   // Freigegeben nach Unterlagen: Was noch an keiner echten Sendung zu sehen war, steht dabei.
   const offen = release.unobserved.length > 0
     ? ` Grundlage sind Unterlagen des Anbieters und von UPS. An einer echten Sendung noch nicht geprüft: ${release.unobserved.join(", ")}. Bitte die erste Sendung nachverfolgen.` : "";
-  return `Für Kunden mit hinterlegter Abholung freigegeben.${offen}`;
+  return `Für Geschäftskunden zur Selbstbedienung freigegeben.${offen}`;
 }
 
 export const pickupSummary = (p) => `${p.form.streetAndNumber}, ${p.form.postalCode} ${p.form.city}`;
@@ -84,6 +105,13 @@ export function ownPickupPayload(f) {
     weekdays: [...f.weekdays].sort(), latestHandover: f.latestHandover, validFrom: f.validFrom, excludedDates: tage, evidenceNote: f.evidenceNote.trim(),
     ...(f.company.trim() ? { company: f.company.trim() } : {}), ...(f.validUntil ? { validUntil: f.validUntil } : {}),
   };
+}
+
+/** Wer die Tagesabholung einer Sendung bestätigt hat — die Erklärung des Kunden ist keine Prüfung durch uns. */
+export function declarationText(d) {
+  if (!d) return null;
+  const wann = d.confirmedAt ? ` am ${dtDE(d.confirmedAt)}` : "";
+  return d.source === "customer" ? `Vom Kunden bei der Buchung selbst erklärt${wann}. Der Vertrag wurde nicht geprüft.` : `Hinterlegte Abholung, vom Kunden bestätigt${wann}.`;
 }
 
 export const saveErrorOf = (status, body) => ((status === 400 || status === 409) && text((objekt(body) || {}).error)) || ADMIN_OWN_PICKUP_TEXT.saveError;

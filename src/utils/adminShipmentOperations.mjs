@@ -314,6 +314,8 @@ export function selectOperations(shipment) {
         errorCode: text(e.errorCode), createdAt: e.createdAt ?? null, sentAt: e.sentAt ?? null,
       })),
     ownPickup: o.handoverMode === "own_daily_pickup",
+    ownPickupDeclaration: o.handoverDeclaration && ["customer", "admin"].includes(o.handoverDeclaration.source)
+      ? { source: o.handoverDeclaration.source, confirmedAt: text(o.handoverDeclaration.confirmedAt) } : null,
     shipmentPlan: readPlanOperations(o.shipmentPlan),
     cancellation: canc && zahl(canc.id) !== null ? {
       id: zahl(canc.id), status: text(canc.status), statusMeta: cancellationStatusMeta(canc.status),

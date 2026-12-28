@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { publicCarrierDisplay, publicServiceName } from "../utils/carrierMap.js";
 import { Werte } from "../components/ui/Werte.jsx";
 import {
@@ -6,6 +6,8 @@ import {
   offerUnavailableText,
 } from "../utils/publicCalculatorView.mjs";
 import { OFFER_REFRESH_TEXT } from "../utils/offerRefresh.mjs";
+import { collectionChoiceText, collectionQuoteOf, offerForHandover, readOwnPickupOffer } from "../utils/ownPickupOffer.mjs";
+import { HandoverChoice } from "../components/offers/HandoverChoice.jsx";
 
 // ── Tarifkarte des öffentlichen Preisrechners ────────────────────────────────
 // Eine Karte je Zeile (Betreiberentscheidung 2026-10-27, UX-Korrektur B), aufgebaut wie die Tarifkarte des
@@ -22,7 +24,13 @@ import { OFFER_REFRESH_TEXT } from "../utils/offerRefresh.mjs";
 
 // Masteranalyse Angebotskarten 2026-11-20 (§5.3): `expired` — die Aussage dieses Angebots ist abgelaufen. Die Karte führt
 // dann nicht weiter, sondern bietet „Angebote aktualisieren" (`onRefresh`, dieselbe Anfrage ab dem heutigen Tag).
-export function PublicOfferCard({ offer, index, shippingDate = null, expired = false, onRefresh, todayISO = null }) {
+//
+// Zwei Übergabewege (2026-12-28): Nennt der Server zu einem Tarif einen zweiten Preis für die eigene UPS-Tagesabholung,
+// stehen beide mit ihrem Preis zur Wahl. Preis, Ablauf und Übernahme folgen der Wahl; sie lebt nur in dieser Karte.
+export function PublicOfferCard({ offer: angebot, index, shippingDate = null, expired = false, onRefresh, todayISO = null }) {
+  const [wahl, setWahl] = useState(null);
+  const offer = useMemo(() => offerForHandover(angebot, wahl), [angebot, wahl]);
+  const zweiterWeg = readOwnPickupOffer(angebot);
   const carrier = publicCarrierDisplay(offer);
   const service = publicServiceName(offer);
   const preis = offerPriceView(offer);
@@ -41,7 +49,7 @@ export function PublicOfferCard({ offer, index, shippingDate = null, expired = f
   };
 
   return (
-    <article className={`pc-offer${weiter ? "" : " pc-offer--quiet"}${abgelaufen ? " pc-offer--expired" : ""}`} aria-labelledby={titelId}
+    <article className={`pc-offer${zweiterWeg ? " pc-offer--wahl" : ""}${weiter ? "" : " pc-offer--quiet"}${abgelaufen ? " pc-offer--expired" : ""}`} aria-labelledby={titelId}
       data-product-key={offer.productKey || undefined}>
       <header className="pc-offer-head">
         <div className="pc-offer-name">
@@ -75,6 +83,15 @@ export function PublicOfferCard({ offer, index, shippingDate = null, expired = f
           </div>
         </dl>
       </div>
+
+      {zweiterWeg && (
+        <div className="pc-offer-wahl">
+          <HandoverChoice name={`pc-uebergabe-${index}`} own={zweiterWeg} chosen={wahl} onChange={setWahl} vatMode="net"
+            collectionLabel={collectionChoiceText({ today: angebot.pickupToday === true, day: angebot.pickupDate || angebot.collectionDate })}
+            collectionPrice={collectionQuoteOf(angebot)} disabled={abgelaufen}
+            prefix={angebot.priceStatus === "exact" ? "" : `${PRICE_TEXT.from} `} />
+        </div>
+      )}
 
       {hinweise.length > 0 && (
         <ul className="pc-offer-hints">

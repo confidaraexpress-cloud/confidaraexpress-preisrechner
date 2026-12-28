@@ -1,20 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { getAdminUserOwnPickups, saveAdminUserOwnPickup } from "../../api/adminApi";
+import { getAdminUserOwnPickups, saveAdminUserOwnPickup, setAdminUserOwnPickupLock } from "../../api/adminApi";
+import { dtDE } from "../../utils/formatters";
 import { AdminDisclosureCard } from "./AdminDisclosureCard";
 import { AdminInfoTip } from "./AdminInfoTip";
 import { ConfirmDialog } from "./ConfirmDialog";
 import {
-  ADMIN_OWN_PICKUP_TEXT as T, EMPTY_OWN_PICKUP, PICKUP_STATUS, PICKUP_TYPES, WEEKDAYS, ownPickupPayload, pickupSummary, readAdminOwnPickups,
+  ADMIN_OWN_PICKUP_TEXT as T, EMPTY_OWN_PICKUP, PICKUP_STATUS, PICKUP_TYPES, WEEKDAYS, heldText, ownPickupPayload, pickupSummary, readAdminOwnPickups,
   releaseText, saveErrorOf, weekdaysText,
 } from "../../utils/adminOwnPickupView.mjs";
 
 /* ── Eigene UPS-Tagesabholung (Admin-Kundendetail, 2026-12-27) ────────────────
-   Hinterlegen, pausieren, beenden. Lädt eigenständig — ein Fehler hier blockiert die Seite nie; ein Server ohne diesen
+   Der Kunde bestätigt seine Tagesabholung selbst; hier stehen Sperre und Ausnahme (2026-12-28). Lädt eigenständig — ein Fehler hier blockiert die Seite nie; ein Server ohne diesen
    Weg (404) zeigt nichts. Hinterlegen schaltet den Weg nicht frei: Der Freigabestand steht darüber, vom Server. */
 export function OwnPickupSection({ userId }) {
   const [stand, setStand] = useState({ status: "loading", data: null });
   const [offen, setOffen] = useState(null);          // null | "neu" | id
   const [meldung, setMeldung] = useState(null);
+  const [sperrt, setSperrt] = useState(false);
+  const [sperreFragen, setSperreFragen] = useState(false);
+  const [sperrFehler, setSperrFehler] = useState("");
   const lebt = useRef(true);
   useEffect(() => { lebt.current = true; return () => { lebt.current = false; }; }, []);
 
@@ -41,11 +45,25 @@ export function OwnPickupSection({ userId }) {
     } catch { return T.saveError; }
   };
 
+  const setzeSperre = async (locked) => {
+    setSperrt(true); setSperrFehler(""); setMeldung(null);
+    let data = null;
+    try {
+      const r = await setAdminUserOwnPickupLock(userId, locked);
+      data = r.ok ? readAdminOwnPickups(await r.json()) : null;
+    } catch { data = null; }
+    if (!lebt.current) return;
+    if (data) { setStand({ status: "ready", data }); setMeldung(locked ? T.lockSaved : T.unlockSaved); } else setSperrFehler(T.lockError);
+    setSperrt(false); setSperreFragen(false);
+  };
+
   if (stand.status === "missing") return null;
+  const selbst = stand.data ? stand.data.selfService : null;
+  const angehalten = stand.data ? heldText(stand.data.release) : null;
   const aktiv = stand.data ? stand.data.pickups.filter((p) => p.status !== "revoked") : [];
   return (
     <AdminDisclosureCard id="adm-own-pickup" title={T.title}
-      summary={stand.status === "ready" ? (aktiv.length === 0 ? "keine hinterlegt" : `${aktiv.length} hinterlegt`) : null}>
+      summary={stand.status === "ready" ? [selbst && selbst.locked ? "gesperrt" : null, aktiv.length === 0 ? "keine hinterlegt" : `${aktiv.length} hinterlegt`].filter(Boolean).join(", ") : null}>
       {stand.status === "loading" && <p className="adm-support-hint" role="status"><span className="spinner spinner-dark" /> Wird geladen …</p>}
       {stand.status === "error" && (
         <div className="adm-note adm-note--error" role="alert"><span>{T.loadError}</span>{" "}
@@ -55,6 +73,19 @@ export function OwnPickupSection({ userId }) {
         <>
           <p className="adm-support-hint">{T.help} <AdminInfoTip label="Unterschied zu Smart Pickup">{T.smartHint}</AdminInfoTip></p>
           <p className="adm-note mt-8" id="adm-own-pickup-release"><span>{releaseText(stand.data.release)}</span></p>
+          {angehalten && <p className="adm-note adm-note--error mt-8" id="adm-own-pickup-angehalten"><span>{angehalten}</span></p>}
+          {selbst && (
+            <div className="adm-sp-history-item mt-8" id="adm-own-pickup-sperre">
+              {selbst.locked && <p><strong>{T.locked}</strong>{selbst.lockedAt ? ` seit ${dtDE(selbst.lockedAt)}` : ""}</p>}
+              <p className="adm-support-hint">{selbst.locked ? T.lockHint : T.lockFreeHint}</p>
+              <button type="button" className="btn btn-outline btn-sm" id="adm-own-pickup-sperren" disabled={sperrt}
+                onClick={() => { setSperrFehler(""); if (selbst.locked) setzeSperre(false); else setSperreFragen(true); }}>
+                {selbst.locked ? T.unlock : T.lock}
+              </button>
+              {sperrFehler && <div className="adm-note adm-note--error mt-8" role="alert"><span>{sperrFehler}</span></div>}
+            </div>
+          )}
+          <p className="adm-support-hint mt-8">{T.entryHint}</p>
           {meldung && <p className="profile-saved mt-8" role="status">{meldung}</p>}
           {stand.data.pickups.length === 0 && <p className="adm-addr-note mt-8">{T.empty}</p>}
           {stand.data.pickups.map((p) => (offen === p.id ? (
@@ -69,6 +100,10 @@ export function OwnPickupSection({ userId }) {
           {offen === "neu"
             ? <Formular start={EMPTY_OWN_PICKUP} onSave={(f) => speichern(null, f)} onCancel={() => setOffen(null)} />
             : <button type="button" className="btn btn-outline btn-sm mt-8" id="adm-own-pickup-neu" disabled={offen !== null || !stand.data.release.accountKnown} onClick={() => { setMeldung(null); setOffen("neu"); }}>{T.add}</button>}
+          {sperreFragen && (
+            <ConfirmDialog title={T.lock} text={T.lockConfirm} confirmLabel={T.lock} busy={sperrt}
+              onCancel={() => setSperreFragen(false)} onConfirm={() => setzeSperre(true)} />
+          )}
         </>
       )}
     </AdminDisclosureCard>

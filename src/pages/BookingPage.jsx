@@ -1925,7 +1925,7 @@ export default function BookingPage() {
         ...(sameOffer(flowShipment.selected, neu) ? { selected: neu } : {}),
       });
     }
-    if (navState?.tariff) {
+    if (navState?.tariff && !verlassen()) {
       navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...navState, tariff: neu } });
     }
   };

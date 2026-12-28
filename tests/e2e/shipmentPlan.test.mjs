@@ -173,8 +173,15 @@ test("V2 — ein Paket fragt nicht; verschiedene Pakete ohne gemeinsames Angebot
   for (const [k, w] of Object.entries({ weight: "8", length: "40", width: "30", height: "20" })) await p.page.fill(`#ns-${k}-2`, w);
   await angebotsCta(p.page).click(); await p.page.waitForSelector("#paketvergleich");
   const text = norm(await p.page.locator("#paketvergleich").innerText());
-  assert.match(text, /Eine gemeinsame Sendung wird für diese Pakete nicht angeboten\./);
+  assert.match(text, /Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten\./);
   assert.match(text, /2 Sendungen mit je 1 Paket/); assert.doesNotMatch(text, /Niedrigerer Preis|weniger/);
+  await p.ende();
+});
+
+test("V2b — die späteste Lieferung, mit der verglichen wurde, geht beim Vorbereiten mit", async () => {
+  const p = await seite({ compare: () => ({ body: { ...vergleich(), terms: { deliverBy: "2026-10-30" } } }) });
+  await p.zumPlan();
+  assert.deepEqual(p.rufe.find((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").body, { comparisonId: VERGLEICH, optionKey: "separate-1", deliverBy: "2026-10-30" });
   await p.ende();
 });
 

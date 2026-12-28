@@ -2476,7 +2476,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
           )}
           {!loading && (
             <ShipmentCompareCard key={ceShipmentId} status={paketvergleich.status} comparison={paketvergleich.comparison} reason={paketvergleich.reason}
-              onRetry={paketvergleich.retry} vatMode={vatMode} onPlanCreated={onOpenPlan} onOpenPlan={onOpenPlan} />
+              onRetry={paketvergleich.retry} vatMode={vatMode} latestTime={form.latestDeliveryTime} onPlanCreated={onOpenPlan} onOpenPlan={onOpenPlan} />
           )}
           <OffersList
             sorted={sorted}

@@ -874,7 +874,7 @@ export default function CalculatorPage() {
           <div ref={offersRef}>
           {!loading && (
             <ShipmentCompareCard key={ceShipmentId} status={paketvergleich.status} comparison={paketvergleich.comparison} reason={paketvergleich.reason}
-              onRetry={paketvergleich.retry} vatMode={vatMode} onContinue={handleSeparat} />
+              onRetry={paketvergleich.retry} vatMode={vatMode} latestTime={form.latestDeliveryTime} onContinue={handleSeparat} />
           )}
           <OffersList
             /* Der Preisrechner wählt VOR den Sendungsangaben: auswählbar ist, was mit ihnen buchbar wird. */

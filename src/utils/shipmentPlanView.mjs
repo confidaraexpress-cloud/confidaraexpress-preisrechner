@@ -89,6 +89,8 @@ export function readShipmentComparison(body) {
   const booking = objekt(d.booking) || {};
   return {
     comparisonId, expiresAt: text(d.expiresAt), parcelCount: count,
+    // Mit dieser spätesten Lieferung hat der Server verglichen; sie geht beim Vorbereiten unverändert zurück.
+    deliverBy: tag((objekt(d.terms) || {}).deliverBy),
     parcelTypes,
     coverage: { complete: coverage.status === "complete", quotedGroups: ganzzahl(coverage.quotedGroups), possibleGroups: ganzzahl(coverage.possibleGroups) },
     booking: { enabled: booking.enabled === true, needsDetails: booking.needsDetails === true, maxShipments: anzahl(booking.maxShipments) },
@@ -208,7 +210,7 @@ export function sameDayText(option) {
 
 /** Der Preisunterschied zwischen „gemeinsam“ und der verglichenen Aufteilung — nur so sicher, wie der Server ihn nennt. */
 export function differenceText(difference, vatMode) {
-  if (!difference) return "Eine gemeinsame Sendung wird für diese Pakete nicht angeboten.";
+  if (!difference) return "Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten.";
   if (difference.status === "unknown") return "Der Preisunterschied steht nicht fest, weil nicht alle Kosten bekannt sind.";
   const { primary } = vatDisplay({ net: difference.netCents, gross: difference.grossCents }, vatMode);
   const cent = primary.amount;
@@ -219,6 +221,10 @@ export function differenceText(difference, vatMode) {
     ? `${wer} kostet ${betrag} weniger.`
     : `${wer} kostet nach jetzigem Stand ${betrag} weniger. Fest steht der Unterschied mit der Preisprüfung vor der Buchung.`;
 }
+
+/** Der Vergleich kennt nur Tage. Hat der Kunde zusätzlich eine Uhrzeit gewählt, steht das dabei. */
+export const timeLimitText = (deliverBy, zeit) => (deliverBy && zeit
+  ? `Verglichen wird bis zum ${isoDayDE(deliverBy)}. Ihre Uhrzeit (${zeit} Uhr) ist dabei nicht berücksichtigt.` : "");
 
 export function coverageText(coverage) {
   if (coverage.complete) return "Verglichen wurden alle Aufteilungen Ihrer Pakete in den verfügbaren Tarifen.";

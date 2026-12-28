@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   COMPARE_REASON_TEXT, compositionText, confirmButtonText, coverageText, differenceText, handoverText, lastDeliveryText, needsParcelValues,
   parcelRows, parseGoodsValue, planErrorText, planHeadline, planPhase, priceCaveatText, readShipmentComparison, readShipmentPlan,
-  readShipmentPlanList, rejectionText, sameDayText, totalsText,
+  readShipmentPlanList, rejectionText, sameDayText, timeLimitText, totalsText,
 } from "./shipmentPlanView.mjs";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,7 +75,9 @@ test("3 — der Unterschied steht nur so sicher da, wie der Server ihn nennt", (
   assert.match(differenceText(d("confirmed", 0), "net"), /gleich viel\. Gemeinsam versenden ist der einfachere Weg/);
   const offen = differenceText({ status: "unknown", comparedKind: "separate", netCents: null, grossCents: null }, "net");
   assert.doesNotMatch(offen, /\d/, "ohne belegten Unterschied steht keine Zahl da");
-  assert.match(differenceText(null, "net"), /gemeinsame Sendung wird für diese Pakete nicht angeboten/);
+  assert.equal(differenceText(null, "net"), "Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten.");
+  assert.equal(timeLimitText("2026-12-30", "12:00"), "Verglichen wird bis zum 30.12.2026. Ihre Uhrzeit (12:00 Uhr) ist dabei nicht berücksichtigt.");
+  assert.deepEqual([timeLimitText("2026-12-30", ""), timeLimitText(null, "12:00")], ["", ""]);
 });
 
 test("4 — Zusammensetzung, Übergabe, Termin und Vorbehalte in Worten", () => {

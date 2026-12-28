@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createShipmentPlan } from "../../api/shipmentPlansApi";
 import {
-  OPTION_TITLE, COMPARE_REASON_TEXT, PLAN_FEHLER, compositionText, coverageText, differenceText, handoverText, lastDeliveryText,
+  OPTION_TITLE, COMPARE_REASON_TEXT, PLAN_FEHLER, compositionText, coverageText, differenceText, handoverText, lastDeliveryText, timeLimitText,
   needsParcelValues, parcelRows, parcelsText, parseGoodsValue, planErrorText, priceCaveatText, sameDayText, splitComparisons, totalsText,
 } from "../../utils/shipmentPlanView.mjs";
 
@@ -46,7 +46,7 @@ export function ShipmentCompareCard(props) {
   return <div className="vpl-platz"><Vergleichsflaeche {...props} /></div>;
 }
 
-function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPlanCreated, onOpenPlan, onContinue = null }) {
+function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPlanCreated, onOpenPlan, onContinue = null, latestTime = "" }) {
   const titelId = useId();
   const [vorbereitung, setVorbereitung] = useState(null);
 
@@ -71,6 +71,7 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
   if (!main) return null;
 
   const { booking } = comparison;
+  const uhrzeitHinweis = timeLimitText(comparison.deliverBy, latestTime);
   // Der Server sagt mit `guided`, ob sich eine Aufteilung vorbereiten lässt; gemeinsam gebucht wird über die Liste darunter.
   const aktion = (vergleich, option) => (option.guided && option.kind !== "joint" ? (
     <button type="button" className="btn btn-outline" id={`vpl-vorbereiten-${option.kind}`}
@@ -105,6 +106,7 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
       </div>
       {liste(main)}
       <p className="vpl-unterschied">{differenceText(main.difference, vatMode)}</p>
+      {uhrzeitHinweis && <p className="vpl-option-hinweis">{uhrzeitHinweis}</p>}
       {formular(main)}
       {!booking.enabled && (
         <p className="vpl-option-hinweis" id="vpl-nicht-freigeschaltet">
@@ -176,6 +178,7 @@ function Vorbereitung({ comparison, option, vergleich, onAbbrechen, onPlanCreate
     try {
       const r = await createShipmentPlan({
         comparisonId: comparison.comparisonId, optionKey: option.optionKey,
+        ...(comparison.deliverBy ? { deliverBy: comparison.deliverBy } : {}),
         ...(privat === null ? {} : { deliveryIsResidential: privat }),
         ...(parcelValues.length > 0 ? { parcelValues } : {}),
       });

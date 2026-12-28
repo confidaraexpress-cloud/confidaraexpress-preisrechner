@@ -601,7 +601,7 @@ export default function AdminReconciliationDetailPage() {
               ]} />
               {drift.ownPickupFindings.length > 0 && (
                 <p className="adm-support-hint mt-8" id="recon-own-pickup">
-                  Daily Pickup: {drift.ownPickupFindings.join(" ")}{drift.ownPickupHold ? " Der Weg ist angehalten, bis dieser Befund geprüft ist." : ""}
+                  Daily Pickup: {[...drift.ownPickupFindings, drift.ownPickupHoldText].filter(Boolean).join(" ")}
                 </p>
               )}
               <div className="adm-recon-drift-actions">
@@ -620,7 +620,7 @@ export default function AdminReconciliationDetailPage() {
       {dialog && (
         <ConfirmDialog
           title={RECONCILIATION_DIALOGS[dialog].title}
-          text={dialog === "drift" && drift && drift.ownPickupHold ? RECONCILIATION_DIALOGS.drift.textHold : RECONCILIATION_DIALOGS[dialog].text}
+          text={dialog === "drift" && drift && drift.ownPickupHoldText ? RECONCILIATION_DIALOGS.drift.textHold : RECONCILIATION_DIALOGS[dialog].text}
           subline={`${attemptLabel(a)} · ${providerLabel(a.provider)}${a.shipmentId != null ? ` · Sendung #${a.shipmentId}` : ""}`}
           note="Die Entscheidung wird im Protokoll festgehalten."
           confirmLabel={RECONCILIATION_DIALOGS[dialog].confirm}

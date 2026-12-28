@@ -92,6 +92,12 @@ export function offerForHandover(tariff, choice) {
   };
 }
 
+/** Das Angebot, wie die Liste es bewertet (Frist, Gruppe „Zu spät“): ohne die Wahl der Übergabe. */
+export function withoutHandoverChoice(tariff) {
+  const { handoverChoice: _wahl, handoverMode: _modus, ...rest } = tariff;   // eslint-disable-line no-unused-vars
+  return rest;
+}
+
 /** Der Preis der gewöhnlichen Abholung, auch wenn das Angebot gerade die eigene Tagesabholung trägt. */
 export function collectionQuoteOf(tariff) {
   const t = objekt(tariff) || {};

@@ -556,7 +556,8 @@ test("T7 — beide Seiten: „Zu spät“ sortiert wie die Liste, die Auswahl wi
     assert.match(q, /sortiereAngebote\(lateResultOffers\(tariffs, \{/, seite);
     assert.match(q, /lateOffers=\{spaet\}/, seite);
     // Gelöst wird nur, was durch die neue Frist zu spät ist — ausgelöst von der Frist, nicht von der Auswahl.
-    assert.match(q, /deliveryDeadlineAssessment\(vorher, frist\) === DELIVERY_DEADLINE\.TOO_LATE/, seite);
+    // Bewertet wie die Liste: ohne die Wahl der Übergabe, deren Tag die Prognose verschweigt.
+    assert.match(q, /deliveryDeadlineAssessment\(withoutHandoverChoice\(vorher\), frist\) === DELIVERY_DEADLINE\.TOO_LATE/, seite);
     assert.match(q, /\}, \[form\.latestDeliveryDate, form\.latestDeliveryTime\]\);/, seite);
   }
 });

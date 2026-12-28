@@ -44,6 +44,7 @@ import { AddressSuggestInput } from "../components/address/AddressSuggestInput";
 import { useAddressValidation } from "../hooks/useAddressValidation";
 import { cityFromSuggestion } from "../utils/addressValidationView.mjs";
 import { sortOffers } from "../utils/offerSort.mjs";
+import { withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
 
 // Reine Client-Filter (kein neuer /calculate-price-Request nötig): Änderungen
 // hieran verwerfen KEINE bestehenden Angebote. Alle übrigen Formularfelder
@@ -424,7 +425,7 @@ export default function CalculatorPage() {
   useEffect(() => {
     if (!form.latestDeliveryDate) return;
     const frist = { latestDeliveryDate: form.latestDeliveryDate, latestDeliveryTime: form.latestDeliveryTime };
-    setSelected((vorher) => (vorher && deliveryDeadlineAssessment(vorher, frist) === DELIVERY_DEADLINE.TOO_LATE
+    setSelected((vorher) => (vorher && deliveryDeadlineAssessment(withoutHandoverChoice(vorher), frist) === DELIVERY_DEADLINE.TOO_LATE
       ? null : vorher));
   }, [form.latestDeliveryDate, form.latestDeliveryTime]);
 

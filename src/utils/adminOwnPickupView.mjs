@@ -162,3 +162,7 @@ const BEFUND = Object.freeze({
   fee_unknown: "Zu dieser Buchung liegt keine Anbieterrechnung vor. Ein Abholzuschlag ist nicht ausgeschlossen.",
 });
 export const ownPickupFindingTexts = (arten) => liste(arten).map((a) => BEFUND[a]).filter(Boolean);
+/** Für wen ein offener Befund Daily Pickup anhält — dieselbe Regel wie der Server (lib/ownPickup/store.js). */
+export const ownPickupHoldText = (arten) => (liste(arten).some((a) => a === "collection_booked" || a === "collection_charged")
+  ? "Daily Pickup ist für alle Kunden angehalten, bis dieser Befund geprüft ist."
+  : "Daily Pickup ist für diesen Kunden angehalten, bis dieser Befund geprüft ist. Sind zwei Kunden betroffen, gilt das für alle.");

@@ -2034,6 +2034,12 @@ export default function BookingPage() {
   // Nach einer gelungenen Bindung trägt das ANGEBOT die Serverwerte der Bindung — auf dieser Seite, in
   // der Angebotsliste des Vorgangs und im Verlaufseintrag. Übernommen wird ausschließlich, was die
   // Bindungsantwort nennt (utils/residentialPriceInputs.mjs); gerechnet wird nichts.
+  // Verlassen ist die Seite, sobald sich ihre Adresse ändert: Bis die nächste geladen ist, steht sie noch. Eine späte
+  // Antwort des Servers darf den Kunden dann nicht zurückholen.
+  const seiteOffen = useRef(true);
+  const seitenAdresse = useRef(window.location.pathname);
+  useEffect(() => { seiteOffen.current = true; return () => { seiteOffen.current = false; }; }, []);
+  const verlassen = () => !seiteOffen.current || window.location.pathname !== seitenAdresse.current;
   const uebernimmGebundenesAngebot = (neu) => {
     if (!neu) return;
     if (flowShipment) {
@@ -2042,7 +2048,7 @@ export default function BookingPage() {
         ...(sameOffer(flowShipment.selected, neu) ? { selected: neu } : {}),
       });
     }
-    if (navState?.tariff) {
+    if (navState?.tariff && !verlassen()) {
       navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...navState, tariff: neu } });
     }
   };
@@ -2217,7 +2223,7 @@ export default function BookingPage() {
     const abbruch = new AbortController();
     getOwnPickupStatus({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision }, { signal: abbruch.signal }).then(async (r) => {
       let d = null; try { d = await r.json(); } catch { d = null; }
-      if (abbruch.signal.aborted || r.status === 401 || r.status === 403) return;
+      if (abbruch.signal.aborted || verlassen() || r.status === 401 || r.status === 403) return;
       // 409: ein neuer Preisstand ist unterwegs — die Bindung der Lieferadresse holt ihn, danach fragt dieser Effekt erneut.
       // Solange ein Wunsch offen ist, wartet diese Bindung; dann übernimmt die Seite den genannten Stand selbst.
       if (r.status === 409) {
@@ -2252,10 +2258,8 @@ export default function BookingPage() {
 
   const aendereUebergabe = async (angaben) => {
     if (ownPickupBusy || !uebergabeOfferId) return;
-    // Verlässt der Kunde die Seite, während der Server antwortet, holt ihn die Antwort nicht zurück. Seine Wahl steht am
-    // Server; beim nächsten Öffnen liest die Seite sie von dort.
-    const startadresse = window.location.pathname;
-    const verlassen = () => !seiteOffen.current || window.location.pathname !== startadresse;
+    // Verlässt der Kunde die Seite vor der Antwort, bleibt seine Karte, wie sie ist. Beim nächsten Öffnen wird ihre Wahl
+    // sichtbar gegen den Serverstand aufgelöst; gebucht wird nur mit der Bestätigung.
     setOwnPickupBusy(true); setOwnPickupError("");
     try {
       const r = await selectOwnPickup({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision, ...angaben });
@@ -2321,9 +2325,6 @@ export default function BookingPage() {
   }, [residentialRequired, step, resStatus, uebergabeWunsch]);
   useEffect(() => () => { if (resAbort.current) resAbort.current.abort(); }, []);
   // Steht die Seite noch? Ein Speichern, das erst nach dem Verlassen antwortet, darf nicht hierher zurückspringen.
-  const seiteOffen = useRef(true);
-  useEffect(() => { seiteOffen.current = true; return () => { seiteOffen.current = false; }; }, []);
-
   const adressart = residentialModuleView({
     status: resStatus, options: resOptions, boundValue: resBoundValue, pendingValue: resPendingValue,
     errorKind: resErrorKind, notice: resNotice,

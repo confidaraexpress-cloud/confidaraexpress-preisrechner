@@ -374,8 +374,8 @@ test("Rechnungsabweichung: Dialog, Vermerk, neu geladen — danach nicht erneut 
   const dialog = page.getByRole("dialog");
   await dialog.waitFor({ state: "visible" });
   // Der Befund hält Daily Pickup an; das steht am Befund und im Dialog.
-  assert.match(await page.locator("#recon-own-pickup").textContent(), /über dem bestätigten Einkauf\. Der Weg ist angehalten/);
-  assert.match(await dialog.textContent(), /ist der Weg für Kunden wieder wählbar.*bleiben erhalten/);
+  assert.match(await page.locator("#recon-own-pickup").textContent(), /über dem bestätigten Einkauf\. Daily Pickup ist für diesen Kunden angehalten/);
+  assert.match(await dialog.textContent(), /kann der Weg sofort wieder wählbar sein.*bleiben erhalten/);
   await dialog.getByRole("button", { name: "Als geprüft markieren" }).click();
 
   await page.locator("#recon-message").waitFor({ state: "visible" });

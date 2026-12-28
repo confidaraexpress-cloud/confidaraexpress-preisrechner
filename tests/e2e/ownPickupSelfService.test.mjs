@@ -319,6 +319,34 @@ test("D6b — zurück, während der Server die Wahl noch übernimmt: Die späte 
   await p.ende();
 });
 
+test("D6c — zurück, bevor die nächste Seite geladen ist: Eine späte Statusantwort öffnet die Buchungsseite nicht erneut", async () => {
+  const p = await seite();
+  await p.zuDenAngeboten(); await p.karte().locator(EIGENE).check(); await p.waehle();
+  await p.page.waitForSelector('[data-own-pickup="selected"]', { timeout: 20000 });
+  // Neu geladen: Das Dashboard ist noch nicht im Speicher und lässt auf sich warten, ebenso die Statusantwort.
+  let status, laden;
+  p.uebergabe.statusHalten = new Promise((r) => { status = r; });
+  const dashboard = new Promise((r) => { laden = r; });
+  await p.page.route("**/src/pages/DashboardPage.jsx*", async (route) => { await dashboard; await route.continue().catch(() => {}); });
+  const vorher = p.uebergabe.statusCalls.length;
+  await p.page.reload({ waitUntil: "domcontentloaded" });
+  await p.page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
+  for (let i = 0; i < 100 && p.uebergabe.statusCalls.length === vorher; i++) await kurz(50);
+  // Die Wahl wurde inzwischen in einem zweiten Tab zurückgenommen: Die Seite würde dem Serverstand folgen.
+  p.uebergabe.selected = false;
+  await p.page.evaluate(() => window.history.back());
+  await p.page.waitForFunction(() => window.location.pathname === "/dashboard", null, { timeout: 10000 });
+  assert.equal(await p.page.locator("#booking-reference-toggle").count(), 1, "die alte Seite steht noch");
+  status(); p.uebergabe.statusHalten = null;
+  await kurz(500);
+  assert.equal(new URL(p.page.url()).pathname, "/dashboard");
+  laden();
+  await p.page.waitForSelector(".offers-form-section", { timeout: 20000 });
+  assert.equal(new URL(p.page.url()).pathname, "/dashboard");
+  assert.equal(p.book.length, 0);
+  await p.ende();
+});
+
 test("D7 — nur mit der Tastatur: Wahl an der Karte, Bestätigung, Buchung", async () => {
   const p = await seite();
   await p.zuDenAngeboten();

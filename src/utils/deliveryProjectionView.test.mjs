@@ -26,6 +26,7 @@ import { applyResultFilters, deliveryDeadlineAssessment } from "./offersFilterVi
 import { assignBadges } from "./offerBadges.js";
 import { sameDayOfferView } from "./sameDayCollectionView.mjs";
 import { offerSurchargeHint } from "./residentialPriceInputs.mjs";
+import { withoutHandoverChoice } from "./ownPickupOffer.mjs";
 import { offerCardInsurance } from "./coverInsuranceView.mjs";
 
 const HIER = path.dirname(fileURLToPath(import.meta.url));
@@ -313,5 +314,10 @@ test("19 — eigene UPS-Tagesabholung heute statt Abholung morgen: Die Prognose 
     assert.equal(deliveryContractOf({ ...morgen, ...wahl }).label === DELIVERY_PROJECTION_TEXT.label, false);
   }
   assert.equal(readDeliveryProjection({ ...morgen, handoverChoice: "collection" }).dateMin, "2026-12-30", "zurück zur beauftragten Abholung");
+  // Die Liste bewertet eine Frist ohne die Wahl; die gemerkte Auswahl muss zum selben Ergebnis kommen.
+  const frist = { latestDeliveryDate: "2026-12-29", latestDeliveryTime: "" };
+  const gewaehlt = { ...morgen, handoverChoice: "own_daily_pickup" };
+  assert.equal(deliveryDeadlineAssessment(withoutHandoverChoice(gewaehlt), frist), deliveryDeadlineAssessment(morgen, frist));
+  assert.notEqual(deliveryDeadlineAssessment(gewaehlt, frist), deliveryDeadlineAssessment(morgen, frist), "darum bewerten die Seiten ohne die Wahl");
   assert.equal(readDeliveryProjection({ ...morgen, collectionDate: "2026-12-28", handoverChoice: "own_daily_pickup" }).dateMin, "2026-12-30", "derselbe Tag");
 });

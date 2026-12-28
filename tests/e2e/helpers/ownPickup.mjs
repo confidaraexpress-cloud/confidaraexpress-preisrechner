@@ -53,6 +53,7 @@ export async function mockeEigeneAbholung(page, z) {
     const konflikt = { error: "Das Angebot wurde zwischenzeitlich geändert.", code: "OFFER_CHANGED", offerRevision: z.lz.revision };
     if (pfad.endsWith("/status")) {
       z.statusCalls.push(body);
+      if (z.statusHalten) await z.statusHalten;
       if (z.statusStatus !== 200) return json(z.statusStatus, { error: "Nicht gefunden." });
       if (body.offerId !== z.lz.offerId) return json(200, { offered: false, available: false, selected: false, offerRevision: body.offerRevision });
       return body.offerRevision === z.lz.revision ? json(200, statusAntwort(z)) : json(409, konflikt);

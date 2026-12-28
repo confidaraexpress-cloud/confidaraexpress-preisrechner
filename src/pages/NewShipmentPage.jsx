@@ -18,7 +18,7 @@ import { OffersList } from "../components/offers/OffersList";
 import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
 import { useShipmentComparison } from "../hooks/useShipmentComparison";
 import { useHandoverChoices } from "../hooks/useHandoverChoices";
-import { OWN_DAILY_PICKUP, OWN_PICKUP_NOT_FOUND_NOTICE, readOwnPickupOffer, showsOwnPickup } from "../utils/ownPickupOffer.mjs";
+import { OWN_DAILY_PICKUP, OWN_PICKUP_NOT_FOUND_NOTICE, readOwnPickupOffer, showsOwnPickup, withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
 import { OfferComparisonLoadingOverlay } from "../components/offers/OfferComparisonLoadingOverlay";
 import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
@@ -1307,7 +1307,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   useEffect(() => {
     if (!form.latestDeliveryDate) return;
     const frist = { latestDeliveryDate: form.latestDeliveryDate, latestDeliveryTime: form.latestDeliveryTime };
-    setSelected((vorher) => (vorher && deliveryDeadlineAssessment(vorher, frist) === DELIVERY_DEADLINE.TOO_LATE
+    setSelected((vorher) => (vorher && deliveryDeadlineAssessment(withoutHandoverChoice(vorher), frist) === DELIVERY_DEADLINE.TOO_LATE
       ? null : vorher));
   }, [form.latestDeliveryDate, form.latestDeliveryTime]);
 

@@ -348,4 +348,7 @@ export const COMPARE_REASON_TEXT = Object.freeze({
   expired: "Der Vergleich ist abgelaufen. Mit einer neuen Berechnung ist er wieder da.",
   quotes_failed: "Preise für Einzelsendungen liegen gerade nicht vor. Die Angebote unten sind davon nicht betroffen.",
   too_many_types: "Bei so vielen verschiedenen Paketen vergleichen wir Einzelsendungen nicht automatisch.",
+  // Der Auftrag kennt Artikel und Mengen, aber nicht, was in welchem Paket liegt — eine Aufteilung wäre geraten.
+  inventory: "Diese Sendung gehört zu einem Lagerauftrag. Die Pakete gehen deshalb gemeinsam auf die Reise.",
+  customs: "Für diese Strecke sind Zollunterlagen nötig. Die Pakete gehen deshalb gemeinsam auf die Reise.",
 });

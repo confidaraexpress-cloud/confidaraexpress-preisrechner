@@ -661,6 +661,7 @@ export default function AdminShipmentDetailPage() {
                   {(() => { const [c, l] = trackStatusMeta(track.live.status); return <span className={`badge ${c}`}>{l}</span>; })()}
                 </div>
                 {!track.live.hasData && <p className="adm-track-note">{track.live.hint}</p>}
+                {track.live.pickupIssue && <p className="alert alert-warning" role="status">{track.live.pickupIssue}</p>}
                 <dl className="adm-kv">
                   <div className="adm-kv-item">
                     <dt>{TRACKING_LABELS.liveStatus}</dt>

@@ -21,7 +21,7 @@ import {
   multiTrackingReferencesOf, trackingReferencesSummary, TRACKING_REFERENCES_TEXT,
 } from "../../utils/trackingReferencesView.mjs";
 import {
-  trackingLegsOf, trackingStatusLabel, trackingStatusBadgeClass, eventWhenText, trackingLegHeading, trackingEventTone, TRACKING_LEGS_TEXT,
+  trackingLegsOf, trackingStatusLabel, trackingStatusBadgeClass, eventWhenText, trackingLegHeading, trackingEventTone, TRACKING_LEGS_TEXT, pickupIssueText,
 } from "../../utils/trackingLegsView.mjs";
 import {
   canRequestCancellation,
@@ -184,12 +184,14 @@ function ShipmentTrackingDetail({ tracking, loading, onRefresh }) {
     })),
   }));
   const eventCount = sections.reduce((n, sec) => n + sec.events.length, 0);
+  const abholhinweis = pickupIssueText(tracking);
 
   // Backend sagt explizit „noch nicht verfügbar“ → freundlicher Hinweis
   // statt „Keine Events“. Manuelles Aktualisieren, kein Auto-Polling.
   if (tracking?.trackingAvailable === false && !number) {
     return (
       <div className="shipment-track-pending">
+        {abholhinweis && <p className="alert alert-warning" role="status">{abholhinweis}</p>}
         <p className="text-muted text-sm">
           Tracking ist noch nicht verfügbar. Die Sendungsverfolgung erscheint,
           sobald der Versanddienstleister die Sendung übernommen hat.
@@ -203,6 +205,7 @@ function ShipmentTrackingDetail({ tracking, loading, onRefresh }) {
 
   return (
     <div className="shipment-track-detail">
+      {abholhinweis && <p className="alert alert-warning" role="status">{abholhinweis}</p>}
       {(number || statusLabel || carrierUrl) && (
         <div className="shipment-track-head">
           {liveNummern ? (

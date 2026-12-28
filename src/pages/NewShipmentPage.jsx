@@ -267,6 +267,8 @@ const SHIPPING_MODE_OPTIONS = [
   { id: "express",  icon: "zap",     label: "Express",           desc: "Schnellste verfügbare Zustellung"       },
 ];
 
+const LAGER_GEMEINSAM = Object.freeze({ status: "none", comparison: null, reason: "inventory", retry: null });
+
 export default function NewShipmentPage({ prefillAddress, onPrefillApplied, prefillInventory, onInventoryPrefillApplied, resumeDraft, onResumeApplied, registerLeaveGuard, commitLeave, onOpenPlan } = {}) {
   // Nur die Länder, die ConfidaraExpress heute anbietet — die Liste kommt vom Server
   // (GET /api/shipping/launch-scope), nicht aus einer zweiten Aufzählung im Client.
@@ -1271,12 +1273,14 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const sorted = React.useMemo(() => sortiereAngebote(filtered, sortMode), [filtered, sortMode]);
   // Paketvergleich (2026-12-27): ab zwei Paketen, nach einer fertigen Berechnung. Ohne ein einziges Angebot wird nur bei
   // verschiedenen Paketen gefragt — dort ist oft nur die gemeinsame Sendung gesperrt, die einzelnen Pakete nicht. Eine
-  // Lagersendung wird nie aufgeteilt — ihre Artikel sind keinem einzelnen Paket zugeordnet.
-  const paketvergleich = useShipmentComparison({
+  // Lagersendung wird nie aufgeteilt — ihre Artikel sind keinem einzelnen Paket zugeordnet; dort steht nur der Grund.
+  const mehrerePakete = packageLinesTotalCount(formPackageLines(form)) >= 2;
+  const vergleichAbfrage = useShipmentComparison({
     ceShipmentId, deliverBy: form.latestDeliveryDate || undefined,
-    enabled: hasResults && !loading && !inventoryContext && packageLinesTotalCount(formPackageLines(form)) >= 2
+    enabled: hasResults && !loading && !inventoryContext && mehrerePakete
       && (tariffs.length > 0 || hasMixedPackageLines(formPackageLines(form))),
   });
+  const paketvergleich = inventoryContext && mehrerePakete ? LAGER_GEMEINSAM : vergleichAbfrage;
   // Hinweis zur Angebotsabsicht aus dem Preisrechner — offen, ausgewählt oder nicht zuzuordnen.
   // Abgeleitet, keine eigene Wahrheit; ohne Übergabe ist er leer und erscheint nicht.
   const calculatorHinweis = calculatorIntentNotice({

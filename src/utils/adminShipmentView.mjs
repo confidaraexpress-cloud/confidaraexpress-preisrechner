@@ -337,6 +337,14 @@ export const TRACKING_LABELS = Object.freeze({
   eventNoTime: "Ohne Zeitangabe",
 });
 
+// Vergebliche Abholung: was der Betrieb jetzt weiß und tut. Ein neuer Termin gehört zur bestehenden Sendung — keine
+// neue Buchung, und eine Gebühr dafür wird dem Kunden nicht nachberechnet.
+export const PICKUP_ISSUE_HINTS = Object.freeze({
+  missed: "Die Abholung hat nicht geklappt. Neuen Termin zur bestehenden Sendung klären, nicht neu buchen. Eine Gebühr dafür wird dem Kunden nicht nachberechnet.",
+  rescheduled: "Die erste Abholung hat nicht geklappt, eine zweite ist geplant. Nicht neu buchen.",
+  missed_again: "Auch die zweite Abholung hat nicht geklappt. Vorgang klären und den Kunden informieren, bevor etwas neu gebucht wird.",
+});
+
 export const TRACKING_HINTS = Object.freeze({
   lookupBlocked:
     "Für diese Sendung ist keine JUMiNGO-Sendungs-ID hinterlegt. Ohne sie kann beim Versanddienstleister nichts abgefragt werden.",
@@ -442,6 +450,7 @@ export function liveTracking(live) {
     source: str(l.source),
     link: trackingLinkOrNull(l.link),
     hint: hasData ? "" : TRACKING_HINTS.noLiveData,
+    pickupIssue: Object.hasOwn(PICKUP_ISSUE_HINTS, str(l.pickupIssue)) ? PICKUP_ISSUE_HINTS[l.pickupIssue] : "",
     legs,
   };
 }

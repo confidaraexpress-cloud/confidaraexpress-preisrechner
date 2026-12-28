@@ -56,6 +56,8 @@ function selectTracking(d) {
     carrier: pick("carrier", "carrier_name", "carrierName"),
     source: pick("source", "quelle"),
     legs: trackingLegsOf(o),
+    // Vergebliche Abholung laut Paketdienst — nur die bekannten Werte.
+    pickupIssue: ["missed", "rescheduled", "missed_again"].includes(o.pickupIssue) ? o.pickupIssue : null,
   };
 }
 

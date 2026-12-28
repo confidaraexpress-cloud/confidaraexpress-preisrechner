@@ -156,6 +156,8 @@ test("8 — Fehlertexte: der Vertragstext des Servers, nie ein Rohfehler", () =>
   assert.match(rejectionText("credit_exceeded"), /Buchungsrahmen .* Es wurde nichts beauftragt\.$/);
   assert.equal(rejectionText("irgendwas"), rejectionText("not_booked"));
   assert.equal(COMPARE_REASON_TEXT.single_parcel, undefined, "bei einem Paket erscheint nichts");
+  assert.match(COMPARE_REASON_TEXT.inventory, /Lagerauftrag.*gemeinsam/);
+  assert.match(COMPARE_REASON_TEXT.customs, /Zollunterlagen.*gemeinsam/);
 });
 
 test("9 — keine Preisrechnung im Browser, keine Einkaufsquelle, keine Zusage zu Fahrerbesuchen", () => {

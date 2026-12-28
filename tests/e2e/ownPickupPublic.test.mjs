@@ -171,6 +171,20 @@ test("O3b — wie live: Der Paketshop steht vorn, Daily Pickup bleibt darunter s
   }
 });
 
+test("O3c — keine Leistung mit gemeinsamer Sendung: Überschrift und Hinweis sagen es, die eigenen Möglichkeiten bleiben", async () => {
+  for (const breite of [1440, 320]) {
+    const p = await seite({ vergleich: { ...VERGLEICH, comparisons: [{ ...VERGLEICH.comparisons[0], joint: null, difference: null }] }, breite });
+    await p.page.waitForSelector("#pc-compare-separateOwnPickup", { timeout: 10000 });
+    const text = norm(await p.page.locator("#pc-compare").innerText());
+    assert.match(text, /^Pakete einzeln versenden /); assert.match(text, /Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten\./);
+    assert.doesNotMatch(text, /Gemeinsam/);
+    const [liste, weg] = [await p.page.locator(".pc-compare-liste").boundingBox(), await p.page.locator("#pc-compare-separate").boundingBox()];
+    assert.ok(Math.abs(liste.width - weg.width) < 1, "keine leere zweite Spalte");
+    await p.page.locator("#pc-compare").scrollIntoViewIfNeeded(); await p.beleg(`vergleich-ohne-gemeinsam-${breite}`);
+    await p.ende();
+  }
+});
+
 test("O4 — Tastatur und schmale Breiten", async () => {
   for (const breite of [320, 390, 1440]) {
     const p = await seite({ breite });

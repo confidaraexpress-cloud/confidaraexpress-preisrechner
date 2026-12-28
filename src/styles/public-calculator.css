@@ -3073,6 +3073,10 @@
   }
 }
 
+.pc-compare-liste > .pc-compare-weg:only-child {
+  grid-column: 1 / -1;
+}
+
 .pc-compare-weg {
   padding: var(--ce-space-3) var(--ce-space-4);
   border-radius: var(--ce-radius-sm);

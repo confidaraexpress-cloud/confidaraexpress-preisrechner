@@ -11,6 +11,10 @@ const TOKEN = /^[A-Za-z0-9._~-]{16,24576}$/;
 
 export const PUBLIC_COMPARE_TEXT = Object.freeze({
   title: "Gemeinsam oder einzeln versenden?",
+  // Keine Leistung mit gemeinsamer Sendung: Dann steht nur da, was einzeln geht.
+  titleSeparate: "Pakete einzeln versenden",
+  announcedSeparate: "Die Preise für Einzelsendungen sind da.",
+  noJoint: "Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten.",
   loading: "Gemeinsamer Versand und Einzelsendungen werden verglichen …",
   announced: "Der Vergleich zwischen gemeinsamem Versand und Einzelsendungen ist da.",
   joint: "Gemeinsam versenden",

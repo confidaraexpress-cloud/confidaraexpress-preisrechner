@@ -31,10 +31,10 @@ export function PublicCompare({ token }) {
   // Eine bleibende Hülle: Beim Wechsel von „wird verglichen“ zum Ergebnis behält der Bereich seine Oberkante.
   return (
     <div>
-      <p className="pc-sr-only" aria-live="polite" id="pc-compare-status">{v ? T.announced : ""}</p>
+      <p className="pc-sr-only" aria-live="polite" id="pc-compare-status">{!v ? "" : v.joint ? T.announced : T.announcedSeparate}</p>
       {!v ? <p className="pc-compare-laden" id="pc-compare-loading">{T.loading}</p> : (
         <section className="pc-compare" id="pc-compare" aria-labelledby="pc-compare-title">
-          <h3 className="pc-compare-title" id="pc-compare-title">{T.title}</h3>
+          <h3 className="pc-compare-title" id="pc-compare-title">{v.joint ? T.title : T.titleSeparate}</h3>
           <p className="pc-compare-leistung">{v.label}, {v.handover}</p>
           <ul className="pc-compare-liste">
             {[["joint", v.joint], ["separate", v.separate]].filter(([, o]) => o).map(([art, o]) => (
@@ -48,7 +48,7 @@ export function PublicCompare({ token }) {
               </li>
             ))}
           </ul>
-          {v.difference && <p className="pc-compare-unterschied" id="pc-compare-difference">{v.difference}</p>}
+          <p className="pc-compare-unterschied" id="pc-compare-difference">{v.joint ? v.difference : T.noJoint}</p>
           {eigen && (
             <div className="pc-compare-weg pc-compare-weg--eigen" id="pc-compare-separateOwnPickup">
               <h4 className="pc-compare-name">{T.separateOwnPickup}</h4>

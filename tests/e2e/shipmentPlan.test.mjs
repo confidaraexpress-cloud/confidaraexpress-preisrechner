@@ -68,7 +68,7 @@ let server, browser;
 const RECHT = { enabled: true, setKey: "CE-B2B-2026-10", documents: [["terms", "Allgemeine Geschäftsbedingungen"], ["privacy", "Datenschutzerklärung"], ["b2b_contract_information", "B2B-Vertragsinformationen"]]
   .map(([type, label]) => ({ type, version: "2026-10", label, url: `/api/legal/${type}/2026-10` })) };
 
-async function seite({ recht = RECHT, compare = () => ({ body: vergleich() }), plan = null, confirm = null, next = null, tarife = [TARIF], breite = 1440, refresh = null, abholung = null, anlegenMs = 0, anlegen = null } = {}) {
+async function seite({ recht = RECHT, compare = () => ({ body: vergleich() }), plan = null, confirm = null, next = null, tarife = [TARIF], breite = 1440, refresh = null, abholung = null, abholungNach = null, anlegenMs = 0, anlegen = null } = {}) {
   const page = await browser.newPage({ viewport: { width: breite, height: 1000 }, locale: "de-DE", timezoneId: "Europe/Berlin" });
   const p = { page, rufe: [], fehler: [], plan };
   page.on("pageerror", (e) => p.fehler.push(String(e)));
@@ -97,7 +97,7 @@ async function seite({ recht = RECHT, compare = () => ({ body: vergleich() }), p
       p.plan = a; return json(p.plan);
     }
     if (pfad.endsWith("/refresh")) { p.plan = refresh(p); return json(p.plan); }
-    if (/shipment-plans\/.+\/own-pickup$/.test(pfad)) return methode === "POST" ? json(p.plan = refresh(p, body)) : json(abholung || {});
+    if (/shipment-plans\/.+\/own-pickup$/.test(pfad)) return methode === "POST" ? json(p.plan = refresh(p, body)) : json((abholungNach ? abholungNach(p) : abholung) || {});
     if (pfad.endsWith("/api/shipping/launch-scope")) return json({ countries: LAENDER, originCountries: ["DE"] });
     if (pfad.endsWith("/kundenbereich")) return json({ user: USER });
     if (pfad.endsWith("/api/legal/booking-context")) return json(recht);
@@ -174,7 +174,7 @@ test("V2 — ein Paket fragt nicht; verschiedene Pakete ohne gemeinsames Angebot
   await angebotsCta(p.page).click(); await p.page.waitForSelector("#paketvergleich");
   const text = norm(await p.page.locator("#paketvergleich").innerText());
   assert.match(text, /Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten\./);
-  assert.match(text, /2 Sendungen mit je 1 Paket/); assert.doesNotMatch(text, /Niedrigerer Preis|weniger/);
+  assert.match(text, /2 Sendungen mit je 1 Paket/); assert.doesNotMatch(text, /Günstiger als gemeinsam|weniger/);
   await p.ende();
 });
 
@@ -312,29 +312,79 @@ test("V11 — wer während der Prüfung ein Angebot wählt, bleibt auf der Buchu
   await p.ende();
 });
 
-test("V12 — eigene UPS-Tagesabholung: gewählt ist nicht übernommen; nach einem Teilerfolg bleibt der Weg zur Abholung", async () => {
-  const p = await seite({
-    abholung: { offered: true, available: true, selected: false, bound: false, shippingDate: "2026-10-27", selectableUntil: "16:45", senderAddress: { company: "Test GmbH", streetAndNumber: "Teststr. 1", postalCode: "10115", city: "Berlin" } },
-    refresh: () => stand(["booked", "open"], { revision: 7 }),
-  });
-  await p.zumPlan(); await p.zustimmen();
-  await p.page.getByRole("radio", { name: /Eigene UPS-Tagesabholung/ }).check();
-  await p.page.click("#vpl-buchen");
-  assert.match(norm(await p.page.locator(".vpl-meldung").innerText()), /noch nicht übernommen/);
+test("V12 — eigene UPS-Tagesabholung: eine Bestätigung für alle Teile; nach einem Teilerfolg bleibt der Weg zur Abholung", async () => {
+  const mehrere = { version: "tagesabholung-mehrere-2026-12-28", text: "Ich habe an dieser Absenderadresse eine eigene feste UPS-Tagesabholung und kann alle Pakete heute noch vor der Abholung übergeben.", hint: "Wir beauftragen keine zusätzliche Abholung." };
+  const status = (selected) => ({ offered: true, available: true, selected, bound: selected, confirmed: false, shippingDate: "2026-10-27", selectableUntil: null, confirmation: mehrere,
+    senderAddress: { company: "Test GmbH", streetAndNumber: "Teststr. 1", postalCode: "10115", city: "Berlin" } });
+  const daily = { handoverMode: "own_daily_pickup", handoverDate: "2026-10-27" };
+  const p = await seite({ abholung: status(false), abholungNach: (q) => status(q.plan.handoverMode === "own_daily_pickup"),
+    refresh: (q, body) => stand(q.plan.parts.map((t) => (t.status === "rejected" ? "open" : t.status)), { revision: q.plan.revision + 1, ...(body && body.selected ? daily : {}) }),
+    next: (q) => stand(q.plan.counts.booked === 0 ? ["booked", "open"] : ["booked", "booked"], { ...daily, state: "confirmed", revision: q.plan.revision + 1 }) });
+  await p.zumPlan();
+  assert.equal(await p.page.locator("#own-pickup-confirmation").count(), 0, "reguläre Abholung: keine zusätzliche Bestätigung");
+  await p.page.click("#own-pickup-eigene");
+  await p.page.waitForSelector("#own-pickup-bestaetigung");
+  const wahl = p.rufe.find((r) => r.methode === "POST" && r.pfad.endsWith("/own-pickup")).body;
+  assert.deepEqual([wahl.selected, wahl.confirmAtBooking], [true, true]);
+  assert.equal(await p.page.locator("#own-pickup-confirmation input").count(), 1, "eine Bestätigung für alle Sendungen");
+  assert.equal(await p.page.locator("#own-pickup-bestaetigung").isChecked(), false);
+  assert.match(norm(await p.page.locator("#own-pickup-confirmation").innerText()), /alle Pakete heute noch vor der Abholung übergeben\. Wir beauftragen keine zusätzliche Abholung\./);
+  await p.zustimmen(); await p.page.click("#vpl-buchen");
+  await p.page.waitForSelector("#own-pickup-fehlt");
   assert.equal(p.anzahl("/confirm"), 0);
-  assert.equal(await p.page.evaluate(() => document.activeElement.id), "own-pickup-uebernehmen");
-  // Auch „neu prüfen“ geht erst weiter, wenn die Wahl übernommen ist.
-  p.plan = stand(["rejected", "open"], { revision: 5 });
-  await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("refresh");
-  await p.page.getByRole("radio", { name: /Eigene UPS-Tagesabholung/ }).check();
-  await p.page.click("#vpl-pruefen");
-  assert.match(norm(await p.page.locator(".vpl-meldung").innerText()), /noch nicht übernommen/);
-  assert.equal(p.anzahl("/refresh"), 0);
-  p.plan = stand(["booked", "rejected"], { revision: 6, handoverMode: "own_daily_pickup", handoverDate: "2026-10-27" });
+  assert.equal(await p.page.evaluate(() => document.activeElement.id), "own-pickup-bestaetigung");
+  await p.page.check("#own-pickup-bestaetigung"); await p.page.click("#vpl-buchen"); await p.phase("done");
+  const bestaetigt = p.rufe.filter((r) => r.pfad.endsWith("/confirm"));
+  assert.equal(bestaetigt.length, 1);
+  assert.deepEqual(bestaetigt[0].body.ownPickupConfirmation, { confirmed: true, version: mehrere.version });
+  assert.equal(p.anzahl("/parts/next"), 2, "je Sendung ein Aufruf, ohne weitere Bestätigung");
+  // Teilerfolg mit abgelehntem Rest: Der Kunde kann für den Rest doch eine Abholung beauftragen — von selbst geschieht es nie.
+  p.plan = stand(["booked", "rejected"], { revision: 6, ...daily });
   await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("refresh");
   await p.page.click("#own-pickup-aendern"); await p.phase("confirm");
-  assert.equal(p.rufe.find((r) => r.methode === "POST" && r.pfad.endsWith("/own-pickup")).body.selected, false);
+  assert.equal(p.rufe.filter((r) => r.methode === "POST" && r.pfad.endsWith("/own-pickup")).at(-1).body.selected, false);
   await p.ende();
+});
+
+test("V12b — ein neuer Preisstand braucht eine neue Bestätigung; abgelehnt heißt: nichts gebucht, erneut prüfen", async () => {
+  const daily = { handoverMode: "own_daily_pickup", handoverDate: "2026-10-27" };
+  const einmal = { version: "tagesabholung-mehrere-2026-12-28", text: "Bestätigung für alle Pakete.", hint: "Wir beauftragen keine zusätzliche Abholung." };
+  const status = { offered: true, available: true, selected: true, bound: true, confirmed: false, shippingDate: "2026-10-27", selectableUntil: null, confirmation: einmal,
+    senderAddress: { company: "Test GmbH", streetAndNumber: "Teststr. 1", postalCode: "10115", city: "Berlin" } };
+  const p = await seite({ abholung: status, confirm: (q) => (q.plan.revision === 2
+    ? (q.plan = { ...q.plan, revision: 3 }, { status: 409, body: { code: "PLAN_REVISION_CHANGED", error: "Die Auswahl wurde zwischenzeitlich geändert. Bitte prüfen Sie den aktuellen Stand.", revision: 3 } })
+    : { status: 409, body: { code: "OWN_PICKUP_UNAVAILABLE", reason: "paused", error: "Die Übergabe an die eigene UPS-Tagesabholung ist derzeit nicht verfügbar." } }) });
+  await p.zumPlan();
+  p.plan = stand(["open", "open"], { revision: 2, ...daily });
+  await p.page.reload({ waitUntil: "domcontentloaded" }); await p.phase("confirm");
+  await p.page.check("#own-pickup-bestaetigung"); await p.zustimmen(); await p.page.click("#vpl-buchen");
+  await p.page.locator(".vpl-meldung").waitFor();
+  await p.page.waitForFunction(() => { const h = document.querySelector("#own-pickup-bestaetigung"); return !!h && !h.checked; }, null, { timeout: 10000 });
+  await p.page.check("#own-pickup-bestaetigung"); await p.page.click("#vpl-buchen");
+  await p.page.waitForFunction(() => /derzeit nicht verfügbar/.test(document.querySelector(".vpl-meldung")?.textContent || ""), null, { timeout: 10000 });
+  assert.equal(p.anzahl("/parts/next"), 0, "nichts gebucht");
+  assert.equal(p.rufe.filter((r) => r.methode === "POST" && r.pfad.endsWith("/own-pickup")).length, 0, "nichts still umgestellt");
+  await p.ende();
+});
+
+test("V16 — „Einzeln mit Daily Pickup“ ist eine eigene Möglichkeit: Summe und Unterschied vom Server, nie empfohlen, ausdrücklich gewählt", async () => {
+  const v = vergleich();
+  v.comparisons[0].separateOwnPickup = { ...weg("separate", 2, 1, euro(2468, 469)), handover: "own_daily_pickup", shippingDate: "2026-10-27", comparedTo: "separate", difference: { status: "confirmed", comparedKind: "separate", netCents: 348, grossCents: 415 } };
+  const p = await seite({ compare: () => ({ body: v }) });
+  await p.formular(); await berechneAngebote(p.page);
+  const text = norm(await p.page.locator("#paketvergleich").innerText());
+  assert.match(text, /Einzeln mit Daily Pickup/); assert.match(text, /24,68 €/); assert.match(text, /3,48 € günstiger als einzeln mit Abholung heute\./);
+  const daily = p.page.locator(".vpl-option", { has: p.page.locator("#vpl-vorbereiten-separate-daily") });
+  assert.equal(await daily.count(), 1);
+  assert.doesNotMatch(norm(await daily.innerText()), /Empfohlen|Günstigste/);
+  await p.page.click("#vpl-vorbereiten-separate-daily"); await p.page.click("#vpl-anlegen"); await p.phase("confirm");
+  assert.equal(p.rufe.find((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").body.handover, "own_daily_pickup");
+  await p.ende();
+  // Ohne diese Wahl trägt die Vorbereitung keine Übergabe.
+  const q = await seite({ compare: () => ({ body: v }) });
+  await q.zumPlan();
+  assert.equal("handover" in q.rufe.find((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").body, false);
+  await q.ende();
 });
 
 test("V13 — „Stand aktualisieren“ ohne Verbindung sagt es; danach verschwindet die Meldung mit dem neuen Stand", async () => {

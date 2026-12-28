@@ -26,6 +26,7 @@ import { applyResultFilters, deliveryDeadlineAssessment } from "./offersFilterVi
 import { assignBadges } from "./offerBadges.js";
 import { sameDayOfferView } from "./sameDayCollectionView.mjs";
 import { offerSurchargeHint } from "./residentialPriceInputs.mjs";
+import { withoutHandoverChoice } from "./ownPickupOffer.mjs";
 import { offerCardInsurance } from "./coverInsuranceView.mjs";
 
 const HIER = path.dirname(fileURLToPath(import.meta.url));
@@ -301,4 +302,22 @@ test("TG-L2: der Hinweis nennt Abhol- oder Abgabetag — und die Herkunft der Uh
   // Die Abgabe nennt im Detailbereich ihren eigenen Hinweis (Karte ohne Profil).
   const details = abschnitt(code(KARTE), "function DetailsPanel", "function OfferCardBase");
   assert.match(details, /projectedDeliveryNote\(zustellung\.estimate, \{ dropoff: serviceModus === HANDOVER_DROPOFF \}\)/);
+});
+
+test("19 — eigene UPS-Tagesabholung heute statt Abholung morgen: Die Prognose des anderen Tages gilt nicht, die Laufzeit bleibt", () => {
+  const morgen = { serviceType: "pickup", collectionDate: "2026-12-29", deliveryTime: "1–2 Tage", transitDaysMin: 1, transitDaysMax: 2,
+    deliveryProjection: { kind: "estimated", dateMin: "2026-12-30", dateMax: "2026-12-31", timeUntil: null },
+    ownPickup: { available: true, shippingDate: "2026-12-28", netPrice: 10, vatAmount: 1.9, finalPrice: 11.9, difference: null } };
+  assert.equal(readDeliveryProjection(morgen).dateMin, "2026-12-30", "die Liste zeigt weiter die beauftragte Abholung");
+  for (const wahl of [{ handoverChoice: "own_daily_pickup" }, { handoverMode: "own_daily_pickup", handoverDate: "2026-12-28", ownPickup: undefined }]) {
+    assert.equal(readDeliveryProjection({ ...morgen, ...wahl }), null);
+    assert.equal(deliveryContractOf({ ...morgen, ...wahl }).label === DELIVERY_PROJECTION_TEXT.label, false);
+  }
+  assert.equal(readDeliveryProjection({ ...morgen, handoverChoice: "collection" }).dateMin, "2026-12-30", "zurück zur beauftragten Abholung");
+  // Die Liste bewertet eine Frist ohne die Wahl; die gemerkte Auswahl muss zum selben Ergebnis kommen.
+  const frist = { latestDeliveryDate: "2026-12-29", latestDeliveryTime: "" };
+  const gewaehlt = { ...morgen, handoverChoice: "own_daily_pickup" };
+  assert.equal(deliveryDeadlineAssessment(withoutHandoverChoice(gewaehlt), frist), deliveryDeadlineAssessment(morgen, frist));
+  assert.notEqual(deliveryDeadlineAssessment(gewaehlt, frist), deliveryDeadlineAssessment(morgen, frist), "darum bewerten die Seiten ohne die Wahl");
+  assert.equal(readDeliveryProjection({ ...morgen, collectionDate: "2026-12-28", handoverChoice: "own_daily_pickup" }).dateMin, "2026-12-30", "derselbe Tag");
 });

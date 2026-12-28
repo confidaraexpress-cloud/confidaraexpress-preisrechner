@@ -1,36 +1,42 @@
 // Eigene UPS-Tagesabholung — Texte und Antwortprüfung (Betreiberauftrag 2026-12-27).
 //
 // Der Kunde hat bereits eine fest vereinbarte tägliche UPS-Abholung und gibt ihr das Paket mit. Ob das für dieses
-// Angebot, diese Adresse und heute zulässig ist, sagt allein der Server (`offered`, `available`). Die Seite zeigt ohne
-// `offered` gar nichts und schlägt nie von selbst eine andere Übergabe vor.
+// Angebot, diese Adresse und heute zulässig ist, sagt allein der Server (`offered`, `available`). Eine Einrichtung ist
+// nicht nötig (Betreiberauftrag 2026-12-28): Der Kunde wählt am Angebot und bestätigt genau einmal, zusammen mit der
+// Buchung. Text und Fassung dieser Bestätigung kommen vom Server. Die Seite wechselt nie von selbst die Übergabe.
 //
 // Bewusst ein eigenes Modul: utils/pickupContractView.mjs beschreibt die von uns BEAUFTRAGTE Abholung und nennt keinen
-// Paketdienst.
+// Paketdienst. Die Wahl an der Karte (Wunsch, zweiter Preis) steht in utils/ownPickupOffer.mjs.
 import { isoDayDE } from "./formatters.js";
+import { HANDOVER_CHOICE_TEXT, OWN_DAILY_PICKUP, collectionQuoteOf, readOwnPickupOffer } from "./ownPickupOffer.mjs";
 
-export const OWN_DAILY_PICKUP = "own_daily_pickup";
+export { OWN_DAILY_PICKUP };
 export const OWN_PICKUP_UNAVAILABLE_CODE = "OWN_PICKUP_UNAVAILABLE";
+export const OWN_PICKUP_CHANGED_CODE = "OFFER_CHANGED";   // Name des Servers (lib/ownPickup/selection.js)
+export const OWN_PICKUP_CONFIRMATION_CODE = "OWN_PICKUP_CONFIRMATION_REQUIRED";
 
 const objekt = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const text = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 const tag = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 export const OWN_PICKUP_TEXT = Object.freeze({
-  title: "Übergabe an UPS",
-  collection: "Abholung beauftragen",
+  title: HANDOVER_CHOICE_TEXT.title,
+  collection: HANDOVER_CHOICE_TEXT.collection,
   collectionHint: "Wir beauftragen für diese Sendung eine Abholung. Sie ist im Preis enthalten.",
   own: "Eigene UPS-Tagesabholung",
-  ownHint: "Sie haben an dieser Adresse bereits eine fest vereinbarte tägliche UPS-Abholung und geben das Paket dort mit.",
+  ownChoice: HANDOVER_CHOICE_TEXT.own,
+  ownHint: HANDOVER_CHOICE_TEXT.ownHint,
   notSmart: "Gilt nicht für UPS Smart Pickup.",
-  confirmToday: "An dieser Adresse kommt heute unsere fest vereinbarte UPS-Abholung.",
-  confirmPending: "Der Fahrer war heute noch nicht da. Wir geben das Paket bei dieser Abholung mit.",
   shippingToday: "Versandtag heute",
   noCollection: "Wir beauftragen keine zusätzliche Abholung.",
   notTaken: "Nimmt der Fahrer das Paket heute nicht mit, beauftragen wir nicht von selbst einen Ersatz. Bitte melden Sie sich dann bei uns.",
-  confirmBoth: "Bitte bestätigen Sie beide Angaben.",
-  apply: "Übergabe übernehmen",
-  change: "Doch Abholung beauftragen",
-  pending: "Sie haben die eigene UPS-Tagesabholung gewählt, aber noch nicht übernommen. Bitte übernehmen Sie sie oder wählen Sie „Abholung beauftragen“.",
+  confirmMissing: "Bitte bestätigen Sie die Übergabe an Ihre eigene UPS-Tagesabholung.",
+  confirmed: "Sie haben die Übergabe an Ihre eigene UPS-Tagesabholung für diese Buchung bestätigt.",
+  checking: "Übergabe und Preis werden geprüft …",
+  change: "Reguläre Abholung wählen",
+  retry: "Erneut prüfen",
+  choose: "Bitte wählen Sie zuerst die Übergabe an UPS.",
+  notOffered: "Für dieses Angebot steht Daily Pickup heute nicht zur Verfügung.",
   changeRest: "Für die offenen Sendungen können Sie stattdessen eine Abholung beauftragen. Tag und Preis werden dabei neu geprüft.",
   loadError: "Ob Ihre eigene UPS-Tagesabholung möglich ist, konnte gerade nicht geprüft werden.",
   failed: "Die Übergabe konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
@@ -48,14 +54,30 @@ export function readOwnPickupStatus(body) {
   if (!d || d.offered !== true) return null;
   const a = objekt(d.senderAddress) || {};
   const adresse = [text(a.company), text(a.streetAndNumber), [text(a.postalCode), text(a.city)].filter(Boolean).join(" ") || null].filter(Boolean);
-  const available = d.available === true && tag(d.shippingDate) !== null && adresse.length > 0;
+  const b = objekt(d.confirmation) || {};
+  const confirmation = text(b.version) && text(b.text) ? { version: b.version, text: text(b.text), hint: text(b.hint) || OWN_PICKUP_TEXT.noCollection } : null;
+  const available = d.available === true && tag(d.shippingDate) !== null && adresse.length > 0 && confirmation !== null;
   return {
     // `bound`: Die Wahl steht noch am Angebot, auch wenn sie nicht mehr trägt — dann muss der Kunde sie zurücknehmen können.
     available, selected: available && d.selected === true, bound: d.bound === true || d.selected === true, message: available ? null : text(d.message) || OWN_PICKUP_TEXT.loadError,
-    address: adresse, shippingDate: tag(d.shippingDate),
+    address: adresse, shippingDate: tag(d.shippingDate), confirmation,
+    // Für genau diesen Preisstand hat der Kunde schon bestätigt (Neuladen nach einem abgebrochenen Versuch).
+    confirmed: available && d.selected === true && d.confirmed === true,
     selectableUntil: typeof d.selectableUntil === "string" && /^\d{2}:\d{2}$/.test(d.selectableUntil) ? d.selectableUntil : null,
   };
 }
+
+/** Eine Übergabefläche ohne Antwort des Servers: Der gewünschte Weg steht nicht zur Verfügung, der Kunde wählt neu. */
+export const ownPickupNotAvailable = (message) => ({
+  available: false, selected: false, bound: false, message, address: [], shippingDate: null, confirmation: null, confirmed: false, selectableUntil: null,
+});
+
+/** Wofür die Bestätigung gilt: Angebot, Preisstand, Versandtag und Wortlaut. Ändert sich etwas davon, gilt sie nicht mehr. */
+export function ownPickupConfirmationKey(kennung, revision, status) {
+  return status && status.selected && status.confirmation ? [kennung, revision, status.shippingDate, status.confirmation.version].join("|") : null;
+}
+/** Die Bestätigung für die Buchungsanfrage — nur Fassung und Ja, nie ein Text. */
+export const ownPickupConfirmationPayload = (status) => ({ ownPickupConfirmation: { confirmed: true, version: status.confirmation.version } });
 
 /** Die Übergabezeile einer gebuchten Sendung — `null` für jede andere Übergabe. */
 export function ownPickupShipmentText(s) {
@@ -78,8 +100,20 @@ export function tariffWithHandover(tariff, body, { samePrice = false } = {}) {
   const t = objekt(tariff), d = objekt(body);
   if (!t || !d || typeof d.selected !== "boolean" || !Number.isSafeInteger(d.offerRevision) || d.offerRevision < 0) return null;
   if (d.selected && !tag(d.shippingDate)) return null;
-  const { handoverMode: _modus, handoverDate: _tag, priceInputs, priceComponents, ...rest } = t;   // eslint-disable-line no-unused-vars
-  return { ...rest, ...(samePrice ? { priceInputs, priceComponents } : {}), offerRevision: d.offerRevision, ...(d.selected ? { handoverMode: OWN_DAILY_PICKUP, handoverDate: d.shippingDate } : {}) };
+  const { handoverMode: _modus, handoverDate: _tag, handoverChoice: _wahl, collectionQuote: _regulaer, priceInputs, priceComponents, ...rest } = t;   // eslint-disable-line no-unused-vars
+  // Nennt das Angebot beide Preise, steht sofort der des gewählten Weges da; verbindlich wird er mit der Lieferadresse.
+  const regulaer = collectionQuoteOf(t);
+  const eigen = readOwnPickupOffer(t);
+  const preis = samePrice && priceInputs ? {} : d.selected
+    ? (eigen && eigen.available ? { netPrice: eigen.netPrice, vatAmount: eigen.vatAmount, finalPrice: eigen.finalPrice } : {})
+    : regulaer || {};
+  return { ...rest, ...preis, ...(d.selected && eigen && regulaer ? { collectionQuote: regulaer } : {}), ...(samePrice ? { priceInputs, priceComponents } : {}), offerRevision: d.offerRevision, ...(d.selected ? { handoverMode: OWN_DAILY_PICKUP, handoverDate: d.shippingDate } : {}) };
+}
+
+/** Der Wunsch entfällt, ohne dass der Server etwas geändert hat: wieder die gewöhnliche Abholung mit ihrem Preis. */
+export function tariffWithoutHandoverWish(tariff) {
+  const { handoverChoice: _wahl, collectionQuote: _regulaer, ...rest } = tariff;   // eslint-disable-line no-unused-vars
+  return { ...rest, ...(collectionQuoteOf(tariff) || {}) };
 }
 
 export const ownPickupDeadlineText = (status) => (status.selectableUntil ? `Heute wählbar bis ${status.selectableUntil} Uhr.` : "");

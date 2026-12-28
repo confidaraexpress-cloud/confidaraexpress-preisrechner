@@ -144,7 +144,7 @@ test("Q1 — Modul ohne Provider- und ServiceID-Weiche, Varianten nur aus dem Pr
 test("Q2 — Buchungsseite: der Abschnitt steht bei JEDER Fahrerabholung, nicht nur bei einem Fenster", () => {
   const seite = ohneKommentar(lies("pages/BookingPage.jsx"));
   // Einzige Ausnahme (2026-12-27): die eigene UPS-Tagesabholung — dort beauftragen wir keine Abholung.
-  assert.ok(/\{tariff\.serviceType === "pickup" && !isOwnPickupTariff\(tariff\) && \(\s*<PickupWindowModule/.test(seite), "Renderbedingung verändert");
+  assert.ok(/\{tariff\.serviceType === "pickup" && !isOwnPickupTariff\(tariff\) && !uebergabeWunsch && \(\s*<PickupWindowModule/.test(seite), "Renderbedingung verändert");
   assert.ok(!/tariff\.pickupTimeFrom && tariff\.pickupTimeUntil && \(\s*<PickupWindowModule/.test(seite),
     "der Abschnitt hängt wieder am JUMiNGO-Fenster");
 });

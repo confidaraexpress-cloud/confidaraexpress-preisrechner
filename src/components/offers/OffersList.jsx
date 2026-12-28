@@ -53,6 +53,9 @@ export function OffersList({
   // Gesamtauftrag B: Bestätigungen der Firmenpflicht je Angebot (offerKey → true), die Karte mit fehlender
   // Bestätigung (offerKey) und der stabile Rückruf. Ohne Rückruf (Versandkostenrechner) zeigt die Karte nur den Hinweis.
   businessConfirmations = null, businessConfirmError = null, onBusinessConfirm,
+  // Zwei Übergabewege (2026-12-28): die gewählte Übergabe je Angebot (offerKey → Wahl) und der stabile Rückruf. Die Wahl
+  // ändert weder Reihenfolge noch Filter, Auszeichnung oder Trefferzahl.
+  handoverChoices = null, onHandoverChoice,
   // Individuelle Mehrpaketsendungen (Canonical v2.79): gerechnet wurde mit unterschiedlichen Paketen —
   // ein Satz über der Liste, ein Zusatz im Leerzustand.
   mixedPackages = false,
@@ -171,6 +174,8 @@ export function OffersList({
       businessConfirmed={!!(businessConfirmations && offerKey(t) && businessConfirmations[offerKey(t)])}
       businessConfirmError={!!(businessConfirmError && businessConfirmError === offerKey(t))}
       onBusinessConfirm={onBusinessConfirm}
+      handoverChoice={(handoverChoices && offerKey(t) && handoverChoices[offerKey(t)]) || null}
+      onHandoverChoice={onHandoverChoice}
       selectionStage={selectionStage}
       expired={istAbgelaufen(t)}
       heuteTag={aktualitaet.todayISO}

@@ -599,6 +599,11 @@ export default function AdminReconciliationDetailPage() {
                 ["Geprüft", driftReviewed ? fmtDateTime(drift.reviewedAt) : "Noch nicht geprüft"],
                 ["Geprüft von", drift.reviewedBy != null ? `Admin #${drift.reviewedBy}` : "—"],
               ]} />
+              {drift.ownPickupFindings.length > 0 && (
+                <p className="adm-support-hint mt-8" id="recon-own-pickup">
+                  Daily Pickup: {[...drift.ownPickupFindings, drift.ownPickupHoldText].filter(Boolean).join(" ")}
+                </p>
+              )}
               <div className="adm-recon-drift-actions">
                 <button
                   type="button" id="recon-drift-review" className="btn btn-outline btn-sm"
@@ -615,7 +620,7 @@ export default function AdminReconciliationDetailPage() {
       {dialog && (
         <ConfirmDialog
           title={RECONCILIATION_DIALOGS[dialog].title}
-          text={RECONCILIATION_DIALOGS[dialog].text}
+          text={dialog === "drift" && drift && drift.ownPickupHoldText ? RECONCILIATION_DIALOGS.drift.textHold : RECONCILIATION_DIALOGS[dialog].text}
           subline={`${attemptLabel(a)} · ${providerLabel(a.provider)}${a.shipmentId != null ? ` · Sendung #${a.shipmentId}` : ""}`}
           note="Die Entscheidung wird im Protokoll festgehalten."
           confirmLabel={RECONCILIATION_DIALOGS[dialog].confirm}

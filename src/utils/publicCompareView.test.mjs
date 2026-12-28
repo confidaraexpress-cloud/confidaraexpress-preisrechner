@@ -39,7 +39,7 @@ test("2 — ohne Gegenstück, ohne Preis oder in fremder Form erscheint nichts",
 
 test("3 — die Wörter versprechen nichts und nennen keine Einkaufsquelle", () => {
   const alles = `${Object.values(PUBLIC_COMPARE_TEXT).join(" ")} ${lies("public-calculator", "PublicCompare.jsx")}`;
-  assert.doesNotMatch(alles, /garantier|günstigst|Bestpreis|Ersparnis|sparen Sie|jumingo|transglobal|Tagesabholung/i);
+  assert.doesNotMatch(alles, /garantier|günstigst|Bestpreis|Ersparnis|sparen Sie|jumingo|transglobal/i);
 });
 
 test("4 — genau eine Nachfrage je Berechnung, ohne Cookies, abgebrochen beim Verlassen, ohne Speicher", () => {
@@ -62,4 +62,20 @@ test("5 — „einzeln“ reist als Absicht: nichts wird ausgewählt, der Preis 
   assert.match(calculatorIntentNotice({ resolution: r, comparison: "idle" }), /liegt kein Vergleich vor\. Ausgewählt ist noch nichts\.$/);
   assert.doesNotMatch(calculatorIntentNotice({ resolution: r, selected: { offerId: "x" } }), /noch nichts/);
   assert.equal("shipAs" in normalizeCalculatorIntent({ source: "public_calculator", productKey: PK, label: "x", shipAs: "alles" }), false);
+});
+
+test("6 — „einzeln mit Daily Pickup“ ist eine eigene Möglichkeit mit eigenem Preis, Vergleich und Token", () => {
+  const eigen = (extra) => readPublicComparison(antwort({ separateOwnPickup: { ...weg(2, 24.1, "from"), shippingDate: "2026-12-28", difference: { netPrice: 4.06, lower: "ownPickup", comparedTo: "separate" },
+    handoffToken: `h1.${"b".repeat(40)}`, ...extra } }))[0].separateOwnPickup;
+  assert.deepEqual([klar(eigen().price), eigen().count, eigen().handover], ["ab 24,10 €", "2 Sendungen", "Übergabe heute, Mo., 28.12."]);
+  assert.equal(klar(eigen().difference), "4,06 € netto günstiger als einzeln mit Abholung.");
+  assert.equal(klar(eigen({ difference: { netPrice: 1, lower: "comparedTo", comparedTo: "joint" } }).difference), "1,00 € netto teurer als gemeinsam mit Abholung.");
+  assert.equal(eigen({ difference: { netPrice: 0, lower: "equal", comparedTo: "separate" } }).difference, "Gleicher Preis wie einzeln mit Abholung.");
+  assert.equal(eigen({ difference: null }).difference, null, "nichts Vergleichbares am selben Tag");
+  assert.equal(eigen({ netPrice: null }), null);
+  assert.equal(eigen({ shippingDate: null }), null);
+  assert.equal(readPublicComparison(antwort())[0].separateOwnPickup, null, "ein älterer Server ohne diesen Weg: Der Vergleich bleibt");
+  const { calculatorIntent } = publicQuoteToShipmentTransfer({ input: { from_country: "DE", to_country: "DE" }, label: "UPS · Standard",
+    selection: { productKey: PK, priceStatus: "from", netPrice: 24.1, vatAmount: 4.58, finalPrice: 28.68, currency: "EUR", shipAs: "separate", handover: "own_daily_pickup" } });
+  assert.deepEqual([calculatorIntent.shipAs, calculatorIntent.handover], ["separate", "own_daily_pickup"]);
 });

@@ -25,6 +25,8 @@ export function PublicCompare({ token }) {
   if (stand.status === "none") return null;
   const v = stand.paar;
   const ziel = v ? handoffUrl(v.handoffToken) : null;
+  const eigen = v ? v.separateOwnPickup : null;
+  const zielEigen = eigen ? handoffUrl(eigen.handoffToken) : null;
   // Eine bleibende Hülle: Beim Wechsel von „wird verglichen“ zum Ergebnis behält der Bereich seine Oberkante.
   return (
     <div>
@@ -46,9 +48,21 @@ export function PublicCompare({ token }) {
             ))}
           </ul>
           <p className="pc-compare-unterschied" id="pc-compare-difference">{v.difference}</p>
+          {eigen && (
+            <div className="pc-compare-weg pc-compare-weg--eigen" id="pc-compare-separateOwnPickup">
+              <h4 className="pc-compare-name">{T.separateOwnPickup}</h4>
+              <p className="pc-compare-anzahl">{eigen.count}, {eigen.handover}</p>
+              <p className="pc-compare-preis"><span className="pc-compare-betrag">{eigen.price}</span> netto</p>
+              {eigen.difference && <p className="pc-compare-termin" id="pc-compare-own-difference">{eigen.difference}</p>}
+              <p className="pc-compare-termin">{T.ownPickupHint}</p>
+            </div>
+          )}
           <p className="pc-compare-umfang">{T.scope}</p>
-          {ziel && (
-            <button type="button" className="pc-button pc-button--secondary" id="pc-compare-weiter" onClick={() => window.location.assign(ziel)}>{T.action}</button>
+          {(ziel || zielEigen) && (
+            <div className="pc-compare-aktionen">
+              {ziel && <button type="button" className="pc-button pc-button--secondary" id="pc-compare-weiter" onClick={() => window.location.assign(ziel)}>{T.action}</button>}
+              {zielEigen && <button type="button" className="pc-button pc-button--secondary" id="pc-compare-weiter-daily" onClick={() => window.location.assign(zielEigen)}>{T.ownPickupAction}</button>}
+            </div>
           )}
         </section>
       )}

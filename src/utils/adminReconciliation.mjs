@@ -1,4 +1,5 @@
 import { statusFallback } from "./statusFallback.mjs";
+import { ownPickupFindingTexts, ownPickupHoldText } from "./adminOwnPickupView.mjs";
 // ── Buchungsklärung (Admin) — reine Logik für Liste und Detail ───────────────
 //
 // Ein Buchungsversuch ist „ungeklärt", wenn nicht feststeht, ob beim Anbieter
@@ -146,6 +147,9 @@ export function normalizeReconciliationAttempt(raw) {
   const d = raw.invoiceDrift && typeof raw.invoiceDrift === "object" ? raw.invoiceDrift : null;
   const drift = d && text(d.kind) ? {
     kind: d.kind,
+    // Eigene UPS-Tagesabholung: der Befund in Worten; `ownPickupHoldText` nur, solange er Daily Pickup anhält.
+    ownPickupFindings: ownPickupFindingTexts(d.ownPickupFinding),
+    ownPickupHoldText: d.ownPickupHold === true ? ownPickupHoldText(d.ownPickupFinding) : null,
     expectedNet: zahl(d.expectedNet),
     actualNet: zahl(d.actualNet),
     deltaNet: zahl(d.deltaNet),
@@ -341,6 +345,7 @@ export const RECONCILIATION_DIALOGS = Object.freeze({
     title: "Rechnungsabweichung als geprüft markieren?",
     text: "Die Abweichung wird als geprüft vermerkt. Die ursprünglichen Beträge und Zeitpunkte bleiben unverändert erhalten.",
     confirm: "Als geprüft markieren",
+    textHold: "Die Abweichung wird als geprüft vermerkt. Dieser Befund hält Daily Pickup an. Mit der Prüfung kann der Weg sofort wieder wählbar sein, auch wenn bei einem anderen Kunden noch ein abweichender Betrag offen ist. Bestätigen Sie erst, wenn der Fall mit dem Anbieter geklärt ist. Die ursprünglichen Beträge und Zeitpunkte bleiben erhalten.",
   }),
 });
 

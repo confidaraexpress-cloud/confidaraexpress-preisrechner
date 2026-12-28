@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createShipmentPlan } from "../../api/shipmentPlansApi";
 import {
-  OPTION_TITLE, COMPARE_REASON_TEXT, PLAN_FEHLER, compositionText, coverageText, differenceText, handoverText, lastDeliveryText, timeLimitText,
-  needsParcelValues, parcelRows, parcelsText, parseGoodsValue, planErrorText, priceCaveatText, sameDayText, splitComparisons, totalsText,
+  COMPARE_REASON_TEXT, PLAN_FEHLER, compositionText, coverageText, differenceText, handoverText, lastDeliveryText, timeLimitText,
+  needsParcelValues, optionTitle, ownPickupDifferenceText, parcelRows, parcelsText, parseGoodsValue, planErrorText, priceCaveatText, sameDayText, splitComparisons, totalsText,
 } from "../../utils/shipmentPlanView.mjs";
+import { HANDOVER_CHOICE_TEXT } from "../../utils/ownPickupOffer.mjs";
 
 // Gemeinsam oder einzeln versenden — die Gegenüberstellung über der Tarifliste (Betreiberauftrag 2026-12-27).
 //
@@ -15,11 +16,14 @@ function Variante({ option, empfohlen, vatMode, aktion }) {
   const { primary, secondary } = totalsText(option.totals, vatMode);
   const vorbehalt = priceCaveatText(option);
   const zuschlag = sameDayText(option);
+  // Mit Daily Pickup übergibt der Kunde jede Sendung selbst; der Unterschied gilt nur für diesen Weg und steht deshalb hier.
+  const eigene = !!option.handover;
+  const unterschied = eigene ? ownPickupDifferenceText(option, vatMode) : "";
   return (
-    <li className={`vpl-option${empfohlen ? " vpl-option--empfohlen" : ""}`} data-option={option.kind}>
+    <li className={`vpl-option${empfohlen ? " vpl-option--empfohlen" : ""}`} data-option={eigene ? "separate-daily" : option.kind}>
       <div className="vpl-option-kopf">
-        <h4 className="vpl-option-titel">{OPTION_TITLE[option.kind]}</h4>
-        {empfohlen && <span className="badge badge-blue">Niedrigerer Preis</span>}
+        <h4 className="vpl-option-titel">{optionTitle(option)}</h4>
+        {empfohlen && <span className="badge badge-blue">Günstiger als gemeinsam</span>}
       </div>
       <p className="vpl-option-zusammensetzung">{compositionText(option)}</p>
       <p className="vpl-preis">
@@ -28,6 +32,8 @@ function Variante({ option, empfohlen, vatMode, aktion }) {
         <span className="vpl-preis-zweit">{secondary.amount} {secondary.suffix}</span>
       </p>
       <p className="vpl-option-termin">{lastDeliveryText(option.lastDeliveryDateMax, option.shipments)}</p>
+      {unterschied && <p className="vpl-option-hinweis">{unterschied}</p>}
+      {eigene && <p className="vpl-option-hinweis">{HANDOVER_CHOICE_TEXT.ownHint}</p>}
       {zuschlag && <p className="vpl-option-hinweis">{zuschlag}</p>}
       {vorbehalt && <p className="vpl-option-hinweis">{vorbehalt}</p>}
       {aktion && <div className="vpl-option-aktion">{aktion}</div>}
@@ -35,9 +41,11 @@ function Variante({ option, empfohlen, vatMode, aktion }) {
   );
 }
 
-const varianten = (v) => [v.joint, v.separate, v.grouped].filter(Boolean);
-// „Niedrigerer Preis“ steht nur an einer Aufteilung, die der Server empfiehlt und deren Unterschied er beziffert.
-const istEmpfohlen = (v, o) => v.recommended === o.kind && o.kind !== "joint" && !!v.difference && v.difference.status !== "unknown";
+const varianten = (v) => [v.joint, v.separate, v.separateOwnPickup, v.grouped].filter(Boolean);
+const schluesselVon = (o) => `${o.optionKey}|${o.handover || ""}`;
+// „Günstiger als gemeinsam“ steht nur an einer Aufteilung, die der Server empfiehlt und deren Unterschied er beziffert. Das
+// Schild nennt die Vergleichsseite: Daneben kann „Einzeln mit Daily Pickup“ stehen und noch weniger kosten.
+const istEmpfohlen = (v, o) => !o.handover && v.recommended === o.kind && o.kind !== "joint" && !!v.difference && v.difference.status !== "unknown";
 
 /* Eine bleibende Hülle über alle Zustände: Wächst die Fläche von „wird verglichen“ zum Ergebnis, bleibt ihre Oberkante
    stehen, statt dass der Browser die Liste darunter festhält und den Vergleich aus dem Bild schiebt. */
@@ -74,27 +82,28 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
   const uhrzeitHinweis = timeLimitText(comparison.deliverBy, latestTime);
   // Der Server sagt mit `guided`, ob sich eine Aufteilung vorbereiten lässt; gemeinsam gebucht wird über die Liste darunter.
   const aktion = (vergleich, option) => (option.guided && option.kind !== "joint" ? (
-    <button type="button" className="btn btn-outline" id={`vpl-vorbereiten-${option.kind}`}
-      aria-expanded={vorbereitung?.optionKey === option.optionKey}
-      onClick={() => setVorbereitung({ optionKey: option.optionKey, vergleich, option })}>
-      {option.kind === "separate" ? "Einzeln versenden vorbereiten" : "Gruppen vorbereiten"}
+    <button type="button" className="btn btn-outline" id={`vpl-vorbereiten-${option.kind}${option.handover ? "-daily" : ""}`}
+      aria-expanded={vorbereitung?.schluessel === schluesselVon(option)}
+      onClick={() => setVorbereitung({ schluessel: schluesselVon(option), vergleich, option })}>
+      {option.handover ? "Mit Daily Pickup vorbereiten" : option.kind === "separate" ? "Einzeln versenden vorbereiten" : "Gruppen vorbereiten"}
     </button>
   ) : onContinue && booking.enabled && booking.needsDetails && option.kind === "separate" ? (
     // Im Rechner stehen nur Orte: Der Wunsch reist mit den Eingaben weiter, Preise werden dort neu berechnet.
-    <button type="button" className="btn btn-outline" id="vpl-weiter-separate" onClick={() => onContinue(vergleich.serviceLabel)}>
-      Einzeln versenden vormerken
+    <button type="button" className="btn btn-outline" id={`vpl-weiter-separate${option.handover ? "-daily" : ""}`}
+      onClick={() => onContinue(vergleich.serviceLabel, option.handover || null)}>
+      {option.handover ? "Mit Daily Pickup vormerken" : "Einzeln versenden vormerken"}
     </button>
   ) : null);
   const liste = (v) => (
     <ul className={`vpl-optionen vpl-optionen--${varianten(v).length}`}>
       {varianten(v).map((o) => (
-        <Variante key={o.kind} option={o} empfohlen={istEmpfohlen(v, o)} vatMode={vatMode} aktion={aktion(v, o)} />
+        <Variante key={schluesselVon(o)} option={o} empfohlen={istEmpfohlen(v, o)} vatMode={vatMode} aktion={aktion(v, o)} />
       ))}
     </ul>
   );
   const passt = (v) => vorbereitung && vorbereitung.vergleich.key === v.key;
   const formular = (v) => (passt(v) ? (
-    <Vorbereitung key={vorbereitung.optionKey} comparison={comparison} option={vorbereitung.option} vergleich={v}
+    <Vorbereitung key={vorbereitung.schluessel} comparison={comparison} option={vorbereitung.option} vergleich={v}
       onAbbrechen={() => setVorbereitung(null)} onPlanCreated={onPlanCreated} onOpenPlan={onOpenPlan} />
   ) : null);
 
@@ -122,7 +131,10 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
         <div className="vpl-mehr-inhalt">
           <p>{coverageText(comparison.coverage)}</p>
           {main.fulfillmentMode === "pickup" && (
-            <p>Für jede Sendung wird ein eigener Abholauftrag erteilt. Wie oft ein Fahrer kommt, bestimmt der Paketdienst.</p>
+            <p>
+              Für jede Sendung mit regulärer Abholung wird ein eigener Abholauftrag erteilt. Wie oft ein Fahrer kommt, bestimmt der Paketdienst.
+              {main.separateOwnPickup && " Mit Daily Pickup beauftragen wir keine Abholung."}
+            </p>
           )}
           {more.map((v) => (
             <div key={v.key} className="vpl-weiterer">
@@ -181,6 +193,7 @@ function Vorbereitung({ comparison, option, vergleich, onAbbrechen, onPlanCreate
         ...(comparison.deliverBy ? { deliverBy: comparison.deliverBy } : {}),
         ...(privat === null ? {} : { deliveryIsResidential: privat }),
         ...(parcelValues.length > 0 ? { parcelValues } : {}),
+        ...(option.handover ? { handover: option.handover } : {}),
       });
       let d = null;
       try { d = await r.json(); } catch { d = null; }
@@ -199,7 +212,7 @@ function Vorbereitung({ comparison, option, vergleich, onAbbrechen, onPlanCreate
   return (
     <form className="vpl-vorbereitung" onSubmit={absenden} noValidate aria-labelledby={`${basis}-titel`}>
       <h4 className="vpl-vorbereitung-titel" id={`${basis}-titel`} tabIndex={-1} ref={kopf}>
-        {OPTION_TITLE[option.kind]} mit {vergleich.serviceLabel}
+        {option.handover ? `${vergleich.serviceLabel}: einzeln mit Daily Pickup` : `${optionTitle(option)} mit ${vergleich.serviceLabel}`}
       </h4>
       <p className="vpl-option-hinweis">Wir prüfen jede Sendung einzeln und zeigen Ihnen danach den Gesamtpreis. Bestellt wird dabei noch nichts.</p>
       {fragtAdressart && (

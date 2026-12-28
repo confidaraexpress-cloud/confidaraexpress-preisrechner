@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   COMPARE_REASON_TEXT, compositionText, confirmButtonText, coverageText, differenceText, handoverText, lastDeliveryText, needsParcelValues,
   parcelRows, parseGoodsValue, planErrorText, planHeadline, planPhase, priceCaveatText, readShipmentComparison, readShipmentPlan,
-  readShipmentPlanList, rejectionText, sameDayText, timeLimitText, totalsText,
+  optionTitle, ownPickupDifferenceText, readShipmentPlanList, rejectionText, sameDayText, timeLimitText, totalsText,
 } from "./shipmentPlanView.mjs";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,6 +53,22 @@ test("1 — der Vergleich übernimmt jede Zahl vom Server unverändert", () => {
   assert.equal(klar(primary.amount), "28,16 €");
   assert.equal(klar(secondary.amount), "33,52 €");
   assert.equal(klar(totalsText(v.comparisons[0].separate.totals, "gross").primary.amount), "33,52 €");
+});
+
+test("1b — „einzeln mit Daily Pickup“: eigene Möglichkeit, nie empfohlen; unlesbar heißt nur, dass sie fehlt", () => {
+  const mit = (eigen) => { const v = structuredClone(vergleich()); v.comparisons[0].separateOwnPickup = eigen; return readShipmentComparison(v).comparisons[0]; };
+  const roh = { ...option("separate", 2, betrag(2410, 458)), handover: "own_daily_pickup", shippingDate: "2026-12-28", comparedTo: "separate",
+    difference: { status: "confirmed", comparedKind: "separate", netCents: 406, grossCents: 483 } };
+  const e = mit(roh).separateOwnPickup;
+  assert.deepEqual([optionTitle(e), e.totals.netCents, e.optionKey], ["Einzeln mit Daily Pickup", 2410, "separate-1"]);
+  assert.equal(klar(ownPickupDifferenceText(e, "net")), "4,06 € günstiger als einzeln mit Abholung heute.");
+  assert.equal(klar(ownPickupDifferenceText({ ...e, difference: { ...e.difference, netCents: -100, grossCents: -119 }, comparedTo: "joint" }, "gross")), "1,19 € teurer als gemeinsam mit Abholung heute.");
+  assert.equal(ownPickupDifferenceText({ ...e, difference: { ...e.difference, netCents: 0, grossCents: 0 } }, "net"), "Gleicher Preis wie einzeln mit Abholung heute.");
+  assert.equal(ownPickupDifferenceText({ ...e, difference: { ...e.difference, status: "unknown", netCents: null, grossCents: null } }, "net"), "");
+  for (const kaputt of [null, { ...roh, handover: "smart" }, { ...roh, shippingDate: null }, { ...roh, kind: "joint" }]) {
+    const c = mit(kaputt);
+    assert.deepEqual([c.separateOwnPickup, c.separate.totals.netCents], [null, 2816]);
+  }
 });
 
 test("2 — jede unbekannte oder widersprüchliche Form ergibt keinen Vergleich", () => {
@@ -164,7 +180,7 @@ test("8 — Fehlertexte: der Vertragstext des Servers, nie ein Rohfehler", () =>
 
 test("9 — keine Preisrechnung im Browser, keine Einkaufsquelle, keine Zusage zu Fahrerbesuchen", () => {
   const dateien = [["utils", "shipmentPlanView.mjs"], ["utils", "ownPickupView.mjs"], ["components", "plans", "ShipmentCompareCard.jsx"], ["components", "plans", "OpenPlansNotice.jsx"],
-    ["components", "booking", "OwnPickupPanel.jsx"], ["pages", "ShipmentPlanPage.jsx"], ["api", "shipmentPlansApi.js"], ["api", "ownPickupApi.js"]].map((p) => lies(...p));
+    ["components", "booking", "OwnPickupPanel.jsx"], ["components", "booking", "OwnPickupConfirmation.jsx"], ["pages", "ShipmentPlanPage.jsx"], ["api", "shipmentPlansApi.js"], ["api", "ownPickupApi.js"]].map((p) => lies(...p));
   for (const q of dateien) {
     assert.doesNotMatch(q, /jumingo|transglobal/i);
     assert.doesNotMatch(q, /(netCents|vatCents|grossCents)\s*[+*]|[+*]\s*\w+\.(netCents|vatCents|grossCents)/, "Beträge werden nicht addiert oder vervielfacht");

@@ -91,6 +91,12 @@ test("Normalisierung: Zahlen als Zahlen, Wahrheitswerte strikt, der Aufschlagssa
     kind: "provider_charged_more", expectedNet: "20.00", actualNet: "22.52", deltaNet: "2.52",
     detectedAt: "2026-09-12T10:01:00Z", alertedAt: null, reviewedAt: null, reviewedBy: null } }));
   assert.equal(mitDrift.invoiceDrift.deltaNet, 2.52);
+  assert.deepEqual([mitDrift.invoiceDrift.ownPickupFindings, mitDrift.invoiceDrift.ownPickupHoldText], [[], null], "ein älterer Server nennt nichts dazu");
+  const uebergabe = normalizeReconciliationAttempt(ROH({ invoiceDrift: { kind: "unknown", ownPickupFinding: ["collection_booked", "neu"], ownPickupHold: true } })).invoiceDrift;
+  assert.deepEqual(uebergabe.ownPickupFindings, ["Der Anbieter hat trotz eigener Tagesabholung eine Abholung gebucht."]);
+  assert.match(uebergabe.ownPickupHoldText, /^Daily Pickup ist für alle Kunden angehalten/);
+  const betrag = normalizeReconciliationAttempt(ROH({ invoiceDrift: { kind: "provider_charged_more", ownPickupFinding: ["fee_deviation"], ownPickupHold: true } })).invoiceDrift;
+  assert.match(betrag.ownPickupHoldText, /^Daily Pickup ist für diesen Kunden angehalten.*Sind zwei Kunden betroffen, gilt das für alle\.$/);
   assert.equal(normalizeReconciliationAttempt(ROH({ invoiceDrift: { kind: null } })).invoiceDrift, null);
   assert.deepEqual(selectReconciliationRows({ items: [ROH(), { foo: 1 }] }).map((r) => r.id), [77]);
   assert.deepEqual(selectReconciliationRows(null), []);
@@ -240,6 +246,7 @@ test("Dialoge sagen ausdrücklich: kein Anbieterkontakt, keine Stornierung", () 
   assert.match(RECONCILIATION_DIALOGS.booked.text, /kein Anbieter kontaktiert/);
   assert.match(RECONCILIATION_DIALOGS.notBooked.text, /nichts storniert und kein Anbieter kontaktiert/);
   assert.match(RECONCILIATION_DIALOGS.drift.text, /unverändert erhalten/);
+  assert.match(RECONCILIATION_DIALOGS.drift.textHold, /hält Daily Pickup an\. Mit der Prüfung kann der Weg sofort wieder wählbar sein/);
 });
 
 test("Leerzustand unterscheidet Filter und Gesamtbestand", () => {

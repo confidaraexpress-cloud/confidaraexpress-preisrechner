@@ -563,7 +563,7 @@
 }
 .booking-printer-note span { font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-primary); }
 .booking-agb-label { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; margin-bottom: 20px; }
-.booking-agb-checkbox { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--ce-color-brand); flex-shrink: 0; }
+.booking-agb-checkbox, .own-pickup-haken { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--ce-color-brand); flex-shrink: 0; }
 .booking-agb-text { font-size: var(--ce-text-body-s-size); color: var(--ce-color-text-secondary); line-height: 1.6; }
 .booking-agb-link { color: var(--ce-color-brand-ink); font-weight: 600; }
 /* Fehlermeldung der Ausschlussgüter-Bestätigung direkt unter der Checkbox. */

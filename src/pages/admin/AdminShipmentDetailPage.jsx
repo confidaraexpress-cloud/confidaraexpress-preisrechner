@@ -40,6 +40,7 @@ import {
   documentsSummary, labelDownloadHint, reconciliationNotices, selectOperations,
   orderConfirmationMailAction, orderConfirmationMailOutcome, orderConfirmationMailError, ORDER_CONFIRMATION_MAIL_TEXT,
 } from "../../utils/adminShipmentOperations.mjs";
+import { declarationText } from "../../utils/adminOwnPickupView.mjs";
 import { attemptLabel } from "../../utils/adminReconciliation.mjs";
 // Block C: der beim Buchen gebundene Abgabe-Paketshop — nur aus dem Serverfeld `dropoff_location`.
 import { boundDropoffLocationLine, DROPOFF_LOCATION_LABEL } from "../../utils/dropoffParcelShop.mjs";
@@ -411,6 +412,7 @@ export default function AdminShipmentDetailPage() {
           ["Leistung (Anbieter)", ops.providerServiceId ? <span className="adm-mono">{ops.providerServiceId}</span> : "—"],
           ["Gebucht am", fmtDateTime(ops.bookedAt)],
           ...(ops.ownPickup ? [["Übergabe", "Eigene UPS-Tagesabholung des Kunden. Kein Abholauftrag."]] : []),
+          ...(ops.ownPickup && ops.ownPickupDeclaration ? [["Bestätigung der Übergabe", declarationText(ops.ownPickupDeclaration)]] : []),
           ["Trackingreferenzen", ops.trackingReferences.length > 0
             ? <span className="adm-mask">{ops.trackingReferences.map((t) => maskTail(t) || t).join(" · ")}</span>
             : "—"],

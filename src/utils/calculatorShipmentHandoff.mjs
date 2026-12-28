@@ -36,7 +36,13 @@
    Tarifwahl. Ihre Identität ist der `productKey` — derselbe Schlüssel, den der Server auch in die
    Kundenantwort schreibt (aus Quelle, Produkt und Übergabeart, laufübergreifend stabil). Die
    Absicht trägt zusätzlich den öffentlichen Preis samt Status, NUR zum sichtbaren Vergleich: nach
-   der Neuberechnung steht der Kundenpreis daneben, nie still an seiner Stelle. */
+   der Neuberechnung steht der Kundenpreis daneben, nie still an seiner Stelle.
+
+   ── Zwei Übergabewege an einem Tarif (2026-12-28) ───────────────────────────────────
+   Wer im Preisrechner die eigene UPS-Tagesabholung wählt, nimmt sie als Wunsch mit (`handover`). Ein solches Angebot
+   reist auch aus dem Kundenrechner mit seinem `productKey`, sonst ginge die Wahl bei jeder Neuberechnung verloren.
+   Bietet die neue Liste den Weg nicht mehr an, wird nichts markiert und der Grund genannt — nie still die gewöhnliche
+   Abholung. */
 
 import { createEmptyShipmentForm } from "./newShipmentForm.mjs";
 // Individuelle Mehrpaketsendungen (Canonical v2.79): weitere Zeilen reisen mit.
@@ -44,6 +50,7 @@ import { normalizeExtraPackageLines, formPatchFromServerPackageLines, EXTRA_PACK
 import { offerSelectable, sameOffer } from "./offerIdentity.mjs";
 // Dieselben Wertelisten wie Formularentwurf und Vorgang — keine zweite Aufzählung.
 import { FORM_SERVICE_FILTERS, FORM_SHIPPING_MODES } from "./formDraftsView.mjs";
+import { OWN_DAILY_PICKUP, readOwnPickupOffer, showsOwnPickup } from "./ownPickupOffer.mjs";
 
 export const CALCULATOR_INTENT_SOURCE = "calculator";
 export const PUBLIC_CALCULATOR_INTENT_SOURCE = "public_calculator";
@@ -71,6 +78,10 @@ function oeffentlicherPreis(raw) {
   });
 }
 
+// Nur der eine Wert zählt; alles andere ist die gewöhnliche Übergabe und reist nicht mit.
+const wunsch = (raw) => (raw.handover === OWN_DAILY_PICKUP ? { handover: OWN_DAILY_PICKUP } : {});
+const schluessel = (v) => (typeof v === "string" && PRODUCT_KEY_RE.test(v) ? v : null);
+
 /**
  * Die Absicht in geprüfter Form — oder `null`. Ohne Anzeigename oder ohne jede
  * Identität ist sie wertlos und wird verworfen. Eine Absicht aus dem öffentlichen
@@ -84,7 +95,7 @@ export function normalizeCalculatorIntent(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   if (!QUELLEN.includes(raw.source)) return null;
   if (raw.source === PUBLIC_CALCULATOR_INTENT_SOURCE) {
-    const productKey = typeof raw.productKey === "string" && PRODUCT_KEY_RE.test(raw.productKey) ? raw.productKey : null;
+    const productKey = schluessel(raw.productKey);
     const label = typeof raw.label === "string" ? raw.label.trim().slice(0, 160) : "";
     if (label === "" || productKey === null) return null;
     return Object.freeze({
@@ -92,12 +103,13 @@ export function normalizeCalculatorIntent(raw) {
       publicPrice: oeffentlicherPreis(raw.publicPrice),
       // Paketvergleich (2026-12-27): „einzeln versenden“ ist eine Absicht für den Vergleich, kein Angebot der Liste.
       ...(raw.shipAs === "separate" ? { shipAs: "separate" } : {}),
+      ...wunsch(raw),
     });
   }
   // Paketvergleich im Kundenrechner: Die Absicht „einzeln versenden“ hat kein Angebot, nur den Namen der Leistung.
   if (raw.shipAs === "separate") {
     const name = typeof raw.label === "string" ? raw.label.trim().slice(0, 160) : "";
-    return name === "" ? null : Object.freeze({ source: CALCULATOR_INTENT_SOURCE, offerId: null, tariffId: null, label: name, shipAs: "separate" });
+    return name === "" ? null : Object.freeze({ source: CALCULATOR_INTENT_SOURCE, offerId: null, tariffId: null, label: name, shipAs: "separate", ...wunsch(raw) });
   }
   const offerId = typeof raw.offerId === "string" && raw.offerId.trim() !== "" && raw.offerId.trim().length <= 64
     ? raw.offerId.trim() : null;
@@ -107,7 +119,8 @@ export function normalizeCalculatorIntent(raw) {
       ? raw.tariffId.trim() : null;
   const label = typeof raw.label === "string" ? raw.label.trim().slice(0, 160) : "";
   if (label === "" || (offerId === null && tariffId === null)) return null;
-  return Object.freeze({ source: CALCULATOR_INTENT_SOURCE, offerId, tariffId, label });
+  const productKey = schluessel(raw.productKey);
+  return Object.freeze({ source: CALCULATOR_INTENT_SOURCE, offerId, tariffId, label, ...(productKey ? { productKey, ...wunsch(raw) } : {}) });
 }
 
 /**
@@ -123,8 +136,9 @@ export function normalizeCalculatorIntent(raw) {
  * @param {object} arg.tariff      das gewählte Angebot (nur Identität wird gelesen)
  * @param {string} arg.label       Anzeigename „Carrier · Service" aus den bestehenden Anzeigehelfern
  * @param {"separate"} [arg.shipAs] Paketvergleich: „einzeln versenden“ statt eines Angebots
+ * @param {"own_daily_pickup"} [arg.handover] nur zu `shipAs`: jede Sendung der eigenen UPS-Tagesabholung mitgeben
  */
-export function calculatorSelectionToShipmentTransfer({ calculator, tariff, label, shipAs } = {}) {
+export function calculatorSelectionToShipmentTransfer({ calculator, tariff, label, shipAs, handover } = {}) {
   const c = calculator && typeof calculator === "object" ? calculator : {};
   const f = c.form && typeof c.form === "object" ? c.form : {};
   const form = createEmptyShipmentForm();
@@ -167,6 +181,9 @@ export function calculatorSelectionToShipmentTransfer({ calculator, tariff, labe
       tariffId: t.id ?? null,
       label,
       shipAs,
+      // Nur ein Angebot mit zwei Übergabewegen reist mit seinem dauerhaften Schlüssel (siehe Kopf).
+      productKey: readOwnPickupOffer(t) ? t.productKey : null,
+      handover: shipAs ? handover : (showsOwnPickup(t) ? OWN_DAILY_PICKUP : null),
     }),
   };
 }
@@ -206,6 +223,7 @@ export function publicQuoteToShipmentTransfer({ input, selection, label } = {}) 
       label,
       publicPrice: auswahl,
       shipAs: auswahl.shipAs,
+      handover: auswahl.handover,
     }),
   };
 }
@@ -217,29 +235,38 @@ export function publicQuoteToShipmentTransfer({ input, selection, label } = {}) 
  * oder dieselbe Tarif-ID, verglichen über `sameOffer`). Alles andere ist `unmatched` — es wird
  * kein ähnliches Angebot gewählt.
  *
- * @returns {{outcome: "matched"|"unmatched", offer: object|null, label: string}|null}
+ * Mit dem Wunsch „eigene UPS-Tagesabholung“ nur, wenn das neue Angebot diesen Weg heute wirklich trägt; sonst
+ * `handover_unavailable` ohne Angebot — die gewöhnliche Abholung wählt der Kunde selbst.
+ *
+ * @returns {{outcome: "matched"|"unmatched"|"separate"|"handover_unavailable", offer: object|null, label: string}|null}
  */
 export function resolveCalculatorIntent(tariffs, intent) {
   const absicht = normalizeCalculatorIntent(intent);
   if (!absicht) return null;
   if (absicht.shipAs === "separate") {
-    return Object.freeze({ outcome: "separate", offer: null, label: absicht.label, source: absicht.source, publicPrice: null });
+    return Object.freeze({ outcome: "separate", offer: null, label: absicht.label, source: absicht.source, publicPrice: null, ...wunsch(absicht) });
   }
   const liste = Array.isArray(tariffs) ? tariffs : [];
+  // Das eine Angebot mit seinem Wunsch: Trägt es den Weg nicht (mehr), wird es nicht gewählt.
+  const mitWunsch = (angebot, rest) => {
+    if (!angebot) return Object.freeze({ outcome: "unmatched", offer: null, ...rest });
+    if (absicht.handover === OWN_DAILY_PICKUP && !((readOwnPickupOffer(angebot) || {}).available === true)) {
+      return Object.freeze({ outcome: "handover_unavailable", offer: null, ...rest });
+    }
+    return Object.freeze({ outcome: "matched", offer: angebot, ...rest, ...wunsch(absicht) });
+  };
   if (absicht.source === PUBLIC_CALCULATOR_INTENT_SOURCE) {
     // Derselbe productKey in der Kundenantwort — genau ein auswählbarer Treffer oder keiner.
     const gleich = liste.filter((t) => t && typeof t === "object" && t.productKey === absicht.productKey);
     const angebot = gleich.length === 1 && offerSelectable(gleich[0]) ? gleich[0] : null;
-    return Object.freeze({
-      outcome: angebot ? "matched" : "unmatched", offer: angebot, label: absicht.label,
-      source: PUBLIC_CALCULATOR_INTENT_SOURCE, publicPrice: absicht.publicPrice,
-    });
+    return mitWunsch(angebot, { label: absicht.label, source: PUBLIC_CALCULATOR_INTENT_SOURCE, publicPrice: absicht.publicPrice });
   }
   const treffer = liste.filter((t) => t && typeof t === "object" && (
+    (absicht.productKey !== undefined && t.productKey === absicht.productKey) ||
     (absicht.offerId !== null && sameOffer({ offerId: absicht.offerId }, t))
     || (absicht.tariffId !== null && sameOffer({ id: absicht.tariffId }, { id: t.id }))));
   const offer = treffer.length === 1 && offerSelectable(treffer[0]) ? treffer[0] : null;
-  return Object.freeze({ outcome: offer ? "matched" : "unmatched", offer, label: absicht.label });
+  return mitWunsch(offer, { label: absicht.label });
 }
 
 /**
@@ -252,24 +279,29 @@ export function resolveCalculatorIntent(tariffs, intent) {
  */
 export function calculatorIntentNotice({ intent = null, resolution = null, selected = null, comparison = "ready" } = {}) {
   const absicht = normalizeCalculatorIntent(intent);
+  const daily = (v) => (v && v.handover === OWN_DAILY_PICKUP ? " mit Daily Pickup" : "");
   if (absicht && absicht.shipAs === "separate") {
-    return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden mit ${absicht.label}. Bitte ergänzen Sie die fehlenden `
+    return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden mit ${absicht.label}${daily(absicht)}. Bitte ergänzen Sie die fehlenden `
       + "Angaben und vergleichen Sie die Angebote. Beide Wege werden dabei mit Ihren Konditionen neu berechnet.";
   }
   if (absicht) {
-    return `Ihr Angebot aus dem Preisrechner: ${absicht.label}. Bitte ergänzen Sie die fehlenden Angaben und `
+    return `Ihr Angebot aus dem Preisrechner: ${absicht.label}${daily(absicht)}. Bitte ergänzen Sie die fehlenden Angaben und `
       + "vergleichen Sie die Angebote — Preis und Verfügbarkeit werden dabei mit Ihren vollständigen Angaben neu berechnet.";
   }
   if (!resolution || typeof resolution !== "object") return "";
   if (resolution.outcome === "matched") {
     return resolution.offer && sameOffer(resolution.offer, selected)
-      ? `Ihr Angebot aus dem Preisrechner ist ausgewählt: ${resolution.label}. Der Preis wurde mit Ihren vollständigen Angaben neu berechnet.`
+      ? `Ihr Angebot aus dem Preisrechner ist ausgewählt: ${resolution.label}${showsOwnPickup(selected) ? " mit Daily Pickup" : ""}. Der Preis wurde mit Ihren vollständigen Angaben neu berechnet.`
       : "";
   }
   if (resolution.outcome === "separate") {
     const wo = comparison === "ready" || comparison === "loading"
       ? "Den neu berechneten Vergleich finden Sie über der Angebotsliste." : "Für die jetzigen Angaben liegt kein Vergleich vor.";
-    return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden. ${wo}${selected ? "" : " Ausgewählt ist noch nichts."}`;
+    return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden${daily(resolution)}. ${wo}${selected ? "" : " Ausgewählt ist noch nichts."}`;
+  }
+  if (resolution.outcome === "handover_unavailable") {
+    return `Daily Pickup steht für ${resolution.label} mit Ihren jetzigen Angaben heute nicht zur Verfügung. `
+      + "Bitte wählen Sie ein Angebot aus der Liste.";
   }
   if (resolution.outcome === "unmatched") {
     return `Das im Preisrechner gewählte Angebot (${resolution.label}) lässt sich nach der neuen Berechnung `
@@ -301,6 +333,8 @@ export function publicPriceComparison({ resolution = null, selected = null } = {
   const r = resolution && typeof resolution === "object" ? resolution : null;
   if (!r || r.source !== PUBLIC_CALCULATOR_INTENT_SOURCE || r.outcome !== "matched" || !r.offer) return null;
   if (!sameOffer(r.offer, selected)) return null;
+  // Verglichen wird nur derselbe Übergabeweg: Der Preis der eigenen Tagesabholung steht nie neben dem der Abholung.
+  if (showsOwnPickup(selected) !== (r.handover === OWN_DAILY_PICKUP)) return null;
   const oeffentlich = r.publicPrice;
   const kunde = selected;
   const kundeNetto = euro(kunde.netPrice);

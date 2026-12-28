@@ -17,6 +17,8 @@
 @import './responsive.css';
 @import './dashboard-premium.css';
 @import './offers.css';
+/* Zwei Übergabewege an einem Tarif (uebergabe- Prefix, 2026-12-28) — gemeinsam mit dem öffentlichen Rechner. */
+@import './handover-choice.css';
 /* Adminbereich — isoliert (adm- Prefix), nur neue Klassen, überschreibt nichts
    Bestehendes; daher zuletzt, damit adm-Styles nicht überschrieben werden. */
 @import './admin.css';

@@ -17,6 +17,8 @@ import { validatePostalCode, postalCodeExample, postalCodeHint, postalCodeInputM
 import { OffersList } from "../components/offers/OffersList";
 import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
 import { useShipmentComparison } from "../hooks/useShipmentComparison";
+import { useHandoverChoices } from "../hooks/useHandoverChoices";
+import { OWN_DAILY_PICKUP, OWN_PICKUP_NOT_FOUND_NOTICE, readOwnPickupOffer, showsOwnPickup, withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
 import { OfferComparisonLoadingOverlay } from "../components/offers/OfferComparisonLoadingOverlay";
 import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
@@ -475,6 +477,8 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   // gespeichert und an BookingPage weitergereicht. Keine eigene EU-Logik hier.
   const [customs, setCustoms]       = useState(flowInit ? flowInit.customs : null);
   const [selected, setSelected]     = useState(flowInit ? flowInit.selected : null);
+  // Zwei Übergabewege an einem Tarif (2026-12-28): die Wahl je Angebot, wiederhergestellt aus der gesicherten Auswahl.
+  const [uebergabeWahl, waehleUebergabe] = useHandoverChoices({ tariffs, selected, setSelected });
   const [loading, setLoading]       = useState(false);
   const [error, setError]           = useState("");
   // Auftrag 2 / P5: Hinweis des Servers, dass die Angebotsliste unvollständig sein kann (null = nichts zu sagen).
@@ -1303,7 +1307,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   useEffect(() => {
     if (!form.latestDeliveryDate) return;
     const frist = { latestDeliveryDate: form.latestDeliveryDate, latestDeliveryTime: form.latestDeliveryTime };
-    setSelected((vorher) => (vorher && deliveryDeadlineAssessment(vorher, frist) === DELIVERY_DEADLINE.TOO_LATE
+    setSelected((vorher) => (vorher && deliveryDeadlineAssessment(withoutHandoverChoice(vorher), frist) === DELIVERY_DEADLINE.TOO_LATE
       ? null : vorher));
   }, [form.latestDeliveryDate, form.latestDeliveryTime]);
 
@@ -1568,7 +1572,11 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
       // Angebot — mit seinem NEUEN Serverpreis. Sonst nichts, und der Hinweis sagt es.
       if (calculatorIntent) {
         const aufloesung = resolveCalculatorIntent(d.tariffs, calculatorIntent);
-        if (aufloesung && aufloesung.offer) setSelected(aufloesung.offer);
+        if (aufloesung && aufloesung.offer) {
+          setSelected(aufloesung.offer);
+          // Der im Preisrechner gewählte Übergabeweg: nur, wenn das neue Angebot ihn heute trägt (sonst kein Treffer).
+          if (aufloesung.handover) waehleUebergabe(aufloesung.offer, aufloesung.handover);
+        }
         setCalculatorIntentResolution(aufloesung);
         setCalculatorIntent(null);
       }
@@ -1586,8 +1594,12 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
         const treffer = firmenAbsicht.productKey ? liste.filter((x) => x && x.productKey === firmenAbsicht.productKey) : [];
         const angebot = treffer.length === 1 && offerSelectable(treffer[0]) && !offerAwaitsBusinessDetails(treffer[0])
           && !offerAwaitsCustomerCorrection(treffer[0]) ? treffer[0] : null;
-        if (angebot) {
+        const eigeneUebergabe = firmenAbsicht.handover === OWN_DAILY_PICKUP;
+        if (angebot && eigeneUebergabe && !((readOwnPickupOffer(angebot) || {}).available === true)) {
+          setFirmenHinweis(OWN_PICKUP_NOT_FOUND_NOTICE);
+        } else if (angebot) {
           setSelected(angebot);
+          if (eigeneUebergabe) waehleUebergabe(angebot, OWN_DAILY_PICKUP);
           setFirmenHinweis("");
           if (firmenAbsicht.sender || firmenAbsicht.recipient) firmenFokusId = offerBusinessConfirmId(angebot);
         } else {
@@ -1698,6 +1710,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
       setSelected(tariff);
       firmenAbsichtRef.current = {
         productKey: typeof tariff.productKey === "string" ? tariff.productKey : null,
+        handover: showsOwnPickup(tariff) ? OWN_DAILY_PICKUP : null,
         sender: false, recipient: false, korrektur: true, feld: korrektur.field,
         ausgangswert: korrektur.field ? String(form[korrektur.field] ?? "") : null, vergleichGestartet: false,
       };
@@ -1721,6 +1734,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
         setSelected(tariff);
         firmenAbsichtRef.current = {
           productKey: typeof tariff.productKey === "string" ? tariff.productKey : null,
+          handover: showsOwnPickup(tariff) ? OWN_DAILY_PICKUP : null,
           sender: pflicht.sender, recipient: pflicht.recipient, vergleichGestartet: false,
         };
         setFirmenHinweis("");
@@ -2507,6 +2521,8 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
             vatMode={vatMode}
             onVatToggle={setVatMode}
             senderPrefill={senderPrefill}
+            handoverChoices={uebergabeWahl}
+            onHandoverChoice={waehleUebergabe}
             businessConfirmations={firmenBestaetigt}
             businessConfirmError={firmenBestaetigungFehlt}
             onBusinessConfirm={handleBusinessConfirm}

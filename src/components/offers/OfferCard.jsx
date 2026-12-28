@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { money, fmtDelivery } from "../../utils/formatters";
 import { publicCarrierDisplay, publicServiceName, publicDropoffLabel } from "../../utils/carrierMap";
@@ -11,6 +11,10 @@ import {
   OFFER_BUSINESS_PARTY_TEXT, OFFER_BUSINESS_CONFIRM_LABEL, OFFER_BUSINESS_CONFIRM_ERROR,
 } from "../../utils/offerIdentity.mjs";
 import { offerSurchargeHint } from "../../utils/residentialPriceInputs.mjs";
+import {
+  HANDOVER_CHOICE_TEXT, collectionChoiceText, collectionQuoteOf, offerForHandover, readOwnPickupOffer, showsOwnPickup,
+} from "../../utils/ownPickupOffer.mjs";
+import { HandoverChoice } from "./HandoverChoice";
 import {
   sameDayOfferView, sameDayDetailValue, SAME_DAY_TEXT, sameDayDeadlineText, sameDayPriceNote,
 } from "../../utils/sameDayCollectionView.mjs";
@@ -70,7 +74,14 @@ const fmtTagMitHeute = (iso, heute) => {
   return heute ? `heute, ${tag}` : tag;
 };
 
+const OHNE_ABHOLUNG = pickupContractOf(null);
 function buildStart(t, abgabeTag, { todayISO = null, expired = false } = {}) {
+  // Eigene UPS-Tagesabholung (2026-12-28): Der Kunde übergibt heute selbst. Kein Abholtag, keine Bereitzeit, keine Frist —
+  // das alles gehört zu einer Abholung, die wir beauftragen.
+  if (showsOwnPickup(t)) {
+    const heute = (readOwnPickupOffer(t) || {}).shippingDate || t.handoverDate || null;
+    return { title: HANDOVER_CHOICE_TEXT.handoverToday, primary: heute ? fmtDay(heute) : null, secondary: [HANDOVER_CHOICE_TEXT.toDriver], deadline: null };
+  }
   // Die Übergabeart kommt aus dem gemeinsamen Helfer, damit Knotentitel und
   // Kennzeichnung darüber nie auseinanderlaufen können — es gibt genau eine
   // Auslegung von „Abholung" und „Shopabgabe" (utils/handoverMode.mjs).
@@ -373,13 +384,15 @@ function DetailsPanel({ tariff: t, senderPrefill, vatMode }) {
   const dropoffLabel = publicDropoffLabel(t);
   // Derselbe Abholvertrag wie im Startknoten der Timeline — ein Angebot mit „bereit ab"-Zeit
   // zeigt ihn damit auch hier, und ein echtes Fenster bleibt ein Fenster.
-  const abholung = pickupContractOf(t);
+  const eigeneAbholung = showsOwnPickup(t);
+  // Mit eigener Tagesabholung gibt es keinen beauftragten Abholtag und kein Zeitfenster.
+  const abholung = eigeneAbholung ? OHNE_ABHOLUNG : pickupContractOf(t);
   // TG22 Package A: trägt das Angebot ein kuratiertes Produktprofil, stehen statt Hauptmerkmalen, Einschränkungen
   // und Versicherung fünf geordnete Abschnitte da — ohne zweite Laufzeit, Abholung, Druckerzeile oder
   // Sendungsverfolgung. Ohne Profil bleibt der Detailbereich unverändert.
   const profil = serviceDetailsView(t);
   const zeigtPrognose = prognoseText !== null && profil === null;
-  const hasTermin = !!(dropoffLabel || abholung.handover === HANDOVER_DROPOFF || abholung.day || abholung.windowFrom || abholung.readyFrom || sameDay
+  const hasTermin = !!(eigeneAbholung || dropoffLabel || abholung.handover === HANDOVER_DROPOFF || abholung.day || abholung.windowFrom || abholung.readyFrom || sameDay
                    || zustellung.kind === "range" || zustellung.kind === "date"
                    || (zustellung.kind !== "estimate" && tageszeit.inline) || zeigtPrognose);
   const hasLinks = carrierLinkItems.length > 0;
@@ -470,6 +483,7 @@ function DetailsPanel({ tariff: t, senderPrefill, vatMode }) {
               (utils/pickupContractView.mjs, allein über die Übergabeart). */}
           <div className="offer-detail-section-title">{pickupSectionTitle(abholung)}</div>
           {dropoffLabel && <DetailRow label="Abgabestelle" value={dropoffLabel} />}
+          {eigeneAbholung && <DetailRow label={HANDOVER_CHOICE_TEXT.handoverToday} value={HANDOVER_CHOICE_TEXT.toDriver} />}
           {/* FE-6: Öffnungszeiten der Abgabestelle kennt das Angebot nicht — der Hinweis sagt, was daraus folgt. */}
           {abholung.handover === HANDOVER_DROPOFF && (
             <p className="offer-detail-note offer-dropoff-note">{DROPOFF_OPENING_NOTE}</p>
@@ -579,8 +593,11 @@ function DetailsPanel({ tariff: t, senderPrefill, vatMode }) {
 // Gesamtauftrag B (2026-10-24): `onBusinessConfirm` (stabil) schaltet das Bestätigungsfeld der Firmenpflicht ein —
 // nur „Neue Sendung" reicht es herein; `businessConfirmed`/`businessConfirmError` sind Wahrheitswerte je Karte.
 function OfferCardBase({
-  tariff: t, badge, isTop, selected, onSelect, onBook, vatMode, senderPrefill, abgabeTag,
+  tariff: angebot, badge, isTop, selected, onSelect, onBook, vatMode, senderPrefill, abgabeTag,
   businessConfirmed = false, businessConfirmError = false, onBusinessConfirm,
+  // 2026-12-28: die Übergabe, die der Kunde an DIESER Karte gewählt hat (`null`: nichts gewählt, gewöhnliche Abholung), und
+  // der stabile Rückruf der Seite. Beides wirkt nur, wo der Server einen zweiten Preis nennt.
+  handoverChoice = null, onHandoverChoice,
   // 2026-10-26: die Auswahlstufe (utils/offerIdentity.mjs) — der Preisrechner wählt VOR den Sendungsangaben.
   selectionStage,
   // Masteranalyse Angebotskarten 2026-11-20 (§5.3): die Aussage dieses Angebots ist abgelaufen — die Karte ist nicht
@@ -589,6 +606,10 @@ function OfferCardBase({
   // Restprüfung 2026-11-21: der heutige Geschäftstag nach der Serverzeit der Liste (useOfferRefresh) — nur für „heute".
   heuteTag = null,
 }) {
+  // Zwei Übergabewege (2026-12-28): `t` ist das Angebot in der gewählten Übergabe — Preis, Ablauf, Details und das, was in
+  // die Buchung reist. Die Liste (Sortierung, Filter, Auszeichnung) liest weiter das Angebot selbst.
+  const t = useMemo(() => offerForHandover(angebot, handoverChoice), [angebot, handoverChoice]);
+  const zweiterWeg = readOwnPickupOffer(t);
   const { name: carrierName, logo: carrierLogo } = publicCarrierDisplay(t);
   const logoAnzeige = carrierLogoAnzeige(carrierLogo);
   const [detailsOpen, setDetailsOpen]       = useState(false);
@@ -629,7 +650,7 @@ function OfferCardBase({
   // null, wenn das Backend die Übergabeart nicht klassifiziert hat — dann wird
   // keine behauptet.
   const uebergabe = handoverMode(t);
-  const handoverText = handoverLabel(uebergabe);
+  const handoverText = showsOwnPickup(t) ? HANDOVER_CHOICE_TEXT.ownPill : handoverLabel(uebergabe);
   // FE-2: der im Kartenpreis enthaltene Zuschlag einer Abholung heute — aus den Serverfeldern, im Modus des Preises.
   const preisHinweis = sameDayPriceNote(t, vatMode);
   // Konzept A: die Leistungszeile unten auf der Karte — nur belegte Serverfelder (utils/serviceDetailsView.mjs).
@@ -700,7 +721,7 @@ function OfferCardBase({
       className={`offer-card${selected ? " offer-card--selected" : ""}${unavailable ? " offer-card--unavailable" : ""}${abgelaufen ? " offer-card--expired" : ""}${offerDebugCardClass(t)}`}
       onClick={handleSelect}
     >
-      <div className="offer-card-inner">
+      <div className={`offer-card-inner${zweiterWeg ? " offer-card-inner--wahl" : ""}`}>
         {/* Vergleichsmodus: die Faerbung ist die einzige SICHTBARE Aussage — die Karte
             bekommt kein Etikett, keine Zusatzzeile und keine Zusatzhoehe. Damit die
             Farbe nicht die einzige MASCHINENLESBARE Aussage bleibt, steht dieselbe
@@ -829,6 +850,17 @@ function OfferCardBase({
             </div>
           )}
         </div>
+
+        {/* ── Übergabe: zwei Wege, zwei Preise ── Nur wo der Server beide nennt. Vor Preis und Knopf, damit die Wahl auch
+            gestapelt und in der Tabreihenfolge vor der Aktion steht. */}
+        {zweiterWeg && (
+          <div className="offer-zone-wahl">
+            <HandoverChoice name={`uebergabe-${offerKey(t) ?? "unbekannt"}`} own={zweiterWeg} chosen={handoverChoice}
+              collectionLabel={collectionChoiceText({ today: t.pickupToday === true, day: pickupContractOf(t).day })}
+              collectionPrice={collectionQuoteOf(t)} vatMode={vatMode} disabled={unavailable}
+              onChange={(wahl) => onHandoverChoice(angebot, wahl)} />
+          </div>
+        )}
 
         {/* ── Zone 3: Preis & Aktion ── */}
         <div className="offer-zone-3">

@@ -469,6 +469,21 @@
   align-items: start;
 }
 
+/* Zwei Übergabewege (Betreiberauftrag 2026-12-28): Nennt der Server zu einem Tarif zwei Preise, steht die Wahl unter dem
+   Ablauf in der mittleren Spalte — zwischen Identität und Preis, wie sie gelesen wird. Diese Karte ist höher als ihre
+   Nachbarn (Ausnahme von „gleich hohe Karten“): Die Wahl gehört zu diesem Tarif, nicht in jede Karte. */
+.offer-card-inner--wahl {
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "zone-1 zone-2 zone-3"
+    "zone-1 wahl zone-3"
+    "zone-4 zone-4 zone-4";
+}
+.offer-zone-wahl { grid-area: wahl; min-width: 0; }
+/* Diese Karte ist um die beiden Übergabezeilen höher (Ausnahme zu „gleich hohe Karten“, Betreiberauftrag 2026-12-28).
+   Platzhalter: gemessen 420, 497, 584 und 768 bis 840 px bei 1440, 768, 600 und 390 bis 320 px Fensterbreite. */
+.offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 420px; }
+
 /* ── Zone 1: Anbieter & Service ──────────────────────────────────────────────── */
 /* Kompakt (Feinschliff 2026-10): die Logokachel steht LINKS neben Carrier,
    Laufzeit und Servicename statt darüber — das spart eine ganze Kachelhöhe. */
@@ -1153,6 +1168,14 @@
       "zone-4 zone-4";
     column-gap: 20px;
   }
+  .offer-card-inner--wahl {
+    grid-template-rows: none;
+    grid-template-areas:
+      "zone-1 zone-3"
+      "zone-2 zone-2"
+      "wahl wahl"
+      "zone-4 zone-4";
+  }
   /* Nicht mehr neben dem Ablauf — die senkrechte Trennlinie entfällt. */
   .offer-zone-3::before { display: none; }
   /* Preis über der Aktion wie in der breiten Karte, in derselben festen Spalte:
@@ -1167,6 +1190,7 @@
   }
   /* Platzhalter: gemessen 301 px (eingeklappt, 670–678 px Kartenbreite, häufigste Höhe; Konzept A 2026-11-20). */
   .offer-card { contain-intrinsic-size: auto 301px; }
+  .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 497px; }
 }
 
 @container offers (max-width: 639px) {
@@ -1174,10 +1198,12 @@
   .offer-card { padding: 16px; }
   /* Platzhalter: gemessen 371 px (eingeklappt, 534 px Kartenbreite, häufigste Höhe; Konzept A 2026-11-20). */
   .offer-card { contain-intrinsic-size: auto 371px; }
+  .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 584px; }
   .offer-card-inner {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "zone-1" "zone-2" "zone-3" "zone-4";
   }
+  .offer-card-inner--wahl { grid-template-areas: "zone-1" "zone-2" "wahl" "zone-3" "zone-4"; }
 
   /* Zone 2: dieselbe waagerechte Prozesslinie, nur kompakter. Breitenlimit
      aufheben, damit die Linie die volle Breite nutzt. */
@@ -1239,6 +1265,7 @@
 @container offers (max-width: 344px) {
   /* Platzhalter: gemessen 444 px (eingeklappt, 324 px Kartenbreite, häufigste Höhe; Konzept A 2026-11-20). */
   .offer-card { contain-intrinsic-size: auto 444px; }
+  .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 796px; }
   /* Zwei Zusatzzeilen (je 1,35 × Caption) oder das zweizeilige Hinweisfeld (2 × 16 px + Rahmen und Innenabstand =
      36 px) — das Größere. Premium-Typografie 2.0: mit Caption 14 px brauchen zwei Zeilen 37,8 px; die feste Reserve
      von 36 px (aus der Zeit der 13-px-Caption) machte Karten mit umbrechender Startzeile 1,8 px höher als ihre Nachbarn. */
@@ -1338,11 +1365,13 @@
       grid-template-areas: "zone-1 zone-3" "zone-2 zone-2" "zone-4 zone-4";
       column-gap: 20px;
     }
+    .offer-card-inner--wahl { grid-template-rows: none; grid-template-areas: "zone-1 zone-3" "zone-2 zone-2" "wahl wahl" "zone-4 zone-4"; }
     .offer-zone-3::before { display: none; }
   }
   @media (max-width: 767px) {
     .offer-card { padding: 16px; }
     .offer-card-inner { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zone-1" "zone-2" "zone-3" "zone-4"; }
+    .offer-card-inner--wahl { grid-template-areas: "zone-1" "zone-2" "wahl" "zone-3" "zone-4"; }
     .offer-timeline { max-width: none; margin: 0; }
     .offer-zone-3 { justify-self: stretch; width: auto; display: flex; flex-direction: column; align-items: stretch; }
     .offer-price-block { text-align: left; margin-bottom: 10px; }

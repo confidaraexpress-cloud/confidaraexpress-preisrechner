@@ -20,6 +20,8 @@
    Sie steht nur an einem einzelnen Tag. Hier wird keine Uhrzeit ergänzt, gerundet oder umgerechnet; eine
    Form, die der Vertrag nicht kennt, ergibt keine. Eine Garantie behauptet die Oberfläche nie. */
 
+import { showsOwnPickup } from "./ownPickupOffer.mjs";
+
 export const DELIVERY_PROJECTION_TEXT = Object.freeze({
   label: "Voraussichtliche Zustellung",
   note: "Aus Abholtag und Laufzeit berechnet; Wochenenden und bundesweite Feiertage sind nicht mitgezählt. Regionale oder ausländische Feiertage können die Zustellung verschieben.",
@@ -44,6 +46,14 @@ function kalendertag(wert) {
   return Object.freeze({ wochentag: WOCHENTAG[utc.getUTCDay()], tag: m[3], monat: m[2], jahr: m[1] });
 }
 
+/* Eigene UPS-Tagesabholung: Die Prognose gehört zum Tag der beauftragten Abholung. Übergibt der Kunde an einem anderen Tag
+   (heute statt morgen), gälte sie nicht — gerechnet wird hier kein neuer Tag, es bleibt die Laufzeit. */
+function andererTag(t) {
+  if (!showsOwnPickup(t)) return false;
+  const uebergabe = t.handoverDate || (t.ownPickup && t.ownPickup.shippingDate);
+  return Boolean(t.collectionDate && uebergabe && t.collectionDate !== uebergabe);
+}
+
 /**
  * Die Prognose eines Angebots in genau der Form des Vertrags — oder `null`.
  *
@@ -52,6 +62,7 @@ function kalendertag(wert) {
  */
 export function readDeliveryProjection(tariff) {
   const p = tariff && typeof tariff === "object" ? tariff.deliveryProjection : null;
+  if (p && andererTag(tariff)) return null;
   if (!p || typeof p !== "object" || Array.isArray(p) || p.kind !== KIND_ESTIMATED) return null;
   if (!kalendertag(p.dateMin)) return null;
   if (p.dateMax === null) return Object.freeze({ dateMin: p.dateMin, dateMax: null, timeUntil: null });

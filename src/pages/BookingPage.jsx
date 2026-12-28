@@ -120,10 +120,14 @@ import { bucheSobaldPlatzFrei, wartesteuerung } from "../utils/bookingQueue.mjs"
 import { usePickupWindow } from "../hooks/usePickupWindow";
 import { pickupWindowForBooking } from "../utils/pickupContractView.mjs";
 import {
-  OWN_PICKUP_TEXT, OWN_PICKUP_UNAVAILABLE_CODE, isOwnPickupTariff, ownPickupErrorText, readOwnPickupStatus, tariffWithHandover,
+  OWN_PICKUP_CHANGED_CODE, OWN_PICKUP_CONFIRMATION_CODE, OWN_PICKUP_TEXT, OWN_PICKUP_UNAVAILABLE_CODE, isOwnPickupTariff,
+  ownPickupConfirmationKey, ownPickupConfirmationPayload, ownPickupErrorText, ownPickupNotAvailable, readOwnPickupStatus,
+  tariffWithHandover, tariffWithoutHandoverWish,
 } from "../utils/ownPickupView.mjs";
+import { COLLECTION, OWN_DAILY_PICKUP, handoverChoiceOf } from "../utils/ownPickupOffer.mjs";
 import { getOwnPickupStatus, selectOwnPickup } from "../api/ownPickupApi";
 import { OwnPickupPanel } from "../components/booking/OwnPickupPanel";
+import { OwnPickupConfirmation } from "../components/booking/OwnPickupConfirmation";
 import { VatModeToggle } from "../components/offers/VatModeToggle";
 import { normalizeVatMode, VAT_TEXT } from "../utils/vatDisplayView.mjs";
 import { CopyableNumber } from "../components/ui/CopyableNumber";
@@ -515,11 +519,16 @@ export default function BookingPage() {
 
   /* ── Eigene UPS-Tagesabholung (2026-12-27) ───────────────────────────────────
      Dritte Übergabeart neben Abholung und Paketshop. Ob sie für dieses Angebot heute gilt, sagt allein der Server;
-     ohne sein `offered` erscheint nichts. Die Wahl steht am Angebot, nicht im Browser. */
-  const [ownPickup, setOwnPickup]           = useState(null);
+     ohne sein `offered` erscheint nichts. Die Wahl steht am Angebot, nicht im Browser.
+     2026-12-28: Gewählt wird schon an der Tarifkarte (`handoverChoice`, ein Wunsch). Diese Seite löst ihn genau einmal
+     gegen den Server auf, bevor die Lieferadresse einen Preis bindet, und verlangt vor der Buchung EINE Bestätigung. */
+  const [ownPickup, setOwnPickup]           = useState(undefined);   // undefined: wird gelesen, null: kein Stand
   const [ownPickupBusy, setOwnPickupBusy]   = useState(false);
   const [ownPickupError, setOwnPickupError] = useState("");
-  const [ownPickupPending, setOwnPickupPending] = useState(false);   // gewählt, aber noch nicht übernommen
+  const [uebergabeOffen, setUebergabeOffen] = useState(false);   // der Wunsch ließ sich nicht übernehmen: Der Kunde wählt neu
+  const wunschVersucht = useRef(false);   // ein Wunsch wird höchstens einmal von selbst übernommen
+  const [ownPickupBestaetigt, setOwnPickupBestaetigt] = useState(null);   // Schlüssel des bestätigten Stands
+  const [ownPickupConfirmError, setOwnPickupConfirmError] = useState("");
   const ownPickupRejected = useRef("");   // die Ablehnung, die gerade als Seitenmeldung steht
   const [ownPickupRound, setOwnPickupRound] = useState(0);   // nach einer Ablehnung erneut nachfragen
 
@@ -1239,7 +1248,7 @@ export default function BookingPage() {
     return () => window.removeEventListener("beforeunload", warnen);
   }, [loading]);
   useEffect(() => { warteRef.current?.beenden(); },
-    [agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile]);
+    [agbAccepted, prohibitedGoodsAccepted, insuranceType, insuranceValue, goodsAreNew, goodsAreFragile, ownPickupBestaetigt]);
 
   const doBook = async (optionen) => {
     if (!agbAccepted) return;
@@ -1260,6 +1269,14 @@ export default function BookingPage() {
     // deaktiviert). Fehlt sie, klare, an der Checkbox aria-verknüpfte Meldung.
     if (!prohibitedGoodsAccepted) {
       setProhibitedShowError(true);
+      return;
+    }
+    // Eigene UPS-Tagesabholung: ohne die ausdrückliche Bestätigung für genau diesen Stand entsteht kein Request. Ein noch
+    // offener Übergabewunsch gehört in Schritt 1.
+    if (uebergabeWunsch) { setStep(1); setError(OWN_PICKUP_TEXT.choose); return; }
+    if (isOwnPickupTariff(tariff) && !uebergabeBestaetigt) {
+      setOwnPickupConfirmError(OWN_PICKUP_TEXT.confirmMissing);
+      document.getElementById("own-pickup-bestaetigung")?.focus();
       return;
     }
     // Abholzeitfenster: nicht buchen, solange das gespeicherte Fenster noch geladen
@@ -1459,6 +1476,8 @@ export default function BookingPage() {
             // gebundene Wahl als reiner Konsistenzwächter — nie ein Wert aus dem Sendungsformular. Steht
             // VOR der Absicherung: deren bestätigter Preisstand aus der Neubepreisung gilt dann.
             ...residentialBookPayload(tariff),
+            // Eigene UPS-Tagesabholung: die eine Bestätigung (Fassung und Ja) — gespeichert und geprüft wird sie am Server.
+            ...(isOwnPickupTariff(tariff) && !ownPickup.confirmed ? ownPickupConfirmationPayload(ownPickup) : {}),
             // TG124: der serverseitig zu bindende Abgabe-Paketshop — nur bei Bedarf + gültiger Auswahl.
             ...dropoffParcelShopBookPayload(tariff, selectedDropoffShop, dropoffSupportsShopSearch),
             ...insurancePayload,
@@ -1492,6 +1511,15 @@ export default function BookingPage() {
       // die Kontoeinstellungen — der Vorgang lebt nur im Arbeitsspeicher und wäre weg.
       // Ebenso bewusst NICHT im Adressen- oder Preiszweig: deren Handlungsanweisung
       // („Preise neu berechnen") repariert hier nichts.
+      // Die Bestätigung der eigenen UPS-Tagesabholung fehlt oder gilt für einen älteren Stand: nichts gebucht, erneut
+      // bestätigen. Der Stand wird dabei neu gelesen.
+      if (d?.code === OWN_PICKUP_CONFIRMATION_CODE) {
+        setOwnPickupBestaetigt(null);
+        setOwnPickupConfirmError(ownPickupErrorText(r.status, d));
+        setOwnPickupRound((n) => n + 1);
+        setLoading(false);
+        return;
+      }
       if (d?.code === "EORI_REQUIRED") {
         setLoading(false);
         setEoriRequired(true);
@@ -1585,7 +1613,7 @@ export default function BookingPage() {
         // veraltete Bindung repariert keine Neubepreisung. Zurück an die Auswahl; Optionen neu laden.
         if (eigeneAbholungAbgelehnt(d)) { setLoading(false); return; }
         if (residentialRequired && (isRebindRequired(d) || isPriceInputsRequired(d)
-            || d?.code === "PRICE_CONFIRMATION_REQUIRED" || d?.code === "OFFER_PRICE_CONFLICT"
+            || d?.code === "PRICE_CONFIRMATION_REQUIRED" || d?.code === "OFFER_PRICE_CONFLICT" || d?.code === OWN_PICKUP_CHANGED_CODE
             || (d?.code === "SHIPMENT_DECLARATIONS_MISMATCH" && Array.isArray(d?.fields)
                 && d.fields.includes("deliveryIsResidential")))) {
           forderNeubindung(isRebindRequired(d) ? RESIDENTIAL_TEXT.rebind
@@ -1897,7 +1925,7 @@ export default function BookingPage() {
         ...(sameOffer(flowShipment.selected, neu) ? { selected: neu } : {}),
       });
     }
-    if (navState?.tariff) {
+    if (navState?.tariff && !verlassen()) {
       navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...navState, tariff: neu } });
     }
   };
@@ -2006,6 +2034,12 @@ export default function BookingPage() {
   // Nach einer gelungenen Bindung trägt das ANGEBOT die Serverwerte der Bindung — auf dieser Seite, in
   // der Angebotsliste des Vorgangs und im Verlaufseintrag. Übernommen wird ausschließlich, was die
   // Bindungsantwort nennt (utils/residentialPriceInputs.mjs); gerechnet wird nichts.
+  // Verlassen ist die Seite, sobald sich ihre Adresse ändert: Bis die nächste geladen ist, steht sie noch. Eine späte
+  // Antwort des Servers darf den Kunden dann nicht zurückholen.
+  const seiteOffen = useRef(true);
+  const seitenAdresse = useRef(window.location.pathname);
+  useEffect(() => { seiteOffen.current = true; return () => { seiteOffen.current = false; }; }, []);
+  const verlassen = () => !seiteOffen.current || window.location.pathname !== seitenAdresse.current;
   const uebernimmGebundenesAngebot = (neu) => {
     if (!neu) return;
     if (flowShipment) {
@@ -2014,7 +2048,7 @@ export default function BookingPage() {
         ...(sameOffer(flowShipment.selected, neu) ? { selected: neu } : {}),
       });
     }
-    if (navState?.tariff) {
+    if (navState?.tariff && !verlassen()) {
       navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...navState, tariff: neu } });
     }
   };
@@ -2155,48 +2189,113 @@ export default function BookingPage() {
   // ── Eigene UPS-Tagesabholung: Stand lesen, wählen, zurücknehmen ────────────────────────────────
   const uebergabeOfferId = tariff?.serviceType === "pickup" && typeof tariff.offerId === "string" ? tariff.offerId : null;
   const uebergabeRevision = offerRevisionOf(tariff);   // ein frisches Angebot nennt noch keinen Preisstand: 0
+  const uebergabeWunsch = handoverChoiceOf(tariff);    // die Wahl an der Tarifkarte, bis der Server sie trägt
+  // Die Bestätigung gilt für genau einen Stand: Angebot, Preisstand, Versandtag, Wortlaut. Ändert sich etwas, ist sie weg.
+  const bestaetigungsSchluessel = ownPickupConfirmationKey(uebergabeOfferId, uebergabeRevision, ownPickup);
+  const uebergabeBestaetigt = bestaetigungsSchluessel !== null
+    && (ownPickup.confirmed || ownPickupBestaetigt === bestaetigungsSchluessel);
+
+  // Der gewünschte Weg trägt nicht: Es wird nichts umgestellt. Die Fläche nennt den Grund, der Kunde wählt neu.
+  const wunschOffenLassen = (stand) => { if (stand) setOwnPickup(stand); setUebergabeOffen(true); };
+  const wunschErledigt = (neu) => { wunschVersucht.current = false; setUebergabeOffen(false); setError((alt) => (alt === OWN_PICKUP_TEXT.choose ? "" : alt)); uebernimmGebundenesAngebot(neu); };
+  // Löst die Wahl der Tarifkarte gegen den Serverstand auf. Von selbst höchstens EIN Aufruf — sie war ausdrücklich.
+  const loeseWunsch = (stand) => {
+    if (uebergabeWunsch === COLLECTION && !(stand && stand.bound)) {
+      setOwnPickup(stand);
+      wunschErledigt(tariffWithoutHandoverWish(tariff));
+      return;
+    }
+    if (uebergabeWunsch === OWN_DAILY_PICKUP && stand && stand.selected) {
+      setOwnPickup(stand);
+      wunschErledigt(tariffWithHandover(tariff,
+        { selected: true, offerRevision: uebergabeRevision, shippingDate: stand.shippingDate }, { samePrice: true }));
+      return;
+    }
+    const geht = uebergabeWunsch === COLLECTION || (stand && stand.available);
+    if (!geht || wunschVersucht.current) { wunschOffenLassen(stand || ownPickupNotAvailable(OWN_PICKUP_TEXT.notOffered)); return; }
+    wunschVersucht.current = true;
+    setOwnPickup(stand);
+    aendereUebergabe(uebergabeWunsch === COLLECTION ? { selected: false } : { selected: true, confirmAtBooking: true });
+  };
+
   useEffect(() => {
-    if (!uebergabeOfferId || !residentialRequired || step === 3) return undefined;
+    if (!uebergabeOfferId || !(residentialRequired || uebergabeWunsch) || step === 3) return undefined;
     const abbruch = new AbortController();
     getOwnPickupStatus({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision }, { signal: abbruch.signal }).then(async (r) => {
+      let d = null; try { d = await r.json(); } catch { d = null; }
+      if (abbruch.signal.aborted || verlassen() || r.status === 401 || r.status === 403) return;
       // 409: ein neuer Preisstand ist unterwegs — die Bindung der Lieferadresse holt ihn, danach fragt dieser Effekt erneut.
-      const d = r.ok ? await r.json() : null;
-      if (abbruch.signal.aborted || r.status === 409) return;
-      const stand = readOwnPickupStatus(d);
-      setOwnPickup(stand);
+      // Solange ein Wunsch offen ist, wartet diese Bindung; dann übernimmt die Seite den genannten Stand selbst.
+      if (r.status === 409) {
+        const aktuell = conflictRevisionOf(d);
+        if (uebergabeWunsch && aktuell !== null && aktuell !== uebergabeRevision) uebernimmGebundenesAngebot({ ...tariff, offerRevision: aktuell });
+        else if (uebergabeWunsch) wunschOffenLassen(ownPickupNotAvailable(OWN_PICKUP_TEXT.loadError));
+        else setOwnPickup((s) => s ?? null);
+        return;
+      }
+      const stand = r.ok ? readOwnPickupStatus(d) : null;
+      if (uebergabeWunsch) {
+        if (r.ok) loeseWunsch(stand); else wunschOffenLassen(ownPickupNotAvailable(OWN_PICKUP_TEXT.loadError));
+        return;
+      }
+      // Das Angebot trägt die eigene Abholung, der Server bietet sie nicht mehr an: Der Kunde muss sie zurücknehmen können.
+      setOwnPickup(stand || (isOwnPickupTariff(tariff)
+        ? { ...ownPickupNotAvailable(r.ok ? OWN_PICKUP_TEXT.notOffered : OWN_PICKUP_TEXT.loadError), bound: true } : null));
       // Der Server führt die Wahl. Weicht das Angebot auf dieser Seite ab (Neuladen, zweiter Tab), folgt es ihm.
       if (stand && stand.bound !== isOwnPickupTariff(tariff) && (stand.selected || !stand.bound)) {
         uebernimmGebundenesAngebot(tariffWithHandover(tariff,
           { selected: stand.selected, offerRevision: uebergabeRevision, shippingDate: stand.shippingDate }, { samePrice: true }));
       }
-    }).catch(() => { /* ohne Antwort bleibt die gewöhnliche Abholung, wie sie ist */ });
+    }).catch(() => {
+      // Ohne Antwort bleibt die gewöhnliche Abholung, wie sie ist. Ein Wunsch bleibt offen, statt still zu verfallen.
+      if (abbruch.signal.aborted) return;
+      if (uebergabeWunsch) wunschOffenLassen(ownPickupNotAvailable(OWN_PICKUP_TEXT.loadError));
+      else setOwnPickup((s) => s ?? null);
+    });
     return () => abbruch.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uebergabeOfferId, uebergabeRevision, residentialRequired, step === 3, ownPickupRound]);
+  }, [uebergabeOfferId, uebergabeRevision, uebergabeWunsch, residentialRequired, step === 3, ownPickupRound]);
 
   const aendereUebergabe = async (angaben) => {
     if (ownPickupBusy || !uebergabeOfferId) return;
+    // Verlässt der Kunde die Seite vor der Antwort, bleibt seine Karte, wie sie ist. Beim nächsten Öffnen wird ihre Wahl
+    // sichtbar gegen den Serverstand aufgelöst; gebucht wird nur mit der Bestätigung.
     setOwnPickupBusy(true); setOwnPickupError("");
     try {
       const r = await selectOwnPickup({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision, ...angaben });
       let d = null; try { d = await r.json(); } catch { d = null; }
+      if (verlassen()) { setOwnPickupBusy(false); return; }
       const neu = r.ok ? tariffWithHandover(tariff, d) : null;
       if (!neu) {
         if (r.status !== 401 && r.status !== 403) { setOwnPickupError(ownPickupErrorText(r.status, d)); setOwnPickupRound((n) => n + 1); }
       } else {
         // Neuer Preisstand: Die Lieferadresse wird neu bestätigt. Eine gewählte Absicherung hebt erst diese Bindung auf und
         // sagt es dem Kunden (bindeZuschlag) — hier wird nichts still abgewählt.
-        setOwnPickup((s) => (s ? { ...s, selected: d.selected, bound: d.selected } : s));
+        // Bis der neue Stand gelesen ist, gilt keine frühere Bestätigung.
+        setOwnPickup((s) => (s ? { ...s, selected: d.selected, bound: d.selected, confirmed: false } : s));
         const erledigt = ownPickupRejected.current;
         if (erledigt) setError((alt) => (alt === erledigt ? "" : alt));
-        uebernimmGebundenesAngebot(neu);
-        setResBoundValue(null); setResPendingValue(null); setResNotice(OWN_PICKUP_TEXT.rebind);
+        // Eine erste Übernahme von der Tarifkarte ist keine Änderung: Die Lieferadresse wurde noch nicht bestätigt.
+        const geaendert = !uebergabeWunsch;
+        wunschErledigt(neu);
+        setResBoundValue(null); setResPendingValue(null); setResNotice(geaendert ? OWN_PICKUP_TEXT.rebind : "");
         setRepriceResult(null); setRepriceStale(false);
         setResStatus(RESIDENTIAL_STATUS.IDLE);   // der Ladeeffekt holt die Preise der neuen Übergabe
       }
-    } catch { setOwnPickupError(OWN_PICKUP_TEXT.failed); }
+    } catch {
+      if (verlassen()) { setOwnPickupBusy(false); return; }
+      setOwnPickupError(OWN_PICKUP_TEXT.failed);
+      if (uebergabeWunsch) setUebergabeOffen(true);
+    }
     setOwnPickupBusy(false);
   };
+  const waehleEigeneAbholung = () => aendereUebergabe({ selected: true, confirmAtBooking: true });
+  // Steht die Wahl am Server, nimmt er sie zurück; sonst entfällt nur der Wunsch.
+  const waehleRegulaereAbholung = () => {
+    if (ownPickup && ownPickup.bound) { aendereUebergabe({ selected: false }); return; }
+    if (uebergabeWunsch) { setOwnPickupError(""); wunschErledigt(tariffWithoutHandoverWish(tariff)); }
+  };
+  const pruefeUebergabeErneut = () => { wunschVersucht.current = false; setOwnPickupError(""); setOwnPickupRound((n) => n + 1); };
 
   // Die eigene Abholung trägt nicht mehr (zu spät, pausiert, andere Adresse): nichts gebucht, nichts beauftragt. Der
   // Kunde wählt in Schritt 1 selbst neu — nie wechselt die Seite von sich aus zur beauftragten Abholung.
@@ -2217,17 +2316,16 @@ export default function BookingPage() {
 
   // Die Optionen laden automatisch, sobald ein solches Angebot auf der Seite steht — kein Knopf, kein
   // lokaler Rückfall. Nach der Buchung (Schritt 3) nicht mehr.
+  // Erst die Übergabe, dann der Preis: Ein Wechsel der Übergabe hebt die Bindung der Lieferadresse auf.
   useEffect(() => {
+    if (uebergabeWunsch) return;
     if (!residentialRequired || step === 3 || resStatus !== RESIDENTIAL_STATUS.IDLE) return;
     ladeZuschlagsoptionen();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [residentialRequired, step, resStatus]);
+  }, [residentialRequired, step, resStatus, uebergabeWunsch]);
   useEffect(() => () => { if (resAbort.current) resAbort.current.abort(); }, []);
   // Steht die Seite noch? Ein Speichern, das erst nach dem Verlassen antwortet, darf nicht hierher zurückspringen.
-  const seiteOffen = useRef(true);
-  useEffect(() => { seiteOffen.current = true; return () => { seiteOffen.current = false; }; }, []);
-
-  const residentialView = residentialModuleView({
+  const adressart = residentialModuleView({
     status: resStatus, options: resOptions, boundValue: resBoundValue, pendingValue: resPendingValue,
     errorKind: resErrorKind, notice: resNotice,
     // Ob die Angabe nach dem Vertrag einen Zuschlag trägt, sagt allein das Serverfeld des Angebots.
@@ -2235,6 +2333,9 @@ export default function BookingPage() {
     // Netto/Brutto: nur die Reihenfolge der beiden Serverbeträge auf den Karten.
     vatMode,
   });
+  // Wartet die Übergabe auf den Kunden, lädt hier nichts — der Abschnitt sagt, was zuerst kommt.
+  const residentialView = uebergabeWunsch && uebergabeOffen
+    ? { ...adressart, showLoading: false, notice: OWN_PICKUP_TEXT.choose } : adressart;
 
   // P0 — „Angebote neu berechnen" aus dem Abholfenster-Dialog: den nun veralteten
   // Buchungs-Flow bewusst verlassen und frische Angebote berechnen (gleiches Ziel
@@ -2368,10 +2469,10 @@ export default function BookingPage() {
       setError("Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie es erneut, bevor Sie fortfahren.");
       return;
     }
-    // Eigene UPS-Tagesabholung gewählt, aber nicht übernommen: Das Angebot trüge noch die beauftragte Abholung.
-    if (ownPickupPending) {
-      setError(OWN_PICKUP_TEXT.pending);
-      document.getElementById("own-pickup-uebernehmen")?.focus();
+    // Die Übergabe ist noch offen, oder die gewählte trägt heute nicht mehr: erst neu wählen.
+    if (uebergabeWunsch || (isOwnPickupTariff(tariff) && ownPickup && !ownPickup.selected)) {
+      setError(OWN_PICKUP_TEXT.choose);
+      document.querySelector("#booking-own-pickup input, #booking-own-pickup button")?.focus();
       return;
     }
     // Zusatzempfänger: eine aktivierte Option braucht eine gültige Adresse. Der
@@ -2518,13 +2619,14 @@ export default function BookingPage() {
             {ownPickup && (
               <div className="calc-panel mb-16" id="booking-own-pickup">
                 <div className="calc-panel-body">
-                  <OwnPickupPanel key={`${ownPickup.available}-${ownPickup.selected}`} status={ownPickup} busy={ownPickupBusy} error={ownPickupError}
-                    onPendingChange={setOwnPickupPending}
-                    onSelect={(b) => aendereUebergabe({ selected: true, ...b })} onDeselect={() => aendereUebergabe({ selected: false })} />
+                  <OwnPickupPanel status={ownPickup} busy={ownPickupBusy} error={ownPickupError}
+                    chosen={uebergabeWunsch ? (uebergabeOffen ? null : uebergabeWunsch) : ownPickup.selected ? OWN_DAILY_PICKUP : COLLECTION}
+                    onSelect={waehleEigeneAbholung} onDeselect={waehleRegulaereAbholung}
+                    onRetry={uebergabeWunsch || !ownPickup.available ? pruefeUebergabeErneut : null} />
                 </div>
               </div>
             )}
-            {tariff.serviceType === "pickup" && !isOwnPickupTariff(tariff) && (
+            {tariff.serviceType === "pickup" && !isOwnPickupTariff(tariff) && !uebergabeWunsch && (
               <PickupWindowModule
                 tariff={tariff}
                 value={pickupWindow}
@@ -2805,6 +2907,11 @@ export default function BookingPage() {
                       vor Übergabe ausgedruckt werden muss.
                     </span>
                   </div>
+                )}
+                {isOwnPickupTariff(tariff) && (
+                  <OwnPickupConfirmation status={ownPickup} checked={uebergabeBestaetigt} disabled={loading}
+                    error={uebergabeBestaetigt ? "" : ownPickupConfirmError} onRetry={pruefeUebergabeErneut}
+                    onChange={(ja) => { setOwnPickupBestaetigt(ja ? bestaetigungsSchluessel : null); if (ja) setOwnPickupConfirmError(""); }} />
                 )}
                 <TermsModule
                   legalContext={legalContext}

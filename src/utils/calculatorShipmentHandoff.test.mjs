@@ -249,3 +249,37 @@ test("H2 — „Neue Sendung“: Absicht gespiegelt, nach der Neuberechnung gena
   const reset = seite.match(/const resetToFreshShipment = \(\) => \{[\s\S]*?\n  \};/)[0];
   assert.ok(reset.includes("setCalculatorIntent(null);") && reset.includes("setCalculatorIntentResolution(null);"));
 });
+
+/* ══════════ I  ZWEI ÜBERGABEWEGE AN EINEM TARIF (2026-12-28) ════════════════ */
+
+const SCHLUESSEL = `pk1_${"B".repeat(22)}`;
+const EIGEN = { available: true, shippingDate: "2026-12-28", netPrice: 10, vatAmount: 1.9, finalPrice: 11.9, difference: { net: 2, gross: 2.38 } };
+const UPS_ZWEI = Object.freeze({ ...UPS_SAMSTAG, id: undefined, shipper_tariff_id: undefined, productKey: SCHLUESSEL, ownPickup: EIGEN });
+
+test("I1 — die gewählte eigene Tagesabholung reist als Wunsch mit und wird mit dem neuen Angebot wieder gewählt", () => {
+  const u = uebergabe({ tariff: { ...UPS_ZWEI, handoverChoice: "own_daily_pickup" } });
+  assert.deepEqual([u.calculatorIntent.productKey, u.calculatorIntent.handover], [SCHLUESSEL, "own_daily_pickup"]);
+  assert.match(calculatorIntentNotice({ intent: u.calculatorIntent }), /Samstagszustellung mit Daily Pickup\./);
+  const neu = { ...UPS_ZWEI, offerId: "f".repeat(32), netPrice: 13 };
+  const r = resolveCalculatorIntent([neu], u.calculatorIntent);
+  assert.deepEqual([r.outcome, r.offer, r.handover], ["matched", neu, "own_daily_pickup"]);
+});
+
+test("I2 — trägt das neue Angebot den Weg heute nicht, wird nichts ausgewählt und der Grund genannt", () => {
+  const { calculatorIntent } = uebergabe({ tariff: { ...UPS_ZWEI, handoverChoice: "own_daily_pickup" } });
+  for (const ownPickup of [null, { available: false, message: "Heute ist es dafür zu spät." }]) {
+    const r = resolveCalculatorIntent([{ ...UPS_ZWEI, ownPickup }], calculatorIntent);
+    assert.deepEqual([r.outcome, r.offer], ["handover_unavailable", null]);
+    assert.match(calculatorIntentNotice({ resolution: r }), /^Daily Pickup steht für UPS · Standard Samstagszustellung .* nicht zur Verfügung/);
+  }
+});
+
+test("I3 — ohne Wunsch bleibt alles beim Alten; ein fremder Wert ist kein Wunsch", () => {
+  assert.equal("handover" in uebergabe().calculatorIntent, false);
+  assert.equal("productKey" in uebergabe().calculatorIntent, false);
+  assert.equal("handover" in uebergabe({ tariff: UPS_ZWEI }).calculatorIntent, false, "gewählt ist die gewöhnliche Abholung");
+  const fremd = normalizeCalculatorIntent({ source: "public_calculator", productKey: SCHLUESSEL, label: "UPS", handover: "smart_pickup" });
+  assert.equal("handover" in fremd, false);
+  const einzeln = calculatorSelectionToShipmentTransfer({ calculator: RECHNER, label: "UPS Standard", shipAs: "separate", handover: "own_daily_pickup" });
+  assert.deepEqual([einzeln.calculatorIntent.shipAs, einzeln.calculatorIntent.handover], ["separate", "own_daily_pickup"]);
+});

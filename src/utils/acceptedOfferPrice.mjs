@@ -19,6 +19,7 @@
  */
 
 import { sameOffer } from "./offerIdentity.mjs";
+import { listEntryAfterBooking } from "./ownPickupOffer.mjs";
 
 const betrag = (w) => (typeof w === "number" && Number.isFinite(w) && w >= 0 ? w : null);
 
@@ -47,8 +48,8 @@ export function tariffWithAcceptedShippingPrice(tariff, totals) {
   return { ...t, ...preis };
 }
 
-/** Die Angebotsliste, in der genau dieses Angebot ersetzt ist. */
+/** Die Angebotsliste, in der genau dieses Angebot ersetzt ist. Trägt es zwei Übergabewege, behält der Eintrag beide Preise. */
 export function replaceOffer(tariffs, tariff) {
   if (!Array.isArray(tariffs)) return [];
-  return tariffs.map((x) => (sameOffer(x, tariff) ? tariff : x));
+  return tariffs.map((x) => (sameOffer(x, tariff) ? listEntryAfterBooking(x, tariff) : x));
 }

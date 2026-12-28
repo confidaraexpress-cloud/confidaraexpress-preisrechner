@@ -262,8 +262,13 @@ export function coverageText(coverage) {
     : "Verglichen wurde nur ein Teil der möglichen Aufteilungen, weil nicht alle Preise vorlagen.";
 }
 
-/** Welcher Vergleich zuerst steht: der erste des Servers. Die übrigen (andere Übergabe, anderer Tarif) folgen darunter. */
-export const splitComparisons = (vergleich) => ({ main: vergleich.comparisons[0] || null, more: vergleich.comparisons.slice(1) });
+/** Welcher Vergleich zuerst steht: der erste des Servers. Geht Daily Pickup nur bei einem anderen, steht dieser als `daily` sichtbar
+    darunter; die übrigen (andere Übergabe, anderer Tarif) sind eingeklappt. */
+export function splitComparisons({ comparisons }) {
+  const [main = null, ...weitere] = comparisons;
+  const daily = main && !main.separateOwnPickup ? weitere.find((v) => v.separateOwnPickup) || null : null;
+  return { main, daily, more: weitere.filter((v) => v !== daily) };
+}
 
 /** Verschiedene Pakete brauchen einen Warenwert je Paket; gleiche teilt der Server gleichmäßig auf. */
 export const needsParcelValues = (vergleich) => vergleich.parcelTypes.length > 1;

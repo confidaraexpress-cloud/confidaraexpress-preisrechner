@@ -215,8 +215,9 @@ test("(K1) die Kundenservice-Karte überdeckt keine Angebotsaktion: die Liste fo
   assert.match(liste, /export function OffersList\(\{[\s\S]*?\n\}\) \{\s*useAnsprechKarteKompakt\(\);/);
   // Beide Seiten hängen die Liste nur mit Ergebnissen oder beim Laden ein: die Anforderung gilt genau auf dem
   // Angebotsschritt und endet mit ihm (wie auf der Erfolgsseite).
-  for (const seite of ["pages/NewShipmentPage.jsx", "pages/CalculatorPage.jsx"]) {
-    assert.match(code(seite), /\{\(hasResults \|\| loading\) && \(\s*<div ref=\{offersRef\}[^>]*>[\s\S]{0,400}?<OffersList/, seite);
+  // In „Neue Sendung“ steht dazwischen seit 2026-12-27 der Paketvergleich.
+  for (const [seite, abstand] of [["pages/NewShipmentPage.jsx", 900], ["pages/CalculatorPage.jsx", 400]]) {
+    assert.match(code(seite), new RegExp(`\\{\\(hasResults \\|\\| loading\\) && \\(\\s*<div ref=\\{offersRef\\}[^>]*>[\\s\\S]{0,${abstand}}?<OffersList`), seite);
   }
   assert.match(code("components/booking/BookingSuccessStep.jsx"), /useAnsprechKarteKompakt\(\);/);
 });

@@ -1,6 +1,7 @@
 import { statusFallback } from "./statusFallback.mjs";
 import { providerLabel, reconciliationStateMeta, resolutionMeta, driftKindLabel } from "./adminReconciliation.mjs";
 import { cancellationStatusMeta } from "./adminCancellations.mjs";
+import { ownPickupFindingTexts, readPlanOperations } from "./adminOwnPickupView.mjs";
 // ── Betriebssicht einer Sendung (Admin) — reine Anzeigelogik ────────────────
 //
 // `GET /admin/shipments/:id` liefert additiv `operations`: Anbieter und seine
@@ -138,6 +139,7 @@ function versuch(raw) {
     actualProviderCostNet: zahl(raw.actualProviderCostNet),
     actionable: raw.actionable === true,
     actionableAt: raw.actionableAt ?? null,
+    ownPickupFindings: ownPickupFindingTexts(raw.ownPickupFinding),
     invoiceDrift: d ? {
       kind: d.kind,
       kindText: driftKindLabel(d.kind),
@@ -311,6 +313,8 @@ export function selectOperations(shipment) {
         statusMeta: mailStatusMeta(e.status), attemptNumber: zahl(e.attemptNumber),
         errorCode: text(e.errorCode), createdAt: e.createdAt ?? null, sentAt: e.sentAt ?? null,
       })),
+    ownPickup: o.handoverMode === "own_daily_pickup",
+    shipmentPlan: readPlanOperations(o.shipmentPlan),
     cancellation: canc && zahl(canc.id) !== null ? {
       id: zahl(canc.id), status: text(canc.status), statusMeta: cancellationStatusMeta(canc.status),
       createdAt: canc.createdAt ?? null, resolvedAt: canc.resolvedAt ?? null,

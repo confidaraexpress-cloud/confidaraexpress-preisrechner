@@ -19,7 +19,7 @@ export function OfferSummaryModule({ tariff, priceView }) {
   const { name: carrierName, logo: carrierLogo } = publicCarrierDisplay(tariff);
   const logoAnzeige = carrierLogoAnzeige(carrierLogo);
   const handover = handoverInfo(tariff);
-  const serviceMode = handover.isPickup || handover.isDropoff ? handover.label : null;
+  const serviceMode = handover.isPickup || handover.isDropoff || handover.isOwnPickup ? handover.label : null;
   const printerRequired = tariff.printerRequired === true;
   // TG22 Same-Day: bis wann die Abholung heute möglich ist — vom Server.
   const sameDayBis = sameDayUntilText(tariff);

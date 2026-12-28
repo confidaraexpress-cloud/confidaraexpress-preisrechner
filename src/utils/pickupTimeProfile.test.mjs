@@ -143,7 +143,8 @@ test("Q1 — Modul ohne Provider- und ServiceID-Weiche, Varianten nur aus dem Pr
 
 test("Q2 — Buchungsseite: der Abschnitt steht bei JEDER Fahrerabholung, nicht nur bei einem Fenster", () => {
   const seite = ohneKommentar(lies("pages/BookingPage.jsx"));
-  assert.ok(/\{tariff\.serviceType === "pickup" && \(\s*<PickupWindowModule/.test(seite), "Renderbedingung verändert");
+  // Einzige Ausnahme (2026-12-27): die eigene UPS-Tagesabholung — dort beauftragen wir keine Abholung.
+  assert.ok(/\{tariff\.serviceType === "pickup" && !isOwnPickupTariff\(tariff\) && \(\s*<PickupWindowModule/.test(seite), "Renderbedingung verändert");
   assert.ok(!/tariff\.pickupTimeFrom && tariff\.pickupTimeUntil && \(\s*<PickupWindowModule/.test(seite),
     "der Abschnitt hängt wieder am JUMiNGO-Fenster");
 });
@@ -195,6 +196,7 @@ test("Q6 — das Fenster der Buchung ist das der Zusammenfassung, in jeder Varia
   assert.equal(pickupWindowForBooking({ serviceType: "pickup", pickupDate: "2026-12-28", collectionReadyFrom: "09:00" }, wahl), null, "„bereit ab“ kennt kein Ende");
   assert.equal(pickupWindowForBooking({ serviceType: "pickup", pickupDate: "2026-12-28" }, wahl), null);
   assert.equal(pickupWindowForBooking({ ...verstellbar, serviceType: "dropoff" }, wahl), null);
+  assert.equal(pickupWindowForBooking({ ...verstellbar, handoverMode: "own_daily_pickup" }, wahl), null, "eigene Tagesabholung: kein beauftragtes Fenster");
   assert.equal(pickupWindowForBooking({ ...basis, pickupTimeUntil: "abends" }, null), null, "Unlesbares wird nicht gesendet");
   for (const [t, w] of [[verstellbar, wahl], [{ ...verstellbar, pickupTimeFrom: "09:00", pickupTimeUntil: "17:00" }, null]]) {
     const b = pickupWindowForBooking(t, w);

@@ -91,6 +91,9 @@ const ACTION_LABELS = {
   "billing_mode_request.rejected": "Sammelrechnungsantrag abgelehnt",
   // Paket E/F (2026-10-23): PUT /admin/users/:id/credit-limit — Vorher/Nachher stehen in den Details.
   "user.credit_limit_change": "Buchungsrahmen geändert",
+  // Eigene UPS-Tagesabholung (2026-12-27): nur Kennung, Stand und Status in den Details, nie die Anschrift.
+  "user.own_pickup_add": "Eigene Tagesabholung hinterlegt",
+  "user.own_pickup_change": "Eigene Tagesabholung geändert",
   // POST /admin/reconciliation/stuck-claims/:shipmentId/release.
   "shipment.booking_claim_released": "Gesperrte Sendung freigegeben",
   // v2.90: PUT /admin/users/:id/account-manager — vorher/nachher als Schlüssel (miguel/patrick) in den Details; die

@@ -241,6 +241,43 @@ test("L2 — Kundenseiten mit langen Inhalten: kein Befund in den Prüfbreiten",
   } finally { await ctx.close(); }
 });
 
+test("L3a — Buchung: Liefert der Browser mehrere Lagewechsel gebündelt, zählt der letzte; oben klebt keine Leiste", async () => {
+  const { ctx, page, fehler } = await kontext("demo", { width: 390 });
+  try {
+    // Wie ein ausgelasteter Browser: dieselben Einträge in derselben Reihenfolge, aber in einem Aufruf.
+    await ctx.addInitScript(() => {
+      const Original = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Original {
+        constructor(rueckruf, optionen) {
+          let offen = [], wecker = null;
+          super((eintraege, beobachter) => {
+            offen.push(...eintraege);
+            const liefern = () => { const alle = offen; offen = []; rueckruf(alle, beobachter); };
+            clearTimeout(wecker);
+            if (window.__buendeln) wecker = setTimeout(liefern, 500); else liefern();
+          }, optionen);
+        }
+      };
+    });
+    await oeffne(page, "/demo/dashboard?page=new", "#ns-length");
+    await fuelleVersandformular(page);
+    await berechneAngebote(page);
+    await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
+    await page.waitForURL(/\/demo\/booking/, { timeout: 20000 });
+    await page.waitForSelector(".booking-blatt", { timeout: 20000 });
+    const springe = (top) => page.evaluate((y) => window.scrollTo({ top: y, left: 0, behavior: "instant" }), top);
+    // Gegenprobe: Weiter unten klebt sie.
+    await springe(900);
+    await page.waitForSelector(".booking-sticky-layer.is-stuck", { state: "attached", timeout: 5000 });
+    await springe(0);
+    await page.waitForSelector(".booking-sticky-layer:not(.is-stuck)", { state: "attached", timeout: 5000 });
+    await page.evaluate(() => { window.__buendeln = true; });
+    await springe(900); await kurz(150); await springe(0); await kurz(1200);
+    assert.equal(await page.locator(".booking-sticky-layer.is-stuck").count(), 0, "am Seitenanfang klebt keine Leiste");
+    assert.deepEqual(fehler, []);
+  } finally { await ctx.close(); }
+});
+
 test("L3 — Demo: Angebote, Buchung, Dialoge und Schublade ohne Befund", async () => {
   const { ctx, page, fehler, fremd } = await kontext("demo");
   try {

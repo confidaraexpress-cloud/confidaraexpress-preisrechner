@@ -418,6 +418,14 @@ export function setAdminUserBillingMode(userId, billingMode) {
   });
 }
 
+// GET/POST /admin/users/:id/own-pickups, PUT …/:pickupId — eigene UPS-Tagesabholung eines Kunden (2026-12-27). Der Server prüft
+// alles erneut und protokolliert ohne Anschrift. Rohe Response zurück.
+const ownPickupsPath = (userId) => `/admin/users/${encodeURIComponent(userId)}/own-pickups`;
+export const getAdminUserOwnPickups = (userId) => apiFetch(ownPickupsPath(userId), { auth: true });
+export const saveAdminUserOwnPickup = (userId, pickupId, body) => apiFetch(
+  pickupId === null ? ownPickupsPath(userId) : `${ownPickupsPath(userId)}/${encodeURIComponent(pickupId)}`,
+  { method: pickupId === null ? "POST" : "PUT", auth: true, body: JSON.stringify(body) });
+
 // PUT /admin/users/:id/credit-limit — den Buchungsrahmen eines Kontos setzen (Paket F / Backend
 // Paket E). Gesendet wird AUSSCHLIESSLICH der Betrag in Euro brutto als Zahl; das Backend prüft
 // 0 … 1.000.000 mit zwei Nachkommastellen erneut, sperrt die Kontozeile und protokolliert

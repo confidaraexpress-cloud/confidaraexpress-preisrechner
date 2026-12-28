@@ -3018,3 +3018,78 @@
   .pc-page .ce-paket--public .ce-paket-svg { justify-self: start; max-width: 10rem; }
   .pc-page .ce-wert--kennung { white-space: normal; }
 }
+
+/* ── Gemeinsam oder einzeln (2026-12-27) ─────────────────────────────────────
+   Eine ruhige Zusatzfläche über den Karten: zwei Wege nebeneinander, mobil untereinander. Der Unterschied steht als
+   Satz darunter; keine Seite ist farblich bevorzugt. */
+.pc-compare,
+.pc-compare-laden {
+  margin-bottom: var(--ce-space-5);
+  padding: var(--ce-space-4);
+  border: 1px solid var(--ce-color-border-subtle);
+  border-radius: var(--ce-radius-md);
+  background: var(--ce-color-surface);
+}
+
+.pc-compare-laden,
+.pc-compare-leistung,
+.pc-compare-termin,
+.pc-compare-umfang {
+  color: var(--ce-color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+
+.pc-compare-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+/* Die Grundregel .pc-page p/ul (margin: 0) ist spezifischer als eine einzelne Klasse; deshalb mit .pc-compare davor. */
+.pc-compare .pc-compare-liste {
+  display: grid;
+  gap: var(--ce-space-3);
+  margin-block: var(--ce-space-3) var(--ce-space-4);
+}
+
+@media (min-width: 640px) {
+  .pc-compare .pc-compare-liste {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pc-compare-weg {
+  padding: var(--ce-space-3) var(--ce-space-4);
+  border-radius: var(--ce-radius-sm);
+  background: var(--ce-color-surface-subtle);
+}
+
+.pc-compare-name {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+}
+
+.pc-compare-anzahl,
+.pc-compare-preis {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+
+.pc-compare-betrag {
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  line-height: 2rem;
+}
+
+.pc-compare-unterschied {
+  font-weight: 600;
+}
+
+.pc-compare .pc-compare-umfang {
+  margin-block: var(--ce-space-1) var(--ce-space-4);
+}

@@ -70,6 +70,18 @@ export function trackingStatusBadgeClass(status) {
   return s && Object.prototype.hasOwnProperty.call(STATUS_BADGE_CLASS, s) ? STATUS_BADGE_CLASS[s] : "badge--neutral";
 }
 
+// Vergebliche Abholung (`pickupIssue`, nur in angemeldeten Antworten): Der Server meldet sie, wenn der Paketdienst sie
+// meldet. Wichtig ist vor allem, dass niemand dieselbe Sendung ein zweites Mal bucht. Unbekannte Werte: kein Hinweis.
+const PICKUP_ISSUE_TEXT = Object.freeze({
+  missed: "Die Abholung hat nicht geklappt. Bitte buchen Sie die Sendung nicht noch einmal. Unser Support klärt mit Ihnen einen neuen Termin.",
+  rescheduled: "Die erste Abholung hat nicht geklappt. Eine zweite Abholung ist geplant. Bitte buchen Sie die Sendung nicht noch einmal.",
+  missed_again: "Auch die zweite Abholung hat nicht geklappt. Bitte wenden Sie sich an unseren Support, bevor Sie etwas neu buchen.",
+});
+export function pickupIssueText(result) {
+  const w = result && typeof result === "object" ? result.pickupIssue : null;
+  return typeof w === "string" && Object.hasOwn(PICKUP_ISSUE_TEXT, w) ? PICKUP_ISSUE_TEXT[w] : null;
+}
+
 /** Trägt die Antwort überhaupt Transportabschnitte? */
 export function hasTrackingLegs(result) {
   return Boolean(result) && typeof result === "object" && Array.isArray(result.trackingLegs);

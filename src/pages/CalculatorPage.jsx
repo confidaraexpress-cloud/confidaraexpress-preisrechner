@@ -11,6 +11,8 @@ import { applyResultFilters, lateResultOffers, deliveryDeadlineAssessment, DELIV
 import { deliveryDeadlineOptions } from "../utils/deliveryTimeView.mjs";
 import { revealOffers } from "../utils/revealOffers.mjs";
 import { OffersList } from "../components/offers/OffersList";
+import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
+import { useShipmentComparison } from "../hooks/useShipmentComparison";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
 import { OfferComparisonLoadingOverlay } from "../components/offers/OfferComparisonLoadingOverlay";
 import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
@@ -27,6 +29,7 @@ import { Field } from "../components/ui/Field";
 import { DEFAULT_ORIGIN_COUNTRY } from "../utils/newShipmentForm.mjs";
 import {
   dezimal, formPackageLines, formPatchFromPackageLines, hasExtraPackageLines, hasMixedPackageLines, packageLinesKey, packageLinesPayload,
+  packageLinesTotalCount,
 } from "../utils/packageLines.mjs";
 import { PackageLinesEditor } from "../components/shipping/PackageLinesEditor";
 // Premium-Redesign (Konzept B, Betreiberentscheidung 2026-10-27): das Paket nimmt die eingegebenen Maße an.
@@ -167,6 +170,8 @@ export default function CalculatorPage() {
   const [hasResults, setHasResults] = useState(!!(flowInit && flowInit.tariffs.length > 0));
   // Zeitpunkt der Preisberechnung — trägt die Ablauffrist des Vorgangs.
   const calculatedAtRef = useRef(flowInit ? flowInit.calculatedAt : null);
+  // Berechneter Entwurf dieses Kontos: allein für den Paketvergleich (gebucht wird aus dem Rechner nie).
+  const [ceShipmentId, setCeShipmentId] = useState(flowInit && flowInit.tariffs.length > 0 ? flowInit.ceShipmentId : null);
   // Serverzeit der Antwort (`quotedAt`, Masteranalyse Angebotskarten 2026-11-20, §5.3): mit dem Eingang (oben) die Uhr
   // der Angebotsliste — eine falsch gehende Geräteuhr verlängert so keine Angebotsaussage. Fehlt sie, gilt nur die Frist
   // jedes Angebots und der nächste Tagesbeginn nach dem Eingang.
@@ -215,12 +220,12 @@ export default function CalculatorPage() {
   useEffect(() => {
     setFlowScope("calculator", {
       form, shippingDate, serviceFilter, shippingModeFilter, selectedPublicCarrierIds,
-      sortMode, vatMode, tariffs, publicCarriers, selected,
+      sortMode, vatMode, tariffs, publicCarriers, selected, ceShipmentId,
       calculatedAt: calculatedAtRef.current,
       quotedAt: quotedAtRef.current,
     });
   }, [form, shippingDate, serviceFilter, shippingModeFilter, selectedPublicCarrierIds,
-      sortMode, vatMode, tariffs, publicCarriers, selected, setFlowScope]);
+      sortMode, vatMode, tariffs, publicCarriers, selected, ceShipmentId, setFlowScope]);
 
   // Der Ablaufhinweis wird genau einmal gezeigt.
   useEffect(() => {
@@ -326,6 +331,7 @@ export default function CalculatorPage() {
   const resetResults = () => {
     setHasResults(false);
     setTariffs([]);
+    setCeShipmentId(null);
     setCoverageNotice(null);
     setSelected(null);
     setError(null);
@@ -500,7 +506,7 @@ export default function CalculatorPage() {
       revealOffers(offersRef.current);
       return;
     }
-    setHasResults(false); setTariffs([]);
+    setHasResults(false); setTariffs([]); setCeShipmentId(null);
     lastCalcKeyRef.current = "";
     // Ungültige Eingaben werden gar nicht erst gesendet: Der Kunde bekommt die
     // Korrekturanweisung sofort am Feld, statt nach einem Netzwerkumlauf einen
@@ -594,6 +600,7 @@ export default function CalculatorPage() {
       // Jedes gelieferte Angebot erscheint (Betreiberentscheidung 2026-10-02: kein Angebot wird wegen
       // eines konkurrierenden Providerpreises verborgen). Was angeboten wird, entscheidet der Server.
       setTariffs(Array.isArray(d.tariffs) ? d.tariffs : []);
+      setCeShipmentId(d.ceShipmentId ?? null);
       // Auftrag 2 / P5 (C6): sagt der Server, dass eine Einkaufsquelle ausgefallen ist, steht der
       // Hinweis über der Liste — die gelieferten Angebote bleiben, nichts wird wiederholt.
       setCoverageNotice(sourceCoverageNotice(d));
@@ -650,6 +657,21 @@ export default function CalculatorPage() {
     // Preisrechner so vor, wie er verlassen wurde (dieselbe Geste wie in „Neue Sendung").
     setSelected(tariff);
     setFlowScope("calculator", { selected: tariff, scrollY: Math.round(window.scrollY || 0) });
+    clearFlowScope("shipment");
+    setFlowScope("shipment", uebergabe);
+    navigate("/dashboard?page=new");
+  }, [navigate, setFlowScope, clearFlowScope]);
+
+  // Paketvergleich (2026-12-27): dieselbe Fläche wie in „Neue Sendung“. Ohne Adressen lässt sich nichts vorbereiten;
+  // „Einzeln versenden vormerken“ nimmt Eingaben und Wunsch dorthin mit, verglichen wird dort neu.
+  const paketvergleich = useShipmentComparison({
+    ceShipmentId, deliverBy: form.latestDeliveryDate || undefined,
+    enabled: hasResults && !loading && packageLinesTotalCount(formPackageLines(form)) >= 2
+      && (tariffs.length > 0 || hasMixedPackageLines(formPackageLines(form))),
+  });
+  const handleSeparat = useCallback((label) => {
+    const uebergabe = calculatorSelectionToShipmentTransfer({ calculator: uebergabeRef.current, label, shipAs: "separate" });
+    setFlowScope("calculator", { scrollY: Math.round(window.scrollY || 0) });
     clearFlowScope("shipment");
     setFlowScope("shipment", uebergabe);
     navigate("/dashboard?page=new");
@@ -850,6 +872,10 @@ export default function CalculatorPage() {
         {/* ── Offers ── */}
         {(hasResults || loading) && (
           <div ref={offersRef}>
+          {!loading && (
+            <ShipmentCompareCard key={ceShipmentId} status={paketvergleich.status} comparison={paketvergleich.comparison} reason={paketvergleich.reason}
+              onRetry={paketvergleich.retry} vatMode={vatMode} latestTime={form.latestDeliveryTime} onContinue={handleSeparat} />
+          )}
           <OffersList
             /* Der Preisrechner wählt VOR den Sendungsangaben: auswählbar ist, was mit ihnen buchbar wird. */
             selectionStage={OFFER_SELECTION_STAGE.BEFORE_SHIPMENT_DETAILS}

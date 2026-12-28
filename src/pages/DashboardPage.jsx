@@ -8,6 +8,7 @@ import { inventoryErrorText } from "../utils/inventoryView.mjs";
 import { INVENTORY_SNAPSHOT_TEXT } from "../utils/overviewModules.mjs";
 import { Overview } from "../components/dashboard/Overview";
 import { ShipmentsList } from "../components/dashboard/ShipmentsList";
+import { OpenPlansNotice } from "../components/plans/OpenPlansNotice";
 import { InvoicesList } from "../components/dashboard/InvoicesList";
 import { Profile } from "../components/dashboard/Profile";
 import { DashboardSidebar, SIDEBAR_NAV_ID } from "../components/layout/DashboardSidebar";
@@ -44,7 +45,7 @@ const MONTH_WATCH_INTERVAL_MS = 60_000;
 // über echte Routen (/inventory/products/:id, /inventory/orders/:id), weil eine
 // Entitäts-ID nicht in einen page-String gehört.
 const DASHBOARD_PAGES = ["overview", "new", "drafts", "addressbook", "shipments", "invoices", "profile", "tracking", "support",
-  "inventory", "products", "stock", "orders", "movements", "deliverynotes"];
+  "inventory", "products", "stock", "orders", "movements", "deliverynotes", "shipmentplan"];
 
 // Startbereich eines Mounts: Query schlägt History-State schlägt Übersicht.
 // Bewusst als reine Funktion außerhalb der Komponente — sie wird an zwei
@@ -94,7 +95,14 @@ function waehleStartKpi(location) {
   return st.page === "shipments" && isShipmentKpiKey(st.kpi) ? st.kpi : null;
 }
 
+/* Die geöffnete Auswahl der Seite „Mehrere Sendungen“ — nur im History-State (Neuladen, Browser-Vor), nie in der Adresse. */
+const waehleStartplan = (location) => {
+  const st = location.state || {};
+  return st.page === "shipmentplan" && /^[0-9a-f]{32}$/.test(st.plan || "") ? st.plan : null;
+};
+
 const NewShipmentPage  = React.lazy(() => import("./NewShipmentPage"));
+const ShipmentPlanPage = React.lazy(() => import("./ShipmentPlanPage"));
 const TrackingPage     = React.lazy(() => import("./TrackingPage"));
 const AddressBookPage  = React.lazy(() => import("./AddressBookPage"));
 const DraftsPage       = React.lazy(() => import("./DraftsPage"));
@@ -116,6 +124,11 @@ const PAGE_HEADERS = {
     eyebrow: "Versand",
     title: "Neue Sendung",
     subtitle: "Führen Sie neue Versandaufträge sicher und nachvollziehbar durch den Buchungsprozess.",
+  },
+  shipmentplan: {
+    eyebrow: "Versand",
+    title: "Mehrere Sendungen",
+    subtitle: "Ihre gewählte Aufteilung mit Preisen, Bestätigung und aktuellem Stand.",
   },
   shipments: {
     eyebrow: "Verwaltung",
@@ -163,6 +176,7 @@ export default function DashboardPage() {
   const [neueSendungKey, setNeueSendungKey] = useState(0);
   // Vorgang, der aus einer Glockenmeldung heraus direkt geöffnet werden soll.
   const [supportTicketId, setSupportTicketId] = useState(null);
+  const [planId, setPlanId] = useState(() => waehleStartplan(location));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Interner Verlassen-Guard (NewShipmentPage registriert hier eine Funktion,
   // die den ungespeicherten Dirty-State prüft). Nur relevant, solange
@@ -550,6 +564,17 @@ export default function DashboardPage() {
     } catch { if (!silent) setInvoicesRefreshError(true); }
   }, []);
 
+  // Aus „Mehrere Sendungen“ heraus wird im selben Dashboard gebucht: Beim Verlassen sind Sendungs- und Rechnungsliste
+  // älter als die Buchung und werden einmal neu geholt (die Übersicht holt die Sendungen schon oben).
+  const vorigeSeite = useRef(page);
+  useEffect(() => {
+    const prev = vorigeSeite.current;
+    vorigeSeite.current = page;
+    if (prev !== "shipmentplan" || page === "shipmentplan") return;
+    if (page !== "overview") reloadShipments();
+    reloadInvoices();
+  }, [page, reloadShipments, reloadInvoices]);
+
   // Nach einer Stornierungsanfrage: betroffene Zeile optimistisch auf den
   // gemeldeten Cancellation-Status setzen (Button verschwindet sofort) und
   // anschließend die Liste mit dem Backend abgleichen (Serverwahrheit über
@@ -614,7 +639,8 @@ export default function DashboardPage() {
     // `returnTarget` gehört ausschließlich zur Rückkehr in den Angebotsvergleich.
     // Verlässt der Kunde den Bereich, ist der Marker gegenstandslos und würde
     // sonst später fälschlich ein Replace statt eines Push auslösen.
-    const { returnTarget, ...rest } = aktuell || {};   // eslint-disable-line no-unused-vars
+    // Ebenso gehört `plan` nur zur Seite „Mehrere Sendungen“ (dort schreibt oeffneAuswahl ihn mit).
+    const { returnTarget, plan: _plan, ...rest } = aktuell || {};   // eslint-disable-line no-unused-vars
     const naechster = page === "new" && returnTarget ? { ...rest, returnTarget, page } : { ...rest, page };
     // Der Pfad aus dem Router (relativ zu dessen Basis), nicht aus window.location: unter einer Router-Basis
     // (die Kundenbereich-Demo läuft unter /demo) setzte navigate die Basis sonst ein zweites Mal davor.
@@ -642,6 +668,7 @@ export default function DashboardPage() {
     const st = location.state || {};
     if (DASHBOARD_PAGES.includes(st.page) && st.page !== page) setPage(st.page);
     setShipmentsKpi(st.page === "shipments" && isShipmentKpiKey(st.kpi) ? st.kpi : null);
+    setPlanId(waehleStartplan(location));
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Navigate from calculator route back into dashboard pages
@@ -705,6 +732,7 @@ export default function DashboardPage() {
     setSucheFokus(null);
     // Ein Kennzahlfilter gilt nur für den Weg über die Karte; jede andere Navigation zeigt alle Sendungen.
     setShipmentsKpi(null);
+    setPlanId(null);
     setPage(target.page);
     // Folgeaktion, die an GENAU dieses Ziel gebunden ist (App-Eintrag → Karte).
     // Sie läuft erst hier, wenn die Navigation wirklich stattfindet — auch nach
@@ -770,6 +798,19 @@ export default function DashboardPage() {
     navigate(location.pathname, { state: { ...aktuell, page: "shipments", kpi } });
   };
 
+  // „Mehrere Sendungen“ (2026-12-27): aus dem Paketvergleich oder dem Hinweis über der Sendungsliste. Ein eigener
+  // History-Eintrag wie bei den Kennzahlen: Browser-Zurück führt zu den Angeboten zurück, Neuladen behält die Auswahl.
+  const oeffneAuswahl = (plan) => {
+    setSidebarOpen(false);
+    setSucheFokus(null);
+    setInventoryFilter(null);
+    setShipmentsKpi(null);
+    setPlanId(plan || null);
+    setPage("shipmentplan");
+    const { kpi: _kpi, plan: _plan, ...aktuell } = (typeof window !== "undefined" && window.history.state?.usr) || {};   // eslint-disable-line no-unused-vars
+    navigate(location.pathname, { state: { ...aktuell, page: "shipmentplan", ...(plan ? { plan } : {}) } });
+  };
+
   // Detailfenster der Kennzahlen (2026-11-07): Seine Antwort trägt das Aggregat aus DEMSELBEN Datenbankstand wie seine
   // Trefferzahl (kpiFensterStats hat es vollständig und gleich geprüft). Die Karten übernehmen es — Karte und Fenster
   // zeigen damit dieselbe, aktuelle Zahl.
@@ -831,7 +872,7 @@ export default function DashboardPage() {
     <NotificationsProvider>
     <div className="app-shell">
       <DashboardSidebar
-        page={page}
+        page={page === "shipmentplan" ? "new" : page}
         navigateTo={navigateTo}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -939,7 +980,17 @@ export default function DashboardPage() {
                 onResumeApplied={() => setResumeDraft(null)}
                 registerLeaveGuard={registerLeaveGuard}
                 commitLeave={performNav}
+                onOpenPlan={oeffneAuswahl}
               />
+            </Suspense>
+          </div>
+        )}
+
+        {page === "shipmentplan" && (
+          <div className="page-body">
+            <Suspense fallback={<div className="loading-center"><span className="spinner spinner-dark" /></div>}>
+              <ShipmentPlanPage planId={planId} onOpenPlan={oeffneAuswahl}
+                onNewShipment={() => navigateTo("new")} onShipments={() => navigateTo("shipments")} />
             </Suspense>
           </div>
         )}
@@ -983,6 +1034,7 @@ export default function DashboardPage() {
               : null}
             onClearKpi={entferneKennzahl}
             fokus={sucheFokus?.art === "sendung" ? sucheFokus : null}
+            hinweis={shipmentsKpi ? null : <OpenPlansNotice onOpenPlan={oeffneAuswahl} />}
           />
         )}
 

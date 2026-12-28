@@ -15,6 +15,8 @@ import { revealOffers } from "../utils/revealOffers.mjs";
 import { resumeInitialState, missingFieldsHint } from "../utils/newShipmentResume.mjs";
 import { validatePostalCode, postalCodeExample, postalCodeHint, postalCodeInputMode, postalCodeMaxLength, isPostalCodeRequired } from "../utils/postalCode";
 import { OffersList } from "../components/offers/OffersList";
+import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
+import { useShipmentComparison } from "../hooks/useShipmentComparison";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
 import { OfferComparisonLoadingOverlay } from "../components/offers/OfferComparisonLoadingOverlay";
 import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
@@ -47,6 +49,7 @@ import {
 } from "../utils/newShipmentForm.mjs";
 import {
   dezimal, formPackageLines, formPatchFromPackageLines, hasExtraPackageLines, hasMixedPackageLines, packageLinesKey, PACKAGE_LINE_ERROR_ORDER,
+  packageLinesTotalCount,
 } from "../utils/packageLines.mjs";
 import { PackageLinesEditor } from "../components/shipping/PackageLinesEditor";
 // Premium-Redesign (Konzept B, Betreiberentscheidung 2026-10-27): das Paket nimmt die eingegebenen Maße an.
@@ -264,7 +267,9 @@ const SHIPPING_MODE_OPTIONS = [
   { id: "express",  icon: "zap",     label: "Express",           desc: "Schnellste verfügbare Zustellung"       },
 ];
 
-export default function NewShipmentPage({ prefillAddress, onPrefillApplied, prefillInventory, onInventoryPrefillApplied, resumeDraft, onResumeApplied, registerLeaveGuard, commitLeave } = {}) {
+const LAGER_GEMEINSAM = Object.freeze({ status: "none", comparison: null, reason: "inventory", retry: null });
+
+export default function NewShipmentPage({ prefillAddress, onPrefillApplied, prefillInventory, onInventoryPrefillApplied, resumeDraft, onResumeApplied, registerLeaveGuard, commitLeave, onOpenPlan } = {}) {
   // Nur die Länder, die ConfidaraExpress heute anbietet — die Liste kommt vom Server
   // (GET /api/shipping/launch-scope), nicht aus einer zweiten Aufzählung im Client.
   // Zwei Listen: der ABSENDER ist auf die Versandursprünge beschränkt, der Empfänger nicht.
@@ -753,11 +758,6 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     try { el.focus({ preventScroll: true }); } catch { el.focus(); }
   }, [bestaetigungsFokus]);
   const requestFocus = (field) => { if (field) setFocusRequest({ field, at: Date.now() }); };
-  // Hinweis zur Angebotsabsicht aus dem Preisrechner — offen, ausgewählt oder nicht zuzuordnen.
-  // Abgeleitet, keine eigene Wahrheit; ohne Übergabe ist er leer und erscheint nicht.
-  const calculatorHinweis = calculatorIntentNotice({
-    intent: calculatorIntent, resolution: calculatorIntentResolution, selected,
-  });
   // Übernahme aus dem öffentlichen Preisrechner: der neu berechnete Preis NEBEN dem öffentlichen —
   // nur bei genau einem Treffer und solange genau dieses Angebot ausgewählt ist.
   const preisvergleich = publicPriceComparison({ resolution: calculatorIntentResolution, selected });
@@ -1271,6 +1271,21 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const zeitOptionen = useMemo(() => deliveryDeadlineOptions(tariffs), [tariffs]);
 
   const sorted = React.useMemo(() => sortiereAngebote(filtered, sortMode), [filtered, sortMode]);
+  // Paketvergleich (2026-12-27): ab zwei Paketen, nach einer fertigen Berechnung. Ohne ein einziges Angebot wird nur bei
+  // verschiedenen Paketen gefragt — dort ist oft nur die gemeinsame Sendung gesperrt, die einzelnen Pakete nicht. Eine
+  // Lagersendung wird nie aufgeteilt — ihre Artikel sind keinem einzelnen Paket zugeordnet; dort steht nur der Grund.
+  const mehrerePakete = packageLinesTotalCount(formPackageLines(form)) >= 2;
+  const vergleichAbfrage = useShipmentComparison({
+    ceShipmentId, deliverBy: form.latestDeliveryDate || undefined,
+    enabled: hasResults && !loading && !inventoryContext && mehrerePakete
+      && (tariffs.length > 0 || hasMixedPackageLines(formPackageLines(form))),
+  });
+  const paketvergleich = inventoryContext && mehrerePakete ? LAGER_GEMEINSAM : vergleichAbfrage;
+  // Hinweis zur Angebotsabsicht aus dem Preisrechner — offen, ausgewählt oder nicht zuzuordnen.
+  // Abgeleitet, keine eigene Wahrheit; ohne Übergabe ist er leer und erscheint nicht.
+  const calculatorHinweis = calculatorIntentNotice({
+    intent: calculatorIntent, resolution: calculatorIntentResolution, selected, comparison: paketvergleich.status,
+  });
 
   // TG-L2: die zu späten Angebote — eingeklappt in der Gruppe „Zu spät", sortiert wie die sichtbare Liste.
   // Dieselbe Regel wie `filtered` (utils/offersFilterView.mjs), rein clientseitig, kein Request.
@@ -2458,6 +2473,10 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
             <div className="dft-resume-info" role="status" id="ns-firmen-hinweis">
               <span>{firmenHinweis}</span>
             </div>
+          )}
+          {!loading && (
+            <ShipmentCompareCard key={ceShipmentId} status={paketvergleich.status} comparison={paketvergleich.comparison} reason={paketvergleich.reason}
+              onRetry={paketvergleich.retry} vatMode={vatMode} latestTime={form.latestDeliveryTime} onPlanCreated={onOpenPlan} onOpenPlan={onOpenPlan} />
           )}
           <OffersList
             sorted={sorted}

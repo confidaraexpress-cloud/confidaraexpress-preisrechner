@@ -119,6 +119,11 @@ import { orderConfirmationNumberOf } from "../utils/businessNumbers.mjs";
 import { bucheSobaldPlatzFrei, wartesteuerung } from "../utils/bookingQueue.mjs";
 import { usePickupWindow } from "../hooks/usePickupWindow";
 import { pickupWindowForBooking } from "../utils/pickupContractView.mjs";
+import {
+  OWN_PICKUP_TEXT, OWN_PICKUP_UNAVAILABLE_CODE, isOwnPickupTariff, ownPickupErrorText, readOwnPickupStatus, tariffWithHandover,
+} from "../utils/ownPickupView.mjs";
+import { getOwnPickupStatus, selectOwnPickup } from "../api/ownPickupApi";
+import { OwnPickupPanel } from "../components/booking/OwnPickupPanel";
 import { VatModeToggle } from "../components/offers/VatModeToggle";
 import { normalizeVatMode, VAT_TEXT } from "../utils/vatDisplayView.mjs";
 import { CopyableNumber } from "../components/ui/CopyableNumber";
@@ -507,6 +512,16 @@ export default function BookingPage() {
   const resSeq     = useRef(0);      // ignoriert veraltete Antworten
   const resAbort   = useRef(null);   // bricht laufende Anfragen ab
   const resBinding = useRef(false);  // genau EINE Bindung zur Zeit (Doppelklick)
+
+  /* ── Eigene UPS-Tagesabholung (2026-12-27) ───────────────────────────────────
+     Dritte Übergabeart neben Abholung und Paketshop. Ob sie für dieses Angebot heute gilt, sagt allein der Server;
+     ohne sein `offered` erscheint nichts. Die Wahl steht am Angebot, nicht im Browser. */
+  const [ownPickup, setOwnPickup]           = useState(null);
+  const [ownPickupBusy, setOwnPickupBusy]   = useState(false);
+  const [ownPickupError, setOwnPickupError] = useState("");
+  const [ownPickupPending, setOwnPickupPending] = useState(false);   // gewählt, aber noch nicht übernommen
+  const ownPickupRejected = useRef("");   // die Ablehnung, die gerade als Seitenmeldung steht
+  const [ownPickupRound, setOwnPickupRound] = useState(0);   // nach einer Ablehnung erneut nachfragen
 
   /* ── Eigene Lieferscheinnummer ──────────────────────────────────────────────
      Sichtbar NUR bei Kontomodus „Eigenes Lieferscheinsystem" UND nur bei einer
@@ -909,6 +924,7 @@ export default function BookingPage() {
         // TG22/TG23 Same-Day: die Abholung heute trägt nicht. Nichts bepreist, nichts beauftragt — die Fläche
         // ersetzt den Bestellknopf, und der Weg führt zu einem späteren Abholtag (neu berechnen). Den Satz
         // bestimmt die Art der Antwort.
+        if (eigeneAbholungAbgelehnt(d)) { setRepriceError(""); setRepriceLoading(false); return; }
         if (d?.code === SAME_DAY_COLLECTION_UNAVAILABLE_CODE) {
           setRepriceError(sameDayUnavailableBookingText(d));
           setRecalcNotice(sameDayUnavailableBookingText(d));
@@ -1567,6 +1583,7 @@ export default function BookingPage() {
         // TG22 Residential — VOR dem Preisänderungs- und dem Absicherungszweig: für ein Angebot mit Art
         // der Lieferadresse gibt es bei einer Preisänderung keine Übernahme, und eine fehlende oder
         // veraltete Bindung repariert keine Neubepreisung. Zurück an die Auswahl; Optionen neu laden.
+        if (eigeneAbholungAbgelehnt(d)) { setLoading(false); return; }
         if (residentialRequired && (isRebindRequired(d) || isPriceInputsRequired(d)
             || d?.code === "PRICE_CONFIRMATION_REQUIRED" || d?.code === "OFFER_PRICE_CONFLICT"
             || (d?.code === "SHIPMENT_DECLARATIONS_MISMATCH" && Array.isArray(d?.fields)
@@ -1924,6 +1941,7 @@ export default function BookingPage() {
         return;
       }
       // TG22/TG23 Same-Day: eine Übernahme ändert nichts daran, dass die Abholung heute nicht trägt.
+      if (eigeneAbholungAbgelehnt(d)) { setPriceChange(null); return; }
       if (d?.code === SAME_DAY_COLLECTION_UNAVAILABLE_CODE) {
         setPriceChange(null);
         setRecalcNotice(sameDayUnavailableBookingText(d));
@@ -2004,6 +2022,7 @@ export default function BookingPage() {
   // Ein abgelehnter Stand — über den CODE entschieden: erneut versuchen, neu berechnen oder (verbraucht)
   // in die Sendungen. Nie ein lokaler Ersatzpreis.
   const setzeZuschlagsfehler = (status, d) => {
+    eigeneAbholungAbgelehnt(d);
     const aktion = residentialErrorAction(status, d);
     setResStatus(RESIDENTIAL_STATUS.ERROR);
     setResErrorKind(aktion);
@@ -2132,6 +2151,63 @@ export default function BookingPage() {
     setStep(1);
     ladeZuschlagsoptionen({ verwerfeBindung: true });
   };
+
+  // ── Eigene UPS-Tagesabholung: Stand lesen, wählen, zurücknehmen ────────────────────────────────
+  const uebergabeOfferId = tariff?.serviceType === "pickup" && typeof tariff.offerId === "string" ? tariff.offerId : null;
+  const uebergabeRevision = offerRevisionOf(tariff);   // ein frisches Angebot nennt noch keinen Preisstand: 0
+  useEffect(() => {
+    if (!uebergabeOfferId || !residentialRequired || step === 3) return undefined;
+    const abbruch = new AbortController();
+    getOwnPickupStatus({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision }, { signal: abbruch.signal }).then(async (r) => {
+      // 409: ein neuer Preisstand ist unterwegs — die Bindung der Lieferadresse holt ihn, danach fragt dieser Effekt erneut.
+      const d = r.ok ? await r.json() : null;
+      if (abbruch.signal.aborted || r.status === 409) return;
+      const stand = readOwnPickupStatus(d);
+      setOwnPickup(stand);
+      // Der Server führt die Wahl. Weicht das Angebot auf dieser Seite ab (Neuladen, zweiter Tab), folgt es ihm.
+      if (stand && stand.bound !== isOwnPickupTariff(tariff) && (stand.selected || !stand.bound)) {
+        uebernimmGebundenesAngebot(tariffWithHandover(tariff,
+          { selected: stand.selected, offerRevision: uebergabeRevision, shippingDate: stand.shippingDate }, { samePrice: true }));
+      }
+    }).catch(() => { /* ohne Antwort bleibt die gewöhnliche Abholung, wie sie ist */ });
+    return () => abbruch.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uebergabeOfferId, uebergabeRevision, residentialRequired, step === 3, ownPickupRound]);
+
+  const aendereUebergabe = async (angaben) => {
+    if (ownPickupBusy || !uebergabeOfferId) return;
+    setOwnPickupBusy(true); setOwnPickupError("");
+    try {
+      const r = await selectOwnPickup({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision, ...angaben });
+      let d = null; try { d = await r.json(); } catch { d = null; }
+      const neu = r.ok ? tariffWithHandover(tariff, d) : null;
+      if (!neu) {
+        if (r.status !== 401 && r.status !== 403) { setOwnPickupError(ownPickupErrorText(r.status, d)); setOwnPickupRound((n) => n + 1); }
+      } else {
+        // Neuer Preisstand: Die Lieferadresse wird neu bestätigt. Eine gewählte Absicherung hebt erst diese Bindung auf und
+        // sagt es dem Kunden (bindeZuschlag) — hier wird nichts still abgewählt.
+        setOwnPickup((s) => (s ? { ...s, selected: d.selected, bound: d.selected } : s));
+        const erledigt = ownPickupRejected.current;
+        if (erledigt) setError((alt) => (alt === erledigt ? "" : alt));
+        uebernimmGebundenesAngebot(neu);
+        setResBoundValue(null); setResPendingValue(null); setResNotice(OWN_PICKUP_TEXT.rebind);
+        setRepriceResult(null); setRepriceStale(false);
+        setResStatus(RESIDENTIAL_STATUS.IDLE);   // der Ladeeffekt holt die Preise der neuen Übergabe
+      }
+    } catch { setOwnPickupError(OWN_PICKUP_TEXT.failed); }
+    setOwnPickupBusy(false);
+  };
+
+  // Die eigene Abholung trägt nicht mehr (zu spät, pausiert, andere Adresse): nichts gebucht, nichts beauftragt. Der
+  // Kunde wählt in Schritt 1 selbst neu — nie wechselt die Seite von sich aus zur beauftragten Abholung.
+  function eigeneAbholungAbgelehnt(d) {
+    if (d?.code !== OWN_PICKUP_UNAVAILABLE_CODE) return false;
+    ownPickupRejected.current = ownPickupErrorText(409, d);
+    setError(ownPickupRejected.current);
+    setOwnPickupRound((n) => n + 1);
+    setStep(1);
+    return true;
+  }
 
   const waehleLieferadresse = (wert) => {
     if (resStatus !== RESIDENTIAL_STATUS.READY || !resOptions) return;
@@ -2292,6 +2368,12 @@ export default function BookingPage() {
       setError("Das gespeicherte Abholzeitfenster konnte nicht geladen werden. Bitte laden Sie es erneut, bevor Sie fortfahren.");
       return;
     }
+    // Eigene UPS-Tagesabholung gewählt, aber nicht übernommen: Das Angebot trüge noch die beauftragte Abholung.
+    if (ownPickupPending) {
+      setError(OWN_PICKUP_TEXT.pending);
+      document.getElementById("own-pickup-uebernehmen")?.focus();
+      return;
+    }
     // Zusatzempfänger: eine aktivierte Option braucht eine gültige Adresse. Der
     // Fehler wird erst hier sichtbar — ein gerade eingeschaltetes, noch leeres
     // Feld soll nicht sofort rot sein. Das Backend prüft dieselbe Regel erneut
@@ -2433,7 +2515,16 @@ export default function BookingPage() {
 
             {/* Einheitlicher Abholtermin: der Abschnitt steht bei JEDER Fahrerabholung — welche Variante
                 (Regler, fester Zeitraum, „bereit ab", nur Datum) entscheidet das Modul an den Angebotsfeldern. */}
-            {tariff.serviceType === "pickup" && (
+            {ownPickup && (
+              <div className="calc-panel mb-16" id="booking-own-pickup">
+                <div className="calc-panel-body">
+                  <OwnPickupPanel key={`${ownPickup.available}-${ownPickup.selected}`} status={ownPickup} busy={ownPickupBusy} error={ownPickupError}
+                    onPendingChange={setOwnPickupPending}
+                    onSelect={(b) => aendereUebergabe({ selected: true, ...b })} onDeselect={() => aendereUebergabe({ selected: false })} />
+                </div>
+              </div>
+            )}
+            {tariff.serviceType === "pickup" && !isOwnPickupTariff(tariff) && (
               <PickupWindowModule
                 tariff={tariff}
                 value={pickupWindow}
@@ -2658,7 +2749,7 @@ export default function BookingPage() {
                     <div className="booking-confirm-row">
                       <span className="text-sm text-muted">Serviceart</span>
                       <span className="text-sm font-bold booking-confirm-val">
-                        {tariff.serviceType === "pickup" ? "Abholung" : "Shopabgabe"}{publicDropoffLabel(tariff) ? ` · ${publicDropoffLabel(tariff)}` : ""}
+                        {isOwnPickupTariff(tariff) ? OWN_PICKUP_TEXT.own : tariff.serviceType === "pickup" ? "Abholung" : "Shopabgabe"}{publicDropoffLabel(tariff) ? ` · ${publicDropoffLabel(tariff)}` : ""}
                       </span>
                     </div>
                   )}

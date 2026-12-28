@@ -102,7 +102,8 @@ export function sameDayUnavailableBookingText(body) {
  */
 export function sameDayOfferView(tariff) {
   const t = istObjekt(tariff) ? tariff : {};
-  if (t.pickupToday !== true) return null;
+  // Übergabe an die eigene UPS-Tagesabholung (2026-12-27): keine beauftragte Abholung, also weder Frist noch Zuschlag.
+  if (t.pickupToday !== true || t.handoverMode === "own_daily_pickup") return null;
   const until = uhrzeit(t.pickupTodayUntil);
   const surchargeNet = betrag(t.sameDaySurchargeNet);
   const surchargeGross = betrag(t.sameDaySurchargeGross);

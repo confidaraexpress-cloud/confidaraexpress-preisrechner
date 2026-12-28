@@ -320,6 +320,7 @@ function selectTracking(d) {
     // Providerneutrale Transportabschnitte mit Ereignissen (siehe utils/trackingLegsView.mjs).
     trackingLegs:        Array.isArray(payload.trackingLegs) ? payload.trackingLegs : undefined,
     trackingStatusText:  pick("trackingStatusText"),
+    pickupIssue:         pick("pickupIssue"),
     carrier:             pick("carrier"),
     liveTracking:        pick("liveTracking"),
   };

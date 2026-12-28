@@ -10,6 +10,7 @@ import {
   LOGIN_URL, OUTCOME, SLOW_HINT_AFTER_MS, buildPublicQuoteRequest, emptyPublicForm, localIsoDate, publicFormErrors,
   ortBeispiel, quoteOutcomeFromError, quoteOutcomeFromResponse, requestKey,
 } from "../utils/publicCalculatorView.mjs";
+import { readCompareToken } from "../utils/publicCompareView.mjs";
 import { PublicResults } from "./PublicResults.jsx";
 import { NachtkartenRoute } from "./NachtkartenRoute.jsx";
 // Der gemeinsame Paketeditor (Canonical v2.79, §15) — dieselbe Komponente wie im Portal.
@@ -168,11 +169,13 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
     setAnfrage(body);
     setPhase("loading");
     let ausgang = null;
+    let compareToken = null;
     try {
       const antwort = await requestPublicPriceQuote(body, { signal: ac.signal });
       let daten = null;
       try { daten = await antwort.json(); } catch { daten = null; }
       ausgang = quoteOutcomeFromResponse(antwort.status, daten);
+      compareToken = antwort.ok ? readCompareToken(daten) : null;
     } catch (fehlerObjekt) {
       ausgang = quoteOutcomeFromError(fehlerObjekt);
     }
@@ -185,7 +188,7 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
     }
     letzterSchluessel.current = ERGEBNISZUSTAENDE.has(ausgang.outcome) ? schluessel : null;
     // §5.3: der Eingang im Browser — mit `quotedAt` die Uhr der Angebotsliste (hooks/useOfferRefresh.js).
-    setErgebnis({ ...ausgang, request: body, receivedAt: Date.now() });
+    setErgebnis({ ...ausgang, compareToken, request: body, receivedAt: Date.now() });
     setPhase("done");
   }
 

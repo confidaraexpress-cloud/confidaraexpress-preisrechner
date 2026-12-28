@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import {
   trackingLegsOf, trackingStatusLabel, trackingStatusBadgeClass, eventWhenText, latestTrackingLegEvent, trackingLegEventCount,
   trackingLegHeading, hasTrackingLegs, TRACKING_LEGS_TEXT,
+  pickupIssueText,
 } from "./trackingLegsView.mjs";
 import { buildTrackingView } from "../pages/trackingView.mjs";
 import { trackingReferencesOf } from "./trackingReferencesView.mjs";
@@ -212,12 +213,22 @@ test("(13) Stand und Hinweise je Abschnitt: vom Server übernommen, nur Texte, n
   assert.deepEqual(legs[1].errorMessages, []);
 });
 
+test("(11b) vergebliche Abholung: klarer Hinweis gegen eine zweite Buchung, unbekannte Werte ohne Hinweis", () => {
+  for (const w of ["missed", "rescheduled"]) assert.match(pickupIssueText({ pickupIssue: w }), /nicht noch einmal/);
+  assert.match(pickupIssueText({ pickupIssue: "missed_again" }), /Support, bevor Sie etwas neu buchen/);
+  for (const w of [null, undefined, "", "1", 1, true, "toString", "constructor"]) assert.equal(pickupIssueText({ pickupIssue: w }), null);
+  for (const r of [null, undefined, "missed", []]) assert.equal(pickupIssueText(r), null);
+  const liste = ohneKommentare(lies("../components/dashboard/ShipmentsList.jsx"));
+  assert.equal(liste.split("{abholhinweis && <p").length - 1, 2, "Hinweis mit und ohne Trackingnummer");
+});
+
 test("(12) API-Client reicht Abschnitte und Stand durch — nie ein Rohobjekt, nur die oberste Ebene", () => {
   const c = ohneKommentare(lies("../api/client.js"));
   const sel = c.slice(c.indexOf("function selectTracking"), c.indexOf("export async function getTracking"));
   assert.match(sel, /trackingLegs:\s+Array\.isArray\(payload\.trackingLegs\) \? payload\.trackingLegs : undefined/);
   assert.match(sel, /trackingStatusText:\s+pick\("trackingStatusText"\)/);
   assert.match(sel, /liveTracking:\s+pick\("liveTracking"\)/);
+  assert.match(sel, /pickupIssue:\s+pick\("pickupIssue"\)/);
   assert.ok(!/\btracking:\s/.test(sel), "der Client reicht das Rohobjekt `tracking` weiter");
   assert.ok(!/payload\.tracking\b|nested/.test(sel), "der Client liest Felder aus einem verschachtelten Rohobjekt");
 });

@@ -28,11 +28,14 @@ import { projectedDeliveryDateText } from "./deliveryProjectionView.mjs";
 import { deliveryTimeOfDayLabel } from "./deliveryTimeView.mjs";
 import { INDICATIVE_PRICE_LABEL } from "./priceCompletenessView.mjs";
 import { readPriceComponents, PRICE_COMPONENT_TYPE } from "./priceComponentsView.mjs";
+import { OWN_PICKUP_TEXT, isOwnPickupTariff } from "./ownPickupView.mjs";
 
 // ── Übergabe ────────────────────────────────────────────────────────────────
 // serviceType ist der belegte, providerneutrale Vertrag ("pickup" | "dropoff").
 // Alles andere bleibt bewusst neutral „Übergabe" statt geraten zu werden.
 export function handoverInfo(tariff) {
+  // Eigene UPS-Tagesabholung (2026-12-27): wir beauftragen keine Abholung — also weder „Abholung“ noch „Shopabgabe“.
+  if (isOwnPickupTariff(tariff)) return { isPickup: false, isDropoff: false, isOwnPickup: true, label: OWN_PICKUP_TEXT.own };
   const isPickup = tariff?.serviceType === "pickup";
   const isDropoff = tariff?.serviceType === "dropoff";
   return {

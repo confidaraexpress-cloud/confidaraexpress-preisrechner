@@ -43,6 +43,8 @@ import {
 export function TermsModule({
   accepted, onChange, prohibitedAccepted, onProhibitedChange, prohibitedError,
   legalContext,
+  // Geführte Aufteilung (2026-12-27): eine Bestätigung für mehrere Sendungen — derselbe Text in der Mehrzahl.
+  mehrereSendungen = false,
 }) {
   const hasErr = !!prohibitedError;
   const aktiv = legalContext && legalContext.state === LEGAL_READY;
@@ -123,9 +125,9 @@ export function TermsModule({
           aria-describedby={hasErr ? "booking-prohibited-error" : undefined}
         />
         <span className="booking-agb-text">
-          Ich bestätige, dass die Sendung keine{" "}
+          Ich bestätige, dass {mehrereSendungen ? "die Sendungen" : "die Sendung"} keine{" "}
           {gueterLink}{" "}
-          enthält.
+          {mehrereSendungen ? "enthalten." : "enthält."}
         </span>
       </label>
       {hasErr && (

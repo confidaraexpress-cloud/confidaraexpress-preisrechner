@@ -1,6 +1,6 @@
 // ── Öffentlicher Preisrechner (preisrechner.confidaraexpress.de) ──────────────
 //
-// Drei Aufrufe, alle über apiFetch (keine zweite API-Schicht):
+// Fünf Aufrufe, alle über apiFetch (keine zweite API-Schicht):
 //   • preparePublicCalculator   POST /api/public/price-quote/prepare?trigger=…
 //       ohne Anmeldung, OHNE Body und OHNE Kopfzeilen — ein CORS-Simple-Request,
 //       also kein Preflight vor dem Aufwärmen. credentials "omit", keepalive.
@@ -9,6 +9,9 @@
 //       ohne Anmeldung, ohne Cookies; dieselbe Frist wie der Kundenrechner
 //       (75 s: Serverfrist des Anbieterquotes 55 s plus höchstens 20 s Warten
 //       auf ein laufendes Aufwärmen).
+//   • requestPublicComparison   POST /api/public/price-quote/compare
+//       ohne Anmeldung, ohne Cookies: „gemeinsam oder einzeln?“ zu einer eben gestellten Anfrage. Gesendet wird nur das
+//       Vergleichstoken der Preisantwort, höchstens einmal je Berechnung (PublicCompare.jsx).
 //   • fetchPublicLaunchScope    GET /api/public/launch-scope
 //       dieselbe Länderliste wie der Kundenrechner (derselbe Serverhandler wie
 //       /api/shipping/launch-scope), ohne Kopfzeilen und ohne Cookies. Wirft nie:
@@ -19,7 +22,7 @@
 //       (die Rolle prüft die Übernahmeseite vorher).
 //
 // Der Preisrechner ist eine eigene Domain: das öffentliche Bündel importiert aus
-// dieser Datei nur die beiden öffentlichen Aufrufe (Tree-Shaking), nie den
+// dieser Datei nur die öffentlichen Aufrufe (Tree-Shaking), nie den
 // angemeldeten.
 
 import { apiFetch, authH, triggerAuthError } from "./client.js";
@@ -32,6 +35,7 @@ export const PUBLIC_PREPARE_TRIGGERS = Object.freeze(["page", "visible", "activi
 export const PUBLIC_QUOTE_PATH = "/api/public/price-quote";
 export const PUBLIC_PREPARE_PATH = "/api/public/price-quote/prepare";
 export const PUBLIC_LAUNCH_SCOPE_PATH = "/api/public/launch-scope";
+export const PUBLIC_COMPARE_PATH = "/api/public/price-quote/compare";
 export const HANDOFF_VERIFY_PATH = "/api/price-quote/handoff/verify";
 
 export function preparePublicCalculator(trigger = "page") {
@@ -50,6 +54,17 @@ export function requestPublicPriceQuote(input, { signal } = {}) {
     credentials: "omit",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
+    timeoutMs: PUBLIC_QUOTE_TIMEOUT_MS,
+    signal,
+  });
+}
+
+export function requestPublicComparison(token, { signal } = {}) {
+  return apiFetch(PUBLIC_COMPARE_PATH, {
+    method: "POST",
+    credentials: "omit",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
     timeoutMs: PUBLIC_QUOTE_TIMEOUT_MS,
     signal,
   });

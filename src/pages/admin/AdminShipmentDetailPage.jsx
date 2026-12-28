@@ -410,6 +410,7 @@ export default function AdminShipmentDetailPage() {
             ? <span className="adm-mono">{ops.providerBookingReference}</span> : "—"],
           ["Leistung (Anbieter)", ops.providerServiceId ? <span className="adm-mono">{ops.providerServiceId}</span> : "—"],
           ["Gebucht am", fmtDateTime(ops.bookedAt)],
+          ...(ops.ownPickup ? [["Übergabe", "Eigene UPS-Tagesabholung des Kunden. Kein Abholauftrag."]] : []),
           ["Trackingreferenzen", ops.trackingReferences.length > 0
             ? <span className="adm-mask">{ops.trackingReferences.map((t) => maskTail(t) || t).join(" · ")}</span>
             : "—"],
@@ -476,6 +477,27 @@ export default function AdminShipmentDetailPage() {
           </>
         )}
 
+        {ops.shipmentPlan && (
+          <div id="adm-ship-plan">
+            <div className="adm-op-subtitle">Teil einer Auswahl mit {ops.shipmentPlan.parts.length} Sendungen — {ops.shipmentPlan.stateText}</div>
+            <ul className="adm-opattempts">
+              {ops.shipmentPlan.parts.map((t) => (
+                <li className="adm-opattempt" key={t.position}>
+                  <div className="adm-opattempt-main">
+                    {t.shipmentId !== null && !t.isThis
+                      ? <Link className="adm-opattempt-title" to={`/admin/shipments/${t.shipmentId}`}>Sendung {t.position}</Link>
+                      : <span className="adm-opattempt-title">Sendung {t.position}{t.isThis ? " (diese)" : ""}</span>}
+                    <span className="adm-opattempt-meta">{t.parcels === 1 ? "1 Paket" : `${t.parcels} Pakete`}, Kunde netto {t.netText}, Einkauf netto {t.purchaseText}, verbleibend {t.remainingText}</span>
+                  </div>
+                  <span className="adm-opattempt-badges"><span className={`badge ${t.unclear ? "badge-yellow" : "badge-gray"}`}>{t.statusText}</span></span>
+                </li>
+              ))}
+            </ul>
+            <p className="adm-addr-note mt-8">Zusammen: Kunde netto {ops.shipmentPlan.netText}, Einkauf netto {ops.shipmentPlan.purchaseText}, verbleibend {ops.shipmentPlan.remainingText}.
+              {ops.shipmentPlan.jointText ? ` Gemeinsam in einer Sendung: Kunde netto ${ops.shipmentPlan.jointText}.` : ""}</p>
+          </div>
+        )}
+
         <div className="adm-op-subtitle">
           Buchungsversuche{ops.attemptsLimited ? ` — die neuesten ${ops.attempts.length} von ${ops.attemptsTotal}` : ""}
         </div>
@@ -494,6 +516,7 @@ export default function AdminShipmentDetailPage() {
                     {v.providerBookingReference ? ` · Referenz ${v.providerBookingReference}` : ""}
                     {v.sentProviderReference ? ` · gesendet ${v.sentProviderReference}` : ""}
                   </span>
+                  {v.ownPickupFindings.map((t) => <span className="adm-opattempt-meta" key={t}>{t}</span>)}
                 </div>
                 <span className="adm-opattempt-badges">
                   <span className={`badge ${v.stateMeta[0]}`}>{v.stateMeta[1]}</span>
@@ -638,6 +661,7 @@ export default function AdminShipmentDetailPage() {
                   {(() => { const [c, l] = trackStatusMeta(track.live.status); return <span className={`badge ${c}`}>{l}</span>; })()}
                 </div>
                 {!track.live.hasData && <p className="adm-track-note">{track.live.hint}</p>}
+                {track.live.pickupIssue && <p className="alert alert-warning" role="status">{track.live.pickupIssue}</p>}
                 <dl className="adm-kv">
                   <div className="adm-kv-item">
                     <dt>{TRACKING_LABELS.liveStatus}</dt>

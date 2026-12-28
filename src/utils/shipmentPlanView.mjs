@@ -216,6 +216,9 @@ export function handoverText({ fulfillmentMode, collectionDate, ownPickup = fals
   return collectionDate ? `Abholung am ${isoDayDE(collectionDate)}` : "Abholung";
 }
 
+/** Der Tag der Übergabe an die eigene Tagesabholung. Er kann vor dem Abholtag liegen, der über demselben Vergleich steht. */
+export const ownPickupOptionDayText = (option) => `Übergabe heute, ${isoDayDE(option.shippingDate)}`;
+
 /** Der Termin der Sendung, die zuletzt ankommt. Ohne Angabe steht das ausdrücklich da. */
 export function lastDeliveryText(datum, shipments) {
   if (!datum) return "Zustelltermin noch nicht bekannt";

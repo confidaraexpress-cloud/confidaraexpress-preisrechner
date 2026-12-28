@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { createShipmentPlan } from "../../api/shipmentPlansApi";
 import {
   COMPARE_REASON_TEXT, PLAN_FEHLER, compositionText, coverageText, differenceText, handoverText, lastDeliveryText, timeLimitText,
-  needsParcelValues, optionTitle, ownPickupDifferenceText, parcelRows, parcelsText, parseGoodsValue, planErrorText, priceCaveatText, sameDayText, splitComparisons, totalsText,
+  needsParcelValues, optionTitle, ownPickupDifferenceText, ownPickupOptionDayText, parcelRows, parcelsText, parseGoodsValue, planErrorText, priceCaveatText, sameDayText, splitComparisons, totalsText,
 } from "../../utils/shipmentPlanView.mjs";
 import { HANDOVER_CHOICE_TEXT } from "../../utils/ownPickupOffer.mjs";
 
@@ -26,6 +26,7 @@ function Variante({ option, empfohlen, vatMode, aktion }) {
         {empfohlen && <span className="badge badge-blue">Günstiger als gemeinsam</span>}
       </div>
       <p className="vpl-option-zusammensetzung">{compositionText(option)}</p>
+      {eigene && <p className="vpl-option-zusammensetzung">{ownPickupOptionDayText(option)}</p>}
       <p className="vpl-preis">
         <span className="vpl-preis-betrag">{primary.amount}</span>{" "}
         <span className="vpl-preis-zusatz">{primary.suffix}</span>
@@ -109,10 +110,11 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
       onAbbrechen={() => setVorbereitung(null)} onPlanCreated={onPlanCreated} onOpenPlan={onOpenPlan} />
   ) : null);
 
+  const abweichung = (v) => v.deviatesFromDate && <p className="vpl-option-hinweis">Dieser Termin weicht von Ihrem Versanddatum ab.</p>;
   const weiterer = (v) => (
     <div key={v.key} className="vpl-weiterer">
       <h4 className="vpl-weiterer-titel">{v.serviceLabel}, {handoverText(v)}</h4>
-      {v.deviatesFromDate && <p className="vpl-option-hinweis">Dieser Termin weicht von Ihrem Versanddatum ab.</p>}
+      {abweichung(v)}
       {liste(v)}
       <p className="vpl-unterschied">{differenceText(v.difference, vatMode)}</p>
       {formular(v)}
@@ -124,6 +126,7 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
       <div className="vpl-kopf">
         <h3 className="vpl-titel" id={titelId}>{parcelsText(comparison.parcelCount)}: gemeinsam oder einzeln?</h3>
         <p className="vpl-unterzeile">{main.serviceLabel}, {handoverText(main)}</p>
+        {abweichung(main)}
       </div>
       {liste(main)}
       <p className="vpl-unterschied">{differenceText(main.difference, vatMode)}</p>

@@ -373,7 +373,7 @@ test("V16 — „Einzeln mit Daily Pickup“ ist eine eigene Möglichkeit: Summe
   const p = await seite({ compare: () => ({ body: v }) });
   await p.formular(); await berechneAngebote(p.page);
   const text = norm(await p.page.locator("#paketvergleich").innerText());
-  assert.match(text, /Einzeln mit Daily Pickup/); assert.match(text, /24,68 €/); assert.match(text, /3,48 € günstiger als einzeln mit Abholung heute\./);
+  assert.match(text, /Einzeln mit Daily Pickup 2 Sendungen mit je 1 Paket Übergabe heute, 27\.10\.2026 24,68 €/); assert.match(text, /3,48 € günstiger als einzeln mit Abholung heute\./);
   const daily = p.page.locator(".vpl-option", { has: p.page.locator("#vpl-vorbereiten-separate-daily") });
   assert.equal(await daily.count(), 1);
   assert.doesNotMatch(norm(await daily.innerText()), /Empfohlen|Günstigste/);

@@ -522,7 +522,7 @@ export default function BookingPage() {
      ohne sein `offered` erscheint nichts. Die Wahl steht am Angebot, nicht im Browser.
      2026-12-28: Gewählt wird schon an der Tarifkarte (`handoverChoice`, ein Wunsch). Diese Seite löst ihn genau einmal
      gegen den Server auf, bevor die Lieferadresse einen Preis bindet, und verlangt vor der Buchung EINE Bestätigung. */
-  const [ownPickup, setOwnPickup]           = useState(null);
+  const [ownPickup, setOwnPickup]           = useState(undefined);   // undefined: wird gelesen, null: kein Stand
   const [ownPickupBusy, setOwnPickupBusy]   = useState(false);
   const [ownPickupError, setOwnPickupError] = useState("");
   const [uebergabeOffen, setUebergabeOffen] = useState(false);   // der Wunsch ließ sich nicht übernehmen: Der Kunde wählt neu
@@ -2224,6 +2224,7 @@ export default function BookingPage() {
         const aktuell = conflictRevisionOf(d);
         if (uebergabeWunsch && aktuell !== null && aktuell !== uebergabeRevision) uebernimmGebundenesAngebot({ ...tariff, offerRevision: aktuell });
         else if (uebergabeWunsch) wunschOffenLassen(ownPickupNotAvailable(OWN_PICKUP_TEXT.loadError));
+        else setOwnPickup((s) => s ?? null);
         return;
       }
       const stand = r.ok ? readOwnPickupStatus(d) : null;
@@ -2241,7 +2242,9 @@ export default function BookingPage() {
       }
     }).catch(() => {
       // Ohne Antwort bleibt die gewöhnliche Abholung, wie sie ist. Ein Wunsch bleibt offen, statt still zu verfallen.
-      if (uebergabeWunsch && !abbruch.signal.aborted) wunschOffenLassen(ownPickupNotAvailable(OWN_PICKUP_TEXT.loadError));
+      if (abbruch.signal.aborted) return;
+      if (uebergabeWunsch) wunschOffenLassen(ownPickupNotAvailable(OWN_PICKUP_TEXT.loadError));
+      else setOwnPickup((s) => s ?? null);
     });
     return () => abbruch.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2249,10 +2252,15 @@ export default function BookingPage() {
 
   const aendereUebergabe = async (angaben) => {
     if (ownPickupBusy || !uebergabeOfferId) return;
+    // Verlässt der Kunde die Seite, während der Server antwortet, holt ihn die Antwort nicht zurück. Seine Wahl steht am
+    // Server; beim nächsten Öffnen liest die Seite sie von dort.
+    const startadresse = window.location.pathname;
+    const verlassen = () => !seiteOffen.current || window.location.pathname !== startadresse;
     setOwnPickupBusy(true); setOwnPickupError("");
     try {
       const r = await selectOwnPickup({ offerId: uebergabeOfferId, offerRevision: uebergabeRevision, ...angaben });
       let d = null; try { d = await r.json(); } catch { d = null; }
+      if (verlassen()) { setOwnPickupBusy(false); return; }
       const neu = r.ok ? tariffWithHandover(tariff, d) : null;
       if (!neu) {
         if (r.status !== 401 && r.status !== 403) { setOwnPickupError(ownPickupErrorText(r.status, d)); setOwnPickupRound((n) => n + 1); }
@@ -2271,6 +2279,7 @@ export default function BookingPage() {
         setResStatus(RESIDENTIAL_STATUS.IDLE);   // der Ladeeffekt holt die Preise der neuen Übergabe
       }
     } catch {
+      if (verlassen()) { setOwnPickupBusy(false); return; }
       setOwnPickupError(OWN_PICKUP_TEXT.failed);
       if (uebergabeWunsch) setUebergabeOffen(true);
     }

@@ -5,7 +5,7 @@ import { AdminDisclosureCard } from "./AdminDisclosureCard";
 import { AdminInfoTip } from "./AdminInfoTip";
 import { ConfirmDialog } from "./ConfirmDialog";
 import {
-  ADMIN_OWN_PICKUP_TEXT as T, EMPTY_OWN_PICKUP, PICKUP_STATUS, PICKUP_TYPES, WEEKDAYS, heldText, ownPickupPayload, pickupSummary, readAdminOwnPickups,
+  ADMIN_OWN_PICKUP_TEXT as T, EMPTY_OWN_PICKUP, PICKUP_STATUS, PICKUP_TYPES, WEEKDAYS, heldText, lockTexts, ownPickupPayload, pickupSummary, readAdminOwnPickups,
   releaseText, saveErrorOf, weekdaysText,
 } from "../../utils/adminOwnPickupView.mjs";
 
@@ -59,6 +59,7 @@ export function OwnPickupSection({ userId }) {
 
   if (stand.status === "missing") return null;
   const selbst = stand.data ? stand.data.selfService : null;
+  const sperre = lockTexts(stand.data ? stand.data.pickups : []);
   const angehalten = stand.data ? heldText(stand.data.release) : null;
   const aktiv = stand.data ? stand.data.pickups.filter((p) => p.status !== "revoked") : [];
   return (
@@ -77,7 +78,7 @@ export function OwnPickupSection({ userId }) {
           {selbst && (
             <div className="adm-sp-history-item mt-8" id="adm-own-pickup-sperre">
               {selbst.locked && <p><strong>{T.locked}</strong>{selbst.lockedAt ? ` seit ${dtDE(selbst.lockedAt)}` : ""}</p>}
-              <p className="adm-support-hint">{selbst.locked ? T.lockHint : T.lockFreeHint}</p>
+              <p className="adm-support-hint">{selbst.locked ? sperre.hint : T.lockFreeHint}</p>
               <button type="button" className="btn btn-outline btn-sm" id="adm-own-pickup-sperren" disabled={sperrt}
                 onClick={() => { setSperrFehler(""); if (selbst.locked) setzeSperre(false); else setSperreFragen(true); }}>
                 {selbst.locked ? T.unlock : T.lock}
@@ -101,7 +102,7 @@ export function OwnPickupSection({ userId }) {
             ? <Formular start={EMPTY_OWN_PICKUP} onSave={(f) => speichern(null, f)} onCancel={() => setOffen(null)} />
             : <button type="button" className="btn btn-outline btn-sm mt-8" id="adm-own-pickup-neu" disabled={offen !== null || !stand.data.release.accountKnown} onClick={() => { setMeldung(null); setOffen("neu"); }}>{T.add}</button>}
           {sperreFragen && (
-            <ConfirmDialog title={T.lock} text={T.lockConfirm} confirmLabel={T.lock} busy={sperrt}
+            <ConfirmDialog title={T.lock} text={sperre.confirm} confirmLabel={T.lock} busy={sperrt}
               onCancel={() => setSperreFragen(false)} onConfirm={() => setzeSperre(true)} />
           )}
         </>

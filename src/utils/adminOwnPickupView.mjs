@@ -14,13 +14,15 @@ const cent = (v) => (Number.isSafeInteger(v) ? v : null);
 export const ADMIN_OWN_PICKUP_TEXT = Object.freeze({
   title: "Eigene UPS-Tagesabholung",
   help: "Der Kunde wählt Daily Pickup selbst am UPS-Tarif und bestätigt seine eigene Tagesabholung mit jeder Buchung. Ein Eintrag hier ist nicht nötig.",
-  entryHint: "Hinterlegen Sie eine Abholung nur, wenn der UPS-Vertrag vorlag und Tage oder Uhrzeit festliegen sollen. Der Eintrag geht der Erklärung des Kunden vor.",
+  entryHint: "Hinterlegen Sie eine Abholung nur, wenn der UPS-Vertrag vorlag und Tage oder Uhrzeit festliegen sollen. Der Eintrag gilt nur für genau diese Adresse und geht dort der Erklärung des Kunden vor.",
   lock: "Selbstbedienung sperren",
   unlock: "Sperre aufheben",
   locked: "Selbstbedienung gesperrt",
   lockFreeHint: "Der Kunde kann Daily Pickup selbst wählen.",
   lockHint: "Der Kunde kann Daily Pickup nicht wählen. Reguläre Abholungen und andere Tarife sind nicht betroffen.",
   lockConfirm: "Der Kunde kann Daily Pickup danach nicht mehr wählen, auch nicht mit einer noch offenen Auswahl. Gebuchte Sendungen bleiben unverändert.",
+  lockEntryHint: "Der Kunde kann Daily Pickup nicht mehr selbst erklären. Die hinterlegte aktive Abholung bleibt wählbar. Pausieren Sie sie, um Daily Pickup ganz zu stoppen.",
+  lockEntryConfirm: "Der Kunde kann Daily Pickup danach nicht mehr selbst erklären. Die hinterlegte aktive Abholung bleibt wählbar. Pausieren Sie sie zusätzlich, um Daily Pickup ganz zu stoppen. Gebuchte Sendungen bleiben unverändert.",
   lockSaved: "Selbstbedienung gesperrt.",
   unlockSaved: "Sperre aufgehoben.",
   lockError: "Die Sperre konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
@@ -31,7 +33,7 @@ export const ADMIN_OWN_PICKUP_TEXT = Object.freeze({
   save: "Speichern",
   saved: "Gespeichert.",
   evidenceHint: "Zum Beispiel: UPS-Vertrag vom 12.01.2027 lag vor. Keine Vertragsnummern oder Zugangsdaten.",
-  smartHint: "Smart Pickup löst eine Abholung nur bei Bedarf aus. Kunden können sie nicht wählen.",
+  smartHint: "Smart Pickup löst eine Abholung nur bei Bedarf aus. Ein Eintrag dieser Art schließt Daily Pickup für genau diese Adresse aus. Für das ganze Konto gilt nur die Sperre.",
 });
 
 export const WEEKDAYS = Object.freeze([[1, "Mo"], [2, "Di"], [3, "Mi"], [4, "Do"], [5, "Fr"]]);
@@ -68,14 +70,28 @@ export function readAdminOwnPickups(body) {
       },
     })),
     release: { enabled: r.enabled === true, confirmed: r.providerConfirmed === true, testOnly: r.testOnly === true, accountKnown: r.accountKnown === true,
-      missing: angaben(r.missingFacts), unobserved: angaben(r.unobservedFacts), held: ["all", "account"].includes(r.held) ? r.held : null },
+      missing: angaben(r.missingFacts), unobserved: angaben(r.unobservedFacts), held: ["all", "account"].includes(r.held) ? r.held : null, heldBy: text(r.heldBy) },
   };
 }
+
+/** Die Sperre betrifft die Erklärung des Kunden. Eine hinterlegte aktive Abholung gilt weiter; dann steht das dabei. */
+export function lockTexts(pickups) {
+  const eintrag = pickups.some((p) => p.status === "active" && p.form.pickupType === "daily" && p.accountMatches);
+  return eintrag
+    ? { hint: ADMIN_OWN_PICKUP_TEXT.lockEntryHint, confirm: ADMIN_OWN_PICKUP_TEXT.lockEntryConfirm }
+    : { hint: ADMIN_OWN_PICKUP_TEXT.lockHint, confirm: ADMIN_OWN_PICKUP_TEXT.lockConfirm };
+}
+
+const ANGEHALTEN = Object.freeze({
+  collection: "Der Anbieter hat zu einer Daily-Pickup-Sendung eine Abholung gebucht oder berechnet.",
+  invoice_amount: "Die Anbieterrechnung zu einer Daily-Pickup-Sendung liegt über dem bestätigten Einkauf.",
+});
 
 /** Automatisch angehalten: Ein Anbieterbefund ist offen. Aufgehoben wird das über die Klärung, nicht hier. */
 export function heldText(release) {
   if (release.held === null) return null;
-  return `${release.held === "all" ? "Für alle Kunden angehalten" : "Für diesen Kunden angehalten"}: Der Anbieter hat zu einer Daily-Pickup-Sendung eine Abholung gebucht oder berechnet. Bitte klären Sie den Fall in der Betriebssicht.`;
+  const grund = ANGEHALTEN[release.heldBy] || "Zu einer Daily-Pickup-Sendung ist ein Befund aus der Anbieterantwort offen.";
+  return `${release.held === "all" ? "Für alle Kunden angehalten" : "Für diesen Kunden angehalten"}: ${grund} Bitte klären Sie den Fall in der Betriebssicht.`;
 }
 
 /** Der Freigabestand in einem Satz. */

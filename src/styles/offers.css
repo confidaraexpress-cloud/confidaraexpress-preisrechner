@@ -483,9 +483,6 @@
 /* Diese Karte ist um die beiden Übergabezeilen höher (Ausnahme zu „gleich hohe Karten“, Betreiberauftrag 2026-12-28).
    Platzhalter: gemessen 420, 497, 584 und 768 bis 840 px bei 1440, 768, 600 und 390 bis 320 px Fensterbreite. */
 .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 420px; }
-@container offers (max-width: 949px) { .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 497px; } }
-@container offers (max-width: 639px) { .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 584px; } }
-@container offers (max-width: 344px) { .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 796px; } }
 
 /* ── Zone 1: Anbieter & Service ──────────────────────────────────────────────── */
 /* Kompakt (Feinschliff 2026-10): die Logokachel steht LINKS neben Carrier,
@@ -1193,6 +1190,7 @@
   }
   /* Platzhalter: gemessen 301 px (eingeklappt, 670–678 px Kartenbreite, häufigste Höhe; Konzept A 2026-11-20). */
   .offer-card { contain-intrinsic-size: auto 301px; }
+  .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 497px; }
 }
 
 @container offers (max-width: 639px) {
@@ -1200,6 +1198,7 @@
   .offer-card { padding: 16px; }
   /* Platzhalter: gemessen 371 px (eingeklappt, 534 px Kartenbreite, häufigste Höhe; Konzept A 2026-11-20). */
   .offer-card { contain-intrinsic-size: auto 371px; }
+  .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 584px; }
   .offer-card-inner {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "zone-1" "zone-2" "zone-3" "zone-4";
@@ -1266,6 +1265,7 @@
 @container offers (max-width: 344px) {
   /* Platzhalter: gemessen 444 px (eingeklappt, 324 px Kartenbreite, häufigste Höhe; Konzept A 2026-11-20). */
   .offer-card { contain-intrinsic-size: auto 444px; }
+  .offer-card:has(> .offer-card-inner--wahl) { contain-intrinsic-size: auto 796px; }
   /* Zwei Zusatzzeilen (je 1,35 × Caption) oder das zweizeilige Hinweisfeld (2 × 16 px + Rahmen und Innenabstand =
      36 px) — das Größere. Premium-Typografie 2.0: mit Caption 14 px brauchen zwei Zeilen 37,8 px; die feste Reserve
      von 36 px (aus der Zeit der 13-px-Caption) machte Karten mit umbrechender Startzeile 1,8 px höher als ihre Nachbarn. */

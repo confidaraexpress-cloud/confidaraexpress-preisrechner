@@ -58,6 +58,7 @@ export async function mockeEigeneAbholung(page, z) {
       return body.offerRevision === z.lz.revision ? json(200, statusAntwort(z)) : json(409, konflikt);
     }
     z.selectCalls.push(body);
+    if (z.halten) await z.halten;   // der Server antwortet erst, wenn der Test es will
     if (body.offerId !== z.lz.offerId || body.offerRevision !== z.lz.revision) return json(409, konflikt);
     if (body.selected === false) {
       if (z.selected) setze(z, false);

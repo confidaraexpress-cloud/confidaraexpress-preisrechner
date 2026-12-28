@@ -297,6 +297,28 @@ test("D6 — nach der Wahl an der Karte nicht mehr verfügbar: die Wahl bleibt o
   await p.ende();
 });
 
+test("D6b — zurück, während der Server die Wahl noch übernimmt: Die späte Antwort holt den Kunden nicht zurück", async () => {
+  const p = await seite();
+  await p.zuDenAngeboten(); await p.karte().locator(EIGENE).check();
+  let weiter; p.uebergabe.halten = new Promise((r) => { weiter = r; });
+  await p.waehle();
+  for (let i = 0; i < 100 && p.uebergabe.selectCalls.length === 0; i++) await kurz(50);
+  assert.equal(p.uebergabe.selectCalls.length, 1);
+  await p.page.goBack();
+  await p.page.waitForSelector(".offer-card", { timeout: 20000 });
+  const vorher = p.page.url();
+  weiter(); p.uebergabe.halten = null;
+  await kurz(600);
+  assert.equal(p.page.url(), vorher);
+  assert.equal(await p.page.locator("#booking-reference-toggle").count(), 0, "die Buchungsseite öffnet sich nicht von selbst");
+  assert.equal(p.book.length, 0);
+  // Erneut öffnen: Der Server führt die Wahl bereits, sie wird übernommen.
+  await p.karte().locator(EIGENE).check(); await p.waehle();
+  await p.page.waitForSelector('[data-own-pickup="selected"]', { timeout: 20000 });
+  assert.equal(p.uebergabe.selectCalls.length, 1, "keine zweite Wahl");
+  await p.ende();
+});
+
 test("D7 — nur mit der Tastatur: Wahl an der Karte, Bestätigung, Buchung", async () => {
   const p = await seite();
   await p.zuDenAngeboten();

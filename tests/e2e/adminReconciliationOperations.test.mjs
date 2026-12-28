@@ -351,7 +351,7 @@ test("V2-Auftrag ohne nutzbares Versandetikett: „gebucht“ erst mit der Zuste
 test("Rechnungsabweichung: Dialog, Vermerk, neu geladen — danach nicht erneut auslösbar", async () => {
   const page = await browser.newPage({ viewport: { width: 834, height: 1112 } });
   const drift = (geprueft) => ({ kind: "provider_charged_more", expectedNet: 20, actualNet: 22.52, deltaNet: 2.52,
-    detectedAt: "2026-09-12T10:05:00Z", alertedAt: null,
+    detectedAt: "2026-09-12T10:05:00Z", alertedAt: null, ownPickupFinding: ["fee_deviation"], ownPickupHold: !geprueft,
     reviewedAt: geprueft ? "2026-09-13T08:00:00Z" : null, reviewedBy: geprueft ? 1 : null });
   const gebucht = (geprueft) => ATTEMPT({ state: "booked", shipmentStatus: "booked", actionable: false,
     providerBookingReference: "ORD-77", invoiceDrift: drift(geprueft) });
@@ -373,13 +373,16 @@ test("Rechnungsabweichung: Dialog, Vermerk, neu geladen — danach nicht erneut 
   await pruefen.click();
   const dialog = page.getByRole("dialog");
   await dialog.waitFor({ state: "visible" });
-  assert.match(await dialog.textContent(), /unverändert erhalten/);
+  // Der Befund hält Daily Pickup an; das steht am Befund und im Dialog.
+  assert.match(await page.locator("#recon-own-pickup").textContent(), /über dem bestätigten Einkauf\. Der Weg ist angehalten/);
+  assert.match(await dialog.textContent(), /ist der Weg für Kunden wieder wählbar.*bleiben erhalten/);
   await dialog.getByRole("button", { name: "Als geprüft markieren" }).click();
 
   await page.locator("#recon-message").waitFor({ state: "visible" });
   assert.match(await page.locator("#recon-message").textContent(), /als geprüft vermerkt/);
   await page.waitForFunction(() => document.querySelector("#recon-drift-review")?.disabled === true);
   assert.match(await pruefen.textContent(), /Bereits als geprüft vermerkt/);
+  assert.doesNotMatch(await page.locator("#recon-own-pickup").textContent(), /angehalten/);
   assert.deepEqual(state.calls.actions.map((a) => a.action), ["invoice-drift-review"]);
   await keinUeberlauf(page, "Driftprüfung 834px");
   await page.close();

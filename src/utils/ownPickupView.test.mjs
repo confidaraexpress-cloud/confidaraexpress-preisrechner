@@ -11,7 +11,7 @@ import {
 import { pickupWindowForBooking } from "./pickupContractView.mjs";
 import { sameDayOfferView } from "./sameDayCollectionView.mjs";
 import {
-  ADMIN_OWN_PICKUP_TEXT, EMPTY_OWN_PICKUP, declarationText, heldText, ownPickupFindingTexts, ownPickupPayload, readAdminOwnPickups, readPlanOperations, releaseText, saveErrorOf,
+  ADMIN_OWN_PICKUP_TEXT, EMPTY_OWN_PICKUP, declarationText, heldText, lockTexts, ownPickupFindingTexts, ownPickupPayload, readAdminOwnPickups, readPlanOperations, releaseText, saveErrorOf,
 } from "./adminOwnPickupView.mjs";
 import { selectOperations } from "./adminShipmentOperations.mjs";
 
@@ -146,6 +146,17 @@ test("8b — ein Eintrag ist nicht nötig; gesperrt und angehalten sind zweierle
   assert.equal(heldText(d({}).release), null);
   assert.match(heldText(d({ release: { held: "all" } }).release), /^Für alle Kunden angehalten/);
   assert.match(heldText(d({ release: { held: "account" } }).release), /^Für diesen Kunden angehalten/);
+  // Der Grund kommt vom Server; ein älterer nennt keinen — dann wird keiner behauptet.
+  const grund = (heldBy) => heldText(d({ release: { held: "all", heldBy } }).release);
+  assert.match(grund("collection"), /eine Abholung gebucht oder berechnet/);
+  assert.match(grund("invoice_amount"), /liegt über dem bestätigten Einkauf/);
+  for (const w of [undefined, "neu"]) assert.doesNotMatch(grund(w), /gebucht oder berechnet|Einkauf/);
+  // Die Sperre betrifft die Erklärung des Kunden, nicht eine hinterlegte aktive Abholung.
+  const p = (extra) => [{ status: "active", accountMatches: true, form: { pickupType: "daily" }, ...extra }];
+  for (const k of ["hint", "confirm"]) {
+    assert.match(lockTexts(p({}))[k], /aktive Abholung bleibt wählbar/);
+    for (const x of [[], p({ status: "paused" }), p({ accountMatches: false }), p({ form: { pickupType: "smart" } })]) assert.match(lockTexts(x)[k], /kann Daily Pickup (danach )?nicht( mehr)? wählen/);
+  }
   assert.match(declarationText({ source: "customer", confirmedAt: null }), /selbst erklärt\. Der Vertrag wurde nicht geprüft/);
   assert.match(declarationText({ source: "admin", confirmedAt: null }), /^Hinterlegte Abholung/);
   assert.equal(declarationText(null), null);

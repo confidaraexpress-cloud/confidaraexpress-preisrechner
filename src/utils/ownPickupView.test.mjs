@@ -89,6 +89,12 @@ test("8 — die Karte sagt, ob der Weg freigegeben ist, und nennt die fehlenden 
   assert.match(releaseText(d.release), /noch gesperrt.*Annahme ohne Abholauftrag, kein Abholzuschlag/);
   assert.match(releaseText(readAdminOwnPickups({ ownPickups: [], release: release({ testOnly: true, enabled: true }) }).release), /^Testumgebung/);
   assert.match(releaseText(readAdminOwnPickups({ ownPickups: [], release: release({ providerConfirmed: true, missingFacts: [] }) }).release), /ausgeschaltet/);
+  // Freigegeben nach Unterlagen: Die Karte sagt, was noch an keiner echten Sendung geprüft ist, und behauptet nichts Bestätigtes.
+  const frei = (extra) => releaseText(readAdminOwnPickups({ ownPickups: [], release: release({ enabled: true, providerConfirmed: true, missingFacts: [], ...extra }) }).release);
+  assert.equal(frei({ unobservedFacts: ["labelValidSameDay", "carrierTakesParcel", "neu"] }), "Für Kunden mit hinterlegter Abholung freigegeben. Grundlage sind Unterlagen des Anbieters und von UPS. "
+    + "An einer echten Sendung noch nicht geprüft: Etikett am selben Tag gültig, Mitnahme durch UPS, weitere Anbieterangabe. Bitte die erste Sendung nachverfolgen.");
+  for (const extra of [{}, { unobservedFacts: [] }, { unobservedFacts: "alle" }]) assert.equal(frei(extra), "Für Kunden mit hinterlegter Abholung freigegeben.");
+  assert.doesNotMatch(frei({ enabled: false, unobservedFacts: ["carrierTakesParcel"] }), /freigegeben|bestätigt/);
   assert.equal(readAdminOwnPickups({ ownPickups: [] }), null);
 });
 

@@ -30,6 +30,8 @@ const FAKTEN = Object.freeze({
   carrierTakesParcel: "Mitnahme durch UPS", noCollectionFee: "kein Abholzuschlag",
 });
 
+const angaben = (v) => liste(v).filter((f) => typeof f === "string").map((f) => FAKTEN[f] || "weitere Anbieterangabe");
+
 export const EMPTY_OWN_PICKUP = Object.freeze({
   pickupType: "daily", status: "active", company: "", streetAndNumber: "", postalCode: "", city: "", weekdays: Object.freeze([1, 2, 3, 4, 5]),
   latestHandover: "", validFrom: "", validUntil: "", excludedDates: "", evidenceNote: "",
@@ -51,7 +53,7 @@ export function readAdminOwnPickups(body) {
       },
     })),
     release: { enabled: r.enabled === true, confirmed: r.providerConfirmed === true, testOnly: r.testOnly === true, accountKnown: r.accountKnown === true,
-      missing: liste(r.missingFacts).filter((f) => typeof f === "string").map((f) => FAKTEN[f] || "weitere Anbieterangabe") },
+      missing: angaben(r.missingFacts), unobserved: angaben(r.unobservedFacts) },
   };
 }
 
@@ -61,7 +63,11 @@ export function releaseText(release) {
   if (!release.confirmed) {
     return `Für Kunden noch gesperrt. Beim Anbieter nicht bestätigt${release.missing.length > 0 ? `: ${release.missing.join(", ")}` : ""}.`;
   }
-  return release.enabled ? "Für berechtigte Kunden freigegeben." : "Beim Anbieter bestätigt, in dieser Umgebung aber ausgeschaltet.";
+  if (!release.enabled) return "Nach den Anbieterunterlagen möglich, in dieser Umgebung aber ausgeschaltet.";
+  // Freigegeben nach Unterlagen: Was noch an keiner echten Sendung zu sehen war, steht dabei.
+  const offen = release.unobserved.length > 0
+    ? ` Grundlage sind Unterlagen des Anbieters und von UPS. An einer echten Sendung noch nicht geprüft: ${release.unobserved.join(", ")}. Bitte die erste Sendung nachverfolgen.` : "";
+  return `Für Kunden mit hinterlegter Abholung freigegeben.${offen}`;
 }
 
 export const pickupSummary = (p) => `${p.form.streetAndNumber}, ${p.form.postalCode} ${p.form.city}`;

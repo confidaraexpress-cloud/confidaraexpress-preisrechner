@@ -152,6 +152,25 @@ test("O3 — mehrere Pakete: „Einzeln mit Daily Pickup“ mit Summe, Unterschi
   await ohne.ende();
 });
 
+test("O3b — wie live: Der Paketshop steht vorn, Daily Pickup bleibt darunter sichtbar und wählbar", async () => {
+  const [mitDaily] = VERGLEICH.comparisons;
+  const { separateOwnPickup: _weg, ...ohneDaily } = mitDaily;   // eslint-disable-line no-unused-vars
+  const comparisons = [{ ...ohneDaily, serviceType: "dropoff" }, { ...ohneDaily, serviceLabel: "UPS Express" }, mitDaily];
+  for (const breite of [1440, 390, 320]) {
+    const p = await seite({ vergleich: { ...VERGLEICH, comparisons }, breite });
+    await p.page.waitForSelector("#pc-compare-separateOwnPickup", { timeout: 10000 });
+    assert.match(norm(await p.page.locator(".pc-compare-leistung").innerText()), /Abgabe im Paketshop/);
+    const block = p.page.locator("#pc-compare-separateOwnPickup");
+    assert.equal(await block.count(), 1);
+    assert.match(norm(await block.innerText()), /Einzeln mit Daily Pickup UPS Standard, 2 Sendungen, Übergabe heute, .* ab 24,68 € netto .*Dieselbe Leistung mit regulärer Abholung .*: gemeinsam .* €, einzeln .* € netto\./);
+    await p.page.locator("#pc-compare").scrollIntoViewIfNeeded(); await p.beleg(`vergleich-paketshop-vorn-${breite}`);
+    await p.page.click("#pc-compare-weiter-daily");
+    await p.page.waitForURL(/preisrechner-uebernahme/, { timeout: 10000 });
+    assert.ok(p.page.url().endsWith(T_EINZELN_DAILY));
+    await p.ende();
+  }
+});
+
 test("O4 — Tastatur und schmale Breiten", async () => {
   for (const breite of [320, 390, 1440]) {
     const p = await seite({ breite });

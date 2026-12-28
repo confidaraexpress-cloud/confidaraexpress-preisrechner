@@ -14,7 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
@@ -385,6 +385,32 @@ test("V16 — „Einzeln mit Daily Pickup“ ist eine eigene Möglichkeit: Summe
   await q.zumPlan();
   assert.equal("handover" in q.rufe.find((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").body, false);
   await q.ende();
+});
+
+test("V16b — wie live: Steht ein anderer Vergleich vorn, ist Daily Pickup ohne Aufklappen sichtbar und lässt sich vorbereiten", async () => {
+  const v = vergleich();
+  const erster = v.comparisons[0];
+  const mitDaily = { ...structuredClone(erster), key: "zweiter", serviceLabel: "UPS Standard",
+    separateOwnPickup: { ...weg("separate", 2, 1, euro(2468, 469)), optionKey: "daily-zwei", handover: "own_daily_pickup", shippingDate: "2026-10-27", comparedTo: "separate", difference: { status: "confirmed", comparedKind: "separate", netCents: 348, grossCents: 415 } } };
+  v.comparisons = [{ ...erster, fulfillmentMode: "dropoff" }, { ...structuredClone(erster), key: "dritter", serviceLabel: "UPS Express" }, mitDaily];
+  const p = await seite({ compare: () => ({ body: v }) });
+  await p.formular(); await berechneAngebote(p.page);
+  assert.equal(await p.page.locator(".vpl-mehr").evaluate((d) => d.open), false);
+  const daily = p.page.locator('[id^="vpl-vorbereiten-separate-daily"]');
+  assert.equal(await daily.count(), 1); assert.equal(await daily.isVisible(), true);
+  assert.equal(await p.page.locator("#paketvergleich > .vpl-weiterer").count(), 1);
+  const ids = await p.page.locator("#paketvergleich [id]").evaluateAll((e) => e.map((x) => x.id));
+  assert.equal(new Set(ids).size, ids.length, "jede Kennung einmal");
+  const ordner = path.join(process.cwd(), "tests", "e2e", "screenshots"); mkdirSync(ordner, { recursive: true });
+  for (const b of [1440, 390, 320]) {
+    await p.page.setViewportSize({ width: b, height: 900 });
+    assert.equal(await p.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${b} px`);
+    await p.page.locator("#paketvergleich").screenshot({ path: path.join(ordner, `daily-vergleich-zweiter-${b}.png`) });
+  }
+  await daily.click(); await p.page.click("#vpl-anlegen"); await p.phase("confirm");
+  const anlage = p.rufe.find((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").body;
+  assert.deepEqual([anlage.optionKey, anlage.handover], ["daily-zwei", "own_daily_pickup"]);
+  await p.ende();
 });
 
 test("V13 — „Stand aktualisieren“ ohne Verbindung sagt es; danach verschwindet die Meldung mit dem neuen Stand", async () => {

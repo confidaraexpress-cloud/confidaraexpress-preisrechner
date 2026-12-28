@@ -75,21 +75,23 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
       </p>
     );
   }
-  const { main, more } = splitComparisons(comparison);
+  const { main, daily, more } = splitComparisons(comparison);
   if (!main) return null;
 
   const { booking } = comparison;
   const uhrzeitHinweis = timeLimitText(comparison.deliverBy, latestTime);
   // Der Server sagt mit `guided`, ob sich eine Aufteilung vorbereiten lässt; gemeinsam gebucht wird über die Liste darunter.
+  // Mehrere Vergleiche stehen untereinander: Ab dem zweiten trägt die Kennung dessen Platz.
+  const platz = (vergleich) => (vergleich === main ? "" : `-${comparison.comparisons.indexOf(vergleich) + 1}`);
   const aktion = (vergleich, option) => (option.guided && option.kind !== "joint" ? (
-    <button type="button" className="btn btn-outline" id={`vpl-vorbereiten-${option.kind}${option.handover ? "-daily" : ""}`}
+    <button type="button" className="btn btn-outline" id={`vpl-vorbereiten-${option.kind}${option.handover ? "-daily" : ""}${platz(vergleich)}`}
       aria-expanded={vorbereitung?.schluessel === schluesselVon(option)}
       onClick={() => setVorbereitung({ schluessel: schluesselVon(option), vergleich, option })}>
       {option.handover ? "Mit Daily Pickup vorbereiten" : option.kind === "separate" ? "Einzeln versenden vorbereiten" : "Gruppen vorbereiten"}
     </button>
   ) : onContinue && booking.enabled && booking.needsDetails && option.kind === "separate" ? (
     // Im Rechner stehen nur Orte: Der Wunsch reist mit den Eingaben weiter, Preise werden dort neu berechnet.
-    <button type="button" className="btn btn-outline" id={`vpl-weiter-separate${option.handover ? "-daily" : ""}`}
+    <button type="button" className="btn btn-outline" id={`vpl-weiter-separate${option.handover ? "-daily" : ""}${platz(vergleich)}`}
       onClick={() => onContinue(vergleich.serviceLabel, option.handover || null)}>
       {option.handover ? "Mit Daily Pickup vormerken" : "Einzeln versenden vormerken"}
     </button>
@@ -107,6 +109,16 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
       onAbbrechen={() => setVorbereitung(null)} onPlanCreated={onPlanCreated} onOpenPlan={onOpenPlan} />
   ) : null);
 
+  const weiterer = (v) => (
+    <div key={v.key} className="vpl-weiterer">
+      <h4 className="vpl-weiterer-titel">{v.serviceLabel}, {handoverText(v)}</h4>
+      {v.deviatesFromDate && <p className="vpl-option-hinweis">Dieser Termin weicht von Ihrem Versanddatum ab.</p>}
+      {liste(v)}
+      <p className="vpl-unterschied">{differenceText(v.difference, vatMode)}</p>
+      {formular(v)}
+    </div>
+  );
+
   return (
     <section className="vpl-vergleich" aria-labelledby={titelId} id="paketvergleich">
       <div className="vpl-kopf">
@@ -117,6 +129,7 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
       <p className="vpl-unterschied">{differenceText(main.difference, vatMode)}</p>
       {uhrzeitHinweis && <p className="vpl-option-hinweis">{uhrzeitHinweis}</p>}
       {formular(main)}
+      {daily && weiterer(daily)}
       {!booking.enabled && (
         <p className="vpl-option-hinweis" id="vpl-nicht-freigeschaltet">
           Die gemeinsame Buchung mehrerer Einzelsendungen ist noch nicht freigeschaltet. Sie können jedes Paket als eigene
@@ -130,21 +143,13 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
         <summary>{more.length > 0 ? "Weitere Vergleiche und geprüfter Umfang" : "Was wurde verglichen?"}</summary>
         <div className="vpl-mehr-inhalt">
           <p>{coverageText(comparison.coverage)}</p>
-          {main.fulfillmentMode === "pickup" && (
+          {(main.fulfillmentMode === "pickup" || daily) && (
             <p>
               Für jede Sendung mit regulärer Abholung wird ein eigener Abholauftrag erteilt. Wie oft ein Fahrer kommt, bestimmt der Paketdienst.
-              {main.separateOwnPickup && " Mit Daily Pickup beauftragen wir keine Abholung."}
+              {(main.separateOwnPickup || daily) && " Mit Daily Pickup beauftragen wir keine Abholung."}
             </p>
           )}
-          {more.map((v) => (
-            <div key={v.key} className="vpl-weiterer">
-              <h4 className="vpl-weiterer-titel">{v.serviceLabel}, {handoverText(v)}</h4>
-              {v.deviatesFromDate && <p className="vpl-option-hinweis">Dieser Termin weicht von Ihrem Versanddatum ab.</p>}
-              {liste(v)}
-              <p className="vpl-unterschied">{differenceText(v.difference, vatMode)}</p>
-              {formular(v)}
-            </div>
-          ))}
+          {more.map(weiterer)}
         </div>
       </details>
     </section>

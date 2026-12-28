@@ -42,7 +42,8 @@ function option(v) {
   };
 }
 
-/** Liest die Antwort. `null`, wenn es nichts zu zeigen gibt. */
+/** Liest die Antwort: der erste Vergleich, dazu `daily`, falls Daily Pickup nur bei einer anderen Leistung geht — live steht oft
+    die Abgabe im Paketshop vorn. `null`, wenn es nichts zu zeigen gibt. */
 export function readPublicComparison(body) {
   const d = objekt(body);
   if (!d || d.available !== true || !Array.isArray(d.comparisons)) return null;
@@ -61,10 +62,15 @@ export function readPublicComparison(body) {
       separateOwnPickup: eigeneAbholung(o.separateOwnPickup),
     };
   }).filter(Boolean);
-  // Ohne gemeinsame Sendung fehlt die Gegenüberstellung.
-  const paare = zeilen.filter((z) => z.joint);
-  return paare.length > 0 ? paare.slice(0, 1) : null;
+  // Ohne gemeinsame Sendung fehlt die Gegenüberstellung; dann zählt nur, was eine eigene Möglichkeit zeigt.
+  const erste = zeilen.find((z) => z.joint) || zeilen.find((z) => z.separateOwnPickup);
+  if (!erste) return null;
+  const daily = erste.separateOwnPickup ? null : zeilen.find((z) => z.separateOwnPickup) || null;
+  return { ...erste, daily: daily && { ...daily, regular: regulaer(daily) } };
 }
+
+/** Dieselbe Leistung mit beauftragter Abholung: die Preise, auf die sich der Unterschied zu Daily Pickup bezieht. */
+const regulaer = (z) => `Dieselbe Leistung mit regulärer ${z.handover}: ${[z.joint && `gemeinsam ${z.joint.price}`, `einzeln ${z.separate.price}`].filter(Boolean).join(", ")} netto.`;
 
 function eigeneAbholung(v) {
   const o = objekt(v);

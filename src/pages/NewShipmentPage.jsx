@@ -18,7 +18,7 @@ import { OffersList } from "../components/offers/OffersList";
 import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
 import { useShipmentComparison } from "../hooks/useShipmentComparison";
 import { useHandoverChoices } from "../hooks/useHandoverChoices";
-import { OWN_DAILY_PICKUP, OWN_PICKUP_NOT_FOUND_NOTICE, readOwnPickupOffer, showsOwnPickup, withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
+import { OWN_DAILY_PICKUP, OWN_PICKUP_NOT_FOUND_NOTICE, readOwnPickupOffer, showsOwnPickup, withOwnPickupContract, withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
 import { OfferComparisonLoadingOverlay } from "../components/offers/OfferComparisonLoadingOverlay";
 import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
@@ -1445,7 +1445,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     calcAbort.current = ac;
 
     try {
-      const r = await apiFetch(`/api/jumingo/calculate-price`, {
+      const r = await apiFetch(withOwnPickupContract(`/api/jumingo/calculate-price`), {
         // 75 s statt der 30-s-Vorgabe: der Server fragt für die Tarifliste die Anbieter
         // mit eigenen Fristen an (ein voller Anbieterquote darf bis 55 s laufen) — der
         // Browser muss danach noch auf die Antwort warten können.

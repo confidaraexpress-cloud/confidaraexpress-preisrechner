@@ -20,7 +20,7 @@ import {
   bookingShippingDocuments, bookingLabelView, BOOKING_LABEL_MODE, BOOKING_LABEL_TEXT,
   shippingDocumentButtonLabel,
 } from "./bookingShippingDocuments.mjs";
-import { OWN_PICKUP_TEXT, isOwnPickupTariff } from "./ownPickupView.mjs";
+import { isOwnPickupTariff, ownPickupNextStepText } from "./ownPickupView.mjs";
 
 export const BOOKING_SUCCESS_TEXT = Object.freeze({
   status: "Gebucht",
@@ -175,7 +175,7 @@ export function bookingSuccessNextSteps(plan, tariff, { pickupText = null, dropo
   const art = tariff && typeof tariff === "object" ? tariff.serviceType : null;
   let uebergabe;
   if (isOwnPickupTariff(tariff)) {
-    uebergabe = OWN_PICKUP_TEXT.nextStep;
+    uebergabe = ownPickupNextStepText(tariff.handoverDate);
   } else if (art === "pickup") {
     uebergabe = pickupText ? `Paket zur Abholung bereithalten: ${pickupText}.` : "Paket zur vereinbarten Abholung bereithalten.";
   } else if (art === "dropoff") {

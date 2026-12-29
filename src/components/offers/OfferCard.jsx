@@ -12,7 +12,8 @@ import {
 } from "../../utils/offerIdentity.mjs";
 import { offerSurchargeHint } from "../../utils/residentialPriceInputs.mjs";
 import {
-  HANDOVER_CHOICE_TEXT, collectionChoiceText, collectionQuoteOf, offerForHandover, readOwnPickupOffer, showsOwnPickup,
+  HANDOVER_CHOICE_TEXT, collectionChoiceText, collectionQuoteOf, isListToday, offerForHandover, ownChoiceText, ownPickupDayOf, readOwnPickupOffer,
+  showsOwnPickup,
 } from "../../utils/ownPickupOffer.mjs";
 import { HandoverChoice } from "./HandoverChoice";
 import {
@@ -76,11 +77,12 @@ const fmtTagMitHeute = (iso, heute) => {
 
 const OHNE_ABHOLUNG = pickupContractOf(null);
 function buildStart(t, abgabeTag, { todayISO = null, expired = false } = {}) {
-  // Eigene UPS-Tagesabholung (2026-12-28): Der Kunde übergibt heute selbst. Kein Abholtag, keine Bereitzeit, keine Frist —
-  // das alles gehört zu einer Abholung, die wir beauftragen.
+  // Eigene UPS-Tagesabholung (2026-12-28): Der Kunde übergibt an seinem Versandtag selbst. Kein Abholtag, keine Bereitzeit,
+  // keine Frist — das alles gehört zu einer Abholung, die wir beauftragen.
   if (showsOwnPickup(t)) {
-    const heute = (readOwnPickupOffer(t) || {}).shippingDate || t.handoverDate || null;
-    return { title: HANDOVER_CHOICE_TEXT.handoverToday, primary: heute ? fmtDay(heute) : null, secondary: [HANDOVER_CHOICE_TEXT.toDriver], deadline: null };
+    const tag = ownPickupDayOf(t);
+    return { title: HANDOVER_CHOICE_TEXT.handover, primary: tag ? fmtTagMitHeute(tag, isListToday(tag, { todayISO, expired })) : null,
+      secondary: [HANDOVER_CHOICE_TEXT.toDriver], deadline: null };
   }
   // Die Übergabeart kommt aus dem gemeinsamen Helfer, damit Knotentitel und
   // Kennzeichnung darüber nie auseinanderlaufen können — es gibt genau eine
@@ -483,7 +485,7 @@ function DetailsPanel({ tariff: t, senderPrefill, vatMode }) {
               (utils/pickupContractView.mjs, allein über die Übergabeart). */}
           <div className="offer-detail-section-title">{pickupSectionTitle(abholung)}</div>
           {dropoffLabel && <DetailRow label="Abgabestelle" value={dropoffLabel} />}
-          {eigeneAbholung && <DetailRow label={HANDOVER_CHOICE_TEXT.handoverToday} value={HANDOVER_CHOICE_TEXT.toDriver} />}
+          {eigeneAbholung && <DetailRow label={HANDOVER_CHOICE_TEXT.handoverDay} value={`${fmtDE(ownPickupDayOf(t))}, ${HANDOVER_CHOICE_TEXT.toDriver}`} />}
           {/* FE-6: Öffnungszeiten der Abgabestelle kennt das Angebot nicht — der Hinweis sagt, was daraus folgt. */}
           {abholung.handover === HANDOVER_DROPOFF && (
             <p className="offer-detail-note offer-dropoff-note">{DROPOFF_OPENING_NOTE}</p>
@@ -508,7 +510,7 @@ function DetailsPanel({ tariff: t, senderPrefill, vatMode }) {
           )}
           {zeigtPrognose && (
             <p className="offer-detail-note offer-projection-note">
-              {projectedDeliveryNote(zustellung.estimate, { dropoff: serviceModus === HANDOVER_DROPOFF })}
+              {projectedDeliveryNote(zustellung.estimate, { dropoff: serviceModus === HANDOVER_DROPOFF, ownPickup: eigeneAbholung })}
             </p>
           )}
           {/* Der Abholschluss einer Abholung am selben Tag — der Satz des Servers, vorher unter dem CTA. */}
@@ -856,7 +858,8 @@ function OfferCardBase({
         {zweiterWeg && (
           <div className="offer-zone-wahl">
             <HandoverChoice name={`uebergabe-${offerKey(t) ?? "unbekannt"}`} own={zweiterWeg} chosen={handoverChoice}
-              collectionLabel={collectionChoiceText({ today: t.pickupToday === true, day: pickupContractOf(t).day })}
+              ownLabel={ownChoiceText({ day: zweiterWeg.shippingDate, today: isListToday(zweiterWeg.shippingDate, { todayISO: heuteTag, expired: abgelaufen }) })}
+              collectionLabel={collectionChoiceText({ today: offerDayIsToday(t, pickupContractOf(t).day, { todayISO: heuteTag, expired: abgelaufen }), day: pickupContractOf(t).day })}
               collectionPrice={collectionQuoteOf(t)} vatMode={vatMode} disabled={unavailable}
               onChange={(wahl) => onHandoverChoice(angebot, wahl)} />
           </div>

@@ -6,8 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  COLLECTION, HANDOVER_CHOICE_TEXT, OWN_DAILY_PICKUP, collectionChoiceText, collectionQuoteOf, handoverChoiceOf, listEntryAfterBooking,
-  offerForHandover, ownPickupSavingText, readOwnPickupOffer, showsOwnPickup,
+  COLLECTION, HANDOVER_CHOICE_TEXT, OWN_DAILY_PICKUP, collectionChoiceText, collectionQuoteOf, handoverChoiceOf, isListToday, listEntryAfterBooking,
+  offerForHandover, ownChoiceText, ownPickupDayOf, ownPickupSavingText, readOwnPickupOffer, showsOwnPickup, withOwnPickupContract,
 } from "./ownPickupOffer.mjs";
 import { replaceOffer } from "./acceptedOfferPrice.mjs";
 import { sameDayDeadlineText, sameDayOfferView, sameDayPriceNote } from "./sameDayCollectionView.mjs";
@@ -87,13 +87,44 @@ test("6 — nach der Buchungsseite behält die Liste beide Preise des Vergleichs
 });
 
 test("7 — „heute“ nur auf Aussage des Servers; die Karte wählt nichts vor und nennt jeden Weg beim Namen", () => {
-  assert.equal(collectionChoiceText({ today: true, day: "2026-12-28" }), "Reguläre Abholung heute");
+  assert.equal(collectionChoiceText({ today: true, day: "2026-12-28" }), "Reguläre Abholung heute, 28.12.2026");
+  assert.equal(collectionChoiceText({ today: true }), "Reguläre Abholung heute");
   assert.equal(collectionChoiceText({ today: false, day: "2026-12-29" }), "Reguläre Abholung am 29.12.2026");
   assert.equal(collectionChoiceText(), "Reguläre Abholung");
-  assert.equal(HANDOVER_CHOICE_TEXT.own, "Daily Pickup / eigene UPS-Tagesabholung");
+  assert.equal(ownChoiceText({ today: true, day: "2026-12-28" }), "Daily Pickup · eigene UPS-Tagesabholung heute, 28.12.2026");
+  assert.equal(ownChoiceText({ day: "2027-01-08" }), "Daily Pickup · eigene UPS-Tagesabholung am 08.01.2027");
+  // „heute“ kommt vom Serverdatum der Liste — nie von der Geräteuhr und nie aus einer abgelaufenen Liste.
+  assert.equal(isListToday("2026-12-28", { todayISO: "2026-12-28", expired: false }), true);
+  assert.equal(isListToday("2026-12-28", { todayISO: "2026-12-28", expired: true }), false);
+  for (const heute of [null, undefined, "2026-12-29"]) assert.equal(isListToday("2026-12-28", { todayISO: heute }), false);
+  assert.equal(isListToday(null, { todayISO: null }), false);
+  for (const karte of [["components", "offers", "OfferCard.jsx"], ["public-calculator", "PublicOfferCard.jsx"]]) {
+    assert.match(lies(...karte), /ownLabel=/, "beide Karten nennen den Tag der eigenen Übergabe vor der Wahl");
+    assert.doesNotMatch(lies(...karte), /handoverToday|collectionToday/);
+  }
   assert.equal(HANDOVER_CHOICE_TEXT.ownHint, "Für Ihre bereits bestehende feste UPS-Tagesabholung.");
   const wahl = lies("components", "offers", "HandoverChoice.jsx");
   assert.match(wahl, /chosen === OWN_DAILY_PICKUP \? OWN_DAILY_PICKUP : COLLECTION/, "ohne Wahl steht die gewöhnliche Abholung");
   assert.doesNotMatch(`${wahl} ${lies("hooks", "useHandoverChoices.js")} ${lies("utils", "ownPickupOffer.mjs")}`, /jumingo|transglobal|localStorage|sessionStorage/i);
   assert.doesNotMatch(lies("components", "offers", "OfferCard.jsx"), /handoverMode:/, "die Karte bindet nichts");
+});
+
+test("8 — ein späterer Übergabetag: bei gleichem Preis wählbar, ohne Vorteil, mit eigenem Tag bis in die Buchung", () => {
+  const gleich = angebot({ available: true, shippingDate: "2027-01-08", netPrice: 12, vatAmount: 2.28, finalPrice: 14.28, difference: { net: 0, gross: 0 }, note: "Regionaler Feiertag möglich." });
+  const o = readOwnPickupOffer(gleich);
+  assert.deepEqual([o.available, o.note, ownPickupSavingText(o, "net")], [true, "Regionaler Feiertag möglich.", ""]);
+  assert.equal(ownPickupDayOf(gleich), "2027-01-08");
+  const gewaehlt = offerForHandover(gleich, OWN_DAILY_PICKUP);
+  assert.deepEqual([gewaehlt.handoverChoice, gewaehlt.finalPrice, ownPickupDayOf(gewaehlt)], [OWN_DAILY_PICKUP, 14.28, "2027-01-08"]);
+  assert.equal(ownPickupDayOf({ ...gewaehlt, handoverDate: "2027-01-11" }), "2027-01-11", "der gebundene Tag geht vor");
+  assert.equal(ownPickupDayOf({}), null);
+  // Verschiedene Tage: Der Server nennt keinen Unterschied, dann steht auch keiner da.
+  assert.equal(ownPickupSavingText(readOwnPickupOffer(angebot({ ...EIGEN, difference: null })), "net"), "");
+});
+
+test("9 — jede Anfrage dieser Oberfläche nennt die Fassung mit Übergabetagen; ein älterer Server übergeht sie", () => {
+  assert.equal(withOwnPickupContract("/api/x"), "/api/x?ownPickupContract=2");
+  for (const datei of [["api", "ownPickupApi.js"], ["api", "shipmentPlansApi.js"], ["api", "publicCalculatorApi.js"], ["pages", "CalculatorPage.jsx"], ["pages", "NewShipmentPage.jsx"]]) {
+    assert.match(lies(...datei), /withOwnPickupContract\(/, datei.join("/"));
+  }
 });

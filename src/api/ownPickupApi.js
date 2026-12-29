@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withOwnPickupContract } from "../utils/ownPickupOffer.mjs";
 
 // ── Eigene UPS-Tagesabholung — API-Schicht (dünner Wrapper um das zentrale apiFetch) ──
 //
@@ -9,5 +10,5 @@ import { apiFetch } from "./client";
 // Ob die Übergabe erlaubt ist, entscheidet allein der Server — bei der Auswahl, bei der Preisbindung und vor der Buchung.
 const post = (path, body, optionen = {}) => apiFetch(path, { method: "POST", auth: true, body: JSON.stringify(body), ...optionen });
 
-export const getOwnPickupStatus = (body, { signal } = {}) => post("/api/offers/own-pickup/status", body, { signal });
-export const selectOwnPickup = (body) => post("/api/offers/own-pickup/select", body);
+export const getOwnPickupStatus = (body, { signal } = {}) => post(withOwnPickupContract("/api/offers/own-pickup/status"), body, { signal });
+export const selectOwnPickup = (body) => post(withOwnPickupContract("/api/offers/own-pickup/select"), body);

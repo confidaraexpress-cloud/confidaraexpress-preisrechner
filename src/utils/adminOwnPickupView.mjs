@@ -4,7 +4,8 @@
 // behält den Ausnahmeweg — eine mit Beleg hinterlegte Abholung geht der Erklärung vor — und die Sperre je Konto. Ob der
 // Weg beim Anbieter bestätigt und eingeschaltet ist, sagt der Server in `release`.
 import { centsText } from "./shipmentPlanView.mjs";
-import { dtDE } from "./formatters.js";
+import { dtDE, isoDayDE } from "./formatters.js";
+import { parseMoneyInput } from "./productFormNumbers.mjs";
 
 const objekt = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const text = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
@@ -41,10 +42,20 @@ export const PICKUP_TYPES = Object.freeze([["daily", "Täglich (Daily Pickup)"],
 export const PICKUP_STATUS = Object.freeze({ active: "Aktiv", paused: "Pausiert", revoked: "Beendet" });
 const FAKTEN = Object.freeze({
   acceptedWithoutCollection: "Annahme ohne Abholauftrag", labelValidSameDay: "Etikett am selben Tag gültig",
-  carrierTakesParcel: "Mitnahme durch UPS", noCollectionFee: "kein Abholzuschlag",
+  labelValidLaterDay: "Etikett an einem späteren Tag gültig", carrierTakesParcel: "Mitnahme durch UPS", noCollectionFee: "kein Abholzuschlag",
 });
 
 const angaben = (v) => liste(v).filter((f) => typeof f === "string").map((f) => FAKTEN[f] || "weitere Anbieterangabe");
+
+const ganzzahl = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);
+const haltVon = (o) => ({ held: ["all", "account"].includes(o.held) ? o.held : null, heldBy: text(o.heldBy) });
+
+/** Der Stand je Tarif (2026-12-29). Ein älterer Server nennt keine Tarife: dann leer, und es gilt der Gesamtstand. */
+const leseTarife = (release) => liste(release.products).map(objekt).filter((p) => p && ganzzahl(p.product)).map((p) => ({
+  product: p.product, name: text(p.name) || `Tarif ${p.product}`,
+  parcels: objekt(p.parcels) && ganzzahl(p.parcels.min) && ganzzahl(p.parcels.max) ? { min: p.parcels.min, max: p.parcels.max } : null,
+  confirmed: p.providerConfirmed === true, testOnly: p.testOnly === true, missing: angaben(p.missingFacts), unobserved: angaben(p.unobservedFacts), ...haltVon(p),
+}));
 
 export const EMPTY_OWN_PICKUP = Object.freeze({
   pickupType: "daily", status: "active", company: "", streetAndNumber: "", postalCode: "", city: "", weekdays: Object.freeze([1, 2, 3, 4, 5]),
@@ -70,7 +81,7 @@ export function readAdminOwnPickups(body) {
       },
     })),
     release: { enabled: r.enabled === true, confirmed: r.providerConfirmed === true, testOnly: r.testOnly === true, accountKnown: r.accountKnown === true,
-      missing: angaben(r.missingFacts), unobserved: angaben(r.unobservedFacts), held: ["all", "account"].includes(r.held) ? r.held : null, heldBy: text(r.heldBy) },
+      missing: angaben(r.missingFacts), unobserved: angaben(r.unobservedFacts), ...haltVon(r), products: leseTarife(r) },
   };
 }
 
@@ -87,11 +98,67 @@ const ANGEHALTEN = Object.freeze({
   invoice_amount: "Die Anbieterrechnung zu einer Daily-Pickup-Sendung liegt über dem bestätigten Einkauf.",
 });
 
+const halteSatz = (s) => (s.held === null ? null : `${s.held === "all" ? "Für alle Kunden angehalten" : "Für diesen Kunden angehalten"}: ${
+  ANGEHALTEN[s.heldBy] || "Zu einer Daily-Pickup-Sendung ist ein Befund aus der Anbieterantwort offen."} Bitte klären Sie den Fall in der Betriebssicht.`);
+
 /** Automatisch angehalten: Ein Anbieterbefund ist offen. Aufgehoben wird das über die Klärung, nicht hier. */
-export function heldText(release) {
-  if (release.held === null) return null;
-  const grund = ANGEHALTEN[release.heldBy] || "Zu einer Daily-Pickup-Sendung ist ein Befund aus der Anbieterantwort offen.";
-  return `${release.held === "all" ? "Für alle Kunden angehalten" : "Für diesen Kunden angehalten"}: ${grund} Bitte klären Sie den Fall in der Betriebssicht.`;
+export const productHoldText = (p) => (p.held === null ? null : `${p.name}. ${halteSatz(p)}`);
+/** Alle Sperren eines Kontos: je Tarif ein Satz, bei einem älteren Server der eine für den ganzen Weg. */
+export const heldTexts = (release) => (release.products.length > 0 ? release.products.map(productHoldText) : [halteSatz(release)]).filter(Boolean);
+
+/** Eine Zeile je Tarif: Paketzahl und Freigabe. */
+export function productReleaseText(p) {
+  const pakete = p.parcels ? (p.parcels.min === p.parcels.max ? (p.parcels.max === 1 ? "1 Paket" : `${p.parcels.max} Pakete`) : `${p.parcels.min} bis ${p.parcels.max} Pakete`) : null;
+  const stand = p.testOnly ? "nur in der Testumgebung" : p.confirmed ? "freigegeben" : `gesperrt${p.missing.length > 0 ? `, nicht belegt: ${p.missing.join(", ")}` : ""}`;
+  return `${p.name}: ${stand}${pakete ? `, ${pakete} je Sendung` : ""}`;
+}
+export const productLabel = (product, products) => (products.find((p) => p.product === product) || {}).name || (product ? `Tarif ${product}` : "Unbekannt");
+
+// ── Buchungsklärung: welche Aufträge kann eine spätere Rechnung noch treffen? (2026-12-29) ────────────────────────
+export const OWN_PICKUP_EXPOSURE_TEXT = Object.freeze({
+  title: "Daily Pickup: spätere Rechnungen",
+  sub: "Gebuchte Sendungen ohne Abholauftrag, zu denen die Anbieterrechnung fehlt, ein Befund offen ist oder deren Tarif gerade angehalten ist. Eine Sperre nach dem ersten Befund schützt nur neue Buchungen.",
+  empty: "Keine Sendung mit fehlender Rechnung oder offenem Befund.",
+  loading: "Sendungen werden geladen", loadError: "Die Liste zu Daily Pickup konnte nicht geladen werden.",
+  noFinding: "Kein eigener Befund, Tarif angehalten", reviewed: "Geprüft",
+  record: "Rechnungsbefund nachtragen", dialogTitle: "Rechnungsbefund nachtragen", save: "Befund speichern",
+  dialogText: "Nur eintragen, was auf der Rechnung des Anbieters steht. Neue Daily-Pickup-Buchungen dieses Tarifs werden angehalten, bis der Fall geprüft ist. Kundenpreis und Buchung ändern sich nicht.",
+  findingLabel: "Was zeigt die Rechnung?", amountLabel: "Rechnungsbetrag netto in Euro (optional)",
+  findingMissing: "Bitte wählen Sie, was die Rechnung zeigt.", amountInvalid: "Bitte geben Sie den Betrag wie 21,55 ein oder lassen Sie das Feld leer.",
+  saved: "Befund gespeichert. Er steht jetzt in der Betriebssicht zur Prüfung.", exists: "Dieser Befund war bereits eingetragen.",
+  notBooked: "Diese Sendung ist nicht mit Daily Pickup gebucht.", busy: "Der Fall wird gerade bearbeitet. Bitte versuchen Sie es erneut.",
+  saveError: "Der Befund konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+});
+export const LATE_FINDING_OPTIONS = Object.freeze([
+  ["collection_charged", "Eine Abholung ist berechnet"], ["collection_booked", "Eine Abholung wurde ausgeführt oder gebucht"], ["fee_deviation", "Der Betrag ist höher als erwartet"],
+]);
+
+/** Liest die Liste. `null` bei unbekannter Form: Dann gibt es den Abschnitt nicht. */
+export function readOwnPickupExposure(body) {
+  const d = objekt(body);
+  if (!d || !objekt(d.release) || !Array.isArray(d.orders)) return null;
+  const orders = d.orders.map(objekt).filter((o) => o && ganzzahl(o.shipmentId) && ganzzahl(o.attemptId)).map((o) => ({
+    shipmentId: o.shipmentId, attemptId: o.attemptId, product: ganzzahl(o.product), bookedAt: text(o.bookedAt), handoverDate: text(o.handoverDate),
+    findings: ownPickupFindingTexts(o.findings), reviewed: o.reviewed === true && liste(o.findings).length > 0,
+  }));
+  return { products: leseTarife(d.release), orders, total: Number.isSafeInteger(d.total) && d.total > orders.length ? d.total : orders.length };
+}
+
+/** Eingaben → Anfragekörper oder Fehlertext. Geprüft wird auf dem Server erneut. */
+export function lateFindingPayload(finding, amount) {
+  const T = OWN_PICKUP_EXPOSURE_TEXT;
+  if (!LATE_FINDING_OPTIONS.some(([wert]) => wert === finding)) return { error: T.findingMissing };
+  const betrag = parseMoneyInput(amount);
+  if (betrag.invalid) return { error: T.amountInvalid };
+  return { body: { finding, ...(betrag.empty ? {} : { actualNet: betrag.value }) } };
+}
+
+export function lateFindingOutcome(status, body) {
+  const T = OWN_PICKUP_EXPOSURE_TEXT;
+  const d = objekt(body) || {};
+  if (status === 200 && d.status === "recorded") return { ok: true, text: d.alreadyRecorded === true ? T.exists : T.saved };
+  if (status === 409) return { ok: false, text: d.reason === "own_pickup_not_booked" || d.code === "own_pickup_not_booked" ? T.notBooked : T.busy };
+  return { ok: false, text: T.saveError };
 }
 
 /** Der Freigabestand in einem Satz. */
@@ -126,7 +193,7 @@ export function ownPickupPayload(f) {
 /** Wer die Tagesabholung einer Sendung bestätigt hat — die Erklärung des Kunden ist keine Prüfung durch uns. */
 export function declarationText(d) {
   if (!d) return null;
-  const wann = d.confirmedAt ? ` am ${dtDE(d.confirmedAt)}` : "";
+  const wann = `${d.confirmedAt ? ` am ${dtDE(d.confirmedAt)}` : ""}${d.handoverDate ? `, für den ${isoDayDE(d.handoverDate)}` : ""}`;
   return d.source === "customer" ? `Vom Kunden bei der Buchung selbst erklärt${wann}. Der Vertrag wurde nicht geprüft.` : `Hinterlegte Abholung, vom Kunden bestätigt${wann}.`;
 }
 
@@ -162,7 +229,7 @@ const BEFUND = Object.freeze({
   fee_unknown: "Zu dieser Buchung liegt keine Anbieterrechnung vor. Ein Abholzuschlag ist nicht ausgeschlossen.",
 });
 export const ownPickupFindingTexts = (arten) => liste(arten).map((a) => BEFUND[a]).filter(Boolean);
-/** Für wen ein offener Befund Daily Pickup anhält — dieselbe Regel wie der Server (lib/ownPickup/store.js). */
+/** Für wen ein offener Befund Daily Pickup anhält — dieselbe Regel wie der Server (lib/ownPickup/hold.js): je Tarif. */
 export const ownPickupHoldText = (arten) => (liste(arten).some((a) => a === "collection_booked" || a === "collection_charged")
-  ? "Daily Pickup ist für alle Kunden angehalten, bis dieser Befund geprüft ist."
-  : "Daily Pickup ist für diesen Kunden angehalten, bis dieser Befund geprüft ist. Sind zwei Kunden betroffen, gilt das für alle.");
+  ? "Daily Pickup ist bei diesem Tarif für alle Kunden angehalten, bis dieser Befund geprüft ist."
+  : "Daily Pickup ist bei diesem Tarif für diesen Kunden angehalten, bis dieser Befund geprüft ist. Sind zwei Kunden betroffen, gilt das für alle.");

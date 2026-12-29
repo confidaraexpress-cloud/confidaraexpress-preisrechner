@@ -374,7 +374,7 @@ test("Rechnungsabweichung: Dialog, Vermerk, neu geladen — danach nicht erneut 
   const dialog = page.getByRole("dialog");
   await dialog.waitFor({ state: "visible" });
   // Der Befund hält Daily Pickup an; das steht am Befund und im Dialog.
-  assert.match(await page.locator("#recon-own-pickup").textContent(), /über dem bestätigten Einkauf\. Daily Pickup ist für diesen Kunden angehalten/);
+  assert.match(await page.locator("#recon-own-pickup").textContent(), /über dem bestätigten Einkauf\. Daily Pickup ist bei diesem Tarif für diesen Kunden angehalten/);
   assert.match(await dialog.textContent(), /kann der Weg sofort wieder wählbar sein.*bleiben erhalten/);
   await dialog.getByRole("button", { name: "Als geprüft markieren" }).click();
 
@@ -386,6 +386,45 @@ test("Rechnungsabweichung: Dialog, Vermerk, neu geladen — danach nicht erneut 
   assert.deepEqual(state.calls.actions.map((a) => a.action), ["invoice-drift-review"]);
   await keinUeberlauf(page, "Driftprüfung 834px");
   await page.close();
+});
+
+test("Daily Pickup: betroffene Aufträge und Sperre je Tarif; ein später Rechnungsbefund wird genau einmal gesendet", async () => {
+  for (const breite of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width: breite, height: 1000 } });
+    const state = await setupRoutes(page, { actionResponse: () => ({ status: 200, body: { status: "recorded" } }) });
+    const tarif = (product, name, extra = {}) => ({ product, name, parcels: { min: 1, max: 5 }, providerConfirmed: true, testOnly: false, missingFacts: [], unobservedFacts: [], held: null, heldBy: null, ...extra });
+    let abrufe = 0;
+    await page.route("**/admin/own-pickups/exposure", (route) => { abrufe += 1; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      release: { enabled: true, products: [tarif(22, "UPS Standard (ein Paket)"), tarif(23, "UPS Express Saver", { held: "all", heldBy: "collection" })] }, total: 2,
+      orders: [{ shipmentId: 91, attemptId: 601, userId: 9, product: 23, bookedAt: "2026-12-29T10:00:00Z", handoverDate: "2027-01-08", findings: ["collection_booked"], reviewed: false },
+        { shipmentId: 90, attemptId: 600, userId: 9, product: 22, bookedAt: "2026-12-29T09:00:00Z", handoverDate: "2026-12-29", findings: ["fee_unknown"], reviewed: false }] }) }); });
+    await page.goto(`${BASE}/admin/reconciliation`, { waitUntil: "networkidle" });
+    const abschnitt = page.locator("#adm-own-pickup-exposure");
+    await abschnitt.waitFor({ state: "visible" });
+    const sperren = await abschnitt.locator("[data-own-pickup-hold]").allTextContents();
+    assert.equal(sperren.length, 1); assert.match(sperren[0], /^UPS Express Saver\. Für alle Kunden angehalten/);
+    assert.match(await abschnitt.innerText(), /08\.01\.2027/);
+    await abschnitt.getByRole("button", { name: "Rechnungsbefund nachtragen: Sendung #90" }).locator("visible=true").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor({ state: "visible" });
+    await dialog.getByRole("button", { name: "Befund speichern" }).click();
+    assert.match(await dialog.getByRole("alert").textContent(), /Bitte wählen Sie, was die Rechnung zeigt/);
+    assert.equal(state.calls.actions.length, 0, "ohne Auswahl geht nichts hinaus");
+    await dialog.getByLabel("Was zeigt die Rechnung?").selectOption("collection_charged");
+    await dialog.getByLabel(/Rechnungsbetrag netto/).fill("19,59");
+    await dialog.getByRole("button", { name: "Befund speichern" }).dblclick();
+    await abschnitt.getByRole("status").filter({ hasText: "Befund gespeichert" }).waitFor({ timeout: 10000 });
+    assert.deepEqual(state.calls.actions, [{ action: "own-pickup-finding", body: { finding: "collection_charged", actualNet: 19.59 } }]);
+    assert.ok(abrufe >= 2, "die Liste lädt neu");
+    await keinUeberlauf(page, `Daily Pickup ${breite}px`);
+    await page.close();
+  }
+  // Ein Server ohne diese Liste zeigt keinen Abschnitt.
+  const ohne = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await setupRoutes(ohne);
+  await ohne.goto(`${BASE}/admin/reconciliation`, { waitUntil: "networkidle" });
+  assert.equal(await ohne.locator("#adm-own-pickup-exposure").count(), 0);
+  await ohne.close();
 });
 
 console.log("\nÜbersicht — Betriebs-Queues als echte Serverzähler (unter „Zu erledigen“)\n");

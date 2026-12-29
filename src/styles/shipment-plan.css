@@ -51,6 +51,7 @@
 .vpl-mehr > summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--ce-color-brand-ink); font-size: var(--ce-text-body-s-size); font-weight: var(--ce-weight-medium); cursor: pointer; }
 .vpl-mehr > summary:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px; border-radius: var(--ce-radius-sm); }
 .vpl-mehr-inhalt > p { margin: 0 0 var(--ce-space-2); max-width: 68ch; color: var(--ce-color-text-secondary); font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); }
+.vpl-daily { margin-top: var(--ce-space-5); }
 .vpl-weiterer { margin-top: var(--ce-space-4); padding-top: var(--ce-space-4); border-top: 1px solid var(--ce-color-border-subtle); }
 .vpl-weiterer-titel { margin-bottom: var(--ce-space-3); }
 

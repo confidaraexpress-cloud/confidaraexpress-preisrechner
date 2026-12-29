@@ -3083,7 +3083,7 @@
   background: var(--ce-color-surface-subtle);
 }
 
-.pc-compare-weg--eigen { margin-block: var(--ce-space-3); }
+.pc-compare-daily { margin-block: var(--ce-space-5) var(--ce-space-4); }
 .pc-compare-aktionen { display: flex; flex-wrap: wrap; gap: var(--ce-space-3); }
 
 .pc-compare-name {

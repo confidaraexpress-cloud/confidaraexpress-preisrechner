@@ -11,6 +11,10 @@
 //   D6  Zwischen Karte und Buchungsseite nicht mehr verfügbar: eine offene Wahl, erneut prüfen oder reguläre Abholung.
 //   D7  Nur mit der Tastatur von der Karte bis zur Buchung.
 //   D8  320, 360, 390, 768 und 1440 px: kein Querscrollen, Karte und Bestätigung bedienbar.
+//   D10 Ein späterer Übergabetag (2026-12-29): gleicher Preis, wählbar, der Tag steht von der Karte bis zur Erfolgsseite da.
+//   D11 Reguläre Abholung morgen, eigene Übergabe heute: beide Tage, kein Sparbetrag. Nennt der Server auf der Buchungsseite
+//       einen anderen Tag als die Karte, wählt der Kunde neu.
+//   D12 Ein älterer Server ohne Übergabetage: alles wie am 2026-12-28.
 //   D9  Angemeldeter Rechner → „Neue Sendung“ und Übernahme aus dem öffentlichen Rechner: die Wahl reist als Wunsch mit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +25,7 @@ import { chromium } from "playwright";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
 import { STANDARD_PAKET, STANDARD_SENDUNGSANGABEN, fuelleAdresse, fuelleSendungsangaben, fuelleVersandformular } from "./helpers/newShipmentForm.mjs";
 import { lieferadressZustand, mockeLieferadresse, waehleLieferadresse } from "./helpers/residentialPriceInputs.mjs";
-import { BESTAETIGUNG, buchungsAblehnung, eigeneAbholungZustand, mockeEigeneAbholung, sperreEigeneAbholung } from "./helpers/ownPickup.mjs";
+import { bestaetigungFuer, buchungsAblehnung, eigeneAbholungZustand, mockeEigeneAbholung, sperreEigeneAbholung } from "./helpers/ownPickup.mjs";
 
 const PORT = 5841, BASE = `http://127.0.0.1:${PORT}`;
 const HEUTE = "2026-10-21", UHR = "2026-10-21T10:00:00+02:00";   // Mittwoch
@@ -59,14 +63,16 @@ const kurz = (ms) => new Promise((r) => setTimeout(r, ms));
 const EIGENE = 'input[type="radio"][value="own_daily_pickup"]', REGULAER = 'input[type="radio"][value="collection"]';
 let server, browser;
 
-async function seite({ tarife = [TG, JM], breite = 1440, status = 200, buche = null } = {}) {
+const BESTAETIGUNG = bestaetigungFuer(HEUTE, HEUTE);
+
+async function seite({ tarife = [TG, JM], breite = 1440, status = 200, buche = null, tag = HEUTE, note = null, alterServer = false } = {}) {
   const page = await browser.newPage({ viewport: { width: breite, height: 1000 }, locale: "de-DE", timezoneId: "Europe/Berlin" });
   const p = { page, fehler: [], book: [], calc: [], anfragen: [], pfade: [] };
   page.on("pageerror", (e) => p.fehler.push(String(e)));
   await page.clock.setFixedTime(new Date(UHR));
   p.lz = lieferadressZustand({ offerId: TG.offerId, geschaeft: S, privat: PS, zuschlag: RES,
     sameDay: { basis: B, zuschlag: SD, block: { pickupTodayUntil: "16:45", collectionDate: HEUTE, collectionReadyFrom: "11:45" } } });
-  p.uebergabe = eigeneAbholungZustand({ lz: p.lz, eigen: { geschaeft: B, privat: PB }, heute: HEUTE });
+  p.uebergabe = eigeneAbholungZustand({ lz: p.lz, eigen: { geschaeft: B, privat: PB }, heute: HEUTE, tag, note, alterServer });
   p.uebergabe.statusStatus = status;
   await page.route("**/api.confidaraexpress.de/**", async (route) => {
     const req = route.request(), pfad = new URL(req.url()).pathname;
@@ -82,7 +88,7 @@ async function seite({ tarife = [TG, JM], breite = 1440, status = 200, buche = n
     if (pfad.includes("/api/kunde/addresses")) return json({ addresses: [], pagination: { total: 0 } });
     if (pfad.includes("/api/kunde/")) return json({ items: [], drafts: [], nextCursor: null });
     if (pfad.includes("/api/jumingo/calculate-price")) {
-      p.calc.push(req.postDataJSON());
+      p.calc.push(req.postDataJSON()); p.vertrag = new URL(req.url()).searchParams.get("ownPickupContract");
       return json({ ceShipmentId: 4995, tariffs: tarife, availableShippingModes: ["standard", "express"], publicCarriers: [{ id: "ups", name: "UPS" }, { id: "dhl", name: "DHL Express" }],
         customsRequired: false, fromCountryCode: "DE", toCountryCode: "DE", exportDeclaration: null });
     }
@@ -94,7 +100,7 @@ async function seite({ tarife = [TG, JM], breite = 1440, status = 200, buche = n
       const preis = p.lz.bound ? p.lz.privat : p.lz.geschaeft;
       return json({ message: "Sendung gebucht", ceShipmentId: 4995, invoiceNumber: "CE-RE26-00995", businessOrderNumber: "CE-BS26-00995", dueDate: null, amount: preis.gross, billingMode: "single",
         testBooking: false, voucherCode: null, deliveryNote: null, orderConfirmation: { number: "CE-AB26-00995", issuedAt: `${HEUTE}T08:00:00Z` }, shippingDocuments: [], priceComponents: null,
-        ...(p.uebergabe.selected ? { handoverMode: "own_daily_pickup", handoverDate: HEUTE } : {}) });
+        ...(p.uebergabe.selected ? { handoverMode: "own_daily_pickup", handoverDate: tag } : {}) });
     }
     return json({});
   });
@@ -151,8 +157,8 @@ test("D1 — zwei Wege mit zwei Preisen am Tarif, eine Bestätigung, eine Buchun
   const karte = p.karte();
   const wege = karte.locator(".uebergabe-weg");
   assert.equal(await wege.count(), 2);
-  assert.match(await inhalt(wege.nth(0)), /^Reguläre Abholung heute 15,36 €$/);
-  assert.match(await inhalt(wege.nth(1)), /Daily Pickup \/ eigene UPS-Tagesabholung 12,34 € Für Ihre bereits bestehende feste UPS-Tagesabholung\. 3,02 € günstiger/);
+  assert.match(await inhalt(wege.nth(0)), /^Reguläre Abholung heute, 21\.10\.2026 15,36 €$/);
+  assert.match(await inhalt(wege.nth(1)), /Daily Pickup · eigene UPS-Tagesabholung heute, 21\.10\.2026 12,34 € Für Ihre bereits bestehende feste UPS-Tagesabholung\. 3,02 € günstiger/);
   assert.equal(await karte.locator(REGULAER).isChecked(), true, "die günstigere Übergabe wählt sich nie von selbst");
   assert.equal(await inhalt(karte.locator(".offer-price")), "15,36 €");
   assert.equal(await p.page.locator(".uebergabe-wahl").count(), 1, "nur der eine Tarif trägt die Wahl");
@@ -163,7 +169,8 @@ test("D1 — zwei Wege mit zwei Preisen am Tarif, eine Bestätigung, eine Buchun
 
   await karte.locator(EIGENE).check();
   assert.equal(await inhalt(karte.locator(".offer-price")), "12,34 €", "der Kartenpreis folgt der Wahl");
-  assert.match(await inhalt(karte.locator(".offer-tl-node--start")), /Übergabe heute/);
+  assert.match(await inhalt(karte.locator(".offer-tl-node--start")), /Übergabe.*21\.10\./);
+  assert.equal(p.vertrag, "2", "die Oberfläche kennt Übergabetage");
   assert.equal(await karte.locator(".offer-price-hint").count(), 0, "kein Zuschlag für eine Abholung, die niemand beauftragt");
   await p.beleg("karte-1440");
   assert.equal(p.uebergabe.selectCalls.length, 0, "vor der Buchungsseite geht keine Wahl an den Server");
@@ -191,7 +198,7 @@ test("D1 — zwei Wege mit zwei Preisen am Tarif, eine Bestätigung, eine Buchun
   await haken.check();
   assert.equal(await p.page.locator("#own-pickup-fehlt").count(), 0);
   await p.buchen();
-  await p.page.getByText("Paket heute Ihrer eigenen UPS-Tagesabholung mitgeben").first().waitFor({ timeout: 20000 });
+  await p.page.getByText("Geben Sie Ihre Sendung am 21.10.2026 Ihrer eigenen UPS-Tagesabholung mit.").first().waitFor({ timeout: 20000 });
   assert.equal(p.book.length, 1);
   assert.deepEqual(p.book[0].ownPickupConfirmation, { confirmed: true, version: BESTAETIGUNG.version });
   assert.equal(p.book[0].offerRevision, p.lz.revision);
@@ -395,6 +402,67 @@ test("D8 — 320, 360, 390, 768 und 1440 px: kein Querscrollen, Preise und Ziele
     await p.page.locator("#own-pickup-confirmation").scrollIntoViewIfNeeded(); await p.beleg(`bestaetigung-${breite}`);
     await p.ende();
   }
+});
+
+test("D10 — späterer Übergabetag bei gleichem Preis: wählbar, und derselbe Tag steht bis zur Erfolgsseite da", async () => {
+  const TAG = "2026-10-29", note = "In einzelnen Regionen kann Feiertag sein.";   // sechster möglicher Versandtag nach heute
+  const spaet = { ...TG, collectionDate: TAG, collectionReadyFrom: "09:00", pickupToday: false, pickupTodayUntil: null, sameDaySurchargeNet: null, sameDaySurchargeGross: null, netPrice: B.net, vatAmount: B.vat, finalPrice: B.gross,
+    ownPickup: { ...eigener(B, { net: 0, gross: 0 }), shippingDate: TAG, note, deliveryProjection: { kind: "estimated", dateMin: "2026-10-30", dateMax: "2026-11-02", timeUntil: null } } };
+  for (const breite of [1440, 390]) {
+    const p = await seite({ tarife: [spaet, JM], tag: TAG, note, breite });
+    Object.assign(p.lz, { geschaeft: B, privat: PB, sameDay: null }); p.uebergabe.regulaer = { geschaeft: B, privat: PB, sameDay: null };
+    await p.zuDenAngeboten();
+    const wege = p.karte().locator(".uebergabe-weg");
+    assert.match(await inhalt(wege.nth(0)), /^Reguläre Abholung am 29\.10\.2026 12,34 €$/);
+    assert.match(await inhalt(wege.nth(1)), /Daily Pickup · eigene UPS-Tagesabholung am 29\.10\.2026 12,34 €/);
+    assert.doesNotMatch(await inhalt(p.karte().locator(".uebergabe-wahl")), /günstiger|heute|0,00/);
+    await p.karte().locator(EIGENE).check();
+    assert.match(await inhalt(p.karte().locator(".offer-tl-node--start")), /29\.10\./);
+    await p.karte().scrollIntoViewIfNeeded(); await p.beleg(`spaeter-karte-${breite}`);
+    await p.waehle(); await p.page.waitForSelector('[data-own-pickup="selected"]', { timeout: 20000 });
+    const flaeche = await inhalt(p.page.locator("#booking-own-pickup"));
+    assert.match(flaeche, /Übergabe am 29\.10\.2026\./); assert.match(flaeche, /In einzelnen Regionen kann Feiertag sein\./); assert.doesNotMatch(flaeche, /heute/);
+    await waehleLieferadresse(p.page, false); await p.weiter();
+    await p.page.waitForSelector("#own-pickup-bestaetigung");
+    assert.equal(await inhalt(p.page.locator("#own-pickup-confirmation .booking-agb-text")), "Ich übergebe das Paket am 29.10.2026 an meine bestehende UPS-Tagesabholung an dieser Absenderadresse.");
+    assert.match(await inhalt(p.page.locator(".booking-confirm-panel")), /Eigene UPS-Tagesabholung, Übergabe am 29\.10\.2026/);
+    await p.page.locator("#own-pickup-confirmation").scrollIntoViewIfNeeded(); await p.beleg(`spaeter-bestaetigung-${breite}`);
+    await p.page.check("#own-pickup-bestaetigung"); await p.zustimmen(); await p.buchen();
+    await p.page.getByText("Geben Sie Ihre Sendung am 29.10.2026 Ihrer eigenen UPS-Tagesabholung mit.").first().waitFor({ timeout: 20000 });
+    assert.deepEqual(p.book[0].ownPickupConfirmation, { confirmed: true, version: "tagesabholung-tag-2026-12-29" });
+    await p.beleg(`spaeter-erfolg-${breite}`);
+    await p.ende();
+  }
+});
+
+test("D11 — Abholung morgen neben Übergabe heute ohne Sparbetrag; ein anderer Tag auf der Buchungsseite verlangt eine neue Wahl", async () => {
+  const morgen = { ...TG, collectionDate: "2026-10-22", pickupToday: false, pickupTodayUntil: null, sameDaySurchargeNet: null, sameDaySurchargeGross: null, netPrice: B.net, vatAmount: B.vat, finalPrice: B.gross, ownPickup: eigener(B, null) };
+  const p = await seite({ tarife: [morgen, JM], tag: "2026-10-22" });
+  await p.zuDenAngeboten();
+  const wahl = await inhalt(p.karte().locator(".uebergabe-wahl"));
+  assert.match(wahl, /Reguläre Abholung am 22\.10\.2026/); assert.match(wahl, /eigene UPS-Tagesabholung heute, 21\.10\.2026/); assert.doesNotMatch(wahl, /günstiger/);
+  await p.karte().locator(EIGENE).check(); await p.waehle();
+  // Der Server nennt inzwischen den 22.10.: Die Seite verschiebt nichts still, sondern fragt neu.
+  await p.page.getByText("Der Übergabetag hat sich geändert. Bitte wählen Sie die Übergabe an UPS noch einmal.").first().waitFor({ timeout: 20000 });
+  assert.equal(p.uebergabe.selectCalls.length, 0);
+  await p.page.getByRole("button", { name: /^Weiter/ }).first().click(); await kurz(300);
+  assert.equal(await p.page.locator(".booking-confirm-panel").count(), 0, "ohne neue Wahl geht es nicht weiter");
+  await p.beleg("tag-geaendert");
+  await p.page.click("#own-pickup-eigene");
+  await p.page.waitForSelector('[data-own-pickup="selected"]', { timeout: 20000 });
+  assert.match(await inhalt(p.page.locator("#booking-own-pickup")), /Übergabe am 22\.10\.2026/);
+  assert.equal(p.book.length, 0);
+  await p.ende();
+});
+
+test("D12 — ein älterer Server ohne Übergabetage: derselbe Weg wie bisher, mit seiner Fassung der Bestätigung", async () => {
+  const p = await seite({ alterServer: true });
+  await p.bisZurBestaetigung();
+  assert.match(await inhalt(p.page.locator("#own-pickup-confirmation .booking-agb-text")), /heute noch vor der Abholung übergeben/);
+  await p.page.check("#own-pickup-bestaetigung"); await p.zustimmen(); await p.buchen();
+  await p.page.waitForFunction(() => /CE-AB26-00995/.test(document.body.innerText), null, { timeout: 20000 });
+  assert.deepEqual(p.book[0].ownPickupConfirmation, { confirmed: true, version: "tagesabholung-2026-12-28" });
+  await p.ende();
 });
 
 test("D9 — die Wahl reist als Wunsch: aus dem angemeldeten Rechner und aus dem öffentlichen Rechner", async () => {

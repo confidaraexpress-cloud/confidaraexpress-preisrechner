@@ -41,6 +41,7 @@ import {
   orderConfirmationMailAction, orderConfirmationMailOutcome, orderConfirmationMailError, ORDER_CONFIRMATION_MAIL_TEXT,
 } from "../../utils/adminShipmentOperations.mjs";
 import { declarationText } from "../../utils/adminOwnPickupView.mjs";
+import { OwnPickupFindingAction } from "../../components/admin/OwnPickupFindingAction";
 import { attemptLabel } from "../../utils/adminReconciliation.mjs";
 // Block C: der beim Buchen gebundene Abgabe-Paketshop — nur aus dem Serverfeld `dropoff_location`.
 import { boundDropoffLocationLine, DROPOFF_LOCATION_LABEL } from "../../utils/dropoffParcelShop.mjs";
@@ -170,6 +171,7 @@ export default function AdminShipmentDetailPage() {
   const [ocMailOpen, setOcMailOpen] = useState(false);     // Dialog Auftragsbestätigungsmail
   const [ocMailBusy, setOcMailBusy] = useState(false);     // Versand läuft
   const [ocMailMsg, setOcMailMsg] = useState(null);        // { type, text }
+  const [findingMsg, setFindingMsg] = useState(null);
 
   // Beim Wechsel auf eine andere Sendung Dialoge, Meldungen und Livedaten zurücksetzen. Bewusst NICHT
   // in `load`: nach einer Aktion lädt die Seite neu, und die Rückmeldung der Aktion muss danach
@@ -184,6 +186,7 @@ export default function AdminShipmentDetailPage() {
     setRetryBusyId(null);
     setOcMailOpen(false);
     setOcMailMsg(null);
+    setFindingMsg(null);
   }, [id]);
 
   const load = useCallback(async () => {
@@ -503,6 +506,7 @@ export default function AdminShipmentDetailPage() {
         <div className="adm-op-subtitle">
           Buchungsversuche{ops.attemptsLimited ? ` — die neuesten ${ops.attempts.length} von ${ops.attemptsTotal}` : ""}
         </div>
+        <ActionMsg msg={findingMsg} id="adm-ship-own-pickup-msg" />
         {ops.attempts.length === 0 ? (
           <p className="adm-addr-note">Keine Buchungsversuche erfasst.</p>
         ) : (
@@ -519,6 +523,11 @@ export default function AdminShipmentDetailPage() {
                     {v.sentProviderReference ? ` · gesendet ${v.sentProviderReference}` : ""}
                   </span>
                   {v.ownPickupFindings.map((t) => <span className="adm-opattempt-meta" key={t}>{t}</span>)}
+                  {/* Eine Anbieterrechnung kann auch nach einer unauffälligen Buchung noch eine Abholung zeigen. */}
+                  {ops.ownPickup && ops.bookedAt && v.isLatest && (
+                    <span><OwnPickupFindingAction attemptId={v.id} shipmentId={id}
+                      onRecorded={(e) => { setFindingMsg({ type: "success", text: e.text }); load(); }} /></span>
+                  )}
                 </div>
                 <span className="adm-opattempt-badges">
                   <span className={`badge ${v.stateMeta[0]}`}>{v.stateMeta[1]}</span>

@@ -23,7 +23,7 @@ import { deliveryContractOf, DELIVERY_ON_REQUEST } from "./deliveryContractView.
 import { projectedDeliveryText } from "./deliveryProjectionView.mjs";
 import { pickupContractOf, pickupTimeText, pickupAdjustedNote } from "./pickupContractView.mjs";
 import { handoverMode, HANDOVER_PICKUP, HANDOVER_DROPOFF, HANDOVER_FILTER_OPTIONS } from "./handoverMode.mjs";
-import { HANDOVER_CHOICE_TEXT, readOwnPickupOffer, showsOwnPickup } from "./ownPickupOffer.mjs";
+import { HANDOVER_CHOICE_TEXT, isListToday, ownPickupDayOf, showsOwnPickup } from "./ownPickupOffer.mjs";
 import { offerBlockedLabel, offerReasonText, OFFER_BUSINESS_RECIPIENT_TEXT } from "./offerIdentity.mjs";
 import { launchRouteBlockedText, ROUTE_NOT_SUPPORTED_TITLE } from "./launchRouteText.mjs";
 import {
@@ -306,10 +306,12 @@ export function shortDay(iso) {
 /** Übergabe und Abholtag — dieselben Felder und dieselbe Regel wie die Karte im Portal. FE-6: eine Abgabe ohne eigenen
  *  Tag nennt den Versandtag der Anfrage („Abgabe ab"); FE-2: der belegte Buchungsschluss einer Abholung heute. */
 export function offerPickupView(offer, { shippingDate = null, todayISO = null, expired = false } = {}) {
-  // Eigene UPS-Tagesabholung gewählt (2026-12-28): heute selbst übergeben — kein Abholtag, keine Bereitzeit, keine Frist.
+  // Eigene UPS-Tagesabholung gewählt (2026-12-28): am Versandtag selbst übergeben — kein Abholtag, keine Bereitzeit, keine Frist.
   if (showsOwnPickup(offer)) {
-    return { title: HANDOVER_CHOICE_TEXT.ownPill, dayLabel: HANDOVER_CHOICE_TEXT.handoverToday,
-      day: shortDay((readOwnPickupOffer(offer) || {}).shippingDate), time: HANDOVER_CHOICE_TEXT.toDriver, adjustedNote: null, deadline: null };
+    const tag = ownPickupDayOf(offer);
+    const kurz = shortDay(tag);
+    return { title: HANDOVER_CHOICE_TEXT.ownPill, dayLabel: HANDOVER_CHOICE_TEXT.handoverDay,
+      day: kurz && isListToday(tag, { todayISO, expired }) ? `heute, ${kurz}` : kurz, time: HANDOVER_CHOICE_TEXT.toDriver, adjustedNote: null, deadline: null };
   }
   const vertrag = pickupContractOf(offer);
   const modus = handoverMode(offer);

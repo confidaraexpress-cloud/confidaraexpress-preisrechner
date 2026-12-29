@@ -44,7 +44,7 @@ import { AddressSuggestInput } from "../components/address/AddressSuggestInput";
 import { useAddressValidation } from "../hooks/useAddressValidation";
 import { cityFromSuggestion } from "../utils/addressValidationView.mjs";
 import { sortOffers } from "../utils/offerSort.mjs";
-import { withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
+import { withOwnPickupContract, withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
 
 // Reine Client-Filter (kein neuer /calculate-price-Request nötig): Änderungen
 // hieran verwerfen KEINE bestehenden Angebote. Alle übrigen Formularfelder
@@ -542,7 +542,7 @@ export default function CalculatorPage() {
     calcAbort.current = ac;
 
     try {
-      const r = await apiFetch(`/api/jumingo/calculate-price`, {
+      const r = await apiFetch(withOwnPickupContract(`/api/jumingo/calculate-price`), {
         // 75 s statt der 30-s-Vorgabe: der Server fragt für die Tarifliste die Anbieter
         // mit eigenen Fristen an (bis 55 s) — der Browser muss danach noch auf die
         // Antwort warten können.

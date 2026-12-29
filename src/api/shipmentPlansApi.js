@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withOwnPickupContract } from "../utils/ownPickupOffer.mjs";
 
 // ── Paketvergleich und geführte Aufteilung — API-Schicht (dünner Wrapper um das zentrale apiFetch) ──
 //
@@ -26,13 +27,13 @@ export const PREIS_TIMEOUT_MS = 75000;
 export const BUCHUNG_TIMEOUT_MS = 150000;
 
 export const compareShipmentOptions = (body, { signal } = {}) =>
-  post(`${BASIS}/compare`, body, { signal, timeoutMs: PREIS_TIMEOUT_MS });
-export const createShipmentPlan = (body) => post(BASIS, body, { timeoutMs: PREIS_TIMEOUT_MS });
+  post(withOwnPickupContract(`${BASIS}/compare`), body, { signal, timeoutMs: PREIS_TIMEOUT_MS });
+export const createShipmentPlan = (body) => post(withOwnPickupContract(BASIS), body, { timeoutMs: PREIS_TIMEOUT_MS });
 export const listShipmentPlans = ({ signal } = {}) => apiFetch(BASIS, { auth: true, signal });
 export const getShipmentPlan = (id, { signal } = {}) => apiFetch(pfad(id), { auth: true, signal });
 export const refreshShipmentPlan = (id, revision) => post(`${pfad(id)}/refresh`, { revision }, { timeoutMs: PREIS_TIMEOUT_MS });
-export const getPlanOwnPickup = (id, { signal } = {}) => apiFetch(`${pfad(id)}/own-pickup`, { auth: true, signal });
-export const setPlanOwnPickup = (id, body) => post(`${pfad(id)}/own-pickup`, body, { timeoutMs: PREIS_TIMEOUT_MS });
+export const getPlanOwnPickup = (id, { signal } = {}) => apiFetch(withOwnPickupContract(`${pfad(id)}/own-pickup`), { auth: true, signal });
+export const setPlanOwnPickup = (id, body) => post(withOwnPickupContract(`${pfad(id)}/own-pickup`), body, { timeoutMs: PREIS_TIMEOUT_MS });
 export const confirmShipmentPlan = (id, body) => post(`${pfad(id)}/confirm`, body, { timeoutMs: PREIS_TIMEOUT_MS });
 export const bookNextPlanPart = (id, revision) => post(`${pfad(id)}/parts/next`, { revision }, { timeoutMs: BUCHUNG_TIMEOUT_MS });
 export const cancelShipmentPlan = (id, revision) => post(`${pfad(id)}/cancel`, { revision });

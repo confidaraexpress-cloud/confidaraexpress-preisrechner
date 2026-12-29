@@ -5,7 +5,7 @@ import { AdminDisclosureCard } from "./AdminDisclosureCard";
 import { AdminInfoTip } from "./AdminInfoTip";
 import { ConfirmDialog } from "./ConfirmDialog";
 import {
-  ADMIN_OWN_PICKUP_TEXT as T, EMPTY_OWN_PICKUP, PICKUP_STATUS, PICKUP_TYPES, WEEKDAYS, heldText, lockTexts, ownPickupPayload, pickupSummary, readAdminOwnPickups,
+  ADMIN_OWN_PICKUP_TEXT as T, EMPTY_OWN_PICKUP, PICKUP_STATUS, PICKUP_TYPES, WEEKDAYS, heldTexts, lockTexts, ownPickupPayload, pickupSummary, productReleaseText, readAdminOwnPickups,
   releaseText, saveErrorOf, weekdaysText,
 } from "../../utils/adminOwnPickupView.mjs";
 
@@ -60,7 +60,8 @@ export function OwnPickupSection({ userId }) {
   if (stand.status === "missing") return null;
   const selbst = stand.data ? stand.data.selfService : null;
   const sperre = lockTexts(stand.data ? stand.data.pickups : []);
-  const angehalten = stand.data ? heldText(stand.data.release) : null;
+  const angehalten = stand.data ? heldTexts(stand.data.release) : [];
+  const tarife = stand.data ? stand.data.release.products : [];
   const aktiv = stand.data ? stand.data.pickups.filter((p) => p.status !== "revoked") : [];
   return (
     <AdminDisclosureCard id="adm-own-pickup" title={T.title}
@@ -74,7 +75,8 @@ export function OwnPickupSection({ userId }) {
         <>
           <p className="adm-support-hint">{T.help} <AdminInfoTip label="Unterschied zu Smart Pickup">{T.smartHint}</AdminInfoTip></p>
           <p className="adm-note mt-8" id="adm-own-pickup-release"><span>{releaseText(stand.data.release)}</span></p>
-          {angehalten && <p className="adm-note adm-note--error mt-8" id="adm-own-pickup-angehalten"><span>{angehalten}</span></p>}
+          {tarife.length > 0 && <ul className="adm-support-hint mt-8" id="adm-own-pickup-tarife">{tarife.map((p) => <li key={p.product}>{productReleaseText(p)}</li>)}</ul>}
+          {angehalten.length > 0 && <div className="adm-note adm-note--error mt-8" id="adm-own-pickup-angehalten">{angehalten.map((t) => <p key={t}>{t}</p>)}</div>}
           {selbst && (
             <div className="adm-sp-history-item mt-8" id="adm-own-pickup-sperre">
               {selbst.locked && <p><strong>{T.locked}</strong>{selbst.lockedAt ? ` seit ${dtDE(selbst.lockedAt)}` : ""}</p>}

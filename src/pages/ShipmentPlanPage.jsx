@@ -397,7 +397,7 @@ function Auswahl({ planId, onOpenPlan, onNewShipment, onShipments }) {
       {fragtAbholung && abholung.status && !buchtGerade && (
         <section className="calc-panel vpl-uebergabe">
           <OwnPickupPanel status={abholung.status} busy={arbeit === "uebergabe"} error={abholFehler}
-            chosen={plan.ownPickup ? OWN_DAILY_PICKUP : COLLECTION} onRetry={pruefeUebergabeErneut}
+            collectionDay={plan.collectionDate} chosen={plan.ownPickup ? OWN_DAILY_PICKUP : COLLECTION} onRetry={pruefeUebergabeErneut}
             collectionText={plan.collectionDate ? `${handoverText({ ...plan, ownPickup: false })}, im Preis enthalten.` : ""}
             onSelect={() => { if (!arbeit) aendereUebergabe({ selected: true, confirmAtBooking: true }); }}
             onDeselect={() => { if (!arbeit) aendereUebergabe({ selected: false }); }} />

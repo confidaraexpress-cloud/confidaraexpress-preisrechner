@@ -315,7 +315,8 @@ export function selectOperations(shipment) {
       })),
     ownPickup: o.handoverMode === "own_daily_pickup",
     ownPickupDeclaration: o.handoverDeclaration && ["customer", "admin"].includes(o.handoverDeclaration.source)
-      ? { source: o.handoverDeclaration.source, confirmedAt: text(o.handoverDeclaration.confirmedAt) } : null,
+      ? { source: o.handoverDeclaration.source, confirmedAt: text(o.handoverDeclaration.confirmedAt),
+        handoverDate: text(o.handoverDeclaration.handoverDate) } : null,
     shipmentPlan: readPlanOperations(o.shipmentPlan),
     cancellation: canc && zahl(canc.id) !== null ? {
       id: zahl(canc.id), status: text(canc.status), statusMeta: cancellationStatusMeta(canc.status),

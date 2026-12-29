@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createShipmentPlan } from "../../api/shipmentPlansApi";
 import {
-  COMPARE_REASON_TEXT, PLAN_FEHLER, compositionText, coverageText, differenceText, handoverText, lastDeliveryText, timeLimitText,
-  needsParcelValues, optionTitle, ownPickupDifferenceText, ownPickupOptionDayText, parcelRows, parcelsText, parseGoodsValue, planErrorText, priceCaveatText, sameDayText, splitComparisons, totalsText,
+  COMPARE_REASON_TEXT, JOINT_OWN_PICKUP_HINT, PLAN_FEHLER, comparisonGroups, comparisonSummaryText, compositionText, coverageText, handoverText, lastDeliveryText,
+  timeLimitText, needsParcelValues, optionTitle, ownPickupDifferenceText, ownPickupGroupTitle, parcelRows, parcelsText, parseGoodsValue, planErrorText, priceCaveatText, sameDayText, splitComparisons, totalsText,
 } from "../../utils/shipmentPlanView.mjs";
 import { HANDOVER_CHOICE_TEXT } from "../../utils/ownPickupOffer.mjs";
 
@@ -20,13 +20,12 @@ function Variante({ option, empfohlen, vatMode, aktion }) {
   const eigene = !!option.handover;
   const unterschied = eigene ? ownPickupDifferenceText(option, vatMode) : "";
   return (
-    <li className={`vpl-option${empfohlen ? " vpl-option--empfohlen" : ""}`} data-option={eigene ? "separate-daily" : option.kind}>
+    <li className={`vpl-option${empfohlen ? " vpl-option--empfohlen" : ""}`} data-option={eigene ? `${option.kind}-daily` : option.kind}>
       <div className="vpl-option-kopf">
         <h4 className="vpl-option-titel">{optionTitle(option)}</h4>
         {empfohlen && <span className="badge badge-blue">Günstiger als gemeinsam</span>}
       </div>
       <p className="vpl-option-zusammensetzung">{compositionText(option)}</p>
-      {eigene && <p className="vpl-option-zusammensetzung">{ownPickupOptionDayText(option)}</p>}
       <p className="vpl-preis">
         <span className="vpl-preis-betrag">{primary.amount}</span>{" "}
         <span className="vpl-preis-zusatz">{primary.suffix}</span>
@@ -34,7 +33,7 @@ function Variante({ option, empfohlen, vatMode, aktion }) {
       </p>
       <p className="vpl-option-termin">{lastDeliveryText(option.lastDeliveryDateMax, option.shipments)}</p>
       {unterschied && <p className="vpl-option-hinweis">{unterschied}</p>}
-      {eigene && <p className="vpl-option-hinweis">{HANDOVER_CHOICE_TEXT.ownHint}</p>}
+      {eigene && option.kind === "joint" && <p className="vpl-option-hinweis">{JOINT_OWN_PICKUP_HINT}</p>}
       {zuschlag && <p className="vpl-option-hinweis">{zuschlag}</p>}
       {vorbehalt && <p className="vpl-option-hinweis">{vorbehalt}</p>}
       {aktion && <div className="vpl-option-aktion">{aktion}</div>}
@@ -42,7 +41,6 @@ function Variante({ option, empfohlen, vatMode, aktion }) {
   );
 }
 
-const varianten = (v) => [v.joint, v.separate, v.separateOwnPickup, v.grouped].filter(Boolean);
 const schluesselVon = (o) => `${o.optionKey}|${o.handover || ""}`;
 // „Günstiger als gemeinsam“ steht nur an einer Aufteilung, die der Server empfiehlt und deren Unterschied er beziffert. Das
 // Schild nennt die Vergleichsseite: Daneben kann „Einzeln mit Daily Pickup“ stehen und noch weniger kosten.
@@ -97,26 +95,45 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
       {option.handover ? "Mit Daily Pickup vormerken" : "Einzeln versenden vormerken"}
     </button>
   ) : null);
-  const liste = (v) => (
-    <ul className={`vpl-optionen vpl-optionen--${varianten(v).length}`}>
-      {varianten(v).map((o) => (
+  const optionen = (v, liste, benanntDurch) => (
+    <ul className="vpl-optionen" aria-labelledby={benanntDurch}>
+      {liste.map((o) => (
         <Variante key={schluesselVon(o)} option={o} empfohlen={istEmpfohlen(v, o)} vatMode={vatMode} aktion={aktion(v, o)} />
       ))}
     </ul>
   );
+  // Reguläre Abholung und Daily Pickup stehen getrennt: Jede Gruppe hat ihren eigenen Tag, und die Tage können verschieden sein.
+  const liste = (v) => {
+    const { regular, own } = comparisonGroups(v);
+    const satz = comparisonSummaryText(v, vatMode);
+    const eigeneId = `${titelId}-daily${platz(v)}`;
+    return (
+      <>
+        {regular.length > 0 && optionen(v, regular)}
+        {satz && <p className="vpl-unterschied">{satz}</p>}
+        {own.length > 0 && (
+          <div className="vpl-daily" data-daily-gruppe>
+            <p className="vpl-weiterer-titel" id={eigeneId}>{ownPickupGroupTitle(own[0])}</p>
+            {optionen(v, own, eigeneId)}
+            <p className="vpl-option-hinweis">{HANDOVER_CHOICE_TEXT.ownHint} Wir beauftragen dafür keine Abholung.{own[0].note ? ` ${own[0].note}` : ""}</p>
+          </div>
+        )}
+      </>
+    );
+  };
+  const zeile = (v) => (comparisonGroups(v).regular.length > 0 ? `${v.serviceLabel}, ${handoverText(v)}` : v.serviceLabel);
   const passt = (v) => vorbereitung && vorbereitung.vergleich.key === v.key;
   const formular = (v) => (passt(v) ? (
     <Vorbereitung key={vorbereitung.schluessel} comparison={comparison} option={vorbereitung.option} vergleich={v}
       onAbbrechen={() => setVorbereitung(null)} onPlanCreated={onPlanCreated} onOpenPlan={onOpenPlan} />
   ) : null);
 
-  const abweichung = (v) => v.deviatesFromDate && <p className="vpl-option-hinweis">Dieser Termin weicht von Ihrem Versanddatum ab.</p>;
+  const abweichung = (v) => v.deviatesFromDate && comparisonGroups(v).regular.length > 0 && <p className="vpl-option-hinweis">Dieser Termin weicht von Ihrem Versanddatum ab.</p>;
   const weiterer = (v) => (
     <div key={v.key} className="vpl-weiterer">
-      <h4 className="vpl-weiterer-titel">{v.serviceLabel}, {handoverText(v)}</h4>
+      <h4 className="vpl-weiterer-titel">{zeile(v)}</h4>
       {abweichung(v)}
       {liste(v)}
-      <p className="vpl-unterschied">{differenceText(v.difference, vatMode)}</p>
       {formular(v)}
     </div>
   );
@@ -125,11 +142,10 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
     <section className="vpl-vergleich" aria-labelledby={titelId} id="paketvergleich">
       <div className="vpl-kopf">
         <h3 className="vpl-titel" id={titelId}>{parcelsText(comparison.parcelCount)}: gemeinsam oder einzeln?</h3>
-        <p className="vpl-unterzeile">{main.serviceLabel}, {handoverText(main)}</p>
+        <p className="vpl-unterzeile">{zeile(main)}</p>
         {abweichung(main)}
       </div>
       {liste(main)}
-      <p className="vpl-unterschied">{differenceText(main.difference, vatMode)}</p>
       {uhrzeitHinweis && <p className="vpl-option-hinweis">{uhrzeitHinweis}</p>}
       {formular(main)}
       {daily && weiterer(daily)}
@@ -149,7 +165,6 @@ function Vergleichsflaeche({ status, comparison, reason, onRetry, vatMode, onPla
           {(main.fulfillmentMode === "pickup" || daily) && (
             <p>
               Für jede Sendung mit regulärer Abholung wird ein eigener Abholauftrag erteilt. Wie oft ein Fahrer kommt, bestimmt der Paketdienst.
-              {(main.separateOwnPickup || daily) && " Mit Daily Pickup beauftragen wir keine Abholung."}
             </p>
           )}
           {more.map(weiterer)}

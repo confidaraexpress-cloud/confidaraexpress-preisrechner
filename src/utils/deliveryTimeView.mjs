@@ -33,7 +33,7 @@
 // `UPS EXPRESS SAVER ®` als `express` klassifiziert und trägt nur den
 // Tagesendwert 17:00. Entschieden wird allein an der Uhrzeit.
 
-import { readDeliveryProjection } from "./deliveryProjectionView.mjs";
+import { projectionSourceOf, readDeliveryProjection } from "./deliveryProjectionView.mjs";
 import { deliveryContractOf } from "./deliveryContractView.mjs";
 
 /** Grenze, ab der eine Zustellzeit als „früh“ HERVORGEHOBEN wird: 900 Minuten
@@ -301,7 +301,7 @@ function unlesbareUhrzeitangabe(t) {
   const roh = t && typeof t === "object" ? t : {};
   if (typeof roh.deliveryTimeUntil === "string" && roh.deliveryTimeUntil.trim() !== "") return true;
   if (Number.isFinite(roh.deliveryTimeUntilMinutes)) return true;
-  const prognose = roh.deliveryProjection;
+  const prognose = projectionSourceOf(roh);
   return !!prognose && typeof prognose === "object" && typeof prognose.timeUntil === "string"
     && prognose.timeUntil.trim() !== "";
 }

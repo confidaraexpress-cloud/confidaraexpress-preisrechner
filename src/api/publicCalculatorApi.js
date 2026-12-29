@@ -27,6 +27,7 @@
 
 import { apiFetch, authH, triggerAuthError } from "./client.js";
 import { parseLaunchScope } from "../utils/launchScopeView.mjs";
+import { withOwnPickupContract } from "../utils/ownPickupOffer.mjs";
 
 export const PUBLIC_QUOTE_TIMEOUT_MS = 75000;
 export const PUBLIC_PREPARE_TIMEOUT_MS = 10000;
@@ -49,7 +50,7 @@ export function preparePublicCalculator(trigger = "page") {
 }
 
 export function requestPublicPriceQuote(input, { signal } = {}) {
-  return apiFetch(PUBLIC_QUOTE_PATH, {
+  return apiFetch(withOwnPickupContract(PUBLIC_QUOTE_PATH), {
     method: "POST",
     credentials: "omit",
     headers: { "Content-Type": "application/json" },
@@ -60,7 +61,7 @@ export function requestPublicPriceQuote(input, { signal } = {}) {
 }
 
 export function requestPublicComparison(token, { signal } = {}) {
-  return apiFetch(PUBLIC_COMPARE_PATH, {
+  return apiFetch(withOwnPickupContract(PUBLIC_COMPARE_PATH), {
     method: "POST",
     credentials: "omit",
     headers: { "Content-Type": "application/json" },

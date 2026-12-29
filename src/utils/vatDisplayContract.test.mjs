@@ -120,7 +120,7 @@ for (const [name, datei, validierungsEnde] of [
 ]) {
   test(`7 — ${name}: setVatMode("net") genau einmal in calculate — nach Einblende-Zweig und Validierung, vor dem Request`, () => {
     const quelle = code(datei);
-    const calc = abschnitt(quelle, "const calculate = async () => {", "apiFetch(`/api/jumingo/calculate-price`");
+    const calc = abschnitt(quelle, "const calculate = async () => {", "apiFetch(withOwnPickupContract(`/api/jumingo/calculate-price`)");
     const treffer = calc.match(/setVatMode\("net"\)/g) || [];
     assert.equal(treffer.length, 1, `${name}: setVatMode("net") nicht genau einmal vor dem Request`);
     const reset = calc.indexOf('setVatMode("net")');

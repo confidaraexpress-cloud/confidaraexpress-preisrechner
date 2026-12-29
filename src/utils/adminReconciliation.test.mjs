@@ -94,9 +94,9 @@ test("Normalisierung: Zahlen als Zahlen, Wahrheitswerte strikt, der Aufschlagssa
   assert.deepEqual([mitDrift.invoiceDrift.ownPickupFindings, mitDrift.invoiceDrift.ownPickupHoldText], [[], null], "ein älterer Server nennt nichts dazu");
   const uebergabe = normalizeReconciliationAttempt(ROH({ invoiceDrift: { kind: "unknown", ownPickupFinding: ["collection_booked", "neu"], ownPickupHold: true } })).invoiceDrift;
   assert.deepEqual(uebergabe.ownPickupFindings, ["Der Anbieter hat trotz eigener Tagesabholung eine Abholung gebucht."]);
-  assert.match(uebergabe.ownPickupHoldText, /^Daily Pickup ist für alle Kunden angehalten/);
+  assert.match(uebergabe.ownPickupHoldText, /^Daily Pickup ist bei diesem Tarif für alle Kunden angehalten/);
   const betrag = normalizeReconciliationAttempt(ROH({ invoiceDrift: { kind: "provider_charged_more", ownPickupFinding: ["fee_deviation"], ownPickupHold: true } })).invoiceDrift;
-  assert.match(betrag.ownPickupHoldText, /^Daily Pickup ist für diesen Kunden angehalten.*Sind zwei Kunden betroffen, gilt das für alle\.$/);
+  assert.match(betrag.ownPickupHoldText, /^Daily Pickup ist bei diesem Tarif für diesen Kunden angehalten.*Sind zwei Kunden betroffen, gilt das für alle\.$/);
   assert.equal(normalizeReconciliationAttempt(ROH({ invoiceDrift: { kind: null } })).invoiceDrift, null);
   assert.deepEqual(selectReconciliationRows({ items: [ROH(), { foo: 1 }] }).map((r) => r.id), [77]);
   assert.deepEqual(selectReconciliationRows(null), []);

@@ -20,7 +20,7 @@ import {
   bookingShippingDocuments, bookingLabelView, BOOKING_LABEL_MODE, BOOKING_LABEL_TEXT,
   shippingDocumentButtonLabel,
 } from "./bookingShippingDocuments.mjs";
-import { isOwnPickupTariff, ownPickupNextStepText } from "./ownPickupView.mjs";
+import { isOwnPickupTariff, OWN_PICKUP_TEXT, ownPickupNextStepText } from "./ownPickupView.mjs";
 
 export const BOOKING_SUCCESS_TEXT = Object.freeze({
   status: "Gebucht",
@@ -153,7 +153,7 @@ export function bookingSuccessLabelPlan(booking, labelRun = {}) {
  *                  null, carrierName: Carrier für den Shophinweis oder "" }
  * @returns {string[]}
  */
-export function bookingSuccessNextSteps(plan, tariff, { pickupText = null, dropoffText = null, carrierName = "" } = {}) {
+export function bookingSuccessNextSteps(plan, tariff, { pickupText = null, dropoffText = null, carrierName = "", handoverUnderReview = false } = {}) {
   const M = BOOKING_LABEL_MODE;
   const p = plan && typeof plan === "object" ? plan : { mode: null, rows: [] };
   const mehrere = p.rows.filter((r) => r.action && r.action.kind === SUCCESS_ACTION.DOCUMENT).length > 1;
@@ -175,7 +175,8 @@ export function bookingSuccessNextSteps(plan, tariff, { pickupText = null, dropo
   const art = tariff && typeof tariff === "object" ? tariff.serviceType : null;
   let uebergabe;
   if (isOwnPickupTariff(tariff)) {
-    uebergabe = ownPickupNextStepText(tariff.handoverDate);
+    // Solange wir prüfen, ob doch eine Abholung beauftragt wurde, soll der Kunde sich melden, nicht übergeben.
+    uebergabe = handoverUnderReview ? OWN_PICKUP_TEXT.underReviewText : ownPickupNextStepText(tariff.handoverDate);
   } else if (art === "pickup") {
     uebergabe = pickupText ? `Paket zur Abholung bereithalten: ${pickupText}.` : "Paket zur vereinbarten Abholung bereithalten.";
   } else if (art === "dropoff") {

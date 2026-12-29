@@ -91,6 +91,7 @@ export function BookingSuccessStep({
   const carrierZeile = carrierServiceLabel(publicCarrierDisplay(tariff).name, publicServiceName(tariff), " — ");
   const route = bookingData?.form?.s_city && bookingData?.form?.r_city ? `${bookingData.form.s_city} → ${bookingData.form.r_city}` : null;
   const eigeneAbholung = isOwnPickupTariff(tariff);
+  const uebergabeOffen = eigeneAbholung && booking?.handoverUnderReview === true;
   const uebergabe = eigeneAbholung ? OWN_PICKUP_TEXT.own : tariff.serviceType === "pickup" ? T.pickup : tariff.serviceType === "dropoff" ? T.dropoff : null;
   // Die Sendung in drei Fakten — nur hier, nicht noch einmal im Beleg.
   const fakten = [
@@ -98,7 +99,7 @@ export function BookingSuccessStep({
     route && { icon: "routeArrow", text: route },
     uebergabe && { icon: tariff.serviceType === "dropoff" ? "mapPin" : "calendar", text: uebergabe },
   ].filter(Boolean);
-  const schritte = bookingSuccessNextSteps(plan, tariff, { pickupText: abholungHeute, dropoffText: abgabeShop, carrierName });
+  const schritte = bookingSuccessNextSteps(plan, tariff, { pickupText: abholungHeute, dropoffText: abgabeShop, carrierName, handoverUnderReview: uebergabeOffen });
   const sendungenAlsKnopf = plan.primary.kind === SUCCESS_ACTION.SHIPMENTS;
 
   const zuSendungen = () => navigate("/dashboard?page=shipments", { state: { justBooked: true } });
@@ -145,10 +146,10 @@ export function BookingSuccessStep({
             {eigeneAbholung && (
               <div className="summary-detail-row summary-detail-row-border" id="booking-success-own-pickup">
                 <span className="text-sm text-muted summary-detail-key">{OWN_PICKUP_TEXT.title}</span>
-                <span className="text-sm font-bold summary-detail-val">{ownPickupDayText(tariff.handoverDate)}. {OWN_PICKUP_TEXT.noCollection}</span>
+                <span className="text-sm font-bold summary-detail-val">{ownPickupDayText(tariff.handoverDate)}{uebergabeOffen ? "" : `. ${OWN_PICKUP_TEXT.noCollection}`}</span>
               </div>
             )}
-            {eigeneAbholung && booking?.handoverUnderReview === true && (
+            {uebergabeOffen && (
               <div className="alert alert-info" role="status" id="booking-success-own-pickup-review">{OWN_PICKUP_TEXT.underReviewText}</div>
             )}
             {abholungHeute && (

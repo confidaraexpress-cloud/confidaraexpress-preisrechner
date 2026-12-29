@@ -124,8 +124,10 @@ export const OWN_PICKUP_EXPOSURE_TEXT = Object.freeze({
   record: "Rechnungsbefund nachtragen", dialogTitle: "Rechnungsbefund nachtragen", save: "Befund speichern",
   dialogText: "Nur eintragen, was auf der Rechnung des Anbieters steht. Neue Daily-Pickup-Buchungen dieses Tarifs werden angehalten, bis der Fall geprüft ist. Kundenpreis und Buchung ändern sich nicht.",
   findingLabel: "Was zeigt die Rechnung?", amountLabel: "Rechnungsbetrag netto in Euro (optional)",
-  findingMissing: "Bitte wählen Sie, was die Rechnung zeigt.", amountInvalid: "Bitte geben Sie den Betrag wie 21,55 ein oder lassen Sie das Feld leer.",
+  findingMissing: "Bitte wählen Sie, was die Rechnung zeigt.", amountInvalid: "Bitte geben Sie den Betrag wie 12,34 ein oder lassen Sie das Feld leer.",
+  amountNotHigher: "Der Betrag liegt nicht über dem erwarteten Einkauf. Bitte prüfen Sie Betrag und Auswahl.",
   saved: "Befund gespeichert. Er steht jetzt in der Betriebssicht zur Prüfung.", exists: "Dieser Befund war bereits eingetragen.",
+  amountUpdated: "Rechnungsbetrag ergänzt. Der Befund war bereits eingetragen.",
   notBooked: "Diese Sendung ist nicht mit Daily Pickup gebucht.", busy: "Der Fall wird gerade bearbeitet. Bitte versuchen Sie es erneut.",
   saveError: "Der Befund konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
 });
@@ -156,7 +158,8 @@ export function lateFindingPayload(finding, amount) {
 export function lateFindingOutcome(status, body) {
   const T = OWN_PICKUP_EXPOSURE_TEXT;
   const d = objekt(body) || {};
-  if (status === 200 && d.status === "recorded") return { ok: true, text: d.alreadyRecorded === true ? T.exists : T.saved };
+  if (status === 200 && d.status === "recorded") return { ok: true, text: d.amountUpdated === true ? T.amountUpdated : d.alreadyRecorded === true ? T.exists : T.saved };
+  if (status === 400 && d.code === "invoice_amount_not_higher") return { ok: false, text: T.amountNotHigher };
   if (status === 409) return { ok: false, text: d.reason === "own_pickup_not_booked" || d.code === "own_pickup_not_booked" ? T.notBooked : T.busy };
   return { ok: false, text: T.saveError };
 }

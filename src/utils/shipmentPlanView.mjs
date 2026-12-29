@@ -332,6 +332,7 @@ const ABLEHNUNG = Object.freeze({
   legal_changed: "Die Vertragsunterlagen wurden aktualisiert.",
   not_available: "Dieses Angebot ist nicht mehr verfügbar.",
   own_pickup: "Die Übergabe an Ihre eigene UPS-Tagesabholung ist nicht mehr möglich.",
+  own_pickup_confirm: "Für die Übergabe heute fehlt noch Ihre Bestätigung.",
   not_booked: "Diese Sendung konnte nicht gebucht werden.",
 });
 export const rejectionText = (grund) => `${ABLEHNUNG[grund] || ABLEHNUNG.not_booked} Es wurde nichts beauftragt.`;

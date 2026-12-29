@@ -192,6 +192,7 @@ test("8 — Fehlertexte: der Vertragstext des Servers, nie ein Rohfehler", () =>
   assert.equal(planErrorText(409, { code: "PLAN_TOTAL_CHANGED", error: "Der Gesamtpreis hat sich geändert." }), "Der Gesamtpreis hat sich geändert.");
   assert.doesNotMatch(planErrorText(500, { error: "duplicate key value violates unique constraint" }), /duplicate/);
   assert.match(rejectionText("credit_exceeded"), /Buchungsrahmen .* Es wurde nichts beauftragt\.$/);
+  assert.match(rejectionText("own_pickup_confirm"), /heute fehlt noch Ihre Bestätigung\. Es wurde nichts beauftragt\.$/);
   assert.equal(rejectionText("irgendwas"), rejectionText("not_booked"));
   assert.equal(COMPARE_REASON_TEXT.single_parcel, undefined, "bei einem Paket erscheint nichts");
   assert.match(COMPARE_REASON_TEXT.inventory, /Lagerauftrag.*gemeinsam/);

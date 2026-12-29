@@ -213,6 +213,9 @@ test("8e — ein nachgetragener Befund braucht eine Auswahl; der Betrag ist frei
   assert.equal(lateFindingPayload("collection_booked", "viel").error, OWN_PICKUP_EXPOSURE_TEXT.amountInvalid);
   assert.deepEqual(lateFindingOutcome(200, { status: "recorded" }), { ok: true, text: OWN_PICKUP_EXPOSURE_TEXT.saved });
   assert.equal(lateFindingOutcome(200, { status: "recorded", alreadyRecorded: true }).text, OWN_PICKUP_EXPOSURE_TEXT.exists);
+  assert.deepEqual(lateFindingOutcome(200, { status: "recorded", alreadyRecorded: true, amountUpdated: true }), { ok: true, text: OWN_PICKUP_EXPOSURE_TEXT.amountUpdated });
+  assert.deepEqual(lateFindingOutcome(400, { code: "invoice_amount_not_higher" }), { ok: false, text: OWN_PICKUP_EXPOSURE_TEXT.amountNotHigher });
+  assert.equal(lateFindingOutcome(400, { code: "invoice_amount_invalid" }).text, OWN_PICKUP_EXPOSURE_TEXT.saveError);
   assert.equal(lateFindingOutcome(409, { code: "own_pickup_not_booked" }).text, OWN_PICKUP_EXPOSURE_TEXT.notBooked);
   for (const [s, b] of [[500, null], [200, {}], [404, {}]]) assert.equal(lateFindingOutcome(s, b).ok, false);
 });

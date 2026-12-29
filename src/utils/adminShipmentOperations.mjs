@@ -140,6 +140,8 @@ function versuch(raw) {
     actionable: raw.actionable === true,
     actionableAt: raw.actionableAt ?? null,
     ownPickupFindings: ownPickupFindingTexts(raw.ownPickupFinding),
+    // Mit Befund steht die Abweichung da; ohne Befund, dass der Abgleich gelaufen ist.
+    invoiceMatchedAt: d ? null : text(raw.invoiceCheckedAt),
     invoiceDrift: d ? {
       kind: d.kind,
       kindText: driftKindLabel(d.kind),

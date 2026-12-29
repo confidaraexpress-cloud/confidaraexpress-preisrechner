@@ -3091,3 +3091,38 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
   .adm-sicherheit-karte, .adm-sicherheit-codes { padding: var(--ce-space-4); }
   .adm-identity-link { min-height: var(--ce-size-touch-target); }
 }
+
+/* ── Anbieterrechnung abgleichen (Buchungsklärung, 2026-12-29) ──────────────────────────────────────────────────
+   Eine Zeile je Auftrag: Nummer, Betrag, Abholung, Entfernen; das Ergebnis steht als Satz darunter. Die Ergebnisse
+   unterscheiden sich im Wortlaut, die Kante links ist nur die Zugabe. */
+.adm-invoice { display: grid; gap: var(--ce-space-5); padding: var(--ce-space-4); }
+.adm-shell .adm-invoice .field { margin-bottom: 0; }
+.adm-invoice-source, .adm-invoice-head { display: grid; gap: var(--ce-space-4); }
+.adm-invoice-source .field-hint { margin-top: var(--ce-space-2); }
+.adm-invoice-source textarea.field-input { min-height: 72px; resize: vertical; }
+.adm-invoice-rows { display: grid; gap: var(--ce-space-4); margin: 0; padding: 0; list-style: none; }
+.adm-invoice-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: var(--ce-space-3);
+  padding-top: var(--ce-space-4); border-top: 1px solid var(--ce-color-border-subtle);
+}
+.adm-invoice-row > .btn { justify-self: end; }
+.adm-invoice-check {
+  display: inline-flex; align-items: center; gap: var(--ce-space-2); min-height: var(--ce-size-touch-target);
+  font-size: var(--ce-text-body-s-size); color: var(--ce-color-text-primary); cursor: pointer;
+}
+.adm-invoice-billing, .adm-invoice-result, .adm-invoice-row > .field-hint { grid-column: 1 / -1; }
+.adm-invoice-row > .field-hint { margin: 0; overflow-wrap: break-word; }
+.adm-invoice-result {
+  margin: 0; padding-left: var(--ce-space-3); border-left: 3px solid var(--ce-color-border-strong);
+  font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-primary);
+}
+.adm-invoice-result--ok { border-left-color: var(--ce-color-status-success-fg); }
+.adm-invoice-result--warn { border-left-color: var(--ce-color-status-warning-fg); }
+.adm-invoice-actions { display: flex; flex-wrap: wrap; gap: var(--ce-space-3); }
+@media (min-width: 768px) {
+  .adm-invoice { padding: var(--ce-space-5); }
+  .adm-invoice-source { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: var(--ce-space-6); }
+  .adm-invoice-head { grid-template-columns: minmax(0, 20rem) 8rem; }
+  .adm-invoice-row { grid-template-columns: minmax(0, 14rem) minmax(0, 10rem) max-content minmax(0, 1fr); }
+  .adm-invoice-billing { max-width: 20rem; }
+}

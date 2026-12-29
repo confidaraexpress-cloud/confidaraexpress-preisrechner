@@ -522,6 +522,7 @@ export default function AdminShipmentDetailPage() {
                     {v.providerBookingReference ? ` · Referenz ${v.providerBookingReference}` : ""}
                     {v.sentProviderReference ? ` · gesendet ${v.sentProviderReference}` : ""}
                   </span>
+                  {v.invoiceMatchedAt && <span className="adm-opattempt-meta">Anbieterrechnung abgeglichen am {fmtDateTime(v.invoiceMatchedAt)}, ohne Abweichung</span>}
                   {v.ownPickupFindings.map((t) => <span className="adm-opattempt-meta" key={t}>{t}</span>)}
                   {/* Eine Anbieterrechnung kann auch nach einer unauffälligen Buchung noch eine Abholung zeigen. */}
                   {ops.ownPickup && ops.bookedAt && v.isLatest && (

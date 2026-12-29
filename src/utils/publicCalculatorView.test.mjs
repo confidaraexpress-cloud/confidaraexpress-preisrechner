@@ -13,7 +13,7 @@ import {
   SHIPPING_MODE_OPTIONS, availabilityFromPrepare, buildPublicQuoteRequest, carrierChoices, emptyPublicForm,
   filterOffersByCarrier, handoffUrl, localIsoDate, normalizeDecimalInput, offerCanContinue, offerDeliveryView,
   offerHints, offerPickupView, offerPriceView, offerUnavailableText, PUBLIC_NOT_DIRECT_TEXT, publicFormErrors, quoteOutcomeFromError,
-  quoteOutcomeFromResponse, requestKey, requestSummary, resultAnnouncement, shippingDateAllowed, shortDay, sortPublicOffers,
+  quoteOutcomeFromResponse, requestKey, requestSummary, resultAnnouncement, shippingDateAllowed, shippingDateLabel, shortDay, sortPublicOffers,
 } from "./publicCalculatorView.mjs";
 import { getCalculatorErrors } from "./calculatorValidation.mjs";
 import { RESIDENTIAL_TEXT } from "./residentialPriceInputs.mjs";
@@ -69,11 +69,24 @@ test("(3) Optionen: dieselben Kennungen wie der Kundenrechner, ohne wertende Tex
 });
 
 test("(4) Versanddatum: heute ist die Vorgabe, Vergangenheit nicht zulässig", () => {
-  const jetzt = new Date(2026, 9, 21, 9, 30);
-  assert.equal(localIsoDate(jetzt), "2026-10-21");
-  assert.equal(shippingDateAllowed("2026-10-21", jetzt), true);
-  assert.equal(shippingDateAllowed("2026-10-20", jetzt), false);
-  assert.equal(shippingDateAllowed("21.10.2026", jetzt), false);
+  assert.equal(localIsoDate(new Date(2026, 9, 21, 9, 30)), "2026-10-21");
+  const heute = "2026-10-21";
+  assert.equal(shippingDateAllowed("2026-10-21", heute), true);
+  assert.equal(shippingDateAllowed("2026-10-20", heute), false);
+  assert.equal(shippingDateAllowed("21.10.2026", heute), false);
+  // Kein Höchstdatum: weder fünf noch sieben Tage, auch über den Jahreswechsel und an Feiertagen (die verschiebt der Server).
+  for (const tag of ["2026-10-22", "2026-10-29", "2026-12-25", "2027-01-01", "2028-02-29"]) assert.equal(shippingDateAllowed(tag, heute), true, tag);
+  // Tage, die es nicht gibt, und alles andere.
+  for (const tag of ["2027-02-29", "2026-11-31", "2026-13-01", "", null, undefined, 20261022, "2026-10-22T10:00:00Z"]) assert.equal(shippingDateAllowed(tag, heute), false, String(tag));
+});
+
+test("(4a) Versanddatum: Beschriftung und Tag beim Aktualisieren", () => {
+  assert.equal(shippingDateLabel("2026-12-31", "2026-12-31"), "Heute, 31.12.2026");
+  assert.equal(shippingDateLabel("2027-01-01", "2026-12-31"), "Morgen, 01.01.2027");
+  assert.equal(shippingDateLabel("2027-01-04", "2026-12-31"), "Mo., 04.01.2027");
+  assert.equal(shippingDateLabel("2026-12-30", "2026-12-31"), "Mi., 30.12.2026", "ein vergangener Tag heißt nie heute");
+  assert.equal(shippingDateLabel(null, "2026-12-31"), "Bitte Datum wählen");
+  // „Angebote aktualisieren“ behält einen späteren Tag; nur ein vergangener wird zu heute.
 });
 
 test("(5) Ordnung wie im Portal, ohne Eingabe zu verändern; Carrierauswahl im Browser", () => {
@@ -180,6 +193,8 @@ test("(10) Antwortzustände: ok, partial, no_offers, 400 am Feld, 422, 429, 503,
   assert.equal(quoteOutcomeFromResponse(200, { status: "partial", offers: [] }).outcome, OUTCOME.PARTIAL);
   const feld = quoteOutcomeFromResponse(400, { error: "Bitte geben Sie eine gültige Postleitzahl ein.", code: "INVALID_POSTAL_CODE", field: "to_zip" });
   assert.deepEqual([feld.outcome, feld.field], [OUTCOME.INVALID, "to_zip"]);
+  const datum = quoteOutcomeFromResponse(400, { error: "Das Versanddatum liegt in der Vergangenheit.", code: "SHIPPING_DATE_IN_PAST", field: "shippingDate" });
+  assert.deepEqual([datum.outcome, datum.field, datum.fieldMessage], [OUTCOME.INVALID, "shippingDate", "Das Versanddatum liegt in der Vergangenheit."]);
   assert.equal(quoteOutcomeFromResponse(400, { error: "x", code: "UNKNOWN_FIELD", field: "sender" }).field, null, "fremde Felder nie markieren");
   assert.equal(quoteOutcomeFromResponse(422, { code: "ROUTE_NOT_SUPPORTED" }).outcome, OUTCOME.ROUTE);
   // Unterschiedliche Pakete ohne Angebot: Leerzustand, kein Eingabefehler ohne markiertes Feld.
@@ -206,12 +221,12 @@ test("(11) keine Zusagen, keine Anbieter: Texte ohne Garantie, Bestpreis oder Ei
   assert.doesNotMatch(src, /localStorage|sessionStorage|fetch\(|Date\.now\(\)/, "rein: kein Speicher, kein Netz, keine Uhr");
 });
 
-test("(12) Zusammenfassung über den Ergebnissen: Strecke, Pakete, Gewicht, Maße — ohne Versanddatum", () => {
+test("(12) Zusammenfassung über den Ergebnissen: Strecke, Pakete, Gewicht, Maße und das Versanddatum", () => {
   const body = buildPublicQuoteRequest(FORM, { serviceFilter: "all", shippingModeFilter: "all", shippingDate: "2026-10-21" });
   assert.equal(requestSummary(body),
-    "DE 70173 Stuttgart → AT 1010 Wien · 2 Pakete · 2,5 kg je Paket · 30 × 20 × 10 cm");
+    "DE 70173 Stuttgart → AT 1010 Wien · Versanddatum 21.10.2026 · 2 Pakete · 2,5 kg je Paket · 30 × 20 × 10 cm");
   assert.equal(requestSummary({ ...body, packageCount: 1 }),
-    "DE 70173 Stuttgart → AT 1010 Wien · 1 Paket · 2,5 kg · 30 × 20 × 10 cm");
+    "DE 70173 Stuttgart → AT 1010 Wien · Versanddatum 21.10.2026 · 1 Paket · 2,5 kg · 30 × 20 × 10 cm");
   assert.equal(requestSummary(null), null);
   assert.equal(requestSummary({}), null);
 });

@@ -273,7 +273,7 @@ test("F1 — Anfrage: eine Zeile bytegleich, unterschiedliche Pakete als package
   const zwei = buildPublicQuoteRequest({ ...ort, ...gemischt([{ ...ZWEI, weight: "8,5" }]) }, { shippingDate: "2026-10-26" });
   assert.deepEqual(zwei.packageLines[1], { quantity: 2, weight: 8.5, length: 40, width: 30, height: 25 });
   assert.equal(zwei.packageCount, undefined, "keine flachen Felder neben packageLines");
-  assert.equal(requestSummary(zwei), "DE 70173 Stuttgart → DE 10115 Berlin · 3 Pakete · 32 kg gesamt");
+  assert.equal(requestSummary(zwei), "DE 70173 Stuttgart → DE 10115 Berlin · Versanddatum 26.10.2026 · 3 Pakete · 32 kg gesamt");
   assert.deepEqual(publicFormErrors({ ...ort, ...gemischt([{ ...ZWEI, weight: "8,5" }]) }).fieldErrors, {}, "Dezimalkomma auch in Zeile 2");
   const fehler = quoteOutcomeFromResponse(400, { error: "x", field: "packageLines[1].weight" });
   assert.equal(fehler.field, "packageLines.1.weight", "Serverfehler an der Zeile");

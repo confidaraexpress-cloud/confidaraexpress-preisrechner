@@ -16,7 +16,7 @@
      Hero        ab 1080 px zweispaltig (Botschaft mit Nachtkarte | Rechnerkarte bis 680 px), darunter
                  einspaltig Headline → Karte → Rechner. Headline 28 (unter 360 px) / 32 / 48 / 56 / 60 px — ein Satz, der
                  sagt, was das Produkt ist; keine Häkchenleiste (Komplettabschluss 2026-10-27).
-     Formular    nur Route und Paket. Ist die Karte breit genug (Container Query), stehen Absender und
+     Formular    Route, Paket und Versanddatum. Ist die Karte breit genug (Container Query), stehen Absender und
                  Empfänger nebeneinander, dazwischen der Routenpfeil. Felder 48 px, Eingabe 16 px.
                  Das Seitengerüst trägt dieselbe Struktur als statisches Skelett — keine reservierte
                  Mindesthöhe; die Karte hat ab dem ersten Bild ihre Höhe.
@@ -48,6 +48,8 @@
 @import './nachtkarte.css';
 /* Zwei Übergabewege an einem Tarif — dieselbe Fassung wie die Angebotskarte im Kundenbereich (2026-12-28). */
 @import './handover-choice.css';
+/* Versanddatum: Schnellwahl und Kalender — dieselbe Fassung wie im Kundenbereich (2026-12-29). */
+@import './date-calendar.css';
 /* Titelstile (2026-11-13): die Headline trägt die Bühnenfassung der Signatur — dieselbe Datei wie im Kundenbereich. */
 @import './titelstile.css';
 
@@ -1045,9 +1047,62 @@
   line-height: 1.125rem;
 }
 
+/* Versanddatum und Absenden: schmal untereinander, in der breiten Karte nebeneinander. Der Knopf steht dort auf der Höhe
+   des Felds (Beschriftung 20 + Abstand 4), damit eine Meldung oder der Kalender darunter ihn nicht verschiebt. */
 .pc-submit-row {
   display: grid;
+  align-items: start;
+  gap: var(--ce-space-4);
+}
+
+@container pc-form (min-width: 560px) {
+  .pc-submit-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ce-space-3);
+  }
+  .pc-submit-row > .pc-button--submit {
+    min-height: 48px;
+    margin-top: 24px;
+  }
+  .pc-submit-row > .pc-unavailable { grid-column: 1 / -1; min-height: 72px; }
+}
+
+.pc-page .pc-date-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--ce-space-2);
+  height: auto;
+  min-height: 48px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  cursor: pointer;
+}
+
+/* Derselbe Pfeil wie an den Auswahlfeldern; offen zeigt er nach oben. Er steht im Fluss, damit ihn eine große Schrift
+   weder verschiebt noch unter den Text drückt. */
+.pc-page .pc-date-trigger::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-right: 2px solid var(--ce-color-text-secondary);
+  border-bottom: 2px solid var(--ce-color-text-secondary);
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.pc-page .pc-date-trigger[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
+
+.pc-date-panel {
+  max-width: 22rem;
+  margin-top: var(--ce-space-1);
+  padding: var(--ce-space-3);
+  scroll-margin-block: var(--ce-space-4);
+  border: 1px solid var(--ce-color-border-default);
+  border-radius: var(--ce-radius-md);
+  background: var(--ce-color-surface);
 }
 
 .pc-button {
@@ -3020,6 +3075,14 @@
   .pc-page .ce-paket--public .ce-paket-svg { max-height: 84px; }
   /* Die Kantenmaße wären in dieser Größe unlesbar — die Beschriftung daneben nennt die Maße. */
   .pc-page .ce-paket--public .ce-paket-mass { display: none; }
+}
+/* Niedrige Fenster (1366 × 768): Seit das Versanddatum neben dem Absendeknopf steht, ist die Zeile 16 px höher — etwas
+   engere Abstände holen sie zurück, damit der Knopf ohne Scrollen erreichbar bleibt. */
+@media (max-height: 800px) {
+  @container pc-form (min-width: 560px) {
+    .pc-form { gap: var(--ce-space-4); }
+    .pc-page .ce-paket--public .ce-paket-svg { max-height: 76px; }
+  }
 }
 
 /* Sehr schmal im Verhältnis zur Schrift (unter 20em, etwa 320 px mit 24 px Browserschrift): Überschriften trennen an

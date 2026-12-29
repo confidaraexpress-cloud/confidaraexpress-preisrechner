@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
 import { ohneDemoHinweis } from "./helpers/demoHinweis.mjs";
+import { businessTodayISO } from "../../src/utils/businessDate.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -146,7 +147,7 @@ test("Q2 — zwei Paketarten per Tastatur: packageLines, Summe, Satz über den A
     { quantity: 2, weight: 8.5, length: 40, width: 30, height: 25 },
   ]);
   assert.ok(!("packageCount" in b), "flache Felder neben packageLines");
-  assert.equal(norm(await page.locator("#pc-results-summary").textContent()), "DE 70173 Stuttgart → DE 10115 Berlin · 3 Pakete · 32 kg gesamt");
+  assert.equal(norm(await page.locator("#pc-results-summary").textContent()), `DE 70173 Stuttgart → DE 10115 Berlin · Versanddatum ${businessTodayISO().split("-").reverse().join(".")} · 3 Pakete · 32 kg gesamt`);
   assert.equal(norm(await page.locator("#pc-packages-note").textContent()),
     "Für unterschiedliche Pakete werden nur Versandarten angezeigt, die alle Pakete befördern können.");
   const ergebnis = norm(await page.locator("#pc-results-section").textContent());

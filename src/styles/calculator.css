@@ -1407,61 +1407,7 @@
 
 /* ─── Date picker — collapsible ──────────────────────────────────────────── */
 .date-picker-body { border-top: 1px solid var(--ce-color-border-subtle); padding: 12px 14px 14px; }
-.date-quick-options { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
-/* Schnellwahl („Heute", „Morgen") — kleine Auswahlknöpfe mit Kante, Radius 8
-   statt Pillenform; 32 px, bei grobem Zeiger 44 px. */
-.date-quick-btn {
-  min-height: var(--ce-size-control-sm); padding: 0 12px; border-radius: var(--ce-radius-sm);
-  border: 1px solid var(--ce-color-border-default); background: var(--ce-color-surface);
-  font-size: var(--ce-text-label-size); font-weight: 600; color: var(--ce-color-text-secondary);
-  cursor: pointer; font-family: var(--ce-font-sans);
-  transition: background var(--ce-motion-fast) var(--ce-motion-ease-standard), border-color var(--ce-motion-fast) var(--ce-motion-ease-standard), color var(--ce-motion-fast) var(--ce-motion-ease-standard);
-}
-.date-quick-btn:hover { border-color: var(--ce-color-border-strong); color: var(--ce-color-text-primary); background: var(--ce-color-surface-hover); }
-.date-quick-btn:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
-.date-quick-btn.active { border-color: var(--ce-color-brand); background: var(--ce-color-brand-soft); color: var(--ce-color-brand-ink); }
-@media (pointer: coarse) { .date-quick-btn { min-height: var(--ce-size-touch-target); } }
-
-/* ─── Versanddatum-Kalender (DateCalendar) — Premium, im Popover/Accordion ──── */
-.dc { margin-top: 4px; user-select: none; }
-.dc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-/* Monatspfeile: funktionale Ausnahme der Kalenderbedienung (siehe
-   DateCalendar.jsx) — 32 px, bei grobem Zeiger 44 px, Radius 8. */
-.dc-nav {
-  width: var(--ce-size-control-sm); height: var(--ce-size-control-sm); flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: var(--ce-radius-sm); border: 1px solid var(--ce-color-border-default);
-  background: var(--ce-color-surface); color: var(--ce-color-text-secondary);
-  cursor: pointer;
-  transition: border-color var(--ce-motion-fast) var(--ce-motion-ease-standard), color var(--ce-motion-fast) var(--ce-motion-ease-standard), background var(--ce-motion-fast) var(--ce-motion-ease-standard);
-}
-.dc-nav:hover:not(:disabled) { border-color: var(--ce-color-border-strong); color: var(--ce-color-text-primary); background: var(--ce-color-surface-hover); }
-.dc-nav:disabled { opacity: 0.4; cursor: not-allowed; }
-.dc-nav:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
-@media (pointer: coarse) { .dc-nav { width: var(--ce-size-touch-target); height: var(--ce-size-touch-target); } }
-.dc-title { font-size: var(--ce-text-body-s-size); font-weight: 600; color: var(--ce-color-text-primary); font-family: var(--ce-font-sans); }
-.dc-weekdays, .dc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-.dc-weekdays { margin-bottom: 4px; }
-.dc-weekday { text-align: center; font-size: var(--ce-text-caption-size); font-weight: var(--ce-weight-medium); color: var(--ce-color-text-secondary); }
-.dc-blank { aspect-ratio: 1 / 1; }
-.dc-day {
-  position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
-  border: 1px solid transparent; border-radius: var(--ce-radius-sm); background: none;
-  font-family: var(--ce-font-sans); font-size: var(--ce-text-body-s-size); font-weight: var(--ce-weight-medium); color: var(--ce-color-text-primary);
-  font-variant-numeric: tabular-nums; font-feature-settings: "tnum";
-  cursor: pointer;
-  transition: background var(--ce-motion-fast) var(--ce-motion-ease-standard), border-color var(--ce-motion-fast) var(--ce-motion-ease-standard), color var(--ce-motion-fast) var(--ce-motion-ease-standard);
-}
-.dc-day:hover:not(:disabled):not(.dc-day--selected) { background: var(--ce-color-surface-hover); border-color: var(--ce-color-border-subtle); }
-.dc-day:disabled { color: var(--ce-color-text-disabled); cursor: not-allowed; }
-.dc-day:focus-visible { outline: var(--ce-focus-ring); outline-offset: 1px; }
-.dc-day--today:not(.dc-day--selected) { border-color: var(--ce-color-brand-border); color: var(--ce-color-brand-ink); font-weight: 600; }
-.dc-day--selected { background: var(--ce-color-brand); border-color: var(--ce-color-brand); color: var(--ce-color-text-inverse); font-weight: 600; }
-.dc-day-num { line-height: 1; }
-/* VORBEREITUNG für echte Marker (Feiertage / kein Service): rendert nur, wenn
-   Daten via markedDays übergeben werden. Aktuell keine Datenquelle → kein Punkt. */
-.dc-day-dot { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--danger); }
-.dc-day--selected .dc-day-dot { background: var(--ce-color-surface); }
+/* Schnellwahl und Kalender: date-calendar.css (auch im öffentlichen Preisrechner). */
 
 /* ─── Carrier filter dropdown ────────────────────────────────────────────── */
 .carrier-dropdown {

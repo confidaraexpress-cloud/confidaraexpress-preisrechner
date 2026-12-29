@@ -123,7 +123,7 @@ export const OWN_PICKUP_EXPOSURE_TEXT = Object.freeze({
   noFinding: "Kein eigener Befund, Tarif angehalten", reviewed: "Geprüft",
   record: "Rechnungsbefund nachtragen", dialogTitle: "Rechnungsbefund nachtragen", save: "Befund speichern",
   dialogText: "Nur eintragen, was auf der Rechnung des Anbieters steht. Neue Daily-Pickup-Buchungen dieses Tarifs werden angehalten, bis der Fall geprüft ist. Kundenpreis und Buchung ändern sich nicht.",
-  findingLabel: "Was zeigt die Rechnung?", amountLabel: "Rechnungsbetrag netto in Euro (optional)",
+  findingLabel: "Was zeigt die Rechnung?", amountLabel: "Gesamtbetrag des Auftrags netto in Euro (optional)",
   findingMissing: "Bitte wählen Sie, was die Rechnung zeigt.", amountInvalid: "Bitte geben Sie den Betrag wie 12,34 ein oder lassen Sie das Feld leer.",
   amountNotHigher: "Der Betrag liegt nicht über dem erwarteten Einkauf. Bitte prüfen Sie Betrag und Auswahl.",
   saved: "Befund gespeichert. Er steht jetzt in der Betriebssicht zur Prüfung.", exists: "Dieser Befund war bereits eingetragen.",

@@ -430,6 +430,10 @@ export const getAdminOwnPickupExposure = () => apiFetch("/admin/own-pickups/expo
 // POST …/own-pickup-finding — einen Befund aus einer später eingegangenen Anbieterrechnung nachtragen.
 export const recordAdminOwnPickupFinding = (attemptId, body) => apiFetch(
   `/admin/reconciliation/attempts/${encodeURIComponent(attemptId)}/own-pickup-finding`, { method: "POST", auth: true, body: JSON.stringify(body) });
+// POST /admin/reconciliation/provider-invoices[/check] — eine später eingegangene Anbieterrechnung: Vorschau (ändert nichts) und
+// Übernahme (2026-12-29). Gesendet werden nur Rechnungsnummer, Auftragsnummern und Beträge.
+export const checkAdminProviderInvoice = (body) => apiFetch("/admin/reconciliation/provider-invoices/check", { method: "POST", auth: true, body: JSON.stringify(body) });
+export const recordAdminProviderInvoice = (body) => apiFetch("/admin/reconciliation/provider-invoices", { method: "POST", auth: true, body: JSON.stringify(body) });
 // PUT /admin/users/:id/own-pickup-lock — die Selbstbedienung dieses Kontos sperren oder freigeben (2026-12-28).
 export const setAdminUserOwnPickupLock = (userId, locked) => apiFetch(`/admin/users/${encodeURIComponent(userId)}/own-pickup-lock`,
   { method: "PUT", auth: true, body: JSON.stringify({ locked: locked === true }) });

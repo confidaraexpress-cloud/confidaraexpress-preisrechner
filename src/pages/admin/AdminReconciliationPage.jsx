@@ -4,6 +4,7 @@ import { PageHeader } from "../../components/ui/PageHeader";
 import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
 import { listAdminReconciliationAttempts } from "../../api/adminApi";
 import { StuckClaimsSection } from "../../components/admin/StuckClaimsSection";
+import { ProviderInvoiceSection } from "../../components/admin/ProviderInvoiceSection";
 import { OwnPickupExposureSection } from "../../components/admin/OwnPickupExposureSection";
 import { resolveCarrierName } from "../../utils/carrierMap";
 import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
@@ -276,6 +277,7 @@ export default function AdminReconciliationPage() {
       )}
 
       <StuckClaimsSection refreshKey={refreshKey} />
+      <ProviderInvoiceSection onRecorded={() => setRefreshKey((k) => k + 1)} />
       <OwnPickupExposureSection refreshKey={refreshKey} />
     </div>
   );

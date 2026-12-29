@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { Icon } from "../ui/Icon";
 import { todayISO, toISODateLocal, parseISODateLocal } from "../../utils/date";
 
 // Leichte, eigenständige Kalender-Komponente (keine externe Library). REINE
@@ -11,6 +10,8 @@ import { todayISO, toISODateLocal, parseISODateLocal } from "../../utils/date";
 //   value       "YYYY-MM-DD" | null   — aktuell gewähltes Datum (blau markiert)
 //   onSelect(iso)                      — Klick auf einen (aktivierbaren) Tag
 //   minDate     "YYYY-MM-DD"           — Tage davor sind deaktiviert (Default: heute)
+//   today       "YYYY-MM-DD"           — der als „heute“ markierte Tag (Default: Tag des Geräts); der öffentliche
+//                                        Preisrechner übergibt den Berliner Geschäftstag
 //   onClose()                          — optional; Escape schließt den Popover
 //   markedDays  { [iso]: {type} }      — VORBEREITUNG für echte Marker (Feiertage/
 //                                        kein Service). Aktuell übergibt niemand
@@ -20,15 +21,22 @@ import { todayISO, toISODateLocal, parseISODateLocal } from "../../utils/date";
 // Redesign 2026-10: die beiden Monatspfeile sind eine FUNKTIONALE Ausnahme der
 // textbasierten Oberfläche (Kalenderbedienung, wie Kartensteuerung und native
 // Auswahlfelder) — Name über aria-label, kein Dekor. Sonst trägt der Kalender
-// keine Symbole.
+// keine Symbole. Die Pfade stehen hier und nicht in ui/Icon.jsx: Der öffentliche
+// Preisrechner bündelt diese Datei ohne den ganzen Symbolsatz.
 
 const MONTHS_DE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
   "August", "September", "Oktober", "November", "Dezember"];
 const WEEKDAYS_SHORT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
-export function DateCalendar({ value, onSelect, minDate, onClose, markedDays }) {
-  const minISO = minDate || todayISO();
+const Pfeil = ({ d }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"
+    strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={d} /></svg>
+);
+
+export function DateCalendar({ value, onSelect, minDate, today, onClose, markedDays }) {
+  const t = today || todayISO();
+  const minISO = minDate || t;
   const initial = parseISODateLocal(value) || parseISODateLocal(minISO) || new Date();
   const [view, setView] = useState({ y: initial.getFullYear(), m: initial.getMonth() });
 
@@ -50,7 +58,6 @@ export function DateCalendar({ value, onSelect, minDate, onClose, markedDays }) 
 
   const offset = (new Date(view.y, view.m, 1).getDay() + 6) % 7; // Mo-erst: führende Leerzellen
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
-  const t = todayISO();
 
   const cells = [];
   for (let i = 0; i < offset; i++) cells.push(null);
@@ -60,11 +67,11 @@ export function DateCalendar({ value, onSelect, minDate, onClose, markedDays }) 
     <div className="dc" role="group" aria-label="Versanddatum wählen">
       <div className="dc-head">
         <button type="button" className="dc-nav" onClick={goPrev} disabled={!canPrev} aria-label="Vorheriger Monat">
-          <Icon n="chevronLeft" s={16} c="currentColor" />
+          <Pfeil d="M15 18l-6-6 6-6" />
         </button>
         <div className="dc-title" aria-live="polite">{MONTHS_DE[view.m]} {view.y}</div>
         <button type="button" className="dc-nav" onClick={goNext} aria-label="Nächster Monat">
-          <Icon n="chevronRight" s={16} c="currentColor" />
+          <Pfeil d="M9 18l6-6-6-6" />
         </button>
       </div>
 
@@ -88,7 +95,7 @@ export function DateCalendar({ value, onSelect, minDate, onClose, markedDays }) 
               className={`dc-day${isSelected ? " dc-day--selected" : ""}${isToday ? " dc-day--today" : ""}`}
               disabled={isPast}
               aria-label={`${WEEKDAYS_LONG[wd]}, ${d}. ${MONTHS_DE[view.m]} ${view.y} auswählen`}
-              aria-selected={isSelected}
+              aria-pressed={isSelected}
               aria-current={isToday ? "date" : undefined}
               onClick={() => onSelect(iso)}
             >

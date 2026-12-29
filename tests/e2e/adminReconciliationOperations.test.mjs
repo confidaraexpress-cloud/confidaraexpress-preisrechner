@@ -411,7 +411,7 @@ test("Daily Pickup: betroffene Aufträge und Sperre je Tarif; ein später Rechnu
     assert.match(await dialog.getByRole("alert").textContent(), /Bitte wählen Sie, was die Rechnung zeigt/);
     assert.equal(state.calls.actions.length, 0, "ohne Auswahl geht nichts hinaus");
     await dialog.getByLabel("Was zeigt die Rechnung?").selectOption("collection_charged");
-    await dialog.getByLabel(/Rechnungsbetrag netto/).fill("19,59");
+    await dialog.getByLabel(/Gesamtbetrag des Auftrags netto/).fill("19,59");
     await dialog.getByRole("button", { name: "Befund speichern" }).dblclick();
     await abschnitt.getByRole("status").filter({ hasText: "Befund gespeichert" }).waitFor({ timeout: 10000 });
     assert.deepEqual(state.calls.actions, [{ action: "own-pickup-finding", body: { finding: "collection_charged", actualNet: 19.59 } }]);
@@ -425,6 +425,148 @@ test("Daily Pickup: betroffene Aufträge und Sperre je Tarif; ein später Rechnu
   await ohne.goto(`${BASE}/admin/reconciliation`, { waitUntil: "networkidle" });
   assert.equal(await ohne.locator("#adm-own-pickup-exposure").count(), 0);
   await ohne.close();
+});
+
+const norm = (s) => String(s).replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
+
+/* Ein echtes, kleines PDF mit Text (Helvetica, WinAnsi) — so liest es pdf.js wie eine Rechnung des Anbieters. */
+function kleinesPdf(zeilen, seiten = 1) {
+  const inhalt = zeilen.map((stuecke, i) => stuecke.map(([x, t]) => `BT /F1 10 Tf ${x} ${780 - i * 18} Td (${t.replace(/[()\\]/g, "\\$&")}) Tj ET`).join("\n")).join("\n");
+  const objekte = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${Array(seiten).fill("3 0 R").join(" ")}] /Count ${seiten} >>`,
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${Buffer.byteLength(inhalt, "latin1")} >>\nstream\n${inhalt}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"];
+  let pdf = "%PDF-1.4\n";
+  const start = objekte.map((o, i) => { const p = Buffer.byteLength(pdf, "latin1"); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; });
+  const xref = Buffer.byteLength(pdf, "latin1");
+  pdf += `xref\n0 6\n0000000000 65535 f \n${start.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, "latin1");
+}
+
+test("Anbieterrechnung: PDF ablegen, Vorschau, Entscheidung und Übernahme — ohne Anschriften im Aufruf und genau einmal", async () => {
+  const pdf = kleinesPdf([[[40, "Musteranbieter GmbH, Musterweg 1, 12345 Musterstadt"]], [[40, "Rechnungsnummer: MON-2027-01"], [300, "Datum 31.01.2027"]],
+    [[40, "DE1234567"], [140, "UPS Standard"], [420, "20,00"]], [[40, "DE1234568"], [140, "UPS Express Saver"], [420, "12,00"]],
+    [[40, "DE1234568"], [140, "Collection fee"], [420, "5,00"]], [[40, "DE1234569"], [140, "Adjustment"], [420, "4,00"]], [[40, "DE7654321"], [140, "UPS Standard"], [420, "9,99"]]]);
+  for (const breite of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width: breite, height: 1000 } });
+    await setupRoutes(page);
+    const aufrufe = [];
+    let expositionen = 0;
+    await page.route("**/admin/own-pickups/exposure", (route) => { expositionen += 1; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ release: { enabled: true, products: [] }, total: 0, orders: [] }) }); });
+    await page.route("**/admin/reconciliation/provider-invoices**", (route) => {
+      const speichern = !new URL(route.request().url()).pathname.endsWith("/check");
+      const body = route.request().postDataJSON();
+      aufrufe.push({ speichern, body });
+      const urteil = { DE1234567: ["matches", 71, 20, 20], DE1234568: ["collection_charged", 72, 12, 17], DE7654321: ["not_found", null, null, null] };
+      const rows = body.rows.map((z) => {
+        const [status, shipmentId, expectedNet, totalNet] = urteil[z.orderReference] || (z.billing === "additional" ? ["higher", 73, 8, 12] : ["decision_needed", 73, 8, null]);
+        const speicherbar = ["matches", "higher", "collection_charged"].includes(status);
+        return { orderReference: z.orderReference, status, shipmentId, amountNet: z.amountNet, expectedNet, totalNet, deltaNet: totalNet === null ? null : Math.round((totalNet - expectedNet) * 100) / 100, billing: null, ownPickup: false, opens: speicherbar && status !== "matches", holds: status === "collection_charged", ...(speichern ? { recorded: speicherbar } : {}) };
+      });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: speichern ? "recorded" : "checked", invoiceNumber: body.invoiceNumber, rows }) });
+    });
+    await page.goto(`${BASE}/admin/reconciliation`, { waitUntil: "networkidle" });
+    const abschnitt = page.locator("#adm-provider-invoice");
+    await abschnitt.getByRole("button", { name: "Rechnung abgleichen" }).click();
+    await abschnitt.locator("#adm-provider-invoice-file").setInputFiles({ name: "rechnung.pdf", mimeType: "application/pdf", buffer: pdf });
+    await abschnitt.locator('[data-invoice-status="collection_charged"]').waitFor({ timeout: 20000 });
+    // Die Vorschau kommt ohne weiteren Klick, mit genau diesen Angaben — keine Anschrift, kein Text der Rechnung.
+    assert.deepEqual(aufrufe, [{ speichern: false, body: { invoiceNumber: "MON-2027-01", rows: [
+      { orderReference: "DE1234567", amountNet: 20, collectionCharged: false }, { orderReference: "DE1234568", amountNet: 17, collectionCharged: true },
+      { orderReference: "DE1234569", amountNet: 4, collectionCharged: false }, { orderReference: "DE7654321", amountNet: 9.99, collectionCharged: false }] } }]);
+    assert.match(norm(await abschnitt.locator('[data-invoice-status="collection_charged"]').textContent()), /^Abholung berechnet\. 5,00 € mehr als erwartet\. Erwartet 12,00 €, berechnet 17,00 €\. Sendung #72$/);
+    assert.match(await abschnitt.locator('[data-invoice-status="not_found"]').textContent(), /Kein Auftrag mit dieser Nummer/);
+    assert.match(await abschnitt.locator("[data-invoice-source]").first().textContent(), /^In der Rechnung: „DE1234567 /);
+    await keinUeberlauf(page, `Anbieterrechnung ${breite}px`);
+    if (process.env.CE_BILDER) await abschnitt.screenshot({ path: `${process.env.CE_BILDER}/rechnung-${breite}.png` });
+    // Mehrdeutig: Erst die Entscheidung, dann eine neue Vorschau. Jede Änderung verwirft die alte.
+    await abschnitt.getByLabel("Der Betrag ist").selectOption("additional");
+    assert.equal(await abschnitt.locator("[data-invoice-status]").count(), 0, "die alte Vorschau steht noch da");
+    assert.equal(await abschnitt.locator("#adm-provider-invoice-save").count(), 0, "ohne Vorschau keine Übernahme");
+    await abschnitt.getByRole("button", { name: "Prüfen" }).click();
+    await abschnitt.locator('[data-invoice-status="higher"]').waitFor();
+    const vorher = expositionen;
+    const knopf = abschnitt.locator("#adm-provider-invoice-save");
+    assert.equal(await knopf.textContent(), "3 Aufträge übernehmen");
+    assert.match(await abschnitt.innerText(), /werden angehalten, bis der Fall geprüft ist/);
+    await knopf.dblclick();
+    const meldung = abschnitt.getByRole("status").filter({ hasText: "3 Aufträge übernommen" });
+    await meldung.waitFor();
+    assert.match(await meldung.textContent(), /Abweichungen stehen jetzt in der Betriebssicht zur Prüfung\. 1 Auftrag ist noch offen\./);
+    assert.equal(await meldung.evaluate((el) => el === document.activeElement), true, "der Fokus ging verloren");
+    assert.equal(aufrufe.filter((a) => a.speichern).length, 1, "ein Doppelklick speichert genau einmal");
+    assert.equal(await knopf.count(), 0);
+    await page.waitForFunction(() => true); assert.ok(expositionen > vorher, "die Daily-Pickup-Liste lädt neu");
+    await page.close();
+  }
+});
+
+test("Anbieterrechnung: eingefügter Text, fehlende Rechnungsnummer am Feld, gesperrter Auftrag und unlesbare Datei", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await setupRoutes(page);
+  const bodies = [];
+  await page.route("**/admin/reconciliation/provider-invoices**", (route) => { bodies.push(route.request().postDataJSON()); return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "resource_busy" }) }); });
+  await page.goto(`${BASE}/admin/reconciliation`, { waitUntil: "networkidle" });
+  const abschnitt = page.locator("#adm-provider-invoice");
+  await abschnitt.locator("#adm-provider-invoice-toggle").click();
+  await abschnitt.getByLabel("Oder Rechnungstext einfügen").fill("DE1234567 UPS Standard 20,00");
+  await page.keyboard.press("Tab");
+  assert.match(await abschnitt.getByRole("alert").textContent(), /Bitte geben Sie die Rechnungsnummer ein/);
+  assert.equal(await abschnitt.getByLabel("Rechnungsnummer").evaluate((el) => el === document.activeElement && el.getAttribute("aria-invalid") === "true"), true);
+  assert.equal(await abschnitt.getByLabel("Auftrag", { exact: true }).inputValue(), "DE1234567");
+  assert.deepEqual(bodies, [], "ohne Rechnungsnummer geht nichts hinaus");
+  await abschnitt.getByLabel("Rechnungsnummer").fill("R-7");
+  await abschnitt.getByRole("button", { name: "Prüfen" }).click();
+  await abschnitt.getByRole("alert").filter({ hasText: "Es wurde nichts gespeichert" }).waitFor();
+  assert.deepEqual(bodies, [{ invoiceNumber: "R-7", rows: [{ orderReference: "DE1234567", amountNet: 20, collectionCharged: false }] }]);
+  await abschnitt.locator("#adm-provider-invoice-file").setInputFiles({ name: "kaputt.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 kaputt") });
+  await abschnitt.getByRole("alert").filter({ hasText: "konnte nicht gelesen werden" }).waitFor({ timeout: 20000 });
+  assert.equal(await abschnitt.getByLabel("Auftrag", { exact: true }).inputValue(), "DE1234567", "die Eingaben bleiben stehen");
+  assert.equal(bodies.length, 1);
+  await page.close();
+});
+
+test("Anbieterrechnung: Abholgebühr ohne Auftrag wird genannt, zu lange Datei abgelehnt, abgebrochenes Speichern heißt nie „nichts gespeichert“", async () => {
+  for (const breite of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width: breite, height: 1000 } });
+    await setupRoutes(page);
+    let gespeichert = 0;
+    await page.route("**/admin/reconciliation/provider-invoices**", (route) => {
+      if (!new URL(route.request().url()).pathname.endsWith("/check")) { gespeichert += 1; return route.abort("connectionreset"); }
+      const body = route.request().postDataJSON();
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "checked", invoiceNumber: body.invoiceNumber,
+        rows: body.rows.map((z) => ({ orderReference: z.orderReference, status: gespeichert > 0 ? "already_recorded" : "matches", shipmentId: 71, amountNet: 20, expectedNet: 20, totalNet: 20, deltaNet: 0, opens: false, holds: false })) }) });
+    });
+    await page.goto(`${BASE}/admin/reconciliation`, { waitUntil: "networkidle" });
+    const abschnitt = page.locator("#adm-provider-invoice");
+    await abschnitt.locator("#adm-provider-invoice-toggle").click();
+    await abschnitt.locator("#adm-provider-invoice-file").setInputFiles({ name: "lang.pdf", mimeType: "application/pdf", buffer: kleinesPdf([[[40, "DE1234567 UPS 20,00"]]], 101) });
+    await abschnitt.getByRole("alert").filter({ hasText: "mehr als 100 Seiten" }).waitFor({ timeout: 20000 });
+    await abschnitt.getByLabel("Oder Rechnungstext einfügen").fill("Rechnungsnummer: R-9\nDE1234567  UPS Standard  20,00\nCollection fee  5,00\nSumme netto  25,00");
+    await page.keyboard.press("Tab");
+    await abschnitt.locator('[data-invoice-status="matches"]').waitFor();
+    const hinweis = abschnitt.locator("[data-invoice-note]");
+    assert.match(await hinweis.textContent(), /^Ohne Auftragsnummer steht in der Rechnung: „Collection fee 5,00“/);
+    // Die Kontrollsumme rechnet mit den Feldern: Erst mit der ergänzten Abholgebühr geht die Rechnung auf.
+    const summe = abschnitt.locator("[data-invoice-sum]");
+    assert.match(norm(await summe.textContent()), /^Die Beträge ergeben zusammen 20,00 €\. Diese Nettosumme steht nicht in der Rechnung\./);
+    await abschnitt.getByLabel("Betrag netto").fill("25,00");
+    assert.match(norm(await summe.textContent()), /^Kontrollsumme stimmt: Die Beträge ergeben zusammen 25,00 €/);
+    await abschnitt.getByLabel("Betrag netto").fill("20,00");
+    await abschnitt.getByRole("button", { name: "Prüfen" }).click();
+    await abschnitt.locator('[data-invoice-status="matches"]').waitFor();
+    await keinUeberlauf(page, `Rechnungshinweis ${breite}px`);
+    if (process.env.CE_BILDER) await abschnitt.screenshot({ path: `${process.env.CE_BILDER}/rechnung-hinweis-${breite}.png` });
+    await abschnitt.locator("#adm-provider-invoice-save").click();
+    const fehler = abschnitt.getByRole("alert").filter({ hasText: "keine Bestätigung vom Server" });
+    await fehler.waitFor();
+    assert.doesNotMatch(await fehler.textContent(), /nichts gespeichert/);
+    assert.equal(await abschnitt.locator("#adm-provider-invoice-save").count(), 0, "erst neu prüfen, dann übernehmen");
+    await abschnitt.getByRole("button", { name: "Prüfen" }).click();
+    await abschnitt.locator('[data-invoice-status="already_recorded"]').waitFor();
+    assert.equal(gespeichert, 1);
+    assert.equal(await hinweis.count(), 1, "der Hinweis bleibt stehen, bis neu gelesen wird");
+    await page.close();
+  }
 });
 
 console.log("\nÜbersicht — Betriebs-Queues als echte Serverzähler (unter „Zu erledigen“)\n");

@@ -18,6 +18,7 @@
 // Preis, Carrierauswahl im Browser über `publicCarrierId` (kein neuer Request), keine
 // Bestwahl-Markierung, und statt „Buchen" die Übernahme über die Registrierung.
 
+import { addDaysToISO, isCalendarDay, weekdayShortDE } from "./businessDate.mjs";
 import { getCalculatorErrors, firstErrorField } from "./calculatorValidation.mjs";
 import { deliveryContractOf, DELIVERY_ON_REQUEST } from "./deliveryContractView.mjs";
 import { projectedDeliveryText } from "./deliveryProjectionView.mjs";
@@ -143,9 +144,21 @@ export function localIsoDate(now) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Ein Versandtag ist zulässig, wenn er ein Kalendertag und nicht vor heute ist — wie im Kundenrechner. */
-export function shippingDateAllowed(iso, now) {
-  return typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso >= localIsoDate(now);
+/** Ein Versandtag ist zulässig, wenn es ihn gibt und er nicht vor `today` liegt (Berliner Geschäftstag). Kein Höchstdatum. */
+export function shippingDateAllowed(iso, today) {
+  return isCalendarDay(iso) && iso >= today;
+}
+
+export const SHIPPING_DATE_PAST_TEXT = "Dieser Tag liegt in der Vergangenheit. Bitte wählen Sie ein neues Versanddatum.";
+
+const tagText = (iso) => iso.split("-").reverse().join(".");
+
+/** Beschriftung des gewählten Tages: „Heute, 29.12.2026“, „Morgen, …“, sonst mit Wochentag „Mo., 04.01.2027“. */
+export function shippingDateLabel(iso, today) {
+  if (!isCalendarDay(iso)) return "Bitte Datum wählen";
+  if (iso === today) return `Heute, ${tagText(iso)}`;
+  if (iso === addDaysToISO(today, 1)) return `Morgen, ${tagText(iso)}`;
+  return `${weekdayShortDE(iso)}., ${tagText(iso)}`;
 }
 
 /**
@@ -187,8 +200,7 @@ const zahlText = (w) => (typeof w === "number" && Number.isFinite(w) ? ZAHL.form
 
 /**
  * Die Anfrage in einer Zeile über den Ergebnissen — damit klar bleibt, wofür die Preise gelten:
- * „DE 70173 Stuttgart → DE 10115 Berlin · 1 Paket · 2,5 kg · 30 × 20 × 10 cm". Das Versanddatum
- * wählt niemand (die Seite rechnet ab dem heutigen Geschäftstag) — es steht deshalb nicht darin.
+ * „DE 70173 Stuttgart → DE 10115 Berlin · Versanddatum 29.12.2026 · 1 Paket · 2,5 kg · 30 × 20 × 10 cm".
  * Ohne Anfrage `null`.
  */
 export function requestSummary(body) {
@@ -199,6 +211,7 @@ export function requestSummary(body) {
   const von = ort(b.from_country, b.from_zip, b.from_city);
   const nach = ort(b.to_country, b.to_zip, b.to_city);
   if (von && nach) teile.push(`${von} → ${nach}`);
+  if (isCalendarDay(b.shippingDate)) teile.push(`Versanddatum ${tagText(b.shippingDate)}`);
   // Unterschiedliche Pakete: die Summe wie im Portal („3 Pakete · 31 kg gesamt“).
   if (Array.isArray(b.packageLines)) {
     const summe = packageLinesSummaryText(b.packageLines);
@@ -432,7 +445,7 @@ export const OUTCOME_TEXT = Object.freeze({
   },
   [OUTCOME.NO_OFFERS]: {
     title: "Keine direkt buchbaren Angebote",
-    message: "Für diese Strecke, dieses Datum und diese Paketdaten ist derzeit kein Angebot direkt buchbar. Ändern Sie zum Beispiel das Versanddatum oder die Auswahl „Abholung / Abgabe“.",
+    message: "Für diese Strecke, dieses Datum und diese Paketdaten ist derzeit kein Angebot direkt buchbar. Ändern Sie zum Beispiel das Versanddatum.",
   },
   [OUTCOME.INVALID]: { title: "Angaben prüfen", message: "Bitte prüfen Sie die markierten Angaben." },
   // Paket C (2026-10-23): die Antwort nennt Grund, Seite und erkanntes Gebiet; `quoteOutcomeFromResponse`
@@ -472,6 +485,7 @@ const FELD = Object.freeze({
   from_country: "from_country", from_zip: "from_zip", from_city: "from_city",
   to_country: "to_country", to_zip: "to_zip", to_city: "to_city",
   packageCount: "packageCount", weight: "weight", length: "length", width: "width", height: "height",
+  shippingDate: "shippingDate",
 });
 
 const text = (w) => (typeof w === "string" && w.trim() !== "" ? w.trim() : null);

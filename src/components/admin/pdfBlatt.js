@@ -32,6 +32,34 @@ function gemeinsamerWerker(pdfjs) {
   return werker;
 }
 
+// Der Text eines PDFs, Zeile für Zeile: Stücke auf derselben Höhe bilden eine Zeile, von links nach rechts (Anbieterrechnung
+// in der Buchungsklärung, 2026-12-29). Ein eingescanntes Blatt hat keinen Text — dann bleibt das Ergebnis leer.
+// Ein Dokument mit mehr Seiten wird abgelehnt, nicht abgeschnitten.
+export async function pdfText(bytes, { hoechstens = 100 } = {}) {
+  const pdfjs = await ladePdfjs();
+  const aufgabe = pdfjs.getDocument({ data: bytes, worker: gemeinsamerWerker(pdfjs), stopAtErrors: false, enableXfa: false });
+  try {
+    const dokument = await aufgabe.promise;
+    if (dokument.numPages > hoechstens) throw Object.assign(new Error("Zu viele Seiten"), { code: "TOO_MANY_PAGES" });
+    const zeilen = [];
+    for (let nr = 1; nr <= dokument.numPages; nr += 1) {
+      const seite = await dokument.getPage(nr);
+      const { items } = await seite.getTextContent();
+      const reihen = [];
+      const stuecke = items.filter((s) => typeof s.str === "string" && s.str.trim() !== "").map((s) => ({ x: s.transform[4], y: s.transform[5], str: s.str }));
+      for (const { x, y, str } of stuecke.sort((a, b) => b.y - a.y)) {
+        const reihe = reihen[reihen.length - 1];
+        if (reihe && reihe.y - y <= 2.5) reihe.stuecke.push([x, str]); else reihen.push({ y, stuecke: [[x, str]] });
+      }
+      for (const r of reihen) zeilen.push(r.stuecke.sort((a, b) => a[0] - b[0]).map((t) => t[1]).join("  "));
+      seite.cleanup();
+    }
+    return zeilen.join("\n");
+  } finally {
+    aufgabe.destroy();
+  }
+}
+
 // bytes: Uint8Array des PDFs (wird an den Worker übergeben — Aufrufer reichen eine Kopie).
 // breite: Anzeigebreite einer Seite in CSS-Pixeln; pixelRatio: Bildschirmdichte (gedeckelt durch den Aufrufer).
 // → Array von Canvas-Elementen (eine je Seite) oder null, wenn abgebrochen.

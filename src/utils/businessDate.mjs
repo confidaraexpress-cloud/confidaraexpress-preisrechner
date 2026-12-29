@@ -6,6 +6,37 @@
 // Intl-Technik wie die Monatskennzahl (utils/kpis.mjs).
 import { BUSINESS_TIME_ZONE } from "./kpis.mjs";
 
+const KALENDERTAG = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** "YYYY-MM-DD" → Mitternacht UTC desselben Kalendertags; `null`, wenn es den Tag nicht gibt (z. B. 2026-02-31). */
+function kalendertagUtc(iso) {
+  const m = typeof iso === "string" ? KALENDERTAG.exec(iso) : null;
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toISOString().slice(0, 10) === iso ? d : null;
+}
+
+/** Gibt es diesen Kalendertag? */
+export function isCalendarDay(iso) {
+  return kalendertagUtc(iso) !== null;
+}
+
+/** Ein Kalendertag plus `tage` — reine Kalenderrechnung ohne Uhr und Zeitzone. `null` ohne gültigen Tag. */
+export function addDaysToISO(iso, tage) {
+  const d = kalendertagUtc(iso);
+  if (!d) return null;
+  d.setUTCDate(d.getUTCDate() + tage);
+  return d.toISOString().slice(0, 10);
+}
+
+const WOCHENTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+
+/** Kurzer Wochentag eines Kalendertags („Mo“); leer ohne gültigen Tag. */
+export function weekdayShortDE(iso) {
+  const d = kalendertagUtc(iso);
+  return d ? WOCHENTAG[d.getUTCDay()] : "";
+}
+
 /** Der Berliner Geschäftstag zum Zeitpunkt `now`. `null` bei ungültigem Zeitpunkt. */
 export function businessTodayISO(now = new Date()) {
   const zeitpunkt = now instanceof Date ? now : new Date(now);

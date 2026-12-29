@@ -8,11 +8,13 @@ import { businessTodayISO } from "../utils/businessDate.mjs";
 import { requestPublicPriceQuote } from "../api/publicCalculatorApi.js";
 import {
   LOGIN_URL, OUTCOME, SLOW_HINT_AFTER_MS, buildPublicQuoteRequest, emptyPublicForm, localIsoDate, publicFormErrors,
-  ortBeispiel, quoteOutcomeFromError, quoteOutcomeFromResponse, requestKey,
+  ortBeispiel, quoteOutcomeFromError, quoteOutcomeFromResponse, requestKey, shippingDateAllowed,
+  SHIPPING_DATE_PAST_TEXT,
 } from "../utils/publicCalculatorView.mjs";
 import { readCompareToken } from "../utils/publicCompareView.mjs";
 import { PublicResults } from "./PublicResults.jsx";
 import { NachtkartenRoute } from "./NachtkartenRoute.jsx";
+import { VersanddatumFeld } from "./VersanddatumFeld.jsx";
 // Der gemeinsame Paketeditor (Canonical v2.79, §15) — dieselbe Komponente wie im Portal.
 import { PackageLinesEditor } from "../components/shipping/PackageLinesEditor.jsx";
 // Premium-Redesign (Betreiberentscheidung 2026-10-27): das Paket nimmt die eingegebenen Maße an (Konzept B), die
@@ -23,10 +25,11 @@ import { formPackageLines, formPatchFromPackageLines, PACKAGE_LINES_KEY } from "
 
 // ── Öffentlicher Preisrechner: Formular und Ablauf ───────────────────────────
 // Bewusst schmal (Betreiberentscheidung 2026-10-16): Absender und Empfänger mit Land, PLZ und
-// Stadt, das Paket mit Anzahl (vorbelegt 1), Gewicht und Maßen — sonst nichts. Versanddatum,
-// Abholung/Abgabe und Versandart fragt die Seite nicht ab: gerechnet wird ab dem heutigen
-// Geschäftstag (Europe/Berlin, utils/businessDate.mjs), den der Server wie im Kundenrechner auf
-// den nächstmöglichen Abholtag schiebt, mit allen Dienstleistungen und Versandarten.
+// Stadt, das Paket mit Anzahl (vorbelegt 1), Gewicht und Maßen, dazu das Versanddatum (seit
+// 2026-12-29). Es steht auf dem heutigen Geschäftstag (Europe/Berlin, utils/businessDate.mjs);
+// spätere Tage sind ohne Höchstgrenze wählbar, und der Server schiebt wie im Kundenrechner je
+// Angebot auf den nächstmöglichen Abholtag. Abholung/Abgabe und Versandart fragt die Seite nicht
+// ab: gerechnet wird mit allen Dienstleistungen und Versandarten.
 // Prüfungen wie im Versandkostenrechner der Kunden. Ein Request je Absenden: der Knopf ist
 // gesperrt, solange gerechnet wird, und eine unveränderte Eingabe löst keinen neuen Request aus.
 // Die Ergebnisse stehen im eigenen Abschnitt direkt unter dem Hero (Portal in #pc-results) und
@@ -41,6 +44,7 @@ const FELD_ID = Object.freeze({
   from_country: "pc-from-country", from_zip: "pc-from-zip", from_city: "pc-from-city",
   to_country: "pc-to-country", to_zip: "pc-to-zip", to_city: "pc-to-city",
   packageCount: "pc-package-count", weight: "pc-weight", length: "pc-length", width: "pc-width", height: "pc-height",
+  shippingDate: "pc-shipping-date",
 });
 
 const ERGEBNISZUSTAENDE = new Set([OUTCOME.OK, OUTCOME.PARTIAL, OUTCOME.NO_OFFERS]);
@@ -75,6 +79,10 @@ export function zeigeFormular() {
 
 export function PublicCalculatorApp({ availability, launchScope, resultsHost, mapHost = null }) {
   const [form, setForm] = useState(emptyPublicForm);
+  // `null` heißt „heute“ und folgt dem Geschäftstag über Mitternacht; ein gewählter späterer Tag bleibt stehen.
+  const [versandtag, setVersandtag] = useState(null);
+  const [heute, setHeute] = useState(heutigerVersandtag);
+  const [kalenderOffen, setKalenderOffen] = useState(false);
   const [scope, setScope] = useState(null);
   const [verfuegbar, setVerfuegbar] = useState(availability ? availability.wert : null);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -104,6 +112,13 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
   }, [launchScope]);
 
   useEffect(() => () => { if (abbruch.current) abbruch.current.abort(); }, []);
+
+  // Eine über Mitternacht offene Seite zeigt beim Zurückkommen den neuen Tag.
+  useEffect(() => {
+    const frisch = () => setHeute(heutigerVersandtag());
+    document.addEventListener("visibilitychange", frisch);
+    return () => document.removeEventListener("visibilitychange", frisch);
+  }, []);
 
   // Ehrliche Wartezeit: vergangene Sekunden und ab 10 s der Hinweis — keine versprochene Dauer.
   useEffect(() => {
@@ -153,6 +168,26 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
     for (const k of changedKeys) loescheFehler(k);
   }, [loescheFehler]);
 
+  const oeffneKalender = useCallback((offen) => {
+    if (offen) setHeute(heutigerVersandtag());
+    setKalenderOffen(offen);
+  }, []);
+
+  // Ein anderer Versandtag macht die Angebote ungültig: Preise, Abholtage und gewählte Übergabewege gelten nur für
+  // ihren Tag. Wie im Kundenrechner verschwinden sie; eine laufende Berechnung bricht ab. Neu gerechnet wird erst
+  // beim Absenden.
+  const waehleVersandtag = (iso) => {
+    loescheFehler("shippingDate");
+    if (iso === (versandtag || heute)) return;
+    setVersandtag(iso === heute ? null : iso);
+    if (abbruch.current) abbruch.current.abort();
+    abbruch.current = null;
+    letzterSchluessel.current = null;
+    setErgebnis(null);
+    setAnfrage(null);
+    setPhase("idle");
+  };
+
   // Ein Feld der ersten Zeile über seine feste ID, jedes weitere Paketfeld (und die Summe) über
   // seinen Feldschlüssel (`data-field`).
   const feldElement = (feld) => document.getElementById(FELD_ID[feld])
@@ -195,7 +230,14 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
   async function absenden(event) {
     event.preventDefault();
     if (phase === "loading") return;
+    const tag = heutigerVersandtag();
+    setHeute(tag);
+    setKalenderOffen(false);
     const pruefung = publicFormErrors(form);
+    if (versandtag && !shippingDateAllowed(versandtag, tag)) {
+      pruefung.fieldErrors = { ...pruefung.fieldErrors, shippingDate: SHIPPING_DATE_PAST_TEXT };
+      pruefung.firstField = pruefung.firstField || "shippingDate";
+    }
     if (Object.keys(pruefung.fieldErrors).length > 0) {
       setFieldErrors(pruefung.fieldErrors);
       setBanner(pruefung.banner || { title: "Angaben prüfen", message: "Bitte prüfen Sie die markierten Angaben." });
@@ -205,7 +247,7 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
     setFieldErrors({});
     setBanner(null);
 
-    const body = buildPublicQuoteRequest(form, { shippingDate: heutigerVersandtag() });
+    const body = buildPublicQuoteRequest(form, { shippingDate: versandtag || tag });
     const schluessel = requestKey(body);
     if (schluessel === letzterSchluessel.current && ergebnis && ERGEBNISZUSTAENDE.has(ergebnis.outcome)) {
       // Unveränderte Eingabe: kein neuer Request — die bestehenden Angebote bleiben.
@@ -217,8 +259,15 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
 
   const wiederholen = () => {
     if (phase === "loading" || !ergebnis || !ergebnis.request) return;
-    // Eine Wiederholung rechnet ab dem dann heutigen Geschäftstag.
-    const body = { ...ergebnis.request, shippingDate: heutigerVersandtag() };
+    const tag = heutigerVersandtag();
+    setHeute(tag);
+    // Ohne Wahl gilt wieder „heute“. Ist der gewählte Tag inzwischen vorbei, braucht es eine neue Wahl.
+    if (versandtag && !shippingDateAllowed(versandtag, tag)) {
+      setFieldErrors({ shippingDate: SHIPPING_DATE_PAST_TEXT });
+      fokussiere("shippingDate");
+      return;
+    }
+    const body = { ...ergebnis.request, shippingDate: versandtag || tag };
     berechne(body, requestKey(body));
   };
 
@@ -283,6 +332,10 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
         </div>
 
         <div className="pc-submit-row">
+          {!ausgeschaltet && (
+            <VersanddatumFeld id={FELD_ID.shippingDate} value={versandtag || heute} today={heute} offen={kalenderOffen}
+              onOffen={oeffneKalender} onSelect={waehleVersandtag} error={fieldErrors.shippingDate} />
+          )}
           {ausgeschaltet ? (
             <div className="pc-unavailable" role="status" id="pc-unavailable">
               <p className="pc-unavailable-title">Der Preisrechner ist in Kürze verfügbar.</p>
@@ -300,7 +353,7 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
           <p className="pc-sr-only" id="pc-submit-status" aria-live="polite">{laedt ? "Preise werden berechnet." : ""}</p>
         </div>
         <p className="pc-form-note" id="pc-form-note">
-          Unverbindlich und ohne Anmeldung. Wir verwenden nur Länder, Postleitzahlen, Städte und Paketdaten —{" "}
+          Unverbindlich und ohne Anmeldung. Wir verwenden nur Länder, Postleitzahlen, Städte, Paketdaten und Versanddatum —{" "}
           <a href="https://confidaraexpress.de/datenschutz">Datenschutz</a>.
         </p>
       </form>

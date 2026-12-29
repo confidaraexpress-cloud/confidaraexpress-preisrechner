@@ -13,6 +13,12 @@
 //   G  1366×768, reduzierte Bewegung: vor der ersten Berechnung kein Ergebnisbereich, Absenden ohne Scrollen
 //      erreichbar; danach Zusammenfassung der Anfrage und Ergebnisse im Blick; Carrierauswahl filtert und setzt
 //      zurück, ohne neuen Request; „Angaben ändern“ führt sofort zur Rechnerkarte zurück, Eingaben bleiben.
+//   L  Versanddatum (Betreiberentscheidung 2026-12-29): heute vorausgewählt; Schnellwahl und Kalender ohne Höchstdatum,
+//      Vergangenheit gesperrt; die Wahl fragt nichts ab, verwirft aber die alten Angebote und bricht eine laufende
+//      Berechnung ab; der gewählte Tag steht in Anfrage und Zusammenfassung und bleibt beim erneuten Versuch.
+//   M  Berliner Geschäftstag statt Gerätezeit, Mitternacht am Jahreswechsel, ein inzwischen vergangener Tag, Serverfehler
+//      am Datumsfeld.
+//   N  Kalender mit Tastatur, auf 360 px und auf 1366 px: ganz sichtbar, ohne Querscrollen, Fokus zurück am Feld.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -152,12 +158,13 @@ for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
       "packageCount", "publicCarrierIds", "serviceFilter", "shippingDate", "shippingModeFilter", "to_city", "to_country", "to_zip",
       "weight", "width"]);
     assert.equal(p.quotes[0].body.weight, 2.5, "Dezimalkomma als Zahl");
-    // Schmale Maske: kein Versanddatum, keine Abholung/Abgabe, keine Versandart. Gerechnet wird ab dem
-    // heutigen Geschäftstag (Europe/Berlin) mit allen Dienstleistungen und Versandarten.
-    assert.equal(await page.locator("#pc-shipping-date, #pc-service-filter, #pc-shipping-mode, input[type=date]").count(), 0);
-    assert.equal(await page.locator("#pc-calculator input, #pc-calculator select").count(), 11, "genau elf Felder");
+    // Schmale Maske: keine Abholung/Abgabe, keine Versandart; gerechnet wird mit allen Dienstleistungen und Versandarten.
+    // Das Versanddatum (seit 2026-12-29) steht ohne Zutun auf dem heutigen Geschäftstag (Europe/Berlin).
+    assert.equal(await page.locator("#pc-service-filter, #pc-shipping-mode, input[type=date]").count(), 0);
+    assert.equal(await page.locator("#pc-calculator input, #pc-calculator select").count(), 11, "genau elf Eingabefelder und das Versanddatum");
     const berlin = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     assert.equal(p.quotes[0].body.shippingDate, berlin);
+    assert.equal(await page.locator("#pc-shipping-date").innerText(), `Heute, ${berlin.split("-").reverse().join(".")}`);
     assert.deepEqual([p.quotes[0].body.serviceFilter, p.quotes[0].body.shippingModeFilter, p.quotes[0].body.packageCount], ["all", "all", 1]);
 
     const karten = page.locator("#pc-offers .pc-offer");
@@ -396,7 +403,7 @@ test("G — Ergebnisbereich erst nach der Berechnung, Carrierauswahl, „Angaben
   await page.click("#pc-submit");
   await page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 });
   assert.match(norm(await page.locator("#pc-results-summary").innerText()),
-    /^DE 70173 Stuttgart → DE 10115 Berlin · 1 Paket · 2,5 kg · 30 × 20 × 10 cm$/);
+    /^DE 70173 Stuttgart → DE 10115 Berlin · Versanddatum \d{2}\.\d{2}\.\d{4} · 1 Paket · 2,5 kg · 30 × 20 × 10 cm$/);
   const oben = await page.locator("#pc-results-title").evaluate((el) => Math.round(el.getBoundingClientRect().top));
   assert.ok(oben >= 0 && oben < 120, `Ergebnisüberschrift nicht im Blick (${oben} px)`);
 
@@ -423,6 +430,177 @@ test("G — Ergebnisbereich erst nach der Berechnung, Carrierauswahl, „Angaben
   assert.equal(await page.evaluate(() => document.activeElement.id), "pc-results-title");
   assert.deepEqual(fehler, []);
   await page.close();
+});
+
+// ── L, M, N: Versanddatum ─────────────────────────────────────────────────────────────────────────────────────────
+const datum = (page) => page.locator("#pc-shipping-date");
+const tagKnopf = (page, name) => page.locator("#pc-shipping-date-panel").getByRole("button", { name, exact: true });
+async function seiteMitUhr(zeit, { width = 1366, height = 768, quote, ...kontext } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", ...kontext });
+  const page = await ctx.newPage();
+  await ohneDemoHinweis(page);
+  await page.clock.install({ time: new Date(zeit) });
+  const fehler = [];
+  page.on("pageerror", (e) => fehler.push(String(e)));
+  const p = await setup(page, { quote });
+  await oeffne(page);
+  return { ctx, page, p, fehler };
+}
+
+test("L — Versanddatum: heute vorausgewählt, spätere Tage ohne Höchstgrenze, neue Wahl verwirft alte Angebote", async () => {
+  const { ctx, page, p, fehler } = await seiteMitUhr("2026-12-29T09:00:00+01:00", {
+    quote: (nr) => (nr === 4 ? { status: 502 } : nr === 6 ? { delayMs: 4000 } : null),
+  });
+  const absenden = async () => { await page.click("#pc-submit"); await page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 }); };
+  assert.equal(await datum(page).innerText(), "Heute, 29.12.2026");
+  assert.equal(await datum(page).getAttribute("aria-expanded"), "false");
+  await fuelle(page);
+  await absenden();
+
+  // Morgen: keine Abfrage durch die Wahl, die Angebote von heute sind weg.
+  await datum(page).click();
+  assert.equal(await tagKnopf(page, "Heute").getAttribute("aria-pressed"), "true");
+  assert.equal(await tagKnopf(page, "Montag, 28. Dezember 2026 auswählen").isDisabled(), true, "Vergangenheit ist wählbar");
+  assert.equal(await page.getByRole("button", { name: "Vorheriger Monat" }).isDisabled(), true);
+  await tagKnopf(page, "Morgen").click();
+  assert.equal(await datum(page).innerText(), "Morgen, 30.12.2026");
+  assert.equal(await page.locator("#pc-shipping-date-panel").count(), 0);
+  assert.equal(await page.locator("#pc-results-section").count(), 0, "Angebote eines anderen Versandtags bleiben stehen");
+  await kurz(200);
+  assert.equal(p.quotes.length, 1, "die Datumswahl hat Preise abgefragt");
+  await absenden();
+  assert.match(norm(await page.locator("#pc-results-summary").innerText()), / · Versanddatum 30\.12\.2026 · /);
+
+  // Denselben Tag noch einmal wählen ändert nichts.
+  await datum(page).click();
+  await tagKnopf(page, "Morgen").click();
+  assert.equal(await page.locator("#pc-offers .pc-offer").count(), 3);
+
+  // Über den Jahreswechsel und weit darüber hinaus: Feiertag, Wochenende, März — keine künstliche Grenze.
+  await datum(page).click();
+  await page.getByRole("button", { name: "Nächster Monat" }).click();
+  await tagKnopf(page, "Freitag, 1. Januar 2027 auswählen").click();
+  assert.equal(await datum(page).innerText(), "Fr., 01.01.2027");
+  await absenden();
+  await datum(page).click();
+  assert.match(await page.locator("#pc-shipping-date-panel .dc-title").innerText(), /^Januar 2027$/, "der Kalender öffnet nicht beim gewählten Tag");
+  for (let i = 0; i < 14; i++) await page.getByRole("button", { name: "Nächster Monat" }).click();
+  await tagKnopf(page, "Samstag, 18. März 2028 auswählen").click();
+  // 4: Fehler des Anbieters — „Erneut versuchen“ behält den gewählten Tag.
+  await page.click("#pc-submit");
+  await page.getByRole("button", { name: "Erneut versuchen" }).click();
+  await page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 });
+  assert.deepEqual(p.quotes.map((q) => q.body.shippingDate), ["2026-12-29", "2026-12-30", "2027-01-01", "2028-03-18", "2028-03-18"]);
+
+  // 6: Ein Datumswechsel während der Berechnung bricht sie ab; ihre späte Antwort erscheint nicht.
+  await datum(page).click();
+  await tagKnopf(page, "Übermorgen").click();
+  await page.click("#pc-submit");
+  await page.waitForSelector("#pc-loading");
+  await datum(page).click();
+  await tagKnopf(page, "Heute").click();
+  assert.equal(await page.locator("#pc-results-section").count(), 0);
+  assert.equal(await page.locator("#pc-submit").isDisabled(), false);
+  await absenden();
+  await kurz(4300);
+  assert.match(norm(await page.locator("#pc-results-summary").innerText()), / · Versanddatum 29\.12\.2026 · /);
+  assert.deepEqual(p.quotes.slice(5).map((q) => q.body.shippingDate), ["2026-12-31", "2026-12-29"]);
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+});
+
+test("M — Versanddatum: Berliner Tag, Mitternacht zum Jahreswechsel, vergangener Tag, Serverfehler am Feld", async () => {
+  // Im Browser (Los Angeles) ist noch der 31. Dezember, in Berlin schon Neujahr.
+  const west = await seiteMitUhr("2027-01-01T00:30:00+01:00", { timezoneId: "America/Los_Angeles" });
+  assert.equal(await datum(west.page).innerText(), "Heute, 01.01.2027");
+  await datum(west.page).click();
+  assert.equal(await west.page.locator(".dc-day--today").innerText(), "1");
+  assert.equal(await tagKnopf(west.page, "Freitag, 1. Januar 2027 auswählen").getAttribute("aria-pressed"), "true");
+  await fuelle(west.page);
+  await west.page.click("#pc-submit");
+  await west.page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 });
+  assert.equal(west.p.quotes[0].body.shippingDate, "2027-01-01");
+  assert.equal(await west.page.locator("#pc-shipping-date-panel").count(), 0, "der Kalender bleibt beim Absenden offen");
+  await west.ctx.close();
+
+  const { ctx, page, p, fehler } = await seiteMitUhr("2026-12-31T23:50:00+01:00", { timezoneId: "Europe/Berlin",
+    quote: (nr) => (nr === 2 ? { status: 400, body: { error: "Das Versanddatum liegt in der Vergangenheit.", code: "SHIPPING_DATE_IN_PAST", field: "shippingDate" } } : null) });
+  await fuelle(page);
+  assert.equal(await datum(page).innerText(), "Heute, 31.12.2026");
+  // „Heute“ wandert über Mitternacht mit.
+  await page.clock.setFixedTime(new Date("2027-01-01T00:05:00+01:00"));
+  await page.click("#pc-submit");
+  await page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 });
+  assert.equal(p.quotes[0].body.shippingDate, "2027-01-01");
+  assert.equal(await datum(page).innerText(), "Heute, 01.01.2027");
+
+  // Ein ausdrücklich gewählter Tag wird nie still ersetzt: Ist er vergangen, sagt es das Feld.
+  await datum(page).click();
+  await tagKnopf(page, "Morgen").click();
+  await page.clock.setFixedTime(new Date("2027-01-03T10:00:00+01:00"));
+  await page.click("#pc-submit");
+  assert.match(await page.locator("#pc-shipping-date-err").innerText(), /liegt in der Vergangenheit/);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "pc-shipping-date");
+  assert.equal(p.quotes.length, 1, "ein vergangener Tag wurde angefragt");
+  await datum(page).click();
+  await tagKnopf(page, "Morgen").click();
+  assert.equal(await page.locator("#pc-shipping-date-err").count(), 0);
+
+  // Lehnt der Server das Datum ab, steht die Meldung am Feld.
+  await page.click("#pc-submit");
+  await page.waitForSelector("#pc-shipping-date-err");
+  assert.equal(p.quotes[1].body.shippingDate, "2027-01-04");
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+
+  // Dasselbe beim Aktualisieren abgelaufener Angebote: Feld und Angebote nennen nie verschiedene Tage.
+  const alt = await seiteMitUhr("2026-12-29T09:00:00+01:00");
+  await fuelle(alt.page);
+  await datum(alt.page).click();
+  await tagKnopf(alt.page, "Morgen").click();
+  await alt.page.click("#pc-submit");
+  await alt.page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 });
+  await alt.page.clock.fastForward("48:00:00");
+  await alt.page.locator("#pc-refresh-button").click();
+  assert.match(await alt.page.locator("#pc-shipping-date-err").innerText(), /liegt in der Vergangenheit/);
+  assert.equal(await alt.page.evaluate(() => document.activeElement.id), "pc-shipping-date");
+  assert.equal(alt.p.quotes.length, 1, "ein nie gewählter Tag wurde angefragt");
+  await alt.ctx.close();
+});
+
+test("N — Versanddatum: Tastatur, 360 px und 1366 px — Kalender ganz sichtbar, kein Querscrollen, Fokus zurück am Feld", async () => {
+  for (const [width, height] of [[360, 740], [1366, 768]]) {
+    const { ctx, page, p, fehler } = await seiteMitUhr("2026-12-29T09:00:00+01:00", { width, height });
+    await datum(page).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("#pc-shipping-date-panel");
+    const lage = await page.evaluate(() => {
+      const r = document.querySelector("#pc-shipping-date-panel").getBoundingClientRect();
+      const k = document.querySelector("#pc-calculator-card").getBoundingClientRect();
+      const tag = document.querySelector(".dc-day").getBoundingClientRect();
+      return { oben: r.top, unten: r.bottom, links: r.left - k.left, rechts: k.right - r.right, kartenrand: k.bottom - r.bottom, hoehe: innerHeight,
+        tag: Math.min(tag.width, tag.height), quer: document.documentElement.scrollWidth > innerWidth };
+    });
+    assert.ok(lage.oben >= 0 && lage.unten <= lage.hoehe, `${width}: Kalender nicht ganz im Bild ${JSON.stringify(lage)}`);
+    assert.ok(lage.links > 0 && lage.rechts > 0 && lage.kartenrand > 0, `${width}: Karte beschneidet den Kalender ${JSON.stringify(lage)}`);
+    assert.ok(lage.tag >= 24, `${width}: Tage zu klein ${lage.tag}`);
+    assert.equal(lage.quer, false);
+    // Escape schließt und gibt den Fokus zurück; Auswahl per Tastatur ebenso, ohne abzusenden.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#pc-shipping-date-panel").count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "pc-shipping-date");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    assert.equal(await datum(page).innerText(), "Morgen, 30.12.2026");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "pc-shipping-date");
+    assert.equal(p.quotes.length, 0);
+    assert.equal(await page.locator(".field-error").count(), 0, "die Datumswahl hat das Formular abgesendet");
+    assert.deepEqual(fehler, []);
+    await ctx.close();
+  }
 });
 
 // I — Betreiberentscheidung 2026-11-02: die Tarifkarten zeigen kein Carrier-Logo mehr (kein Bild, kein Rahmen, keine

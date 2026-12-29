@@ -247,11 +247,26 @@ test("7 — Formularskelett: dieselben Zeilen und Felder wie die Insel, nicht be
   assert.deepEqual(appZeilen, ["Absender", "Empfänger", "Paket"], "Anker in PublicCalculatorApp.jsx nicht gefunden");
   assert.deepEqual(ort, ["Land", "PLZ", "Stadt"], "Ortsfelder: nur Land, PLZ und Stadt");
   assert.deepEqual(paket, ["Anzahl", "Gewicht", "Länge", "Breite", "Höhe"], "Paket: Anzahl, Gewicht und Maße");
-  // Kein Versanddatum, keine Abholung/Abgabe, keine Versandart (Betreiberentscheidung 2026-10-16).
-  assert.doesNotMatch(app, /pc-shipping-date|pc-service-filter|pc-shipping-mode|type="date"/);
-  assert.doesNotMatch(skelettVorab(), /Versanddatum|Abholung \/ Abgabe|Versandart|type="date"/);
+  // Keine Abholung/Abgabe, keine Versandart (Betreiberentscheidung 2026-10-16). Das Versanddatum gibt es seit der
+  // Betreiberentscheidung 2026-12-29 wieder — mit dem Kalender des Kundenbereichs, nicht als natives Datumsfeld.
+  assert.doesNotMatch(app, /pc-service-filter|pc-shipping-mode|type="date"/);
+  assert.doesNotMatch(skelettVorab(), /Abholung \/ Abgabe|Versandart|type="date"/);
+  const datum = lies(path.join(HIER, "VersanddatumFeld.jsx"));
+  const datumFelder = zeilen(datum, /<label className="field-label"[^>]*>([^<]+)<\/label>/g);
+  assert.deepEqual(datumFelder, ["Versanddatum"]);
+  assert.match(app, /<div className="pc-submit-row">\s*\{!ausgeschaltet && \(\s*<VersanddatumFeld id=\{FELD_ID\.shippingDate\}/, "das Versanddatum steht vor dem Absenden");
+  assert.match(skelett, /<div class="pc-submit-row">\s*<div class="field pc-date"><label class="field-label">Versanddatum<\/label><span class="field-input pc-date-trigger">Heute<\/span><\/div>/);
+  assert.match(datum, /className="field pc-date"/);
+  assert.match(datum, /field-input pc-date-trigger/);
+  // Jeder Knopf im Formular, der nicht absendet, sagt das ausdrücklich — sonst löste die Datumswahl eine Preisabfrage aus.
+  for (const quelle of [datum, lies(path.join(SRC, "components", "common", "DateCalendar.jsx"))]) {
+    const knoepfe = quelle.match(/<button\b[\s\S]*?>/g) || [];
+    assert.ok(knoepfe.length >= 2);
+    for (const k of knoepfe) assert.match(k, /type="button"/, k);
+    assert.doesNotMatch(quelle, /^import .*ui\/Icon/m, "der Symbolsatz gehört nicht in das öffentliche Bündel");
+  }
   assert.deepEqual(zeilen(skelett, /<span class="pc-row-label">([^<]+)<\/span>/g), appZeilen);
-  assert.deepEqual(zeilen(skelett, /<label class="field-label">([^<]+?)(?:<span> \*<\/span>)?<\/label>/g), appFelder);
+  assert.deepEqual(zeilen(skelett, /<label class="field-label">([^<]+?)(?:<span> \*<\/span>)?<\/label>/g), [...appFelder, ...datumFelder]);
   assert.deepEqual(zeilen(skelett, /class="pc-row-fields (pc-row-fields--\w+)"/g),
     ["pc-row-fields--place", "pc-row-fields--place", "pc-row-fields--package"]);
   assert.deepEqual(zeilen(app, /className="pc-row-fields (pc-row-fields--\w+)"/g), ["pc-row-fields--place"]);

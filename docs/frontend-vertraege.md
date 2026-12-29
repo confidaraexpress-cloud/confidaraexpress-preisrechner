@@ -492,3 +492,40 @@ Gewissheit fertig. Die Oberfläche prüft die Form und wählt Wörter; sie addie
 - **Verwaltung:** `components/admin/OwnPickupSection.jsx` im Kundendetail: Selbstbedienung sperren oder freigeben, Abholung nach vorgelegtem Vertrag hinterlegen (sie geht der Erklärung vor), pausieren, beenden. Die Sperre betrifft nur die Erklärung des Kunden; ein aktiver Eintrag bleibt wählbar, das steht in Hinweis und Rückfrage. Die Klärungsseite nennt einen Befund zur Übergabe und sagt vor der Prüfung, dass sie Daily Pickup bei diesem Tarif wieder freigibt. Ihr Abschnitt `OwnPickupExposureSection.jsx` zeigt Stand je Tarif und gebuchte Aufträge, die eine späte Rechnung noch treffen kann; dort und im Sendungsdetail lässt sich ein Rechnungsbefund nachtragen (`OwnPickupFindingAction.jsx`). Ohne diese Schnittstelle am Server fehlt der Abschnitt ohne Fehlermeldung. Das Sendungsdetail nennt, ob der Kunde selbst erklärt hat oder ein Eintrag galt.
 - **Reihenfolge beim Ausliefern:** Backend zuerst. Mit einem Server vor dem 2026-12-29 zeigt die neue Oberfläche Daily Pickup wie bisher für heute, mit einem noch älteren keine Auswahl; gebucht wird normal.
 - **Tests:** `utils/ownPickupOffer.test.mjs`, `ownPickupView.test.mjs`; Browser `tests/e2e/ownPickupSelfService.test.mjs`, `ownPickupPublic.test.mjs`, `shipmentPlan.test.mjs`; mit echtem Server: Backend `tests/manual/browser-paketvergleich.js`, `browser-versionen.js`.
+
+### Versanddatum im öffentlichen Rechner (Betreiberentscheidung 2026-12-29, Canonical v2.163) — wirksam nach Merge
+
+- **Ein Feld neben „Versandpreise berechnen“** (`src/public-calculator/VersanddatumFeld.jsx`): Auslöser mit dem gewählten Tag, darunter Heute, Morgen,
+  Übermorgen und der Kalender des Kundenbereichs (`components/common/DateCalendar.jsx`, Stile `styles/date-calendar.css`). Der Kalender klappt im Fluss
+  auf und schließt mit der Wahl, mit Escape oder über den Auslöser, nicht durch einen Klick daneben.
+- **„Heute“ ist kein gespeicherter Tag:** Ohne Wahl gilt der Berliner Geschäftstag der Anfrage, auch über Mitternacht. Ein gewählter Tag bleibt stehen;
+  ist er vorbei, sagt das Feld es, auch beim Aktualisieren, statt still einen anderen zu nehmen.
+- **Kein Höchstdatum, keine Sperre für Wochenenden und Feiertage.** Der gewählte Tag ist der früheste Versandtag; den Abholtag bestimmt der Server je
+  Angebot, und die Karte nennt ihn. Hier entsteht keine eigene Datumsregel.
+- **Ein neuer Tag verwirft Angebote, Vergleich und eine laufende Berechnung.** Die Wahl selbst löst keine Abfrage aus. „Erneut versuchen“ und
+  „Aktualisieren“ fragen denselben Tag wieder an.
+- Die Zusammenfassung über den Angeboten nennt das Versanddatum. Das Übergabe-Token trägt es in den Kundenbereich; dort wird neu berechnet.
+- Ist der Rechner ausgeschaltet, steht statt Feld und Knopf nur der Hinweis. Das statische Skelett in `preisrechner/index.html` trägt das Feld mit
+  (gleiche Höhe, `publicCalculatorBuild` B5).
+
+### Anbieterrechnung abgleichen (Buchungsklärung, 2026-12-29, Canonical v2.163) — wirksam nach Merge
+
+- Abschnitt `components/admin/ProviderInvoiceSection.jsx` in der Buchungsklärung: Datei wählen (PDF, CSV, Text) oder Text einfügen → Zeilen je Auftrag →
+  Vorschau → Übernahme. Backendvertrag: `docs/BACKEND_ARCHITECTURE.md` §34 im Backend-Repository.
+- **Gelesen wird im Browser** (`utils/providerInvoiceText.mjs`, PDF über `pdfText` in `components/admin/pdfBlatt.js`). An den Server gehen nur
+  Rechnungsnummer, Auftragsnummern, Beträge, Währung und „Abholung berechnet“.
+- **Ein Betrag zählt nur, wenn die Zeile vollständig aufgeht:** Datum, Uhrzeit, Gewicht und Kennungen fallen heraus; bleibt danach eine unerklärte Zahl
+  oder ein zweiter Betrag, bleibt das Feld leer und wird benannt. Ebenso leer bleiben Gutschriften, fremde Währungen, Bruttobeträge, Summen und
+  Zahlungsangaben, derselbe Betrag zweimal und Zeilen mit mehreren Aufträgen. Ein geratener Betrag könnte einen Tarif grundlos anhalten.
+- Als Tabelle gilt nur, was in jeder Zeile dieselbe Spaltenzahl hat und die Auftragsnummer allein in immer derselben Spalte trägt.
+- **Die gelesene Zeile steht je Auftrag dabei** (`source`, „In der Rechnung: …“), damit der Administrator sie vergleichen kann. Sie geht nie an den Server.
+- **Kontrollsumme** (`controlSum`): Unter den Zeilen steht, ob die Beträge zusammen die Nettosumme der Rechnung ergeben; sie rechnet bei jeder Änderung neu.
+  Der Aufbau einer echten Sammelrechnung ist nicht belegt. Was der Leser falsch oder gar nicht gelesen hat, fällt hier auf. „Stimmt“ steht nur mit klarem Beleg da: Jede unklare Steuer- oder Bruttoangabe verhindert es. Sie sperrt nichts.
+- „Abholung berechnet“ setzt der Leser nur bei einem Gebührenwort mit Betrag oder einem Betrag in einer Abholspalte. Sonst steht ein Hinweis an der Zeile.
+- **Nichts wird still weggelassen:** Positionen ohne Auftragsnummer, ein Gutschriftbeleg, mehrere Währungen, mehr als 200 Aufträge und ein PDF mit mehr als
+  100 Seiten stehen als Hinweis da.
+- Bricht das Speichern ab, ist der Ausgang offen: Die Maske verlangt eine neue Vorschau und behauptet nie „nichts gespeichert“. Ob ein Fall offen ist und
+  Daily Pickup anhält, liest sie aus `opens` und `holds` der Serverantwort.
+- Jede Änderung verwirft die Vorschau; „übernehmen“ gibt es nur mit frischer Vorschau und mindestens einem eindeutigen Auftrag. Ob ein Betrag den ganzen
+  Auftrag oder eine Nachberechnung nennt, entscheidet der Administrator nur, wenn der Server danach fragt.
+- Das Sendungsdetail nennt am Buchungsversuch „Anbieterrechnung abgeglichen am …, ohne Abweichung“; mit Befund steht dort die Abweichung.

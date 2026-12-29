@@ -64,6 +64,10 @@ test("Versuche: Zahlen als Zahlen, übersetzte Anzeige, kennungslose Einträge f
   assert.equal(neu.invoiceDrift.kindText, "Anbieter berechnet mehr als erwartet");
   assert.deepEqual([neu.invoiceDrift.deltaNet, neu.invoiceDrift.reviewed], [2.52, false]);
   assert.deepEqual([alt.id, alt.isLatest, alt.invoiceDrift], [500, false, null]);
+  assert.deepEqual([neu.invoiceMatchedAt, alt.invoiceMatchedAt], [null, null]);
+  const abgeglichen = (extra) => selectOperations({ operations: { bookingAttempts: [{ id: 1, invoiceCheckedAt: "2026-12-29T10:00:00.000Z", ...extra }] } }).attempts[0].invoiceMatchedAt;
+  assert.equal(abgeglichen({}), "2026-12-29T10:00:00.000Z");
+  assert.equal(abgeglichen({ invoiceDrift: { kind: "unknown" } }), null, "mit Befund steht nie „ohne Abweichung“");
   assert.deepEqual(o.trackingReferences, ["1Z999", "1Z998"], "nur echte Referenzen");
   assert.deepEqual([o.attemptsTotal, o.attemptsLimited, o.latestAttemptId], [2, false, 501]);
   assert.equal(o.providerText, "JUMiNGO");

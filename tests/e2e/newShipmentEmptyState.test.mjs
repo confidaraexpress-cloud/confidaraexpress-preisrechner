@@ -581,7 +581,8 @@ test("S8 — die Buchungsübersicht zeigt Gewicht UND L × B × H", async () => 
     const wahl = page.locator(".offer-card button").filter({ hasText: /Auswählen|Weiter|Buchen|wählen/i }).first();
     await wahl.click();
     await page.waitForURL(/\/booking/, { timeout: 15000 });
-    await page.waitForTimeout(600);
+    // Die Buchungsseite wird nachgeladen: Die Adresse steht schon auf /booking, solange noch die alte Seite sichtbar ist.
+    await page.getByText(/30 × 20 × 15 cm/).first().waitFor({ timeout: 15000 });
 
     const text = await page.evaluate(() => document.body.innerText);
     assert.match(text, /5 kg/, "das Gewicht fehlt in der Übersicht");

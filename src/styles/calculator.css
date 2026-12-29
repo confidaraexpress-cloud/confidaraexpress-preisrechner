@@ -457,10 +457,7 @@
 }
 .booking-carrier-name { font-size: var(--ce-text-title-section-size); font-weight: 600; line-height: 1.3; color: var(--ce-color-text-primary); }
 .booking-carrier-wrap { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.booking-carrier-logo { height: 22px; width: auto; object-fit: contain; display: block; flex-shrink: 0; }
-/* Generischer Carrier (publicCarrierId "other"): neutrales Paket-Icon statt Logo —
-   nie ein leeres Element, nie Text an Logostelle. */
-.booking-carrier-logo--generic { display: flex; align-items: center; justify-content: center; width: 22px; color: var(--ce-color-text-muted); }
+.booking-carrier-logo { height: 30px; width: auto; object-fit: contain; display: block; flex-shrink: 0; }
 .booking-price-display { font-family: var(--ce-font-numeric); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; font-size: 28px; font-weight: 600; color: var(--navy); }
 .booking-no-tariff { display: flex; align-items: center; justify-content: center; }
 
@@ -777,9 +774,7 @@
 .blsum-zone { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding: 13px 18px; }
 .blsum-zone + .blsum-zone { border-left: 1px solid var(--border); }
 .blsum-product { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
-.blsum-logo { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
-/* Generischer Carrier (publicCarrierId "other"): neutrales Paket-Icon statt Logo. */
-.blsum-logo--generic { display: flex; align-items: center; justify-content: center; color: var(--ce-color-text-muted); }
+.blsum-logo { width: 51px; height: 32px; object-fit: contain; flex-shrink: 0; }
 .blsum-product-txt { display: flex; flex-direction: column; min-width: 0; }
 .blsum-carrier { font-size: 15px; font-weight: 600; color: var(--navy); overflow-wrap: break-word; hyphens: auto; letter-spacing: -0.01em; }
 .blsum-service { font-size: var(--ce-text-caption-size); color: var(--ce-color-text-secondary); overflow-wrap: break-word; }
@@ -902,8 +897,7 @@
 
 /* Links — Versandprodukt */
 .bsum-product { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.bsum-logo { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
-.bsum-logo--generic { display: flex; align-items: center; justify-content: center; color: var(--ce-color-text-muted); }
+.bsum-logo { width: 45px; height: 28px; object-fit: contain; flex-shrink: 0; }
 .bsum-product-txt { display: flex; flex-direction: column; min-width: 0; }
 .bsum-carrier {
   font-size: 14px; font-weight: 600; color: var(--ce-color-text-primary);

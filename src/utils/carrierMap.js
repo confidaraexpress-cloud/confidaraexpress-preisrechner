@@ -55,8 +55,7 @@ const PUBLIC_CARRIERS = Object.assign(Object.create(null), {
   "der-kurier":   { name: "DER KURIER",     logo: derKurierLogo  },
   "trans-o-flex": { name: "trans-o-flex",   logo: transOFlexLogo },
   // Generischer Eintrag für echte unbekannte Carrier: bewusst OHNE Logo. Die
-  // Darstellung dieses Falls übernimmt das neutrale Paket-Icon in der Logokachel
-  // (OfferCard/BookingLiveSummary/OfferSummaryModule) — nie Text in der Kachel.
+  // Ansichten zeigen dann allein den Namen — kein leerer Rahmen, kein Ersatzpaket.
   other:          { name: "Versandpartner", logo: null           },
 });
 

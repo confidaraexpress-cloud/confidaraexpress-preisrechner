@@ -10,15 +10,16 @@
 // das erste Bild einer Demo-Seite kommt deshalb ohne Logo aus, nichts blitzt kurz auf.
 import { istDemo } from "../demo/demoModus.mjs";
 
-const NUR_TEXT = Object.freeze({ logo: null, kachel: false });
+const NUR_TEXT = Object.freeze({ logo: null, kachel: false, farbig: true });
 
 /**
  * Was eine Fläche vom Carrier zeigt — aus dem Logo, das carrierMap.js aufgelöst hat (oder null):
- *   { logo, kachel: true }        echter Kundenbereich: das Logo bzw. ohne Logodatei das neutrale Paket-Zeichen in
- *                                 der Kachel (Flächen ohne Kachel lassen das Bild dann einfach weg)
- *   { logo: null, kachel: false } Demo: weder Logo noch Kachel, nur der Name als Text
+ *   { logo, kachel: true, farbig: false }        echter Kundenbereich mit Logodatei
+ *   { logo: null, kachel: false, farbig: false } echter Kundenbereich ohne Logodatei: nur der Name — kein leerer
+ *                                                Rahmen und kein Ersatzpaket (Betreiberentscheidung 2026-12-29)
+ *   { logo: null, kachel: false, farbig: true }  Demo: der Name in der Farbe des Anbieters (AnbieterName.jsx)
  */
 export function carrierLogoAnzeige(logo) {
   if (istDemo()) return NUR_TEXT;
-  return { logo: logo || null, kachel: true };
+  return { logo: logo || null, kachel: Boolean(logo), farbig: false };
 }

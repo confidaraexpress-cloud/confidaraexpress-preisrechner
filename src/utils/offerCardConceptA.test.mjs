@@ -81,7 +81,7 @@ test("(A1) Kennzeichen unter dem Titel: Text trägt die Bedeutung, das Symbol is
   assert.match(kopf, /<span className="offer-handover-icon" aria-hidden="true">/);
   assert.match(kopf, /<span className="offer-handover-text">\{handoverText\}<\/span>/);
   // Carrier und Produkt bilden den Titel; die Laufzeit ist eine Nebenzeile über der Zeitleiste (Zone 2).
-  assert.match(kopf, /<span className="offer-carrier-name">\{carrierName\}<\/span>/);
+  assert.match(kopf, /<span className="offer-carrier-name"><AnbieterName name=\{carrierName\} farbig=\{logoAnzeige\.farbig\} \/><\/span>/);
   assert.doesNotMatch(kopf, /offer-eta/, "die Laufzeit steht wieder im Kopf");
   const ablauf = zwischen(karte, 'className="offer-zone-2"', 'className="offer-zone-3"');
   assert.match(ablauf, /<p className="offer-transit">\s*<span className="offer-transit-label">Laufzeit<\/span>/);

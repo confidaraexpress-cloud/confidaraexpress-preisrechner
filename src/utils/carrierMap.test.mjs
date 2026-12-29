@@ -176,10 +176,10 @@ test("Carrierfilter-Chip: trans-o-flex wird unterstützt, other bleibt neutral",
   assert.equal(PUBLIC_CARRIERS["trans-o-flex"].name, "trans-o-flex");
 });
 
-test("Angebotskarte: Paket-Icon statt Text in der Logokachel", () => {
+test("Angebotskarte: Logokachel nur mit Originallogo — kein Text, kein Ersatzpaket, kein leerer Rahmen", () => {
   assert.ok(!OFFER_CARD.includes("offer-logo-tile-text"), "Textkachel muss entfernt sein");
-  assert.ok(OFFER_CARD.includes('<Icon n="package"'), "neutrales Paket-Icon fehlt");
-  assert.ok(OFFER_CARD.includes("offer-logo-tile--generic"), "Generic-Modifier fehlt");
+  assert.ok(!OFFER_CARD.includes('<Icon n="package"'), "Ersatzpaket an der Stelle des Logos");
+  assert.ok(!OFFER_CARD.includes("offer-logo-tile--generic") && !OFFERS_CSS.includes("offer-logo-tile--generic"), "leerer Rahmen für Anbieter ohne Logo");
   assert.ok(!OFFERS_CSS.includes(".offer-logo-tile-text"), "verwaiste CSS-Regel für die Textkachel");
   assert.ok(OFFERS_CSS.includes("object-fit: contain"), "Logo muss unverzerrt skaliert werden");
 });
@@ -193,11 +193,11 @@ test("Angebotskarte: Name kommt aus publicCarrierDisplay, nicht aus Rohfeldern",
   assert.ok(!/3307|3287|3290/.test(SRC), "keine Tarif-ID-Sonderlogik in carrierMap.js");
 });
 
-test("Buchungsansichten nutzen denselben Fallback (kein leeres Logoelement)", () => {
+test("Buchungsansichten zeigen dasselbe: Logo mit Datei, sonst allein der Name", () => {
   for (const [datei, src] of [["BookingLiveSummary", LIVE_SUM], ["OfferSummaryModule", OFFER_SUM]]) {
     assert.ok(src.includes("publicCarrierDisplay"), `${datei}: muss den zentralen Helfer nutzen`);
-    assert.ok(src.includes('<Icon n="package"'), `${datei}: Paket-Fallback fehlt`);
-    assert.ok(!src.includes("{carrierLogo && <img"), `${datei}: stilles Weglassen des Logos noch vorhanden`);
+    assert.ok(!src.includes('<Icon n="package"'), `${datei}: Ersatzpaket an der Stelle des Logos`);
+    assert.ok(src.includes("logoAnzeige.kachel && ("), `${datei}: Logo ohne Bedingung`);
   }
 });
 
@@ -209,7 +209,6 @@ test("kein Emoji und keine neue Abhängigkeit im Fallback", () => {
     assert.ok(!emoji.test(src), "Emoji im Carrier-/Fallback-Pfad gefunden");
   }
   assert.ok(OFFER_CARD.includes('import { Icon } from "../ui/Icon";'), "Icon muss aus der vorhandenen UI-Komponente kommen");
-  assert.ok(LIVE_SUM.includes('import { Icon } from "../ui/Icon";'), "BookingLiveSummary muss Icon importieren");
 });
 
 test("Preis- und Auswahlpfad der Angebotskarte unverändert", () => {

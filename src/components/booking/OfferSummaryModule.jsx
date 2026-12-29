@@ -1,7 +1,7 @@
 import React from "react";
-import { Icon } from "../ui/Icon";
 import { publicCarrierDisplay, publicServiceName } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
+import { AnbieterName } from "../ui/AnbieterName";
 import { handoverInfo, priceInfo } from "../../utils/bookingSummaryView.mjs";
 import { sameDayUntilText } from "../../utils/sameDayCollectionView.mjs";
 
@@ -34,15 +34,10 @@ export function OfferSummaryModule({ tariff, priceView }) {
         <div className="offsum-top">
           <div className="offsum-identity">
             <div className="booking-carrier-wrap">
-              {/* Wie in der Angebotskarte: Logo oder neutrales Paket-Icon; in der Demo nur der Name. */}
-              {logoAnzeige.kachel && (logoAnzeige.logo ? (
+              {logoAnzeige.kachel && (
                 <img src={logoAnzeige.logo} alt="" aria-hidden="true" className="booking-carrier-logo" />
-              ) : (
-                <span className="booking-carrier-logo booking-carrier-logo--generic" aria-hidden="true">
-                  <Icon n="package" s={20} c="currentColor" />
-                </span>
-              ))}
-              <span className="booking-carrier-name">{carrierName}</span>
+              )}
+              <span className="booking-carrier-name"><AnbieterName name={carrierName} farbig={logoAnzeige.farbig} /></span>
             </div>
             <div className="offsum-service">
               <span className="offsum-service-name">{publicServiceName(tariff)}</span>

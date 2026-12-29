@@ -1,0 +1,34 @@
+/* Farbige Namen der Versanddienstleister — öffentlicher Rechner und Demo (AnbieterName.jsx, carrierTon.mjs).
+   Markennahe Schriftfarben mit Akzentstrich in der eigenen Schrift. Farbe ist nie die einzige Aussage: der Name steht
+   immer als Text. Helle Flächen ≥ 4,5:1 auf Weiß und auf den hellblauen Kartenflächen, dunkle auf der Navy-Bühne. */
+.ce-anbieter {
+  --an-tinte: inherit;
+  --an-akzent: transparent;
+  color: var(--an-tinte);
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  padding-bottom: 0.1em;
+  background: linear-gradient(var(--an-akzent), var(--an-akzent)) 0 100% / 100% 0.14em no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.ce-anbieter[data-anbieter="ups"] { --an-tinte: #6b3a12; --an-akzent: #f2a900; }
+.ce-anbieter[data-anbieter="dhl"] { --an-tinte: #c8000f; --an-akzent: #ffc400; }
+.ce-anbieter[data-anbieter="dpd"] { --an-tinte: #cf0032; --an-akzent: #cf0032; }
+.ce-anbieter[data-anbieter="gls"] { --an-tinte: #10218b; --an-akzent: #ffc400; }
+.ce-anbieter[data-anbieter="tnt"] { --an-tinte: #b84600; --an-akzent: #ff7a00; }
+.ce-anbieter[data-anbieter="fedex"] { --an-tinte: #4d148c; --an-akzent: #ff7a00; }
+.ce-anbieter[data-anbieter="der-kurier"] { --an-tinte: #a80f3c; --an-akzent: #a80f3c; }
+.ce-anbieter[data-anbieter="trans-o-flex"] { --an-tinte: #00608f; --an-akzent: #35a7d8; }
+
+/* Dunkler Untergrund: Kennzeichen .ce-anbieter-dunkel an der Fläche */
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="ups"] { --an-tinte: #ffc65c; --an-akzent: #a5652a; }
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="dhl"] { --an-tinte: #ffd021; --an-akzent: #ff3b3b; }
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="dpd"] { --an-tinte: #ff7d92; --an-akzent: #ff2f56; }
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="gls"] { --an-tinte: #a9b8ff; --an-akzent: #ffd021; }
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="tnt"] { --an-tinte: #ff9a45; --an-akzent: #ff7a00; }
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="fedex"] { --an-tinte: #cda8ff; --an-akzent: #ff7a00; }
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="der-kurier"] { --an-tinte: #ff8fb0; --an-akzent: #ff4d7f; }
+.ce-anbieter-dunkel .ce-anbieter[data-anbieter="trans-o-flex"] { --an-tinte: #7fd0f5; --an-akzent: #35a7d8; }
+
+@media (forced-colors: active) { .ce-anbieter { background: none; } }

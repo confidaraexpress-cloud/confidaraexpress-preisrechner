@@ -490,22 +490,20 @@
 .offer-zone-1 { grid-area: zone-1; display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .offer-zone-1-main { flex: 1 1 auto; min-width: 0; }
 .offer-logo-tile {
-  width: 40px; height: 40px;
+  width: 64px; height: 44px;
   border-radius: var(--ce-radius-md); background: var(--ce-color-surface);
   border: 1px solid var(--ce-color-border-subtle);
   display: flex; align-items: center; justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
 }
-/* object-fit: contain + feste Box → jedes Logo bleibt unverzerrt und zentriert,
-   unabhängig vom Seitenverhältnis der SVG-Datei. Der Innenabstand entsteht aus der
-   Differenz zur 40-px-Kachel (5 px ringsum). */
-.offer-logo-tile img { width: 30px; height: 30px; object-fit: contain; display: block; }
-/* Generischer Carrier (publicCarrierId "other"): neutrales Paket-Zeichen statt
-   Text — funktionale Ausnahme (es besetzt die Carrier-Identität), kein Dekor.
-   Bewusst KEIN Text in der Kachel: er würde mehrzeilig umbrechen. */
-.offer-logo-tile--generic { color: var(--ce-color-text-muted); background: var(--ce-color-surface-subtle); }
-.offer-logo-tile--generic svg { display: block; }
+/* Das Seitenverhältnis der Kachel folgt den Logodateien (48 × 30): object-fit hält jedes Logo unverzerrt. Dateien mit
+   viel Leerraum gleicht --logo-optik aus, damit alle Anbieter gleich gewichtig wirken (wie auf der Übersicht). */
+.offer-logo-tile img { width: 56px; height: 35px; object-fit: contain; display: block; transform: scale(var(--logo-optik, 1)); }
+.offer-logo-tile[data-logo="ups"] { --logo-optik: 1.18; }
+.offer-logo-tile[data-logo="tnt"] { --logo-optik: 1.16; }
+.offer-logo-tile[data-logo="dpd"] { --logo-optik: 1.1; }
+.offer-logo-tile[data-logo="trans-o-flex"] { --logo-optik: 1.16; }
 /* Carrier und Marke (Auszeichnung oder „Vorläufiger Preis") in einer Zeile; ist
    sie zu schmal, rückt die Marke darunter. Die Zeile ist immer mindestens so
    hoch wie eine Marke (18 px Text + 4 px Innenabstand + 2 px Kante) — eine
@@ -550,14 +548,14 @@
 }
 .offer-eta { font-weight: 600; color: var(--ce-color-text-primary); white-space: nowrap; }
 
-/* Übergabeart als Kennzeichen unter dem Titel (Konzept A): Pille mit Symbolscheibe (22 px), 13/600 in normaler
-   Schreibweise. Abholung in der Markenfamilie (Fläche brand-soft, Text brand-ink, Kante brand-border, Scheibe brand),
-   Shopabgabe neutral (Fläche surface, Text und Scheibe text-primary). Beide tragen Text — die Bedeutung hängt nie an
+/* Übergabeart als Kennzeichen unter dem Titel (Konzept A): Pille mit 3D-Zeichen, 13/600 in normaler
+   Schreibweise. Abholung in der Markenfamilie (Fläche brand-soft, Text brand-ink, Kante brand-border),
+   Shopabgabe neutral (Fläche surface, Text text-primary). Beide tragen Text — die Bedeutung hängt nie an
    der Farbe; das Symbol ist aria-hidden. Nur vorhandene Tokens, keine neue Bewegung. */
 .offer-handover {
   display: inline-flex; align-items: center; gap: 6px;
   max-width: 100%;
-  margin: 6px 0 0; padding: 2px 10px 2px 2px;
+  margin: 6px 0 0; padding: 2px 10px 2px 6px;
   border: 1px solid var(--ce-color-border-default); border-radius: var(--ce-radius-full);
   background: var(--ce-color-surface); box-shadow: var(--ce-elevation-1);
   font-family: var(--ce-font-sans); font-size: var(--ce-text-badge-size); font-weight: 600; line-height: 18px; letter-spacing: normal;
@@ -566,12 +564,11 @@
 .offer-handover--pickup {
   background: var(--ce-color-brand-soft); border-color: var(--ce-color-brand-border); color: var(--ce-color-brand-ink);
 }
+/* 3D-Zeichen der Übergabeart (24 px) in der bisherigen Zeilenhöhe: Abholung, eigene Tagesabholung oder Paketshop. */
 .offer-handover-icon {
-  flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%;
+  flex: 0 0 auto; width: 24px; height: 22px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--ce-color-text-primary); color: var(--ce-color-text-inverse);
 }
-.offer-handover--pickup .offer-handover-icon { background: var(--ce-color-brand); }
 .offer-handover-icon svg { display: block; }
 .offer-handover-text { min-width: 0; overflow-wrap: break-word; }
 .offer-tl-rail { display: flex; align-items: center; padding: 0 3px; }
@@ -1293,14 +1290,14 @@
    – der Knopf rückt näher an den Rand, ein Sperrgrund bleibt zweizeilig;
    – die Aktionszeile hält zwei Reihen frei („Paketshops suchen" und
      „Details anzeigen" passen nicht nebeneinander).
-   Die Logokachel wird 36 px groß, damit der längste Servicename einzeilig
+   Die Logokachel wird schmaler, damit der längste Servicename einzeilig
    bleibt. */
 @container offers (max-width: 320px) {
   /* Platzhalter: gemessen 468 px (eingeklappt, 309 px Kartenbreite, häufigste Höhe; Konzept A 2026-11-20). */
   .offer-card { contain-intrinsic-size: auto 468px; }
   .offer-zone-1 { gap: 8px; }
-  .offer-logo-tile { width: 36px; height: 36px; }
-  .offer-logo-tile img { width: 26px; height: 26px; }
+  .offer-logo-tile { width: 48px; height: 36px; }
+  .offer-logo-tile img { width: 42px; height: 26px; }
   .offer-carrier-row { flex-direction: column; align-items: flex-start; }
   .offer-tl-labels { min-height: calc(3.9 * var(--ce-text-body-s-size) + 40px); }
   .offer-cta-btn { padding-left: 8px; padding-right: 8px; }

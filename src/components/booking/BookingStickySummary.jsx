@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Icon } from "../ui/Icon";
 import { money } from "../../utils/formatters";
 import { publicCarrierDisplay, publicServiceName } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
+import { AnbieterName } from "../ui/AnbieterName";
 import { handoverInfo, deliveryInfo, priceInfo } from "../../utils/bookingSummaryView.mjs";
 import { isGrossVatMode } from "../../utils/vatDisplayView.mjs";
 
@@ -110,13 +110,13 @@ export function BookingStickySummary({ tariff, priceView, observeRef, vatMode })
       <div className="booking-sticky-fill">
         <div className="booking-sticky-summary">
 
-          {/* Links — Versandprodukt (in der Demo ohne Logo und ohne Icon, nur Text) */}
+          {/* Links — Versandprodukt: Originallogo, sonst allein der Name (utils/carrierLogoView.mjs) */}
           <div className="bsum-product">
-            {logoAnzeige.kachel && (logoAnzeige.logo
-              ? <img src={logoAnzeige.logo} alt="" className="bsum-logo" />
-              : <span className="bsum-logo bsum-logo--generic"><Icon n="package" s={16} c="currentColor" /></span>)}
+            {logoAnzeige.kachel && (
+              <img src={logoAnzeige.logo} alt="" className="bsum-logo" />
+            )}
             <span className="bsum-product-txt">
-              <span className="bsum-carrier">{carrierName}</span>
+              <span className="bsum-carrier"><AnbieterName name={carrierName} farbig={logoAnzeige.farbig} /></span>
               <span className="bsum-service">{publicServiceName(tariff)}</span>
             </span>
           </div>

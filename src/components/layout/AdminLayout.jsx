@@ -79,7 +79,7 @@ export function AdminLayout() {
         {ADMIN_TABS.map((t) => (
           <Link key={t.id} to={t.to} className={`adm-tab${aktiv === t.id ? " adm-tab-on" : ""}`}
             aria-current={aktiv === t.id ? "page" : undefined} onClick={close}>
-            <span className="adm-tab-icon" aria-hidden="true"><NavSymbol n={t.icon} s={ICON_SIZE.md} /></span>
+            <span className="adm-tab-icon" aria-hidden="true"><NavSymbol n={t.icon} s={ICON_SIZE.lg} /></span>
             <span className="adm-tab-text">{t.label}</span>
           </Link>
         ))}
@@ -90,7 +90,7 @@ export function AdminLayout() {
           aria-expanded={sidebarOpen}
           aria-controls={ADMIN_NAV_ID}
         >
-          <span className="adm-tab-icon" aria-hidden="true"><Icon n="dots" s={ICON_SIZE.md} /></span>
+          <span className="adm-tab-icon" aria-hidden="true"><Icon n="dots" s={ICON_SIZE.lg} /></span>
           <span className="adm-tab-text">Mehr</span>
           {aktiv === "mehr" && <span className="sr-only"> (aktueller Bereich)</span>}
         </button>

@@ -2723,7 +2723,7 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 /* Symbol je Navigationseintrag (Admin-Vereinfachung 2026-11-10, wie E7 im
    Kundenbereich): fester 18-px-Platz vor dem Text, leise in Ruhe, im aktiven
    und überfahrenen Eintrag in dessen Textfarbe. Rein dekorativ (aria-hidden). */
-.adm-nitem-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 18px; width: 18px; height: 18px; color: var(--ce-color-text-muted); }
+.adm-nitem-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 18px; color: var(--ce-color-text-muted); }
 .adm-nitem:hover .adm-nitem-icon, .adm-nitem-on .adm-nitem-icon { color: inherit; }
 /* Gruppentitel innerhalb einer Kartenspalte (Kundendetail): mehr Luft davor als zwischen den Karten. */
 .adm-cards > .adm-group-title { margin-top: var(--ce-space-4); }
@@ -2816,10 +2816,6 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 }
 .adm-tab-text { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .adm-tab-icon { display: inline-flex; }
-/* Lieferwagen (NavSymbol als <span> um das SVG) ohne Grundlinienlücke — wie in der Seitenleiste; sonst stand
-   „Sendungen“ 3 px tiefer als die übrigen Beschriftungen. */
-.adm-tab-icon .nav-sym,
-.adm-tab-icon .nav-sym > svg { display: block; }
 .adm-tab:hover { color: var(--ce-color-text-primary); }
 .adm-tab:focus-visible { outline: var(--ce-focus-ring); outline-offset: -4px; border-radius: var(--ce-radius-sm); }
 /* Aktiv mehrfach codiert: Farbe, Schnitt, Kante oben und aria-current — nie allein über Farbe. */

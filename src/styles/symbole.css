@@ -1,0 +1,189 @@
+/* 3D-Symbolfamilie und wiederkehrende Bewegung — für alle vier Bereiche.
+   Geometrie: components/ui/raumsymbole.mjs, Ausgabe: RaumSymbol.jsx bzw. symbolMarkup() im statischen Rechner-HTML.
+   Licht von oben links: „o“ Oberseite, „l“ beleuchtete Vorderseite, „r“ Schattenseite; „p…“ Karton, „w…“ Papier,
+   „h…“ helle Figuren, „a“ Akzent, „z…“ Zeichnung auf einer Fläche, „k“ Freistellung zum Untergrund. */
+
+/* ── 1 · Farben: hell (Kundenbereich, Preisrechner) ─────────────────────────────────────────────────────────────── */
+:root {
+  --rs-o: #a9cbff; --rs-l: #4b86f2; --rs-r: #1f51bd;
+  --rs-po: #f4cf98; --rs-pl: #dea560; --rs-pr: #b57b38; --rs-pb: #fbe7c6;
+  --rs-wo: #ffffff; --rs-wl: #e3edfd; --rs-wr: #a9c2ec; --rs-wk: #8eaee2;
+  --rs-ho: #dbe8ff; --rs-hl: #a6c6ff; --rs-hr: #6d9bf0;
+  --rs-a: #1a63f0; --rs-ar: #0f3f9f;
+  --rs-gl: #0f2d66; --rs-rd: #15264a; --rs-tinte: #15264a;
+  --rs-zeile: #7f97bd; --rs-zeile-hell: #cfe0ff;
+  --rs-glanz: rgba(255, 255, 255, 0.5); --rs-boden: rgba(22, 50, 102, 0.14); --rs-grund: #ffffff;
+}
+/* Dunkler Untergrund: Admin, Partner und dunkle Flächen heller Bereiche (.rs-nacht) */
+:root[data-ce-bereich="admin"],
+:root[data-ce-bereich="partner"],
+.rs-nacht {
+  --rs-o: #dbe9ff; --rs-l: #86b1ff; --rs-r: #4a78dc;
+  --rs-wl: #eef4ff; --rs-wr: #bccfee; --rs-wk: #eef4ff;
+  --rs-ho: #ffffff; --rs-hl: #e8f0ff; --rs-hr: #b4caf0;
+  --rs-a: #3d82ff; --rs-ar: #235bd0;
+  --rs-gl: #0d2352; --rs-rd: #3a5694;
+  --rs-boden: rgba(0, 0, 0, 0.34); --rs-grund: #0c1a38;
+}
+/* Partner: dieselbe Zeichnung im Violett der Rolle */
+:root[data-ce-bereich="partner"] {
+  --rs-o: #eadfff; --rs-l: #ad8dff; --rs-r: #7352dc;
+  --rs-a: #8a63ff; --rs-ar: #5b38c9;
+  --rs-gl: #22134f; --rs-rd: #574390;
+  --rs-zeile: #9384bd; --rs-zeile-hell: #eadfff;
+  --rs-grund: #15102e;
+}
+
+/* ── 2 · Flächen ────────────────────────────────────────────────────────────────────────────────────────────────── */
+.rs { display: block; flex-shrink: 0; overflow: visible; }
+.rs path { stroke-width: 0.7; stroke-linejoin: round; stroke-linecap: round; }
+.rs-o { fill: var(--rs-o); stroke: var(--rs-o); }
+.rs-l { fill: var(--rs-l); stroke: var(--rs-l); }
+.rs-r { fill: var(--rs-r); stroke: var(--rs-r); }
+.rs-po { fill: var(--rs-po); stroke: var(--rs-po); }
+.rs-pl { fill: var(--rs-pl); stroke: var(--rs-pl); }
+.rs-pr { fill: var(--rs-pr); stroke: var(--rs-pr); }
+.rs-pb { fill: var(--rs-pb); stroke: var(--rs-pb); }
+.rs-wo { fill: var(--rs-wo); stroke: var(--rs-wo); }
+.rs-wl { fill: var(--rs-wl); stroke: var(--rs-wk); }
+.rs-wr { fill: var(--rs-wr); stroke: var(--rs-wk); }
+.rs-ho { fill: var(--rs-ho); stroke: var(--rs-ho); }
+.rs-hl { fill: var(--rs-hl); stroke: var(--rs-hl); }
+.rs-hr { fill: var(--rs-hr); stroke: var(--rs-hr); }
+.rs-a { fill: var(--rs-a); stroke: var(--rs-a); }
+.rs-ar { fill: var(--rs-ar); stroke: var(--rs-ar); }
+.rs-gl { fill: var(--rs-gl); stroke: var(--rs-gl); }
+.rs-rd { fill: var(--rs-rd); stroke: var(--rs-rd); }
+.rs-d1 { fill: var(--rs-tinte); stroke: var(--rs-tinte); }
+.rs-g { fill: var(--rs-glanz); }
+.rs-s { fill: var(--rs-boden); }
+.rs-k { fill: var(--rs-grund); }
+.rs :is(.rs-d, .rs-dh, .rs-zw, .rs-zb, .rs-zd, .rs-zdf, .rs-zg) { fill: none; }
+.rs .rs-d { stroke: var(--rs-zeile); stroke-width: 1.7; }
+.rs .rs-dh { stroke: var(--rs-zeile-hell); stroke-width: 1.7; }
+.rs .rs-zw { stroke: #ffffff; stroke-width: 2.6; }
+.rs .rs-zb { stroke: var(--rs-a); stroke-width: 3.2; }
+.rs .rs-zd { stroke: var(--rs-tinte); stroke-width: 2.6; }
+.rs .rs-zdf { stroke: var(--rs-tinte); stroke-width: 1.5; }
+.rs .rs-zg { stroke: var(--rs-r); stroke-width: 3.4; }
+
+/* ── 3 · Bewegung je Motiv ──────────────────────────────────────────────────────────────────────────────────────────
+   --rs-b nennt die einmalige Antwort auf Zeigen, Fokus und Auswahl, --rs-s die Schleife mit Ruhephase; --rs-x/--rs-y
+   sind Einheiten der Zeichnung und wachsen mit der Größe. Nur transform und opacity. */
+.rs-t { transform-box: fill-box; transform-origin: center; --rs-b: none; --rs-s: none; }
+.rs-t2 { --rs-b: rs-huepfen; --rs-s: rs-huepfen-schleife; }
+.rs-t3 { --rs-b: rs-huepfen; --rs-s: rs-huepfen-schleife; --rs-v: 80ms; }
+.rs-t4 { --rs-b: rs-huepfen; --rs-s: rs-huepfen-schleife; --rs-v: 160ms; }
+/* Fahrzeuge fahren entlang ihrer eigenen Achse an, die Ladung bleibt auf der Pritsche */
+:is(.rs--abholung, .rs--tagesabholung) .rs-t { --rs-b: rs-fahren; --rs-s: rs-fahren-schleife; }
+/* Das Paket wandert den Weg entlang */
+.rs--versandweg .rs-t2 { --rs-b: rs-wandern; --rs-s: rs-wandern-schleife; }
+/* Abzeichen antworten räumlich mit Größe */
+:is(.rs--neueSendung, .rs--buchung, .rs--storno, .rs--protokoll, .rs--rueckruf, .rs--klaerung, .rs--support, .rs--aufgaben, .rs--preisrechner, .rs--adressbuch) .rs-t2 { --rs-b: rs-wachsen; --rs-s: rs-wachsen-schleife; }
+/* Einzelne Körper heben sich als Ganzes */
+:is(.rs--paket, .rs--express) .rs-t1 { --rs-b: rs-huepfen; --rs-s: rs-huepfen-schleife; }
+.rs--drucken .rs-t2 { --rs-y: 3px; }
+.rs--sammelrechnung .rs-t1 { --rs-b: rs-huepfen; --rs-s: rs-huepfen-schleife; --rs-y: 1.5px; }
+.rs--uebersicht .rs-t1 { --rs-b: rs-huepfen; --rs-s: rs-huepfen-schleife; }
+
+@keyframes rs-huepfen {
+  0%, 100% { transform: none; }
+  38% { transform: translate(var(--rs-x, 0px), var(--rs-y, -5px)); }
+  72% { transform: translate(0, 0.8px); }
+}
+@keyframes rs-wachsen {
+  0%, 100% { transform: none; }
+  40% { transform: scale(1.2); }
+  74% { transform: scale(0.96); }
+}
+@keyframes rs-fahren {
+  0%, 100% { transform: none; }
+  18% { transform: translate(-1.6px, -0.9px); }
+  52% { transform: translate(6px, 3.4px); }
+  80% { transform: translate(-0.8px, -0.5px); }
+}
+@keyframes rs-wandern {
+  0%, 100% { transform: none; }
+  45% { transform: translate(-13px, 4px); }
+}
+/* Schleifen: rund ein Fünftel Bewegung, der Rest Ruhe */
+@keyframes rs-huepfen-schleife {
+  0%, 20%, 100% { transform: none; }
+  7% { transform: translate(var(--rs-x, 0px), var(--rs-y, -5px)); }
+  13% { transform: translate(0, 0.8px); }
+}
+@keyframes rs-wachsen-schleife {
+  0%, 20%, 100% { transform: none; }
+  7% { transform: scale(1.22); }
+  14% { transform: scale(0.96); }
+}
+@keyframes rs-fahren-schleife {
+  0%, 24%, 100% { transform: none; }
+  4% { transform: translate(-1.6px, -0.9px); }
+  12% { transform: translate(6px, 3.4px); }
+  19% { transform: translate(-0.8px, -0.5px); }
+}
+@keyframes rs-wandern-schleife {
+  0%, 30%, 100% { transform: none; }
+  12%, 16% { transform: translate(-13px, 4px); }
+}
+/* Lichtlauf: helle Abzüge der Teile leuchten nacheinander auf */
+.rs-lauf { opacity: 0; fill: #ffffff; stroke: #ffffff; pointer-events: none; }
+.rs-lauf1 { --rs-v: 0ms; }
+.rs-lauf2 { --rs-v: 180ms; }
+.rs-lauf3 { --rs-v: 540ms; }
+.rs-lauf4 { --rs-v: 360ms; }
+@keyframes rs-lichtlauf {
+  0%, 22%, 100% { opacity: 0; }
+  8% { opacity: 0.72; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(a, button, summary, [data-rs-wirt]):focus-visible .rs-t { animation: var(--rs-b) 520ms cubic-bezier(0.3, 1.2, 0.4, 1) var(--rs-v, 0ms); }
+  [data-rs-antwort] .rs-t { animation: var(--rs-b) 620ms cubic-bezier(0.3, 1.2, 0.4, 1) var(--rs-v, 0ms); }
+  .rs[data-lebt] .rs-t { animation: var(--rs-s) var(--rs-takt, 6.5s) ease-in-out calc(var(--rs-v, 0ms) + var(--rs-start, 900ms)) infinite; }
+  .rs[data-lebt] .rs-lauf { animation: rs-lichtlauf var(--rs-takt, 6.5s) ease-in-out calc(var(--rs-v, 0ms) + var(--rs-start, 900ms)) infinite; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(a, button, summary, [data-rs-wirt]):hover .rs-t { animation: var(--rs-b) 520ms cubic-bezier(0.3, 1.2, 0.4, 1) var(--rs-v, 0ms); }
+}
+
+/* ── 4 · Ruheregeln für alles, was von selbst läuft (data-lebt) ─────────────────────────────────────────────────────
+   Gilt für jede wiederkehrende Bewegung aller Bereiche, nicht nur für Symbole. !important, weil die Bewegungen in den
+   Bereichsdateien mit höherer Spezifität stehen und der Wunsch nach Ruhe immer gewinnen muss. */
+:root[data-ruht] [data-lebt],
+:root[data-ruht] [data-lebt] *,
+[data-lebt][data-ruht],
+[data-lebt][data-ruht] * { animation-play-state: paused !important; }
+:root[data-bewegung="aus"] [data-lebt],
+:root[data-bewegung="aus"] [data-lebt] * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  [data-lebt],
+  [data-lebt] * { animation: none !important; }
+}
+
+.ce-bewegung-schalter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ce-space-2);
+  min-height: var(--ce-size-control-sm);
+  padding: 0 var(--ce-space-2);
+  border: 0;
+  border-radius: var(--ce-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ce-bewegung-schalter:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ce-bewegung-schalter:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
+.ce-bewegung-zeichen {
+  width: 10px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%, 0 0, 64% 0, 100% 0, 100% 100%, 64% 100%, 64% 0);
+}
+.ce-bewegung-zeichen[data-angehalten] { clip-path: polygon(8% 0, 100% 50%, 8% 100%); }
+@media (pointer: coarse) { .ce-bewegung-schalter { min-height: var(--ce-size-touch-target); } }
+@media print { .ce-bewegung-schalter { display: none; } }
+@media (forced-colors: active) { .ce-bewegung-zeichen { background: ButtonText; } }

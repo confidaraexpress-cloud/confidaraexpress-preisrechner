@@ -27,17 +27,16 @@ test("1 — Sidebar: Hauptbereiche oben, zwei benannte Gruppen, jedes Ziel genau
   assert.deepEqual([...ziele].sort(), [...ZIELE].sort(), "ein Ziel fehlt oder ist doppelt");
   // Kunden, Sendungen und Rechnungen (Priorität des Betreibers) direkt unter der Übersicht.
   assert.deepEqual(ziele.slice(0, 4), ["/admin", "/admin/users", "/admin/shipments", "/admin/invoices"]);
-  assert.match(src, /\{ to: "\/admin", label: "Übersicht", icon: "dashboard", end: true \}/);
-  assert.match(src, /\{ to: "\/admin\/invoices", label: "Rechnungen", icon: "invoice", end: true \}/);
+  assert.match(src, /\{ to: "\/admin", label: "Übersicht", icon: "uebersicht", end: true \}/);
+  assert.match(src, /\{ to: "\/admin\/invoices", label: "Rechnungen", icon: "rechnung", end: true \}/);
   // Klare Namen statt Technik; derselbe Eintrag wie im Supporttest.
-  assert.match(src, /\{ to: "\/admin\/invoices\/backfill", label: "Vorschau-PDFs", icon: "printer" \}/);
-  assert.match(src, /\{ to: "\/admin\/audit-logs", label: "Protokoll", icon: "clock" \}/);
-  assert.match(src, /\{ to: "\/admin\/support-requests", label: "Supportanfragen", icon: "headset" \}/);
+  assert.match(src, /\{ to: "\/admin\/invoices\/backfill", label: "Vorschau-PDFs", icon: "drucken" \}/);
+  assert.match(src, /\{ to: "\/admin\/audit-logs", label: "Protokoll", icon: "protokoll" \}/);
+  assert.match(src, /\{ to: "\/admin\/support-requests", label: "Supportanfragen", icon: "support" \}/);
   assert.doesNotMatch(src, /Backfill"|Audit-Logs"/);
-  // Jeder Eintrag trägt ein Symbol aus NavSymbol (Geometrie der eigenen Icon-Komponente), dekorativ vor dem Text; die
-  // Klasse adm-nitem-icon--<symbol> trägt seine Bewegung (Admin Premium Finish 3.0, adminNacht.test.mjs N8).
+  // Jeder Eintrag trägt ein Motiv der 3D-Familie, dekorativ vor dem Text (navSymbol.test.mjs).
   assert.equal([...src.matchAll(/\{ to: "\/admin[^}]*icon: "[a-zA-Z]+"/g)].length, ZIELE.length, "Eintrag ohne Symbol");
-  assert.match(src, /<span className=\{`adm-nitem-icon adm-nitem-icon--\$\{item\.icon\}`\} aria-hidden="true"><NavSymbol n=\{item\.icon\} s=\{ICON_SIZE\.md\} \/><\/span>\s*<span>\{item\.label\}<\/span>/);
+  assert.match(src, /<span className=\{`adm-nitem-icon adm-nitem-icon--\$\{item\.icon\}`\} aria-hidden="true"><NavSymbol n=\{item\.icon\} s=\{ICON_SIZE\.lg\} \/><\/span>\s*<span>\{item\.label\}<\/span>/);
   // Gruppen sind für Screenreader benannt; kein Zähler, keine Glocke, keine neue Abfrage.
   assert.match(src, /role="group" aria-labelledby=\{id\}/);
   assert.doesNotMatch(src, /apiFetch|api\/adminApi|useEffect/);

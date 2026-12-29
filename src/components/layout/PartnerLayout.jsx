@@ -50,7 +50,7 @@ export function PartnerLayout({ children, aktiverBereich = "overview" }) {
                 className={`spp-nitem${aktiv ? " spp-nitem-on" : ""}`}
                 aria-current={aktiv ? "page" : undefined}
               >
-                <span className={`spp-nitem-icon spp-nitem-icon--${b.icon}`} aria-hidden="true"><NavSymbol n={b.icon} s={ICON_SIZE.md} /></span>
+                <span className={`spp-nitem-icon spp-nitem-icon--${b.icon}`} aria-hidden="true"><NavSymbol n={b.icon} s={ICON_SIZE.lg} /></span>
                 {/* Genau einer der beiden Namen ist sichtbar (partner.css) — der unsichtbare zählt nicht zum Namen. */}
                 <span className="spp-nitem-text spp-nitem-lang">{b.label}</span>
                 <span className="spp-nitem-text spp-nitem-kurz">{b.kurz}</span>

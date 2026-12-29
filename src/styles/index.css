@@ -11,6 +11,10 @@
    Sonderfälle (Sidebar-Fokus, Preisrechner-CTA, Danger-Zone) bleiben damit
    unverändert wirksam. */
 @import './primitives.css';
+/* 3D-Symbole und die Ruheregeln für wiederkehrende Bewegung (rs- Prefix) — vor den Bereichsdateien. */
+@import './symbole.css';
+/* Farbige Anbieternamen der Demo — gemeinsam mit dem öffentlichen Rechner. */
+@import './anbieter.css';
 @import './auth.css';
 @import './calculator.css';
 @import './date-calendar.css';

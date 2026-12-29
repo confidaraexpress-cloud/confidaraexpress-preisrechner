@@ -335,15 +335,14 @@ test("15 — Icons nur an den acht Hauptpunkten (E7, G5), aus der eigenen Kompon
   // Sendung, Sendungen, Adressbuch, Rechnungen und die drei Gruppenköpfe — tragen ein dekoratives Icon vor dem
   // Text. Unterpunkte und sekundäre Aktionen bleiben reiner Text; lucide-react bleibt verboten.
   assert.ok(!/from\s+["']lucide-react["']/.test(sidebar), "lucide-react darf nicht zurückkehren");
-  // Premium Control System 2.0 (Betreiberauftrag 2026-11-14): Gerendert wird <NavSymbol> — dieselbe Geometrie wie
-  // <Icon> (Teilpfade aus iconTeile), damit jedes Symbol beim Zeigen seine eigene Bewegung haben kann
-  // (premium-editorial.css, Abschnitt 29). Eine zweite Symbolquelle entsteht dadurch nicht.
+  // Gerendert wird <NavSymbol> — ein Motiv der gemeinsamen 3D-Familie (Betreiberauftrag 2026-12-29); die Zeichnung
+  // steht allein in raumsymbole.mjs.
   assert.match(code, /import \{ ICON_SIZE \} from "\.\.\/ui\/Icon";/, "die Symbolgröße kommt nicht aus der eigenen Komponente");
   assert.match(code, /import \{ NavSymbol \} from "\.\/NavSymbol";/, "das Symbol kommt nicht aus der eigenen Komponente");
-  assert.match(navSymbol, /import \{ Icon, ICON_SIZE, iconTeile \} from "\.\.\/ui\/Icon";/,
-    "NavSymbol nimmt seine Geometrie nicht aus <Icon>");
-  assert.doesNotMatch(navSymbol, /\sd="M/, "NavSymbol trägt eigene Pfaddaten statt der aus <Icon>");
-  assert.match(navSymbol, /aria-hidden="true"/, "NavSymbol ist nicht dekorativ");
+  assert.match(navSymbol, /import \* as MOTIVE from "\.\.\/ui\/raumsymbole\.mjs";/,
+    "NavSymbol nimmt seine Geometrie nicht aus der Symbolfamilie");
+  assert.doesNotMatch(navSymbol, /<path|\sd=/, "NavSymbol trägt eigene Pfaddaten");
+  assert.doesNotMatch(navSymbol, /title=/, "NavSymbol ist nicht dekorativ");
   assert.equal((code.match(/<NavSymbol\b/g) || []).length, 2, "genau zwei Renderstellen: Eintrag der ersten Ebene und Gruppenkopf");
   assert.equal((code.match(/<span className="pp-nav-icon" aria-hidden="true"><NavSymbol /g) || []).length, 2,
     "jedes Symbol sitzt dekorativ im festen Slot");

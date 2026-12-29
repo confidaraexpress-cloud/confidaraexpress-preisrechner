@@ -25,38 +25,35 @@ const DRAWER_BIS_PX = 900;
 // Text (wie die Hauptpunkte der Kunden-Sidebar, E7); der Name bleibt Text. Ziele und
 // `end`-Regeln unverändert, keine Route neu.
 //
-// Admin Premium Finish 3.0 (Betreiberauftrag 2026-11-18): das Symbol kommt aus
-// NavSymbol (dieselbe Geometrie wie <Icon>, in Teile zerlegt). Jedes der zwölf
-// Symbole hat beim Zeigen und beim Tastaturfokus eine eigene Bewegung; sie steht
-// allein in admin-nacht.css (Abschnitt 4 und 10) und hängt an der Klasse
-// `adm-nitem-icon--<symbol>` — kein JavaScript für die Bewegung.
+// Die Symbole sind Motive der gemeinsamen 3D-Familie (NavSymbol, raumsymbole.mjs);
+// ihre Bewegung beim Zeigen und im Fokus steht in styles/symbole.css.
 const NAV_GROUPS = [
   {
     label: null,
     items: [
-      { to: "/admin", label: "Übersicht", icon: "dashboard", end: true },
-      { to: "/admin/users", label: "Kunden", icon: "user" },
-      { to: "/admin/shipments", label: "Sendungen", icon: "truck" },
-      { to: "/admin/invoices", label: "Rechnungen", icon: "invoice", end: true },
+      { to: "/admin", label: "Übersicht", icon: "uebersicht", end: true },
+      { to: "/admin/users", label: "Kunden", icon: "kunden" },
+      { to: "/admin/shipments", label: "Sendungen", icon: "paket" },
+      { to: "/admin/invoices", label: "Rechnungen", icon: "rechnung", end: true },
     ],
   },
   {
     label: "Zu erledigen",
     items: [
-      { to: "/admin/support-requests", label: "Supportanfragen", icon: "headset" },
-      { to: "/admin/cancellation-requests", label: "Stornierungsanfragen", icon: "ban" },
-      { to: "/admin/reconciliation", label: "Buchungsklärung", icon: "shield" },
-      { to: "/admin/billing-mode-requests", label: "Sammelrechnungsanträge", icon: "layers" },
+      { to: "/admin/support-requests", label: "Supportanfragen", icon: "support" },
+      { to: "/admin/cancellation-requests", label: "Stornierungsanfragen", icon: "storno" },
+      { to: "/admin/reconciliation", label: "Buchungsklärung", icon: "klaerung" },
+      { to: "/admin/billing-mode-requests", label: "Sammelrechnungsanträge", icon: "sammelrechnung" },
     ],
   },
   {
     label: "Vertrieb und Verwaltung",
     items: [
       // Vertriebspartnerprogramm: Anträge, Partner, Versandnachweise, Gutschriften, Einstellungen.
-      { to: "/admin/partners", label: "Vertriebspartner", icon: "briefcase" },
-      { to: "/admin/public-calculator", label: "Preisrechner", icon: "euro" },
-      { to: "/admin/invoices/backfill", label: "Vorschau-PDFs", icon: "printer" },
-      { to: "/admin/audit-logs", label: "Protokoll", icon: "clock" },
+      { to: "/admin/partners", label: "Vertriebspartner", icon: "partner" },
+      { to: "/admin/public-calculator", label: "Preisrechner", icon: "preisrechner" },
+      { to: "/admin/invoices/backfill", label: "Vorschau-PDFs", icon: "drucken" },
+      { to: "/admin/audit-logs", label: "Protokoll", icon: "protokoll" },
     ],
   },
 ];
@@ -125,7 +122,7 @@ export function AdminSidebar({ open, onClose }) {
                 onClick={onClose}
                 className={({ isActive }) => `adm-nitem${isActive ? " adm-nitem-on" : ""}`}
               >
-                <span className={`adm-nitem-icon adm-nitem-icon--${item.icon}`} aria-hidden="true"><NavSymbol n={item.icon} s={ICON_SIZE.md} /></span>
+                <span className={`adm-nitem-icon adm-nitem-icon--${item.icon}`} aria-hidden="true"><NavSymbol n={item.icon} s={ICON_SIZE.lg} /></span>
                 <span>{item.label}</span>
               </NavLink>
             ));

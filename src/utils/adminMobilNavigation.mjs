@@ -6,10 +6,10 @@ export const ADMIN_SUCHE_PFAD = "/admin/suche";
 export const ADMIN_SICHERHEIT_PFAD = "/admin/sicherheit";
 
 export const ADMIN_TABS = Object.freeze([
-  Object.freeze({ id: "uebersicht", to: "/admin", label: "Übersicht", icon: "dashboard" }),
-  Object.freeze({ id: "sendungen", to: "/admin/shipments", label: "Sendungen", icon: "truck" }),
-  Object.freeze({ id: "kunden", to: "/admin/users", label: "Kunden", icon: "user" }),
-  Object.freeze({ id: "rechnungen", to: "/admin/invoices", label: "Rechnungen", icon: "invoice" }),
+  Object.freeze({ id: "uebersicht", to: "/admin", label: "Übersicht", icon: "uebersicht" }),
+  Object.freeze({ id: "sendungen", to: "/admin/shipments", label: "Sendungen", icon: "paket" }),
+  Object.freeze({ id: "kunden", to: "/admin/users", label: "Kunden", icon: "kunden" }),
+  Object.freeze({ id: "rechnungen", to: "/admin/invoices", label: "Rechnungen", icon: "rechnung" }),
 ]);
 
 const unter = (pfad, basis) => pfad === basis || pfad.startsWith(`${basis}/`);

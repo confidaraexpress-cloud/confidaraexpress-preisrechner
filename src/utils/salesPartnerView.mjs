@@ -521,11 +521,11 @@ export const visiblePartnerTabs = () => PARTNER_TABS;
 // gültig (Rücksprung nach dem Login, Lesezeichen, Verweise).
 export const PARTNER_BEREICHE = Object.freeze([
   // label: Seitenleiste und Seitentitel; kurz: untere Leiste am Telefon (fünf Ziele in 360 px).
-  Object.freeze({ id: "overview", label: "Übersicht", kurz: "Übersicht", icon: "dashboard", ansichten: Object.freeze(["overview"]) }),
-  Object.freeze({ id: "customers", label: "Meine Kunden", kurz: "Kunden", icon: "user", ansichten: Object.freeze(["customers"]) }),
-  Object.freeze({ id: "earnings", label: "Verdienst", kurz: "Verdienst", icon: "euro", ansichten: Object.freeze(["commissions", "credit-notes"]) }),
-  Object.freeze({ id: "team", label: "Mein Team", kurz: "Team", icon: "layers", ansichten: Object.freeze(["team"]) }),
-  Object.freeze({ id: "account", label: "Konto", kurz: "Konto", icon: "idcard", ansichten: Object.freeze(["account"]) }),
+  Object.freeze({ id: "overview", label: "Übersicht", kurz: "Übersicht", icon: "uebersicht", ansichten: Object.freeze(["overview"]) }),
+  Object.freeze({ id: "customers", label: "Meine Kunden", kurz: "Kunden", icon: "kunden", ansichten: Object.freeze(["customers"]) }),
+  Object.freeze({ id: "earnings", label: "Verdienst", kurz: "Verdienst", icon: "provision", ansichten: Object.freeze(["commissions", "credit-notes"]) }),
+  Object.freeze({ id: "team", label: "Mein Team", kurz: "Team", icon: "team", ansichten: Object.freeze(["team"]) }),
+  Object.freeze({ id: "account", label: "Konto", kurz: "Konto", icon: "konto", ansichten: Object.freeze(["account"]) }),
 ]);
 
 /** Bereich einer Ansicht (Kennung aus PARTNER_TABS) — unbekannt → Übersicht. */

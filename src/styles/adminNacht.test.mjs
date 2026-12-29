@@ -345,100 +345,32 @@ test("N7 — keine fremde Quelle, kein @import, keine fremde Marke; nur das Haup
   }
 });
 
-test("N8 — Seitenleiste in Bewegung: zwölf eigene Symbolbewegungen bei Zeigen und Fokus, kurz, einmalig, ohne Lageänderung", () => {
-  // Admin Premium Finish 3.0 (Betreiberauftrag 2026-11-18). Die Einträge und ihre Symbole stehen in AdminSidebar.jsx;
-  // gerendert wird NavSymbol (Geometrie aus <Icon>) mit der Klasse adm-nitem-icon--<symbol>.
+test("N8 — Seitenleiste: zwölf 3D-Symbole, Bewegung nur aus der gemeinsamen Symboldatei, Schein ohne Lageänderung", () => {
+  // Die Motive und ihre Bewegung prüfen navSymbol.test.mjs und raumsymbole.test.mjs; hier die Regeln dieser Ebene.
   const seite = read("../components/layout/AdminSidebar.jsx");
   const symbole = [...seite.matchAll(/\{ to: "\/admin[^}]*icon: "([A-Za-z]+)"/g)].map((m) => m[1]);
   assert.equal(symbole.length, 12, "zwölf Einträge mit Symbol");
   assert.equal(new Set(symbole).size, 12, "ein Symbol steht zweimal in der Navigation");
-  assert.match(seite, /<span className=\{`adm-nitem-icon adm-nitem-icon--\$\{item\.icon\}`\} aria-hidden="true"><NavSymbol n=\{item\.icon\} s=\{ICON_SIZE\.md\} \/><\/span>/);
+  assert.match(seite, /<span className=\{`adm-nitem-icon adm-nitem-icon--\$\{item\.icon\}`\} aria-hidden="true"><NavSymbol n=\{item\.icon\} s=\{ICON_SIZE\.lg\} \/><\/span>/);
 
-  // Teile je Symbol (dieselbe Zerlegung wie iconTeile() in Icon.jsx); der Lieferwagen bewegt sich als Ganzes.
-  const icon = read("../components/ui/Icon.jsx");
-  const teileVon = (n) => (icon.match(new RegExp(`\\b${n}:\\s*"([^"]+)"`))?.[1] ?? "").split(/(?=M)/).filter(Boolean).length;
-
-  const KEYFRAME_NAMEN = new Set(KEYFRAMES.map((k) => k.selektor.replace("@keyframes ", "")));
-  const dauer = (name) => parseInt(wert(name), 10);
-  assert.ok(dauer("--adm-sym-dauer") >= 250 && dauer("--adm-sym-dauer") <= 450, "Hauptbewegung außerhalb 250–450 ms");
-  assert.ok(dauer("--adm-sym-dauer-kurz") >= 200 && dauer("--adm-sym-dauer-kurz") <= dauer("--adm-sym-dauer"));
-  assert.ok(dauer("--adm-sym-dauer-licht") <= 600, "das Licht läuft zu lange nach");
-  const DAUERN = new Set(["--adm-sym-dauer", "--adm-sym-dauer-kurz", "--adm-sym-dauer-licht"]);
-
-  // Je Symbol: welche Bewegungen (--adm-an an Teilen, --adm-an-licht am Rahmen) aus welchen Keyframes.
-  const bewegungenVon = new Map(symbole.map((s) => [s, new Set()]));
-  for (const r of STILREGELN) {
-    const d = deklarationen(r.rumpf);
-    for (const s of symbole) {
-      const passend = teile(r.selektor).filter((t) => new RegExp(`\\.adm-nitem-icon--${s}(?![\\w-])`).test(t));
-      if (passend.length === 0) continue;
-      // Angesprochene Teile gibt es wirklich.
-      for (const t of passend) for (const k of t.matchAll(/nav-sym-teil--(\d+)/g)) {
-        assert.ok(s !== "truck" && Number(k[1]) <= teileVon(s), `${s}: Teil ${k[1]} angesprochen, das Symbol hat ${teileVon(s)}`);
-      }
-      for (const eig of ["--adm-an", "--adm-an-licht"]) {
-        const v = d.get(eig);
-        if (v === undefined || v === "none") continue;
-        const name = v.split(" ")[0];
-        assert.ok(KEYFRAME_NAMEN.has(name), `${s}: Bewegung ${name} ohne Keyframes`);
-        assert.match(name, /^ce-adm-sym-/, `${s}: ${name} gehört nicht zur Seitenleiste`);
-        const dauern = [...v.matchAll(/var\((--adm-sym-dauer[\w-]*)\)/g)].map((m) => m[1]);
-        assert.equal(dauern.length, 1, `${s}: ${v} — genau eine Dauer aus den Tokens`);
-        assert.ok(DAUERN.has(dauern[0]), `${s}: unbekannte Dauer ${dauern[0]}`);
-        const rest = v.replace(/var\([^)]*\)/g, "V").split(" ");
-        for (const z of rest.filter((x) => /^\d+ms$/.test(x))) assert.ok(parseInt(z, 10) <= 250, `${s}: Verzögerung ${z}`);
-        for (const z of rest.filter((x) => /^\d+$/.test(x))) assert.ok(Number(z) <= 2, `${s}: ${z} Wiederholungen`);
-        bewegungenVon.get(s).add(name);
-      }
-    }
-    // Versatz im Kreis (--adm-verzug) bleibt kurz.
-    const verzug = d.get("--adm-verzug");
-    if (verzug !== undefined) assert.ok(parseInt(verzug, 10) <= 250, `${r.selektor}: --adm-verzug ${verzug}`);
-  }
-  // Jedes Symbol hat seine eigene Bewegung: mindestens eine Keyframe-Folge, die kein anderes Symbol nutzt.
-  for (const [s, namen] of bewegungenVon) {
-    assert.ok(namen.size >= 1, `${s}: ohne Bewegung`);
-    const fremd = [...bewegungenVon].filter(([x]) => x !== s).flatMap(([, n]) => [...n]);
-    assert.ok([...namen].some((n) => !fremd.includes(n)), `${s}: keine eigene Bewegung (${[...namen].join(", ")})`);
-  }
-  const benutzt = new Set([...bewegungenVon.values()].flatMap((n) => [...n]));
-  const tot = [...KEYFRAME_NAMEN].filter((n) => n.startsWith("ce-adm-sym-") && !benutzt.has(n));
-  assert.deepEqual(tot, [], `ungenutzte Symbolbewegungen: ${tot.join(", ")}`);
-
-  // Ohne Vererbung: jeder Teil setzt --adm-an zurück, sonst liefe die Bewegung des ganzen Symbols in jedem Teil mit.
-  assert.ok(STILREGELN.some((r) => /:is\(\.nav-sym, \.nav-sym-teil, \.nav-sym-licht\)/.test(r.selektor)
-    && deklarationen(r.rumpf).get("--adm-an") === "none"), "--adm-an wird an den Teilen nicht zurückgesetzt");
-
-  // Auslöser: Fokus immer, Zeigen nur mit echtem Zeiger, beides nur ohne Wunsch nach reduzierter Bewegung. Bewegt
-  // werden nur Symbolteile und das Licht dahinter — nie der Eintrag oder sein Rahmen (keine Lage-, keine Maßänderung).
-  // Außerhalb der Seitenleiste bewegen sich nur Dialoge beim Öffnen.
-  const WUNSCH = "@media (prefers-reduced-motion: no-preference)";
-  const ZEIGER = "@media (hover: hover) and (pointer: fine)";
+  // Eigene Animationen dieser Ebene: Dialoge beim Öffnen und wiederkehrende Bewegung an gekennzeichneten Elementen
+  // (data-lebt; Pausenregeln in symbole.css). Nie Einträge, Schaltflächen, Zahlen oder Tabellen.
   const animiert = STILREGELN.filter((r) => /(?:^|[;\s])animation(?:-name)?\s*:\s*(?!none)/.test(r.rumpf));
   for (const r of animiert) {
+    assert.ok(r.kontext.includes("@media (prefers-reduced-motion: no-preference)"), `${r.selektor}: Bewegung ohne Wunschabfrage`);
     for (const t of teile(r.selektor)) {
       if (/dialog|modal/.test(t)) continue;
-      assert.match(t, /\.adm-nitem(?::hover|:focus-visible) \.adm-nitem-icon(?: :is\(\.nav-sym, \.nav-sym-teil, \.nav-sym-licht\)|::after)$/,
-        `${t}: Bewegung außerhalb der Symbole der Seitenleiste`);
-      if (t.includes(":hover")) assert.ok(r.kontext.includes(ZEIGER) && r.kontext.includes(WUNSCH), `${t}: Zeigen ohne echten Zeiger`);
-      else assert.ok(r.kontext.includes(WUNSCH) && !r.kontext.includes(ZEIGER), `${t}: Fokus hängt am Zeiger`);
+      assert.match(t, /\[data-lebt\]/, `${t}: Bewegung ohne Kennzeichen data-lebt`);
+      assert.doesNotMatch(t, /\.(?:btn|adm-nitem|adm-tab|adm-metric-value)\b|\b(?:tr|td|table)\b/, `${t}: hier bewegt sich nichts von selbst`);
     }
+    if (/\binfinite\b/.test(r.rumpf)) assert.match(r.selektor, /\[data-lebt\]/, `${r.selektor}: Dauerbewegung ohne Pausenregel`);
   }
-  for (const ausloeser of [":hover", ":focus-visible"]) {
-    for (const ziel of [":is(.nav-sym, .nav-sym-teil, .nav-sym-licht)", "::after"]) {
-      assert.ok(animiert.some((r) => teile(r.selektor).some((t) => t.endsWith(`.adm-nitem${ausloeser} .adm-nitem-icon${ziel === "::after" ? "" : " "}${ziel}`))),
-        `kein Auslöser ${ausloeser} für ${ziel}`);
-    }
-  }
-  assert.doesNotMatch(NACHT, /\binfinite\b/, "eine Bewegung läuft dauerhaft");
 
-  // Reduzierte Bewegung: keine Symbolbewegung, der Schein steht ohne Übergang. Erzwungene Farben: Schein und Licht entfallen.
+  // Reduzierte Bewegung: der Schein steht ohne Übergang. Erzwungene Farben: er entfällt.
   const ruhig = STILREGELN.filter((r) => r.kontext.includes("@media (prefers-reduced-motion: reduce)"));
   assert.ok(ruhig.some((r) => teile(r.selektor).includes(`${ADMIN} .adm-nitem-icon::before`)
     && deklarationen(r.rumpf).get("transition") === "none"), "der Schein gleitet auch bei reduzierter Bewegung");
   const erzwungen = STILREGELN.filter((r) => r.kontext.includes("@media (forced-colors: active)"));
-  for (const p of ["::before", "::after"]) {
-    assert.ok(erzwungen.some((r) => teile(r.selektor).includes(`${ADMIN} .adm-nitem-icon${p}`)
-      && deklarationen(r.rumpf).get("content") === "none"), `erzwungene Farben: ${p} der Symbole bleibt`);
-  }
+  assert.ok(erzwungen.some((r) => teile(r.selektor).includes(`${ADMIN} .adm-nitem-icon::before`)
+    && deklarationen(r.rumpf).get("content") === "none"), "erzwungene Farben: der Schein bleibt");
 });

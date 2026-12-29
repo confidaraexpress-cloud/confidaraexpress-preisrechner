@@ -74,7 +74,7 @@ export function controlSum(rows, totals, currency = "EUR") {
   const text = `${centsText(summe).replace("€", currency === "EUR" ? "€" : currency)}`;
   return { ok, text: ok ? `Kontrollsumme stimmt: Die Beträge ergeben zusammen ${text}, wie in der Rechnung.`
     : all.includes(summe) ? `Die Beträge ergeben zusammen ${text}. Dieser Betrag steht in der Rechnung. Bitte prüfen Sie, ob es die Nettosumme ist.`
-      : `Die Beträge ergeben zusammen ${text}. Diese Nettosumme steht nicht in der Rechnung. Bitte vergleichen Sie die Beträge mit der Rechnung.` };
+      : `Die Beträge ergeben zusammen ${text}. Diese Nettosumme wurde in der Rechnung nicht gefunden. Bitte vergleichen Sie die Beträge mit der Rechnung.` };
 }
 
 /** Die gelesenen Zeilen eines Auftrags zum Vergleichen; sie bleiben auf diesem Gerät. */

@@ -548,7 +548,7 @@ test("Anbieterrechnung: Abholgebühr ohne Auftrag wird genannt, zu lange Datei a
     assert.match(await hinweis.textContent(), /^Ohne Auftragsnummer steht in der Rechnung: „Collection fee 5,00“/);
     // Die Kontrollsumme rechnet mit den Feldern: Erst mit der ergänzten Abholgebühr geht die Rechnung auf.
     const summe = abschnitt.locator("[data-invoice-sum]");
-    assert.match(norm(await summe.textContent()), /^Die Beträge ergeben zusammen 20,00 €\. Diese Nettosumme steht nicht in der Rechnung\./);
+    assert.match(norm(await summe.textContent()), /^Die Beträge ergeben zusammen 20,00 €\. Diese Nettosumme wurde in der Rechnung nicht gefunden\./);
     await abschnitt.getByLabel("Betrag netto").fill("25,00");
     assert.match(norm(await summe.textContent()), /^Kontrollsumme stimmt: Die Beträge ergeben zusammen 25,00 €/);
     await abschnitt.getByLabel("Betrag netto").fill("20,00");

@@ -301,6 +301,8 @@ test("(24) Kontrollsumme: stimmt nur, wenn die Beträge die Nettosumme der Rechn
   assert.equal(kontrolle(zeilen + "Total ex. VAT  51.45\nTotal inc. VAT  61.74").ok, true);
   // Steht der Betrag da und ist nur offen, ob er netto ist, sagt der Hinweis genau das, auch bei 0 % und „zzgl.“.
   for (const text of [nur + "Total Paid 0,00 inkl. 19 % MwSt", nur + "Insurance is VAT exempt.\nAll prices include VAT.", nur + "Zahlbar ohne Abzug. Alle Preise inkl. MwSt.", nur + "All prices include all applicable taxes.",
+    nur + "All prices include VAT. Registered in England and Wales No. 1234567", nur + "Alle Beträge inkl. Umsatzsteuer. Registergericht Musterstadt HRB 12345", nur + "inkl. 19 %", nur + "inkl. 19 % Mw.St.",
+    nur + "All prices include V.A.T. at 20%", nur + "x".repeat(1200) + " Alle Preise inkl. 19 % MwSt.",
     zeilen + "Netto 51,45  MwSt 0,00  Brutto 51,45", zeilen + "Gesamt 51,45\nAlle Preise zzgl. gesetzlicher MwSt.", zeilen + "Total 51.45\nReverse charge: VAT to be accounted for by the recipient"]) {
     assert.equal(kontrolle(text).ok, false, text); assert.match(kontrolle(text).text, /Dieser Betrag steht in der Rechnung\. Bitte prüfen Sie, ob es die Nettosumme ist\.$/, text);
   }
@@ -311,7 +313,7 @@ test("(24) Kontrollsumme: stimmt nur, wenn die Beträge die Nettosumme der Rechn
   const S5145 = { all: [5145], tax: [], net: [], gross: [] };
   assert.equal(controlSum([{ amount: "" }], S5145), null);
   assert.equal(controlSum([{ amount: "20,00" }, { amount: "31,45" }], S5145).text.replace(/\s/g, " "), "Kontrollsumme stimmt: Die Beträge ergeben zusammen 51,45 €, wie in der Rechnung.");
-  assert.match(controlSum([{ amount: "20,00" }], S5145, "GBP").text.replace(/\s/g, " "), /^Die Beträge ergeben zusammen 20,00 GBP\. Diese Nettosumme steht nicht in der Rechnung\./);
+  assert.match(controlSum([{ amount: "20,00" }], S5145, "GBP").text.replace(/\s/g, " "), /^Die Beträge ergeben zusammen 20,00 GBP\. Diese Nettosumme wurde in der Rechnung nicht gefunden\./);
 });
 
 test("(25) Nichts fällt still weg: Zusatzkosten hinter Summenwörtern, Zusatztabelle, Geldspalten mit unverdächtigem Namen, Brutto im Kopf", () => {

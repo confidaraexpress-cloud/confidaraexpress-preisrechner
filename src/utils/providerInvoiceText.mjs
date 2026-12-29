@@ -71,8 +71,8 @@ const KOSTENWORT = /geb[uü]e?hr|kosten|pauschale|entgelt|zuschlag|(?<![a-z])(?:
 const KEINE_SUMME = /^(?:iban|bic|bank|konto|skonto|stammkapital|share capital|seite|page)/i;
 const STEUERANGABE = /(?<![a-zäöü])(?:mwst|ust|(?:umsatz|mehrwert)?steuer(?:betrag)?|vat|tax)(?![a-zäöü]|[- .]{0,2}(?:id|nr|no\b|reg|nummer|number))/i;
 const OHNE_STEUER = new RegExp(`(?:ex|excl|exkl|ohne)\\w{0,6}\\.? ?${STEUER}\\.?`, "gi");
-// Irgendeine Nennung von Steuer oder Brutto; Steuernummern und Bruttogewichte zählen nicht.
-const STEUERWORT = /(?:mwst|(?<![a-zäöü])ust(?![a-zäöü])|steuer(?!berat)|(?<![a-z])vat(?![a-z])|(?<![a-z])tax(?:es)?(?![a-z]))(?![- .]{0,2}(?:id|nr|no\b|reg|nummer|number))|brutto(?! ?gewicht)|(?<![a-z])gross(?! ?weight)/i;
+// Irgendeine Nennung von Steuer oder Brutto, auch „inkl. 19 %“; Steuernummern und Bruttogewichte zählen nicht.
+const STEUERWORT = /(?:m\.?w\.?-?st|(?<![a-zäöü])u\.?st(?![a-zäöü])|steuer(?!berat)|(?<!pri)vat(?![a-z])|v\.a\.t|(?<![a-z])tax(?:es|able)?(?![a-z]))(?!(?:\.?-|[ .])?(?:id|nr|no\b|reg|nummer|number))|brutto(?! ?gewicht)|gross(?! ?weight)|(?<![a-z])(?:in[kc]l?|einschl)\w{0,8}\.? ?\d{1,2}(?:[.,]\d{1,2})? ?%/i;
 const WERTZEILE = /^(?:warenwert|versicherungswert|versicherungssumme|versichert bis|(?:goods|declared|insured|customs) value)(?![a-zäöüß])/i;
 // Ein Betrag neben seinem Währungszeichen, in jeder Schreibweise: „5 €“, „2,5 €“, „€5.10.“, „5,- €“.
 const BETRAG_MIT_ZEICHEN = /(?:€|£|EUR|GBP) ?(\d{1,9}(?:[.,]\d{1,2})?)|(?<![\d.,])(\d{1,9}(?:[.,]\d{1,2})?)(?:,-)? ?(?:€|£|EUR|GBP)/g;
@@ -290,11 +290,11 @@ const nenntBetrag = (zeile) => betraegeIn(bereinigt(zeile.slice(0, MAX_ZEILE))).
  */
 function summensammler(zeilen, steuerImKopf) {
   const s = { all: new Set(), tax: new Set(), net: new Set(), gross: new Set() };
-  const taxMentioned = zeilen.some((z) => STEUERWORT.test(z.slice(0, MAX_ZEILE)));
+  const taxMentioned = zeilen.some((z) => STEUERWORT.test(z));
   let steuerOhneBetrag = false;
   return {
     /** „MwSt 19 %“ allein in einer Zeile: Der Betrag folgt ohne Beschriftung. */
-    ohneBetrag(zeile) { if (SUMMENZEILE.test(zeile.replace(/^[^a-zäöüß]+/i, "")) && STEUERANGABE.test(zeile.replace(OHNE_STEUER, " "))) steuerOhneBetrag = true; },
+    ohneBetrag(zeile) { if (SUMMENZEILE.test(zeile.trim().replace(/^\d{1,2}(?:[.,]\d{1,2})? ?%\s*/, "")) && STEUERANGABE.test(zeile.replace(OHNE_STEUER, " "))) steuerOhneBetrag = true; },
     zeile(zeile, spalten, nurZahlen) {
       const betraege = spalten.map(([c]) => c), mitNull = betraege.length > 1 && betraege.includes(0);
       const steuerlich = STEUERANGABE.test(zeile.replace(OHNE_STEUER, " "));

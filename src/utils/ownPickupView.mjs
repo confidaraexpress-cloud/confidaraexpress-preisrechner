@@ -1,7 +1,7 @@
 // Eigene UPS-Tagesabholung — Texte und Antwortprüfung (Betreiberauftrag 2026-12-27).
 //
 // Der Kunde hat bereits eine fest vereinbarte tägliche UPS-Abholung und gibt ihr das Paket mit. Ob das für dieses
-// Angebot, diese Adresse und heute zulässig ist, sagt allein der Server (`offered`, `available`). Eine Einrichtung ist
+// Angebot, diese Adresse und den Versandtag der Sendung zulässig ist, sagt allein der Server (`offered`, `available`). Eine Einrichtung ist
 // nicht nötig (Betreiberauftrag 2026-12-28): Der Kunde wählt am Angebot und bestätigt genau einmal, zusammen mit der
 // Buchung. Text und Fassung dieser Bestätigung kommen vom Server. Die Seite wechselt nie von selbst die Übergabe.
 //
@@ -27,23 +27,22 @@ export const OWN_PICKUP_TEXT = Object.freeze({
   ownChoice: HANDOVER_CHOICE_TEXT.own,
   ownHint: HANDOVER_CHOICE_TEXT.ownHint,
   notSmart: "Gilt nicht für UPS Smart Pickup.",
-  shippingToday: "Versandtag heute",
   noCollection: "Wir beauftragen keine zusätzliche Abholung.",
-  notTaken: "Nimmt der Fahrer das Paket heute nicht mit, beauftragen wir nicht von selbst einen Ersatz. Bitte melden Sie sich dann bei uns.",
+  notTaken: "Nimmt der Fahrer die Sendung nicht mit, beauftragen wir nicht von selbst einen Ersatz. Bitte melden Sie sich dann bei uns.",
   confirmMissing: "Bitte bestätigen Sie die Übergabe an Ihre eigene UPS-Tagesabholung.",
   confirmed: "Sie haben die Übergabe an Ihre eigene UPS-Tagesabholung für diese Buchung bestätigt.",
   checking: "Übergabe und Preis werden geprüft …",
   change: "Reguläre Abholung wählen",
   retry: "Erneut prüfen",
   choose: "Bitte wählen Sie zuerst die Übergabe an UPS.",
-  notOffered: "Für dieses Angebot steht Daily Pickup heute nicht zur Verfügung.",
+  notOffered: "Für dieses Angebot steht Daily Pickup an diesem Versandtag nicht zur Verfügung.",
   changeRest: "Für die offenen Sendungen können Sie stattdessen eine Abholung beauftragen. Tag und Preis werden dabei neu geprüft.",
   loadError: "Ob Ihre eigene UPS-Tagesabholung möglich ist, konnte gerade nicht geprüft werden.",
   failed: "Die Übergabe konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
   rebind: "Bitte bestätigen Sie die Art der Lieferadresse. Der Preis gilt dann für die gewählte Übergabe.",
-  nextStep: "Paket heute Ihrer eigenen UPS-Tagesabholung mitgeben. Wir haben keine zusätzliche Abholung beauftragt.",
-  underReviewText: "Bei dieser Buchung prüfen wir noch, ob keine zusätzliche Abholung beauftragt wurde. Bitte melden Sie sich bei uns, bevor Sie das Paket übergeben.",
-  noScan: "UPS hat das Paket noch nicht erfasst. Bitte prüfen Sie, ob es mitgenommen wurde, und melden Sie sich sonst bei uns. Eine Ersatzabholung beauftragen wir nicht von selbst.",
+  dayChanged: "Der Übergabetag hat sich geändert. Bitte wählen Sie die Übergabe an UPS noch einmal.",
+  underReviewText: "Bei dieser Buchung prüfen wir noch, ob keine zusätzliche Abholung beauftragt wurde. Bitte melden Sie sich bei uns, bevor Sie die Sendung übergeben.",
+  noScan: "UPS hat die Sendung noch nicht erfasst. Bitte prüfen Sie, ob sie mitgenommen wurde, und melden Sie sich sonst bei uns. Eine Ersatzabholung beauftragen wir nicht von selbst.",
   badge: "Eigene UPS-Tagesabholung",
   underReview: "Übergabe wird geprüft",
 });
@@ -59,6 +58,8 @@ export function readOwnPickupStatus(body) {
   const available = d.available === true && tag(d.shippingDate) !== null && adresse.length > 0 && confirmation !== null;
   return {
     // `bound`: Die Wahl steht noch am Angebot, auch wenn sie nicht mehr trägt — dann muss der Kunde sie zurücknehmen können.
+    // `today`: Der Übergabetag ist heute. Ein älterer Server nennt es nicht und bietet auch nur heute an.
+    today: d.today === undefined || d.today === true, note: available ? text(d.note) : null,
     available, selected: available && d.selected === true, bound: d.bound === true || d.selected === true, message: available ? null : text(d.message) || OWN_PICKUP_TEXT.loadError,
     address: adresse, shippingDate: tag(d.shippingDate), confirmation,
     // Für genau diesen Preisstand hat der Kunde schon bestätigt (Neuladen nach einem abgebrochenen Versuch).
@@ -69,7 +70,7 @@ export function readOwnPickupStatus(body) {
 
 /** Eine Übergabefläche ohne Antwort des Servers: Der gewünschte Weg steht nicht zur Verfügung, der Kunde wählt neu. */
 export const ownPickupNotAvailable = (message) => ({
-  available: false, selected: false, bound: false, message, address: [], shippingDate: null, confirmation: null, confirmed: false, selectableUntil: null,
+  available: false, selected: false, bound: false, message, address: [], shippingDate: null, today: false, note: null, confirmation: null, confirmed: false, selectableUntil: null,
 });
 
 /** Wofür die Bestätigung gilt: Angebot, Preisstand, Versandtag und Wortlaut. Ändert sich etwas davon, gilt sie nicht mehr. */
@@ -85,7 +86,8 @@ export function ownPickupShipmentText(s) {
   if (z.handover_mode !== OWN_DAILY_PICKUP) return null;
   if (z.handover_under_review === true) return `${OWN_PICKUP_TEXT.badge}. ${OWN_PICKUP_TEXT.underReviewText}`;
   if (z.handover_day_passed === true && ["booked", "label_ready"].includes(z.customer_status)) return `${OWN_PICKUP_TEXT.badge}. ${OWN_PICKUP_TEXT.noScan}`;
-  return OWN_PICKUP_TEXT.badge;
+  // Der bestätigte Tag; ein älterer Server nennt ihn nicht.
+  return tag(z.handover_date) ? `${OWN_PICKUP_TEXT.badge}, ${ownPickupDayText(z.handover_date)}` : OWN_PICKUP_TEXT.badge;
 }
 
 /** Trägt dieses Angebot die Übergabe an die eigene Tagesabholung? */
@@ -116,8 +118,11 @@ export function tariffWithoutHandoverWish(tariff) {
   return { ...rest, ...(collectionQuoteOf(tariff) || {}) };
 }
 
-export const ownPickupDeadlineText = (status) => (status.selectableUntil ? `Heute wählbar bis ${status.selectableUntil} Uhr.` : "");
-export const ownPickupDayText = (datum) => (datum ? `${OWN_PICKUP_TEXT.shippingToday}, ${isoDayDE(datum)}` : OWN_PICKUP_TEXT.shippingToday);
+export const ownPickupDeadlineText = (status) => (status.today && status.selectableUntil ? `Heute wählbar bis ${status.selectableUntil} Uhr.` : "");
+/** „Übergabe am 08.01.2027“ — `today` nur auf Aussage des Servers. */
+export const ownPickupDayText = (datum, today = false) => (tag(datum) ? `Übergabe ${today === true ? "heute," : "am"} ${isoDayDE(datum)}` : "Übergabe durch Sie");
+/** „So geht es weiter“ nach der Buchung, mit dem bestätigten Tag. */
+export const ownPickupNextStepText = (datum) => `Geben Sie Ihre Sendung${tag(datum) ? ` am ${isoDayDE(datum)}` : ""} Ihrer eigenen UPS-Tagesabholung mit. Wir haben keine zusätzliche Abholung beauftragt.`;
 
 /** Der Text einer Ablehnung: Der Server liefert ihn fertig, ein 5xx oder eine fremde Form nie. */
 export function ownPickupErrorText(status, body) {

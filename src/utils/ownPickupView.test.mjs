@@ -5,13 +5,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  OWN_PICKUP_TEXT as T, isOwnPickupTariff, ownPickupConfirmationKey, ownPickupConfirmationPayload, ownPickupDayText, ownPickupErrorText, ownPickupShipmentText,
+  OWN_PICKUP_TEXT as T, isOwnPickupTariff, ownPickupConfirmationKey, ownPickupConfirmationPayload, ownPickupDayText, ownPickupDeadlineText, ownPickupErrorText, ownPickupNextStepText, ownPickupShipmentText,
   readOwnPickupStatus, tariffWithHandover, tariffWithoutHandoverWish,
 } from "./ownPickupView.mjs";
 import { pickupWindowForBooking } from "./pickupContractView.mjs";
 import { sameDayOfferView } from "./sameDayCollectionView.mjs";
 import {
-  ADMIN_OWN_PICKUP_TEXT, EMPTY_OWN_PICKUP, declarationText, heldText, lockTexts, ownPickupFindingTexts, ownPickupPayload, readAdminOwnPickups, readPlanOperations, releaseText, saveErrorOf,
+  ADMIN_OWN_PICKUP_TEXT, EMPTY_OWN_PICKUP, OWN_PICKUP_EXPOSURE_TEXT, declarationText, heldTexts, lateFindingOutcome, lateFindingPayload, lockTexts, ownPickupFindingTexts, ownPickupPayload, productLabel, productReleaseText,
+  readAdminOwnPickups, readOwnPickupExposure, readPlanOperations, releaseText, saveErrorOf,
 } from "./adminOwnPickupView.mjs";
 import { selectOperations } from "./adminShipmentOperations.mjs";
 
@@ -43,10 +44,24 @@ test("2 — gesperrt, aber noch gebunden: Die Wahl lässt sich zurücknehmen", (
 test("3 — Texte des Zielablaufs, getrennt von Smart Pickup und der beauftragten Abholung", () => {
   assert.equal(T.own, "Eigene UPS-Tagesabholung");
   assert.equal(T.noCollection, "Wir beauftragen keine zusätzliche Abholung.");
-  assert.match(ownPickupDayText("2026-12-28"), /^Versandtag heute, 28\.12\.2026$/);
+  assert.equal(ownPickupDayText("2026-12-28", true), "Übergabe heute, 28.12.2026");
+  assert.equal(ownPickupDayText("2027-01-08"), "Übergabe am 08.01.2027");
+  assert.match(ownPickupNextStepText("2027-01-08"), /^Geben Sie Ihre Sendung am 08\.01\.2027 Ihrer eigenen UPS-Tagesabholung mit\. Wir haben keine zusätzliche Abholung beauftragt\.$/);
+  assert.match(ownPickupNextStepText(null), /^Geben Sie Ihre Sendung Ihrer eigenen/);
   assert.match(T.notSmart, /Smart Pickup/);
   assert.match(T.notTaken, /nicht von selbst einen Ersatz/);
   assert.doesNotMatch(Object.values(T).join(" "), /garantiert|kostenlos|spart|jumingo|transglobal/i);
+});
+
+test("3b — „heute“ und die Uhrzeit gelten nur am Übergabetag; ein älterer Server bietet nur heute an", () => {
+  const heute = readOwnPickupStatus(status({ today: true }));
+  const spaeter = readOwnPickupStatus(status({ today: false, shippingDate: "2027-01-08", note: "In einzelnen Bundesländern ist Feiertag." }));
+  assert.deepEqual([heute.today, readOwnPickupStatus(status()).today, spaeter.today, spaeter.note], [true, true, false, "In einzelnen Bundesländern ist Feiertag."]);
+  assert.match(ownPickupDeadlineText(heute), /16:15/);
+  assert.equal(ownPickupDeadlineText(spaeter), "", "keine Uhrzeit für einen anderen Tag");
+  assert.match(lies("components", "booking", "OwnPickupPanel.jsx"), /ownPickupDayText\(status\.shippingDate, status\.today\)/);
+  // Nennt der Server einen anderen Tag als die Karte, wird nichts still verschoben.
+  assert.match(lies("pages", "BookingPage.jsx"), /stand\.shippingDate !== gewuenschterTag\) \{\s*wunschOffenLassen\(stand\);\s*setOwnPickupError\(OWN_PICKUP_TEXT\.dayChanged\);\s*return;/);
 });
 
 test("4 — ein Wechsel der Übergabe verwirft die Preisbindung; nur das Nachtragen desselben Stands behält sie", () => {
@@ -108,6 +123,8 @@ test("5 — mit eigener Abholung gibt es kein Abholfenster und keinen Zuschlag �
 test("6 — gebuchte Sendung: Kennzeichen, Klärung und fehlender Scan", () => {
   assert.equal(ownPickupShipmentText({ handover_mode: null }), null);
   assert.equal(ownPickupShipmentText({ handover_mode: "own_daily_pickup", customer_status: "booked", handover_day_passed: false }), T.badge);
+  assert.equal(ownPickupShipmentText({ handover_mode: "own_daily_pickup", customer_status: "booked", handover_day_passed: false, handover_date: "2027-01-08" }),
+    "Eigene UPS-Tagesabholung, Übergabe am 08.01.2027");
   assert.match(ownPickupShipmentText({ handover_mode: "own_daily_pickup", handover_under_review: true }), /prüfen wir noch/);
   assert.match(ownPickupShipmentText({ handover_mode: "own_daily_pickup", customer_status: "label_ready", handover_day_passed: true }), /noch nicht erfasst.*Ersatzabholung beauftragen wir nicht von selbst/);
   assert.equal(ownPickupShipmentText({ handover_mode: "own_daily_pickup", customer_status: "in_transit", handover_day_passed: true }), T.badge);
@@ -143,7 +160,9 @@ test("8b — ein Eintrag ist nicht nötig; gesperrt und angehalten sind zweierle
   assert.match(ADMIN_OWN_PICKUP_TEXT.help, /Ein Eintrag hier ist nicht nötig/);
   assert.equal(d({}).selfService, null, "ein älterer Server kennt die Sperre nicht");
   assert.deepEqual(d({ selfService: { locked: true, lockedAt: "2026-12-28T09:00:00Z" } }).selfService, { locked: true, lockedAt: "2026-12-28T09:00:00Z" });
-  assert.equal(heldText(d({}).release), null);
+  // Ein Server vor den Sperren je Tarif nennt eine Sperre für den ganzen Weg.
+  assert.deepEqual(heldTexts(d({}).release), []);
+  const heldText = (r) => heldTexts(r).join("|");
   assert.match(heldText(d({ release: { held: "all" } }).release), /^Für alle Kunden angehalten/);
   assert.match(heldText(d({ release: { held: "account" } }).release), /^Für diesen Kunden angehalten/);
   // Der Grund kommt vom Server; ein älterer nennt keinen — dann wird keiner behauptet.
@@ -160,6 +179,45 @@ test("8b — ein Eintrag ist nicht nötig; gesperrt und angehalten sind zweierle
   assert.match(declarationText({ source: "customer", confirmedAt: null }), /selbst erklärt\. Der Vertrag wurde nicht geprüft/);
   assert.match(declarationText({ source: "admin", confirmedAt: null }), /^Hinterlegte Abholung/);
   assert.equal(declarationText(null), null);
+});
+
+const tarif = (product, name, extra = {}) => ({ product, name, parcels: { min: 1, max: 5 }, maxLeadDays: null, providerConfirmed: true, testOnly: false, missingFacts: [], unobservedFacts: [], held: null, heldBy: null, ...extra });
+test("8c — Freigabe und Sperre stehen je Tarif; eine Sperre bei einem nennt keinen anderen", () => {
+  const products = [tarif(22, "UPS Standard (ein Paket)", { parcels: { min: 1, max: 1 } }), tarif(23, "UPS Express Saver", { held: "all", heldBy: "collection" }),
+    tarif(29, "UPS Express", { providerConfirmed: false, missingFacts: ["noCollectionFee"], parcels: { min: 1, max: 1 } })];
+  const r = readAdminOwnPickups({ ownPickups: [], release: release({ enabled: true, providerConfirmed: true, held: null, products }) }).release;
+  assert.deepEqual(r.products.map(productReleaseText), ["UPS Standard (ein Paket): freigegeben, 1 Paket je Sendung", "UPS Express Saver: freigegeben, 1 bis 5 Pakete je Sendung",
+    "UPS Express: gesperrt, nicht belegt: kein Abholzuschlag, 1 Paket je Sendung"]);
+  const sperren = heldTexts(r);
+  assert.equal(sperren.length, 1);
+  assert.match(sperren[0], /^UPS Express Saver\. Für alle Kunden angehalten: Der Anbieter hat zu einer Daily-Pickup-Sendung eine Abholung gebucht oder berechnet\./);
+});
+
+test("8d — die Liste zu späteren Rechnungen: nur bekannte Form, unbekannter Server zeigt nichts", () => {
+  const body = { release: release({ products: [tarif(23, "UPS Express Saver")] }), total: 120, orders: [
+    { shipmentId: 11, attemptId: 7, userId: 6, product: 23, bookedAt: "2026-12-29T10:00:00Z", handoverDate: "2027-01-08", findings: ["fee_unknown"], reviewed: false },
+    { shipmentId: 12, attemptId: 8, userId: 6, product: 22, bookedAt: null, handoverDate: null, findings: [], reviewed: true }, { shipmentId: "x" }] };
+  const d = readOwnPickupExposure(body);
+  assert.deepEqual([d.orders.length, d.total, d.orders[0].handoverDate, d.orders[1].reviewed], [2, 120, "2027-01-08", false]);
+  assert.match(d.orders[0].findings[0], /keine Anbieterrechnung/);
+  assert.deepEqual([productLabel(23, d.products), productLabel(22, d.products), productLabel(null, d.products)], ["UPS Express Saver", "Tarif 22", "Unbekannt"]);
+  for (const fremd of [null, {}, { orders: [] }, { release: {} }]) assert.equal(readOwnPickupExposure(fremd), null);
+  assert.deepEqual([readOwnPickupExposure({ release: {}, orders: [] }).orders, OWN_PICKUP_EXPOSURE_TEXT.empty.length > 0], [[], true]);
+});
+
+test("8e — ein nachgetragener Befund braucht eine Auswahl; der Betrag ist freiwillig und wird streng gelesen", () => {
+  assert.deepEqual(lateFindingPayload("collection_charged", ""), { body: { finding: "collection_charged" } });
+  assert.deepEqual(lateFindingPayload("fee_deviation", "28,80"), { body: { finding: "fee_deviation", actualNet: 28.8 } });
+  assert.equal(lateFindingPayload("", "").error, OWN_PICKUP_EXPOSURE_TEXT.findingMissing);
+  assert.equal(lateFindingPayload("fee_unknown", "").error, OWN_PICKUP_EXPOSURE_TEXT.findingMissing, "„keine Rechnung“ ist kein Rechnungsbefund");
+  assert.equal(lateFindingPayload("collection_booked", "viel").error, OWN_PICKUP_EXPOSURE_TEXT.amountInvalid);
+  assert.deepEqual(lateFindingOutcome(200, { status: "recorded" }), { ok: true, text: OWN_PICKUP_EXPOSURE_TEXT.saved });
+  assert.equal(lateFindingOutcome(200, { status: "recorded", alreadyRecorded: true }).text, OWN_PICKUP_EXPOSURE_TEXT.exists);
+  assert.deepEqual(lateFindingOutcome(200, { status: "recorded", alreadyRecorded: true, amountUpdated: true }), { ok: true, text: OWN_PICKUP_EXPOSURE_TEXT.amountUpdated });
+  assert.deepEqual(lateFindingOutcome(400, { code: "invoice_amount_not_higher" }), { ok: false, text: OWN_PICKUP_EXPOSURE_TEXT.amountNotHigher });
+  assert.equal(lateFindingOutcome(400, { code: "invoice_amount_invalid" }).text, OWN_PICKUP_EXPOSURE_TEXT.saveError);
+  assert.equal(lateFindingOutcome(409, { code: "own_pickup_not_booked" }).text, OWN_PICKUP_EXPOSURE_TEXT.notBooked);
+  for (const [s, b] of [[500, null], [200, {}], [404, {}]]) assert.equal(lateFindingOutcome(s, b).ok, false);
 });
 
 test("9 — das Formular sendet nur die Felder des Vertrags", () => {
@@ -181,7 +239,8 @@ test("10 — Betriebssicht: Aufteilung, unbekannter Einkauf heißt „unbekannt�
   const ops = selectOperations({ operations: { handoverMode: "own_daily_pickup", bookingAttempts: [] } });
   assert.deepEqual([ops.ownPickup, ops.shipmentPlan, ops.ownPickupDeclaration], [true, null, null]);
   const erklaert = selectOperations({ operations: { handoverMode: "own_daily_pickup", bookingAttempts: [], handoverDeclaration: { source: "customer", confirmedAt: "2026-12-28T09:00:00Z", version: "x" } } });
-  assert.deepEqual(erklaert.ownPickupDeclaration, { source: "customer", confirmedAt: "2026-12-28T09:00:00Z" });
+  assert.deepEqual(erklaert.ownPickupDeclaration, { source: "customer", confirmedAt: "2026-12-28T09:00:00Z", handoverDate: null });
+  assert.match(declarationText({ source: "customer", confirmedAt: null, handoverDate: "2027-01-08" }), /selbst erklärt, für den 08\.01\.2027\. Der Vertrag/);
   assert.equal(ownPickupFindingTexts(["collection_booked", "unbekannt"]).length, 1);
   assert.deepEqual(ownPickupFindingTexts(null), []);
 });

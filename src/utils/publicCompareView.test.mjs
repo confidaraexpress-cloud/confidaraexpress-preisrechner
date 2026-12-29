@@ -80,13 +80,25 @@ test("7 — steht eine andere Leistung vorn, bleibt „einzeln mit Daily Pickup�
   assert.deepEqual([allein.joint, allein.difference, allein.separateOwnPickup.count], [null, null, "2 Sendungen"]);
 });
 
+test("6b — gemeinsam und einzeln mit Daily Pickup an einem späteren Tag stehen nebeneinander; verglichen wird untereinander", () => {
+  const eigen = (shipments, netPrice, extra) => ({ ...weg(shipments, netPrice, "from"), shippingDate: "2027-01-08", note: "Regionaler Feiertag möglich.", difference: null, ...extra });
+  const v = readPublicComparison(antwort({ jointOwnPickup: eigen(1, 40.5), separateOwnPickup: eigen(2, 28.16, { difference: { netPrice: 12.34, lower: "ownPickup", comparedTo: "jointOwnPickup" }, handoffToken: `h1.${"b".repeat(40)}` }) }));
+  assert.deepEqual([v.jointOwnPickup.count, klar(v.jointOwnPickup.price), v.jointOwnPickup.handover, v.jointOwnPickup.note], ["1 Sendung", "ab 40,50 €", "Übergabe am Fr., 08.01.", "Regionaler Feiertag möglich."]);
+  assert.equal(klar(v.separateOwnPickup.difference), "12,34 € netto günstiger als gemeinsam mit Daily Pickup.");
+  assert.equal(v.daily, null);
+  // Nur gemeinsam mit Daily Pickup: Auch dieser Weg bleibt sichtbar, wenn eine andere Leistung vorn steht.
+  const nur = readPublicComparison({ available: true, comparisons: [antwort({ serviceType: "dropoff" }).comparisons[0], antwort({ jointOwnPickup: eigen(1, 40.5) }).comparisons[0]] });
+  assert.deepEqual([nur.jointOwnPickup, nur.daily.jointOwnPickup.count, nur.daily.separateOwnPickup], [null, "1 Sendung", null]);
+});
+
 test("6 — „einzeln mit Daily Pickup“ ist eine eigene Möglichkeit mit eigenem Preis, Vergleich und Token", () => {
   const eigen = (extra) => readPublicComparison(antwort({ separateOwnPickup: { ...weg(2, 24.1, "from"), shippingDate: "2026-12-28", difference: { netPrice: 4.06, lower: "ownPickup", comparedTo: "separate" },
     handoffToken: `h1.${"b".repeat(40)}`, ...extra } })).separateOwnPickup;
-  assert.deepEqual([klar(eigen().price), eigen().count, eigen().handover], ["ab 24,10 €", "2 Sendungen", "Übergabe heute, Mo., 28.12."]);
-  assert.equal(klar(eigen().difference), "4,06 € netto günstiger als einzeln mit Abholung.");
-  assert.equal(klar(eigen({ difference: { netPrice: 1, lower: "comparedTo", comparedTo: "joint" } }).difference), "1,00 € netto teurer als gemeinsam mit Abholung.");
-  assert.equal(eigen({ difference: { netPrice: 0, lower: "equal", comparedTo: "separate" } }).difference, "Gleicher Preis wie einzeln mit Abholung.");
+  assert.deepEqual([klar(eigen().price), eigen().count, eigen().handover], ["ab 24,10 €", "2 Sendungen", "Übergabe am Mo., 28.12."]);
+  assert.equal(klar(eigen().difference), "4,06 € netto günstiger als einzeln mit regulärer Abholung.");
+  assert.equal(klar(eigen({ difference: { netPrice: 1, lower: "comparedTo", comparedTo: "joint" } }).difference), "1,00 € netto teurer als gemeinsam mit regulärer Abholung.");
+  assert.equal(eigen({ difference: { netPrice: 0, lower: "equal", comparedTo: "separate" } }).difference, "Gleicher Preis wie einzeln mit regulärer Abholung.");
+  assert.equal(eigen({ difference: { netPrice: 1, lower: "ownPickup", comparedTo: "fremd" } }).difference, null);
   assert.equal(eigen({ difference: null }).difference, null, "nichts Vergleichbares am selben Tag");
   assert.equal(eigen({ netPrice: null }), null);
   assert.equal(eigen({ shippingDate: null }), null);

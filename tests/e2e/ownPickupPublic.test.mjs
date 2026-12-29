@@ -6,6 +6,9 @@
 //   O2  Gleichpreis, höherer Preis, kein Vergleichspreis, heute nicht verfügbar, unlesbare Angabe: nie erfunden.
 //   O3  Mehrere Pakete: „Einzeln mit Daily Pickup“ als eigene Möglichkeit mit Summe, Unterschied und eigenem Token.
 //   O4  Nur mit der Tastatur; 320, 390 und 1440 px ohne Querscrollen.
+//   O5  Übergabetage (2026-12-29): reguläre Abholung morgen neben eigener Übergabe heute ohne Sparbetrag; ein späterer Tag bei
+//       gleichem Preis. Jede Anfrage nennt die Fassung mit Übergabetagen.
+//   O6  „Gemeinsam mit Daily Pickup“ neben „Einzeln mit Daily Pickup“ an einem späteren Tag.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -51,7 +54,7 @@ async function seite({ ups = angebot({ ownPickup: eigener(12.34, { net: 3.02, gr
   await page.route(`${API}/**`, async (route) => {
     const req = route.request(), pfad = new URL(req.url()).pathname;
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b) });
-    p.rufe.push({ pfad, kopf: req.headers() });
+    p.rufe.push({ pfad, kopf: req.headers(), vertrag: new URL(req.url()).searchParams.get("ownPickupContract") });
     if (pfad === "/api/public/price-quote/prepare") return json({ available: true });
     if (pfad === "/api/public/launch-scope") return json({ countries: ["AT", "DE", "FR"], destinationCountries: ["AT", "DE", "FR"], originCountries: ["DE"] });
     if (pfad === "/api/public/price-quote/compare") return json(vergleich || { available: false });
@@ -93,8 +96,8 @@ test("O1 — beide Preise ohne Anmeldung; die Wahl reist als eigenes Token, ohne
   const p = await seite();
   const wege = p.karte.locator(".uebergabe-weg");
   assert.equal(await p.page.locator(".uebergabe-wahl").count(), 1, "nur der UPS-Tarif trägt die Wahl");
-  assert.match(norm(await wege.nth(0).innerText()), /^Reguläre Abholung heute ab 15,36 €$/);
-  assert.match(norm(await wege.nth(1).innerText()), /Daily Pickup \/ eigene UPS-Tagesabholung ab 12,34 € Für Ihre bereits bestehende feste UPS-Tagesabholung\. 3,02 € günstiger/);
+  assert.match(norm(await wege.nth(0).innerText()), /^Reguläre Abholung heute, 21\.10\.2026 ab 15,36 €$/);
+  assert.match(norm(await wege.nth(1).innerText()), /Daily Pickup · eigene UPS-Tagesabholung heute, 21\.10\.2026 ab 12,34 € Für Ihre bereits bestehende feste UPS-Tagesabholung\. 3,02 € günstiger/);
   assert.equal(await p.karte.locator(REGULAER).isChecked(), true);
   assert.match(await p.preis(), /15,36 €/);
   const vorher = p.rufe.length;
@@ -138,7 +141,8 @@ test("O3 — mehrere Pakete: „Einzeln mit Daily Pickup“ mit Summe, Unterschi
   for (const breite of [1440, 320]) {
     const p = await seite({ vergleich: VERGLEICH, breite });
     await p.page.waitForSelector("#pc-compare-separateOwnPickup", { timeout: 10000 });
-    assert.match(norm(await p.page.locator("#pc-compare-separateOwnPickup").innerText()), /Einzeln mit Daily Pickup 2 Sendungen, Übergabe heute, .*21\.10\..* ab 24,68 € netto 6,04 € netto günstiger als einzeln mit Abholung\. Für Ihre bereits bestehende/);
+    assert.match(norm(await p.page.locator("#pc-compare-separateOwnPickup").innerText()), /Einzeln mit Daily Pickup 2 Sendungen ab 24,68 € netto .*6,04 € netto günstiger als einzeln mit regulärer Abholung\./);
+    assert.match(norm(await p.page.locator("#pc-compare-daily").innerText()), /^Mit Daily Pickup, Übergabe am Mi\., 21\.10\. .*Für Ihre bereits bestehende feste UPS-Tagesabholung\. Wir beauftragen dafür keine Abholung\.$/);
     await p.page.locator("#pc-compare").scrollIntoViewIfNeeded(); await p.beleg(`vergleich-${breite}`);
     assert.equal(await p.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
     await p.page.click("#pc-compare-weiter-daily");
@@ -159,10 +163,10 @@ test("O3b — wie live: Der Paketshop steht vorn, Daily Pickup bleibt darunter s
   for (const breite of [1440, 390, 320]) {
     const p = await seite({ vergleich: { ...VERGLEICH, comparisons }, breite });
     await p.page.waitForSelector("#pc-compare-separateOwnPickup", { timeout: 10000 });
-    assert.match(norm(await p.page.locator(".pc-compare-leistung").innerText()), /Abgabe im Paketshop/);
+    assert.match(norm(await p.page.locator(".pc-compare-leistung").first().innerText()), /Abgabe im Paketshop/);
     const block = p.page.locator("#pc-compare-separateOwnPickup");
     assert.equal(await block.count(), 1);
-    assert.match(norm(await block.innerText()), /Einzeln mit Daily Pickup UPS Standard, 2 Sendungen, Übergabe heute, .* ab 24,68 € netto .*Dieselbe Leistung mit regulärer Abholung .*: gemeinsam .* €, einzeln .* € netto\./);
+    assert.match(norm(await p.page.locator("#pc-compare-daily").innerText()), /^Mit Daily Pickup, Übergabe am .* UPS Standard Einzeln mit Daily Pickup 2 Sendungen ab 24,68 € netto .*Dieselbe Leistung mit regulärer Abholung .*: gemeinsam .* €, einzeln .* € netto\./);
     await p.page.locator("#pc-compare").scrollIntoViewIfNeeded(); await p.beleg(`vergleich-paketshop-vorn-${breite}`);
     await p.page.click("#pc-compare-weiter-daily");
     await p.page.waitForURL(/preisrechner-uebernahme/, { timeout: 10000 });
@@ -178,9 +182,49 @@ test("O3c — keine Leistung mit gemeinsamer Sendung: Überschrift und Hinweis s
     const text = norm(await p.page.locator("#pc-compare").innerText());
     assert.match(text, /^Pakete einzeln versenden /); assert.match(text, /Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten\./);
     assert.doesNotMatch(text, /Gemeinsam/);
-    const [liste, weg] = [await p.page.locator(".pc-compare-liste").boundingBox(), await p.page.locator("#pc-compare-separate").boundingBox()];
+    const [liste, weg] = [await p.page.locator(".pc-compare-liste").first().boundingBox(), await p.page.locator("#pc-compare-separate").boundingBox()];
     assert.ok(Math.abs(liste.width - weg.width) < 1, "keine leere zweite Spalte");
     await p.page.locator("#pc-compare").scrollIntoViewIfNeeded(); await p.beleg(`vergleich-ohne-gemeinsam-${breite}`);
+    await p.ende();
+  }
+});
+
+test("O5 — jeder Weg nennt seinen Tag: andere Tage ohne Sparbetrag, gleicher Preis bleibt wählbar", async () => {
+  const MORGEN = "2026-10-22", SPAETER = "2026-10-29";
+  const faelle = [
+    [angebot({ pickupToday: false, sameDaySurchargeNet: null, sameDaySurchargeGross: null, collectionDate: MORGEN, ownPickup: eigener(15.36, null) }), "am 22.10.2026", "heute, 21.10.2026", "anderer-tag"],
+    [angebot({ pickupToday: false, sameDaySurchargeNet: null, sameDaySurchargeGross: null, collectionDate: SPAETER, ownPickup: eigener(15.36, { net: 0, gross: 0 }, { shippingDate: SPAETER, note: "In einzelnen Regionen kann Feiertag sein." }) }), "am 29.10.2026", "am 29.10.2026", "spaeter"],
+  ];
+  for (const [ups, regulaer, eigen, name] of faelle) {
+    const p = await seite({ ups });
+    const text = norm(await p.karte.locator(".uebergabe-wahl").innerText());
+    assert.ok(text.includes(`Reguläre Abholung ${regulaer} ab 15,36 €`), text);
+    assert.ok(text.includes(`Daily Pickup · eigene UPS-Tagesabholung ${eigen} ab 15,36 €`), text);
+    assert.doesNotMatch(text, /günstiger|teurer|0,00/);
+    if (name === "spaeter") assert.match(text, /In einzelnen Regionen kann Feiertag sein\./);
+    assert.equal(await p.karte.locator(REGULAER).isChecked(), true, "auch bei gleichem Preis bleibt die reguläre Abholung vorgewählt");
+    await p.karte.locator(EIGENE).check();
+    assert.match(norm(await p.karte.innerText()), name === "spaeter" ? /Übergabetag.*29\.10\./ : /Übergabetag.*21\.10\./);
+    assert.deepEqual(p.rufe.filter((r) => r.pfad === "/api/public/price-quote").map((r) => r.vertrag), ["2"]);
+    await p.karte.scrollIntoViewIfNeeded(); await p.beleg(`tage-${name}`);
+    await p.ende();
+  }
+});
+
+test("O6 — gemeinsam und einzeln mit Daily Pickup an einem späteren Tag, untereinander verglichen", async () => {
+  const T_GEMEINSAM = `h1.${"G".repeat(90)}`, SPAETER = "2026-10-29";
+  const [zeile] = VERGLEICH.comparisons;
+  const comparisons = [{ ...zeile, collectionDate: SPAETER,
+    jointOwnPickup: { shipments: 1, netPrice: 40.1, priceStatus: "from", deliveryDateMax: "2026-10-31", sameDaySurchargeNet: null, shippingDate: SPAETER, note: null, difference: { netPrice: 0, lower: "equal", comparedTo: "joint" }, handoffToken: T_GEMEINSAM },
+    separateOwnPickup: { ...zeile.separateOwnPickup, shippingDate: SPAETER, netPrice: 30.72, difference: { netPrice: 9.38, lower: "ownPickup", comparedTo: "jointOwnPickup" } } }];
+  for (const breite of [1440, 390, 320]) {
+    const p = await seite({ vergleich: { available: true, comparisons }, breite });
+    await p.page.waitForSelector("#pc-compare-jointOwnPickup", { timeout: 10000 });
+    const text = norm(await p.page.locator("#pc-compare-daily").innerText());
+    assert.match(text, /^Mit Daily Pickup, Übergabe am Do\., 29\.10\. Gemeinsam mit Daily Pickup 1 Sendung ab 40,10 € netto .*Gleicher Preis wie gemeinsam mit regulärer Abholung\. Auswählbar unten am Angebot/);
+    assert.match(text, /Einzeln mit Daily Pickup 2 Sendungen ab 30,72 € netto .*9,38 € netto günstiger als gemeinsam mit Daily Pickup\./);
+    assert.equal(p.rufe.find((r) => r.pfad.endsWith("/compare")).vertrag, "2");
+    await p.page.locator("#pc-compare-daily").scrollIntoViewIfNeeded(); await p.beleg(`vergleich-gemeinsam-${breite}`);
     await p.ende();
   }
 });

@@ -313,8 +313,8 @@ test("V11 — wer während der Prüfung ein Angebot wählt, bleibt auf der Buchu
 });
 
 test("V12 — eigene UPS-Tagesabholung: eine Bestätigung für alle Teile; nach einem Teilerfolg bleibt der Weg zur Abholung", async () => {
-  const mehrere = { version: "tagesabholung-mehrere-2026-12-28", text: "Ich habe an dieser Absenderadresse eine eigene feste UPS-Tagesabholung und kann alle Pakete heute noch vor der Abholung übergeben.", hint: "Wir beauftragen keine zusätzliche Abholung." };
-  const status = (selected) => ({ offered: true, available: true, selected, bound: selected, confirmed: false, shippingDate: "2026-10-27", selectableUntil: null, confirmation: mehrere,
+  const mehrere = { version: "tagesabholung-tag-mehrere-2026-12-29", text: "Ich übergebe alle ausgewählten Pakete am 27.10.2026 an meine bestehende UPS-Tagesabholung an dieser Absenderadresse.", hint: "Wir beauftragen keine zusätzliche Abholung." };
+  const status = (selected) => ({ offered: true, available: true, selected, bound: selected, confirmed: false, shippingDate: "2026-10-27", today: false, note: null, selectableUntil: null, confirmation: mehrere,
     senderAddress: { company: "Test GmbH", streetAndNumber: "Teststr. 1", postalCode: "10115", city: "Berlin" } });
   const daily = { handoverMode: "own_daily_pickup", handoverDate: "2026-10-27" };
   const p = await seite({ abholung: status(false), abholungNach: (q) => status(q.plan.handoverMode === "own_daily_pickup"),
@@ -328,7 +328,8 @@ test("V12 — eigene UPS-Tagesabholung: eine Bestätigung für alle Teile; nach 
   assert.deepEqual([wahl.selected, wahl.confirmAtBooking], [true, true]);
   assert.equal(await p.page.locator("#own-pickup-confirmation input").count(), 1, "eine Bestätigung für alle Sendungen");
   assert.equal(await p.page.locator("#own-pickup-bestaetigung").isChecked(), false);
-  assert.match(norm(await p.page.locator("#own-pickup-confirmation").innerText()), /alle Pakete heute noch vor der Abholung übergeben\. Wir beauftragen keine zusätzliche Abholung\./);
+  assert.match(norm(await p.page.locator("#own-pickup-confirmation").innerText()), /alle ausgewählten Pakete am 27\.10\.2026 .* Wir beauftragen keine zusätzliche Abholung\./);
+  assert.match(norm(await p.page.locator(".vpl-uebergabe").innerText()), /Übergabe am 27\.10\.2026/);
   await p.zustimmen(); await p.page.click("#vpl-buchen");
   await p.page.waitForSelector("#own-pickup-fehlt");
   assert.equal(p.anzahl("/confirm"), 0);
@@ -373,7 +374,7 @@ test("V16 — „Einzeln mit Daily Pickup“ ist eine eigene Möglichkeit: Summe
   const p = await seite({ compare: () => ({ body: v }) });
   await p.formular(); await berechneAngebote(p.page);
   const text = norm(await p.page.locator("#paketvergleich").innerText());
-  assert.match(text, /Einzeln mit Daily Pickup 2 Sendungen mit je 1 Paket Übergabe heute, 27\.10\.2026 24,68 €/); assert.match(text, /3,48 € günstiger als einzeln mit Abholung heute\./);
+  assert.match(text, /Mit Daily Pickup, Übergabe am 27\.10\.2026 .*Einzeln mit Daily Pickup 2 Sendungen mit je 1 Paket 24,68 €/); assert.match(text, /3,48 € günstiger als einzeln mit regulärer Abholung am selben Tag\./);
   const daily = p.page.locator(".vpl-option", { has: p.page.locator("#vpl-vorbereiten-separate-daily") });
   assert.equal(await daily.count(), 1);
   assert.doesNotMatch(norm(await daily.innerText()), /Empfohlen|Günstigste/);
@@ -385,6 +386,29 @@ test("V16 — „Einzeln mit Daily Pickup“ ist eine eigene Möglichkeit: Summe
   await q.zumPlan();
   assert.equal("handover" in q.rufe.find((r) => r.methode === "POST" && r.pfad === "/api/shipment-plans").body, false);
   await q.ende();
+});
+
+test("V16c — gemeinsam mit Daily Pickup: eigene Gruppe mit eigenem Tag, ohne Knopf und mit Hinweis auf das Angebot; schmal ohne Querscrollen", async () => {
+  const v = vergleich();
+  const eigen = { handover: "own_daily_pickup", shippingDate: "2026-11-05", note: "In einzelnen Regionen kann Feiertag sein." };
+  Object.assign(v.comparisons[0], {
+    jointOwnPickup: { ...weg("joint", 1, 2, euro(4100, 779)), ...eigen, comparedTo: "joint", difference: null },
+    separateOwnPickup: { ...weg("separate", 2, 1, euro(2816, 535)), ...eigen, comparedTo: "jointOwnPickup", difference: { status: "confirmed", comparedKind: "separate", netCents: 1284, grossCents: 1528 } } });
+  const p = await seite({ compare: () => ({ body: v }) });
+  await p.formular(); await berechneAngebote(p.page);
+  const gruppe = p.page.locator("#paketvergleich [data-daily-gruppe]");
+  const text = norm(await gruppe.innerText());
+  assert.match(text, /^Mit Daily Pickup, Übergabe am 05\.11\.2026 Gemeinsam mit Daily Pickup 1 Sendung mit 2 Paketen 41,00 €.*Auswählbar unten am Angebot/);
+  assert.match(text, /Einzeln mit Daily Pickup .*12,84 € günstiger als gemeinsam mit Daily Pickup\./);
+  assert.match(text, /Wir beauftragen dafür keine Abholung\. In einzelnen Regionen kann Feiertag sein\.$/);
+  assert.equal(await p.page.locator('[data-option="joint-daily"] button').count(), 0, "gebucht wird sie am Angebot selbst");
+  const ordner = path.join(process.cwd(), "tests", "e2e", "screenshots"); mkdirSync(ordner, { recursive: true });
+  for (const b of [1440, 768, 390, 320]) {
+    await p.page.setViewportSize({ width: b, height: 900 });
+    assert.equal(await p.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${b} px`);
+    await p.page.locator("#paketvergleich").screenshot({ path: path.join(ordner, `daily-vergleich-gemeinsam-${b}.png`) });
+  }
+  await p.ende();
 });
 
 test("V16b — wie live: Steht ein anderer Vergleich vorn, ist Daily Pickup ohne Aufklappen sichtbar und lässt sich vorbereiten", async () => {

@@ -121,10 +121,10 @@ import { usePickupWindow } from "../hooks/usePickupWindow";
 import { pickupWindowForBooking } from "../utils/pickupContractView.mjs";
 import {
   OWN_PICKUP_CHANGED_CODE, OWN_PICKUP_CONFIRMATION_CODE, OWN_PICKUP_TEXT, OWN_PICKUP_UNAVAILABLE_CODE, isOwnPickupTariff,
-  ownPickupConfirmationKey, ownPickupConfirmationPayload, ownPickupErrorText, ownPickupNotAvailable, readOwnPickupStatus,
+  ownPickupConfirmationKey, ownPickupConfirmationPayload, ownPickupDayText, ownPickupErrorText, ownPickupNotAvailable, readOwnPickupStatus,
   tariffWithHandover, tariffWithoutHandoverWish,
 } from "../utils/ownPickupView.mjs";
-import { COLLECTION, OWN_DAILY_PICKUP, handoverChoiceOf } from "../utils/ownPickupOffer.mjs";
+import { COLLECTION, OWN_DAILY_PICKUP, handoverChoiceOf, ownPickupDayOf } from "../utils/ownPickupOffer.mjs";
 import { getOwnPickupStatus, selectOwnPickup } from "../api/ownPickupApi";
 import { OwnPickupPanel } from "../components/booking/OwnPickupPanel";
 import { OwnPickupConfirmation } from "../components/booking/OwnPickupConfirmation";
@@ -2211,6 +2211,13 @@ export default function BookingPage() {
         { selected: true, offerRevision: uebergabeRevision, shippingDate: stand.shippingDate }, { samePrice: true }));
       return;
     }
+    // Der Tag an der Karte und der des Servers müssen übereinstimmen. Sonst wird nichts still verschoben: Der Kunde wählt neu.
+    const gewuenschterTag = uebergabeWunsch === OWN_DAILY_PICKUP ? ownPickupDayOf(tariff) : null;
+    if (gewuenschterTag && stand && stand.available && stand.shippingDate !== gewuenschterTag) {
+      wunschOffenLassen(stand);
+      setOwnPickupError(OWN_PICKUP_TEXT.dayChanged);
+      return;
+    }
     const geht = uebergabeWunsch === COLLECTION || (stand && stand.available);
     if (!geht || wunschVersucht.current) { wunschOffenLassen(stand || ownPickupNotAvailable(OWN_PICKUP_TEXT.notOffered)); return; }
     wunschVersucht.current = true;
@@ -2621,6 +2628,7 @@ export default function BookingPage() {
                 <div className="calc-panel-body">
                   <OwnPickupPanel status={ownPickup} busy={ownPickupBusy} error={ownPickupError}
                     chosen={uebergabeWunsch ? (uebergabeOffen ? null : uebergabeWunsch) : ownPickup.selected ? OWN_DAILY_PICKUP : COLLECTION}
+                    collectionDay={tariff.pickupDate || tariff.collectionDate || null}
                     onSelect={waehleEigeneAbholung} onDeselect={waehleRegulaereAbholung}
                     onRetry={uebergabeWunsch || !ownPickup.available ? pruefeUebergabeErneut : null} />
                 </div>
@@ -2851,7 +2859,7 @@ export default function BookingPage() {
                     <div className="booking-confirm-row">
                       <span className="text-sm text-muted">Serviceart</span>
                       <span className="text-sm font-bold booking-confirm-val">
-                        {isOwnPickupTariff(tariff) ? OWN_PICKUP_TEXT.own : tariff.serviceType === "pickup" ? "Abholung" : "Shopabgabe"}{publicDropoffLabel(tariff) ? ` · ${publicDropoffLabel(tariff)}` : ""}
+                        {isOwnPickupTariff(tariff) ? `${OWN_PICKUP_TEXT.own}, ${ownPickupDayText(tariff.handoverDate)}` : tariff.serviceType === "pickup" ? "Abholung" : "Shopabgabe"}{publicDropoffLabel(tariff) ? ` · ${publicDropoffLabel(tariff)}` : ""}
                       </span>
                     </div>
                   )}

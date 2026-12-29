@@ -10,6 +10,7 @@ import {
   SUCCESS_ACTION, ROW_TONE, BOOKING_SUCCESS_TEXT,
 } from "./bookingSuccessActions.mjs";
 import { BOOKING_LABEL_TEXT } from "./bookingShippingDocuments.mjs";
+import { OWN_PICKUP_TEXT } from "./ownPickupView.mjs";
 import { isLabelNotReady, mapLabelError } from "./labelErrors.mjs";
 import {
   completedBookingNavState, hasCompletedBookingState, readCompletedBookingState, BOOKING_COMPLETION_TTL_MS, BOOKING_COMPLETION_STATE_KEY,
@@ -133,6 +134,11 @@ test("7 — „So geht es weiter“: Label, Übergabe, Sendungsverfolgung je Zus
   // Mehrere Labels: jedes auf das zugehörige Paket.
   const mehr = bookingSuccessLabelPlan({ ...BASIS, shippingDocuments: [beleg("LABEL", 0, "Versandlabel 1 von 2"), beleg("LABEL", 1, "Versandlabel 2 von 2")] });
   assert.match(bookingSuccessNextSteps(mehr, {})[0], /zugehörige Paket/);
+  // Eigene Tagesabholung: Wird die Übergabe noch geprüft, fordert die Seite nicht zur Übergabe auf.
+  const eigen = { serviceType: "pickup", handoverMode: "own_daily_pickup", handoverDate: "2027-01-12" };
+  assert.match(bookingSuccessNextSteps(datei, eigen)[1], /12\.01\.2027/);
+  assert.equal(bookingSuccessNextSteps(datei, eigen, { handoverUnderReview: true })[1], OWN_PICKUP_TEXT.underReviewText);
+  assert.doesNotMatch(bookingSuccessNextSteps(datei, { serviceType: "pickup" }, { handoverUnderReview: true })[1], /prüfen wir/);
 });
 
 test("8 — Buchungsdetails: vollständige Anschriften nur aus gesetzten Werten", () => {

@@ -300,7 +300,7 @@ export function calculatorIntentNotice({ intent = null, resolution = null, selec
     return `Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden${daily(resolution)}. ${wo}${selected ? "" : " Ausgewählt ist noch nichts."}`;
   }
   if (resolution.outcome === "handover_unavailable") {
-    return `Daily Pickup steht für ${resolution.label} mit Ihren jetzigen Angaben heute nicht zur Verfügung. `
+    return `Daily Pickup steht für ${resolution.label} mit Ihren jetzigen Angaben an diesem Versandtag nicht zur Verfügung. `
       + "Bitte wählen Sie ein Angebot aus der Liste.";
   }
   if (resolution.outcome === "unmatched") {

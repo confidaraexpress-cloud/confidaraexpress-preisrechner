@@ -30,6 +30,7 @@ import { COVER_INSURANCE_TEXT } from "./insuranceTerms.mjs";
 import { readDeliveryProjection, projectedDeliveryText, projectedDeliveryNote,
          DELIVERY_PROJECTION_TEXT } from "./deliveryProjectionView.mjs";
 import { deliveryTimeOfDay } from "./deliveryTimeView.mjs";
+import { showsOwnPickup } from "./ownPickupOffer.mjs";
 
 /* Die sichtbaren Texte — hier und nicht im JSX, damit sie geprüft werden können. */
 export const SERVICE_DETAILS_TEXT = Object.freeze({
@@ -39,6 +40,7 @@ export const SERVICE_DETAILS_TEXT = Object.freeze({
   coverTitle:            "Transportabsicherung",
   restrictionsTitle:     "Einschränkungen",
   pickup:                "Abholung an Ihrer Adresse",
+  ownPickup:             "Übergabe an Ihre eigene UPS-Tagesabholung",
   tracking:              "Sendungsverfolgung inklusive",
   label:                 "Versandlabel zum Ausdrucken",
   transitLabel:          "Voraussichtliche Laufzeit",
@@ -145,7 +147,7 @@ export function serviceDetailsView(tariff) {
   // Nur, was das Angebot selbst belegt: die Übergabeart, eine Sendungsverfolgung, eine Druckpflicht.
   const features = [];
   if (handoverMode(t) === HANDOVER_PICKUP) {
-    features.push({ id: "pickup", icon: "package", label: SERVICE_DETAILS_TEXT.pickup, value: null });
+    features.push({ id: "pickup", icon: "package", label: showsOwnPickup(t) ? SERVICE_DETAILS_TEXT.ownPickup : SERVICE_DETAILS_TEXT.pickup, value: null });
   }
   if (t.trackingAvailable === true) {
     features.push({ id: "tracking", icon: "truck", label: SERVICE_DETAILS_TEXT.tracking, value: null });
@@ -173,7 +175,7 @@ export function serviceDetailsView(tariff) {
     ? { rows: transitRows,
         note: laufzeit ? SERVICE_DETAILS_TEXT.transitNote : null,
         projectionNote: prognose
-          ? projectedDeliveryNote(projektion, { dropoff: handoverMode(t) === HANDOVER_DROPOFF }) : null }
+          ? projectedDeliveryNote(projektion, { dropoff: handoverMode(t) === HANDOVER_DROPOFF, ownPickup: showsOwnPickup(t) }) : null }
     : null;
 
   // ── 3. Größe & Gewicht ────────────────────────────────────────────────────────

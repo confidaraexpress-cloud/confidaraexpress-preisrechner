@@ -425,6 +425,11 @@ export const getAdminUserOwnPickups = (userId) => apiFetch(ownPickupsPath(userId
 export const saveAdminUserOwnPickup = (userId, pickupId, body) => apiFetch(
   pickupId === null ? ownPickupsPath(userId) : `${ownPickupsPath(userId)}/${encodeURIComponent(pickupId)}`,
   { method: pickupId === null ? "POST" : "PUT", auth: true, body: JSON.stringify(body) });
+// GET /admin/own-pickups/exposure — Stand je Tarif und gebuchte Aufträge, die eine spätere Anbieterrechnung treffen kann (2026-12-29).
+export const getAdminOwnPickupExposure = () => apiFetch("/admin/own-pickups/exposure", { auth: true });
+// POST …/own-pickup-finding — einen Befund aus einer später eingegangenen Anbieterrechnung nachtragen.
+export const recordAdminOwnPickupFinding = (attemptId, body) => apiFetch(
+  `/admin/reconciliation/attempts/${encodeURIComponent(attemptId)}/own-pickup-finding`, { method: "POST", auth: true, body: JSON.stringify(body) });
 // PUT /admin/users/:id/own-pickup-lock — die Selbstbedienung dieses Kontos sperren oder freigeben (2026-12-28).
 export const setAdminUserOwnPickupLock = (userId, locked) => apiFetch(`/admin/users/${encodeURIComponent(userId)}/own-pickup-lock`,
   { method: "PUT", auth: true, body: JSON.stringify({ locked: locked === true }) });

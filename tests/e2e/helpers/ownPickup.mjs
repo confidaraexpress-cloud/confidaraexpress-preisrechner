@@ -7,16 +7,24 @@
  */
 import { invalidiereLieferadresse } from "./residentialPriceInputs.mjs";
 
-export const BESTAETIGUNG = Object.freeze({
+const deutsch = (iso) => iso.split("-").reverse().join(".");
+/** Der Bestätigungstext des Servers für genau diesen Übergabetag (Fassungen vom 2026-12-29). */
+export const bestaetigungFuer = (tag, heute) => Object.freeze({
+  version: tag === heute ? "tagesabholung-heute-2026-12-29" : "tagesabholung-tag-2026-12-29",
+  text: `Ich übergebe das Paket ${tag === heute ? `heute, am ${deutsch(tag)},` : `am ${deutsch(tag)}`} an meine bestehende UPS-Tagesabholung an dieser Absenderadresse.${tag === heute ? " Die heutige Abholung steht noch bevor." : ""}`,
+  hint: "Wir beauftragen keine zusätzliche Abholung.",
+});
+/** Was ein Server vor den Übergabetagen antwortet: nur heute, ohne `today` und `note`, mit der alten Fassung. */
+export const ALTE_BESTAETIGUNG = Object.freeze({
   version: "tagesabholung-2026-12-28",
   text: "Ich habe an dieser Absenderadresse eine eigene feste UPS-Tagesabholung und kann das Paket heute noch vor der Abholung übergeben.",
   hint: "Wir beauftragen keine zusätzliche Abholung.",
 });
 
-/** `eigen`: `{ geschaeft, privat }` — die Preise ohne beauftragte Abholung. `heute`: der Versandtag. */
-export function eigeneAbholungZustand({ lz, eigen, heute }) {
+/** `eigen`: `{ geschaeft, privat }` — die Preise ohne beauftragte Abholung. `heute`: der Berliner Tag, `tag`: der Übergabetag. */
+export function eigeneAbholungZustand({ lz, eigen, heute, tag = heute, note = null, alterServer = false }) {
   return {
-    lz, eigen, heute, regulaer: { geschaeft: lz.geschaeft, privat: lz.privat, sameDay: lz.sameDay },
+    lz, eigen, heute, tag, note, alterServer, regulaer: { geschaeft: lz.geschaeft, privat: lz.privat, sameDay: lz.sameDay },
     selected: false, confirmed: false, gesperrt: null, statusCalls: [], selectCalls: [], statusStatus: 200, wechsel: 0,
   };
 }
@@ -24,6 +32,7 @@ export function eigeneAbholungZustand({ lz, eigen, heute }) {
 /** Der Server lehnt den Weg ab jetzt ab — die Bindung am Angebot bleibt, bis der Kunde sie zurücknimmt. */
 export const sperreEigeneAbholung = (z, reason, message) => { z.gesperrt = { reason, message }; };
 
+const bestaetigung = (z) => (z.alterServer ? ALTE_BESTAETIGUNG : bestaetigungFuer(z.tag, z.heute));
 const ablehnung = (z) => ({ error: z.gesperrt.message, code: "OWN_PICKUP_UNAVAILABLE", reason: z.gesperrt.reason });
 
 function statusAntwort(z) {
@@ -32,7 +41,7 @@ function statusAntwort(z) {
     offered: true, available, selected: z.selected && available, bound: z.selected,
     ...(available ? {} : { reason: z.gesperrt.reason, message: z.gesperrt.message }),
     senderAddress: { company: "Muster GmbH", streetAndNumber: "Hauptstrasse 1", postalCode: "73207", city: "Plochingen", country: "DE" },
-    shippingDate: available ? z.heute : null, selectableUntil: null, confirmation: { ...BESTAETIGUNG },
+    shippingDate: available ? z.tag : null, ...(z.alterServer ? {} : { today: z.tag === z.heute, note: z.note }), selectableUntil: null, confirmation: { ...bestaetigung(z) },
     confirmed: z.selected && available && z.confirmed, additionalCollectionOrdered: false, offerRevision: z.lz.revision,
   };
 }
@@ -68,7 +77,7 @@ export async function mockeEigeneAbholung(page, z) {
     if (body.confirmAtBooking !== true) return json(422, { error: "Bitte bestätigen Sie die Übergabe.", code: "OWN_PICKUP_CONFIRMATION_REQUIRED" });
     if (z.gesperrt) return json(409, ablehnung(z));
     setze(z, true);
-    return json(200, { selected: true, confirmed: false, offerRevision: z.lz.revision, shippingDate: z.heute });
+    return json(200, { selected: true, confirmed: false, offerRevision: z.lz.revision, shippingDate: z.tag });
   });
 }
 
@@ -80,8 +89,8 @@ export function buchungsAblehnung(z, body) {
   if (!z.selected) return body.ownPickupConfirmation === undefined ? null : { status: 400, json: { error: "Unerwartete Angabe." } };
   if (z.gesperrt) return { status: 409, json: ablehnung(z) };
   const b = body.ownPickupConfirmation;
-  if (!z.confirmed && !(b && b.confirmed === true && b.version === BESTAETIGUNG.version)) {
-    return { status: 422, json: { error: "Bitte bestätigen Sie die Übergabe an Ihre eigene UPS-Tagesabholung.", code: "OWN_PICKUP_CONFIRMATION_REQUIRED", confirmation: { ...BESTAETIGUNG } } };
+  if (!z.confirmed && !(b && b.confirmed === true && b.version === bestaetigung(z).version)) {
+    return { status: 422, json: { error: "Bitte bestätigen Sie die Übergabe an Ihre eigene UPS-Tagesabholung.", code: "OWN_PICKUP_CONFIRMATION_REQUIRED", confirmation: { ...bestaetigung(z) } } };
   }
   z.confirmed = true;
   return null;

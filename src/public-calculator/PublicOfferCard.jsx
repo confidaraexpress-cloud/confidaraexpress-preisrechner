@@ -5,8 +5,10 @@ import {
   PRICE_TEXT, handoffUrl, offerCanContinue, offerDeliveryView, offerHints, offerPickupView, offerPriceView,
   offerUnavailableText,
 } from "../utils/publicCalculatorView.mjs";
-import { OFFER_REFRESH_TEXT } from "../utils/offerRefresh.mjs";
-import { collectionChoiceText, collectionQuoteOf, offerForHandover, readOwnPickupOffer } from "../utils/ownPickupOffer.mjs";
+import { OFFER_REFRESH_TEXT, offerDayIsToday } from "../utils/offerRefresh.mjs";
+import {
+  collectionChoiceText, collectionQuoteOf, isListToday, offerForHandover, ownChoiceText, readOwnPickupOffer,
+} from "../utils/ownPickupOffer.mjs";
 import { HandoverChoice } from "../components/offers/HandoverChoice.jsx";
 
 // ── Tarifkarte des öffentlichen Preisrechners ────────────────────────────────
@@ -40,6 +42,7 @@ export function PublicOfferCard({ offer: angebot, index, shippingDate = null, ex
   const abgelaufen = expired === true;
   const weiter = !abgelaufen && offerCanContinue(offer);
   const gesperrt = offerUnavailableText(offer);
+  const abholtag = angebot.pickupDate || angebot.collectionDate;
   const titelId = `pc-offer-${index}-title`;
   const abgabe = offer.serviceType === "dropoff";
 
@@ -87,7 +90,8 @@ export function PublicOfferCard({ offer: angebot, index, shippingDate = null, ex
       {zweiterWeg && (
         <div className="pc-offer-wahl">
           <HandoverChoice name={`pc-uebergabe-${index}`} own={zweiterWeg} chosen={wahl} onChange={setWahl} vatMode="net"
-            collectionLabel={collectionChoiceText({ today: angebot.pickupToday === true, day: angebot.pickupDate || angebot.collectionDate })}
+            ownLabel={ownChoiceText({ day: zweiterWeg.shippingDate, today: isListToday(zweiterWeg.shippingDate, { todayISO, expired: abgelaufen }) })}
+            collectionLabel={collectionChoiceText({ today: offerDayIsToday(angebot, abholtag, { todayISO, expired: abgelaufen }), day: abholtag })}
             collectionPrice={collectionQuoteOf(angebot)} disabled={abgelaufen}
             prefix={angebot.priceStatus === "exact" ? "" : `${PRICE_TEXT.from} `} />
         </div>

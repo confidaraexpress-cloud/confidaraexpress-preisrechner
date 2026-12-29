@@ -8,8 +8,9 @@ import { HANDOVER_CHOICE_TEXT as T, COLLECTION, OWN_DAILY_PICKUP, ownPickupSavin
 //
 // REINE DARSTELLUNG: Beide Beträge und der Unterschied kommen vom Server, die Wahl hält der Aufrufer. Vorausgewählt ist
 // immer die gewöhnliche Abholung; ein günstigerer Weg wählt sich nie von selbst. Der Klick wählt die Karte nicht aus.
+// Beide Namen tragen ihren Tag (`collectionLabel`, `ownLabel`); die Tage können sich unterscheiden (2026-12-29).
 // `prefix`: „ab “ im öffentlichen Rechner, wo Preise ohne vollständige Sendungsangaben stehen.
-export function HandoverChoice({ name, own, collectionLabel, collectionPrice, chosen, onChange, vatMode, disabled = false, prefix = "" }) {
+export function HandoverChoice({ name, own, ownLabel, collectionLabel, collectionPrice, chosen, onChange, vatMode, disabled = false, prefix = "" }) {
   if (!own) return null;
   if (!own.available) {
     return (
@@ -21,7 +22,7 @@ export function HandoverChoice({ name, own, collectionLabel, collectionPrice, ch
   const preis = (p) => vatDisplay({ net: p.netPrice, gross: p.finalPrice }, vatMode).primary;
   const wege = [
     { wert: COLLECTION, label: collectionLabel, betrag: collectionPrice ? preis(collectionPrice) : null },
-    { wert: OWN_DAILY_PICKUP, label: T.own, betrag: preis(own), hinweis: T.ownHint, vorteil: ownPickupSavingText(own, vatMode) },
+    { wert: OWN_DAILY_PICKUP, label: ownLabel, betrag: preis(own), hinweis: T.ownHint, hinweisTag: own.note, vorteil: ownPickupSavingText(own, vatMode) },
   ];
   return (
     <fieldset className="uebergabe-wahl" disabled={disabled} data-own-pickup-offer="available" onClick={(e) => e.stopPropagation()}>
@@ -37,6 +38,7 @@ export function HandoverChoice({ name, own, collectionLabel, collectionPrice, ch
               {w.hinweis}{w.vorteil && <> <strong className="uebergabe-vorteil">{w.vorteil}</strong></>}
             </span>
           )}
+          {w.hinweisTag && <span className="uebergabe-zusatz">{w.hinweisTag}</span>}
         </label>
       ))}
     </fieldset>

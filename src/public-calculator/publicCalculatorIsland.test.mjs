@@ -90,7 +90,9 @@ async function ladeApi() {
     "export async function apiFetch(pfad, opts = {}) { aufrufe.push({ pfad, opts }); return { status: antwortStatus, ok: antwortStatus < 300, json: async () => ({ destinationCountries: [\"DE\", \"AT\"], originCountries: [\"DE\"] }) }; }",
   ].join("\n"));
   ersetze('"./client.js"', JSON.stringify(pathToFileURL(path.join(ordner, "client.mjs")).href));
-  ersetze('"../utils/launchScopeView.mjs"', JSON.stringify(pathToFileURL(path.join(SRC, "utils", "launchScopeView.mjs")).href));
+  for (const modul of ["launchScopeView.mjs", "ownPickupOffer.mjs"]) {
+    ersetze(`"../utils/${modul}"`, JSON.stringify(pathToFileURL(path.join(SRC, "utils", modul)).href));
+  }
   const datei = path.join(ordner, "publicCalculatorApi.mjs");
   fs.writeFileSync(datei, src);
   const client = await import(pathToFileURL(path.join(ordner, "client.mjs")).href);
@@ -114,7 +116,9 @@ test("3 — Anfragevertrag: prepare als Simple-Request, Preisabfrage 75 s, Scope
 
   await api.requestPublicPriceQuote({ from_country: "DE" }, { signal: null });
   const quote = client.aufrufe.at(-1);
-  assert.equal(quote.pfad, "/api/public/price-quote");
+  assert.equal(quote.pfad, "/api/public/price-quote?ownPickupContract=2", "die Oberfläche kennt Übergabetage");
+  await api.requestPublicComparison("c1.x");
+  assert.equal(client.aufrufe.at(-1).pfad, "/api/public/price-quote/compare?ownPickupContract=2");
   assert.deepEqual([quote.opts.method, quote.opts.credentials, quote.opts.timeoutMs], ["POST", "omit", 75000]);
   assert.deepEqual(quote.opts.headers, { "Content-Type": "application/json" }, "kein Authorization-Kopf");
   assert.equal(quote.opts.auth, undefined);

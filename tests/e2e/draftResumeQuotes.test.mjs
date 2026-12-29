@@ -413,7 +413,7 @@ test("Provider-Neutralitaet: Fortsetzen mit Antwort OHNE JUMiNGO-Referenz zeigt 
   // trotzdem, und an ihr haengen die Angebote. Frueher blockierte der Fortsetzen-Guard
   // genau diese Antwort mit „keine verlaessliche Sendungsgrundlage".
   const { page, calls } = await openApp();
-  await page.route("**/api/jumingo/calculate-price", async (route) => {
+  await page.route("**/api/jumingo/calculate-price*", async (route) => {
     const body = JSON.parse(route.request().postData() || "{}");
     calls.push(body);
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
@@ -442,7 +442,7 @@ test("Provider-Neutralitaet: ohne lokale Sendung bleibt der Fortsetzen-Guard sch
   // Gegenprobe: fehlt die LOKALE Sendung, gibt es keine buchbare Grundlage — gleich, was
   // ein Anbieter serverseitig angelegt hat.
   const { page } = await openApp();
-  await page.route("**/api/jumingo/calculate-price", async (route) => route.fulfill({
+  await page.route("**/api/jumingo/calculate-price*", async (route) => route.fulfill({
     status: 200, contentType: "application/json", body: JSON.stringify({
       ceShipmentId: null, tariffs: TARIFFS,
       availableShippingModes: ["express"],
@@ -462,7 +462,7 @@ test("Sendungsgrundlage: Angebote nur bei belegter Persistenz (Guard bleibt scha
   // werden — der Guard wird durch die Korrektur nicht abgeschwaecht. Der Entwurf
   // wurde dabei NICHT verbraucht, ein bewusster erneuter Klick versucht es neu.
   const { page, calls } = await openApp();
-  await page.route("**/api/jumingo/calculate-price", async (route) => {
+  await page.route("**/api/jumingo/calculate-price*", async (route) => {
     const body = JSON.parse(route.request().postData() || "{}");
     calls.push(body);
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({

@@ -5,9 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  COMPARE_REASON_TEXT, compositionText, confirmButtonText, coverageText, differenceText, handoverText, lastDeliveryText, needsParcelValues,
+  COMPARE_REASON_TEXT, JOINT_OWN_PICKUP_HINT, comparisonGroups, comparisonSummaryText, compositionText, confirmButtonText, coverageText, differenceText, handoverText, lastDeliveryText, needsParcelValues,
   parcelRows, parseGoodsValue, planErrorText, planHeadline, planPhase, priceCaveatText, readShipmentComparison, readShipmentPlan,
-  optionTitle, ownPickupDifferenceText, readShipmentPlanList, rejectionText, sameDayText, timeLimitText, totalsText,
+  optionTitle, ownPickupDifferenceText, ownPickupGroupTitle, readShipmentPlanList, rejectionText, sameDayText, splitComparisons, timeLimitText, totalsText,
 } from "./shipmentPlanView.mjs";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,14 +61,34 @@ test("1b — „einzeln mit Daily Pickup“: eigene Möglichkeit, nie empfohlen;
     difference: { status: "confirmed", comparedKind: "separate", netCents: 406, grossCents: 483 } };
   const e = mit(roh).separateOwnPickup;
   assert.deepEqual([optionTitle(e), e.totals.netCents, e.optionKey], ["Einzeln mit Daily Pickup", 2410, "separate-1"]);
-  assert.equal(klar(ownPickupDifferenceText(e, "net")), "4,06 € günstiger als einzeln mit Abholung heute.");
-  assert.equal(klar(ownPickupDifferenceText({ ...e, difference: { ...e.difference, netCents: -100, grossCents: -119 }, comparedTo: "joint" }, "gross")), "1,19 € teurer als gemeinsam mit Abholung heute.");
-  assert.equal(ownPickupDifferenceText({ ...e, difference: { ...e.difference, netCents: 0, grossCents: 0 } }, "net"), "Gleicher Preis wie einzeln mit Abholung heute.");
+  assert.equal(klar(ownPickupDifferenceText(e, "net")), "4,06 € günstiger als einzeln mit regulärer Abholung am selben Tag.");
+  assert.equal(klar(ownPickupDifferenceText({ ...e, difference: { ...e.difference, netCents: -100, grossCents: -119 }, comparedTo: "joint" }, "gross")), "1,19 € teurer als gemeinsam mit regulärer Abholung am selben Tag.");
+  assert.equal(ownPickupDifferenceText({ ...e, difference: { ...e.difference, netCents: 0, grossCents: 0 } }, "net"), "Gleicher Preis wie einzeln mit regulärer Abholung am selben Tag.");
   assert.equal(ownPickupDifferenceText({ ...e, difference: { ...e.difference, status: "unknown", netCents: null, grossCents: null } }, "net"), "");
   for (const kaputt of [null, { ...roh, handover: "smart" }, { ...roh, shippingDate: null }, { ...roh, kind: "joint" }]) {
     const c = mit(kaputt);
     assert.deepEqual([c.separateOwnPickup, c.separate.totals.netCents], [null, 2816]);
   }
+});
+
+test("1c — gemeinsam mit Daily Pickup: eigene Gruppe mit eigenem Tag, nie als Aufteilung wählbar", () => {
+  const eigen = (kind, shipments, t, extra) => ({ ...option(kind, shipments, t), handover: "own_daily_pickup", shippingDate: "2027-01-08", note: "Regionaler Feiertag möglich.", difference: null, comparedTo: null, ...extra });
+  const mit = (extra) => readShipmentComparison(vergleich({ comparisons: [{ ...vergleich().comparisons[0], ...extra }] })).comparisons[0];
+  const v = mit({ jointOwnPickup: eigen("joint", 1, betrag(4050, 770)), separateOwnPickup: eigen("separate", 2, betrag(2816, 536), { comparedTo: "jointOwnPickup",
+    difference: { status: "confirmed", comparedKind: "separate", netCents: 1234, grossCents: 1468 } }) });
+  const { regular, own } = comparisonGroups(v);
+  assert.deepEqual([regular.map(optionTitle), own.map(optionTitle)], [["Gemeinsam versenden", "Einzeln versenden"], ["Gemeinsam mit Daily Pickup", "Einzeln mit Daily Pickup"]]);
+  assert.equal(ownPickupGroupTitle(own[0]), "Mit Daily Pickup, Übergabe am 08.01.2027");
+  assert.equal(own[0].guided, false, "gebucht wird sie an der Tarifkarte");
+  assert.match(JOINT_OWN_PICKUP_HINT, /am Angebot/);
+  assert.equal(klar(ownPickupDifferenceText(own[1], "net")), "12,34 € günstiger als gemeinsam mit Daily Pickup.");
+  // Ohne reguläre Möglichkeit steht kein Satz über sie da; ohne Einzelsendungen wird keine fehlende gemeinsame Sendung behauptet.
+  assert.equal(comparisonSummaryText(mit({ joint: null, separate: null, difference: null, jointOwnPickup: eigen("joint", 1, betrag(4050, 770)) }), "net"), "");
+  assert.match(comparisonSummaryText(mit({ separate: null, difference: null }), "net"), /keine Einzelsendungen/);
+  assert.match(comparisonSummaryText(mit({ joint: null, difference: null, jointOwnPickup: eigen("joint", 1, betrag(4050, 770)) }), "net"), /^Mit regulärer Abholung wird .*keine gemeinsame Sendung/);
+  assert.match(comparisonSummaryText(v, "net"), /^Einzeln versenden/);
+  const split = splitComparisons({ comparisons: [mit({}), mit({ jointOwnPickup: eigen("joint", 1, betrag(4050, 770)) })] });
+  assert.ok(split.daily && split.daily.jointOwnPickup, "auch die gemeinsame Möglichkeit bleibt neben einer anderen Leistung sichtbar");
 });
 
 test("2 — jede unbekannte oder widersprüchliche Form ergibt keinen Vergleich", () => {
@@ -172,6 +192,7 @@ test("8 — Fehlertexte: der Vertragstext des Servers, nie ein Rohfehler", () =>
   assert.equal(planErrorText(409, { code: "PLAN_TOTAL_CHANGED", error: "Der Gesamtpreis hat sich geändert." }), "Der Gesamtpreis hat sich geändert.");
   assert.doesNotMatch(planErrorText(500, { error: "duplicate key value violates unique constraint" }), /duplicate/);
   assert.match(rejectionText("credit_exceeded"), /Buchungsrahmen .* Es wurde nichts beauftragt\.$/);
+  assert.match(rejectionText("own_pickup_confirm"), /heute fehlt noch Ihre Bestätigung\. Es wurde nichts beauftragt\.$/);
   assert.equal(rejectionText("irgendwas"), rejectionText("not_booked"));
   assert.equal(COMPARE_REASON_TEXT.single_parcel, undefined, "bei einem Paket erscheint nichts");
   assert.match(COMPARE_REASON_TEXT.inventory, /Lagerauftrag.*gemeinsam/);

@@ -20,11 +20,12 @@
    Sie steht nur an einem einzelnen Tag. Hier wird keine Uhrzeit ergänzt, gerundet oder umgerechnet; eine
    Form, die der Vertrag nicht kennt, ergibt keine. Eine Garantie behauptet die Oberfläche nie. */
 
-import { showsOwnPickup } from "./ownPickupOffer.mjs";
+import { ownPickupDayOf, readOwnPickupOffer, showsOwnPickup } from "./ownPickupOffer.mjs";
 
 export const DELIVERY_PROJECTION_TEXT = Object.freeze({
   label: "Voraussichtliche Zustellung",
   note: "Aus Abholtag und Laufzeit berechnet; Wochenenden und bundesweite Feiertage sind nicht mitgezählt. Regionale oder ausländische Feiertage können die Zustellung verschieben.",
+  noteOwnPickup: "Aus Übergabetag und Laufzeit berechnet; Wochenenden und bundesweite Feiertage sind nicht mitgezählt. Regionale oder ausländische Feiertage können die Zustellung verschieben.",
   noteDropoff: "Aus Abgabetag und Laufzeit berechnet; Wochenenden und bundesweite Feiertage sind nicht mitgezählt. Regionale oder ausländische Feiertage können die Zustellung verschieben.",
   noteTime: "Die Uhrzeit ist die Zustellzeit, die der Versanddienstleister für dieses Produkt nennt.",
 });
@@ -46,12 +47,18 @@ function kalendertag(wert) {
   return Object.freeze({ wochentag: WOCHENTAG[utc.getUTCDay()], tag: m[3], monat: m[2], jahr: m[1] });
 }
 
-/* Eigene UPS-Tagesabholung: Die Prognose gehört zum Tag der beauftragten Abholung. Übergibt der Kunde an einem anderen Tag
-   (heute statt morgen), gälte sie nicht — gerechnet wird hier kein neuer Tag, es bleibt die Laufzeit. */
-function andererTag(t) {
-  if (!showsOwnPickup(t)) return false;
-  const uebergabe = t.handoverDate || (t.ownPickup && t.ownPickup.shippingDate);
-  return Boolean(t.collectionDate && uebergabe && t.collectionDate !== uebergabe);
+/**
+ * Die Prognose, die zum gezeigten Übergabeweg gehört. Mit eigener UPS-Tagesabholung ist das die Prognose des Servers zu diesem
+ * Weg und seinem Tag (`ownPickup.deliveryProjection`, seit 2026-12-29; `null` heißt: keine belastbare). Ohne sie gälte die
+ * Prognose des Angebots nur am selben Tag — gerechnet wird hier kein neuer Tag, es bleibt die Laufzeit.
+ */
+export function projectionSourceOf(tariff) {
+  const t = tariff && typeof tariff === "object" ? tariff : {};
+  if (!showsOwnPickup(t)) return t.deliveryProjection;
+  const uebergabe = ownPickupDayOf(t);
+  const eigen = readOwnPickupOffer(t);
+  if (eigen && eigen.available && eigen.shippingDate === uebergabe && t.ownPickup.deliveryProjection !== undefined) return t.ownPickup.deliveryProjection;
+  return t.collectionDate && uebergabe && t.collectionDate !== uebergabe ? null : t.deliveryProjection;
 }
 
 /**
@@ -61,8 +68,7 @@ function andererTag(t) {
  *          oben offen" („ab …"); `timeUntil` nur an einem einzelnen Tag, sonst `null`.
  */
 export function readDeliveryProjection(tariff) {
-  const p = tariff && typeof tariff === "object" ? tariff.deliveryProjection : null;
-  if (p && andererTag(tariff)) return null;
+  const p = projectionSourceOf(tariff);
   if (!p || typeof p !== "object" || Array.isArray(p) || p.kind !== KIND_ESTIMATED) return null;
   if (!kalendertag(p.dateMin)) return null;
   if (p.dateMax === null) return Object.freeze({ dateMin: p.dateMin, dateMax: null, timeUntil: null });
@@ -104,14 +110,15 @@ export function projectedDeliveryTimeText(projection) {
 }
 
 /**
- * Der Hinweis zur Prognose: worauf sie beruht (Abhol- oder Abgabetag) und — nur mit Uhrzeit — woher die Uhrzeit
+ * Der Hinweis zur Prognose: worauf sie beruht (Abhol-, Abgabe- oder Übergabetag) und — nur mit Uhrzeit — woher die Uhrzeit
  * stammt. `null` ohne Prognose.
  *
  * @param {{dateMin: string, dateMax: string|null, timeUntil: string|null}|null} projection  `readDeliveryProjection`
- * @param {{dropoff?: boolean}} [opts]  `dropoff: true` bei einer Abgabe im Paketshop
+ * @param {{dropoff?: boolean, ownPickup?: boolean}} [opts]  `dropoff` bei einer Abgabe im Paketshop, `ownPickup` bei der
+ *        eigenen UPS-Tagesabholung
  */
-export function projectedDeliveryNote(projection, { dropoff = false } = {}) {
+export function projectedDeliveryNote(projection, { dropoff = false, ownPickup = false } = {}) {
   if (!projection || typeof projection !== "object") return null;
-  const basis = dropoff ? DELIVERY_PROJECTION_TEXT.noteDropoff : DELIVERY_PROJECTION_TEXT.note;
+  const basis = ownPickup ? DELIVERY_PROJECTION_TEXT.noteOwnPickup : dropoff ? DELIVERY_PROJECTION_TEXT.noteDropoff : DELIVERY_PROJECTION_TEXT.note;
   return projectedDeliveryTimeText(projection) ? `${basis} ${DELIVERY_PROJECTION_TEXT.noteTime}` : basis;
 }

@@ -318,8 +318,9 @@ test("10 — der /book-Payload trägt weiterhin dieselben Absender-/Empfänger-/
 
 test("11 — JUMiNGO-Endpunkte sind unverändert", () => {
   assert.match(bookingPage, /apiFetch\(`\/api\/jumingo\/book`/);
-  assert.match(calculatorPage, /apiFetch\(`\/api\/jumingo\/calculate-price`/);
-  assert.match(newShipmentPage, /apiFetch\(`\/api\/jumingo\/calculate-price`/);
+  // Seit 2026-12-29 mit der Kennung für Übergabetage (`ownPickupContract=2`, ownPickupOffer.mjs); der Pfad ist derselbe.
+  assert.match(calculatorPage, /apiFetch\(withOwnPickupContract\(`\/api\/jumingo\/calculate-price`\)/);
+  assert.match(newShipmentPage, /apiFetch\(withOwnPickupContract\(`\/api\/jumingo\/calculate-price`\)/);
   const client = read("../api/client.js");
   assert.match(client, /`\/api\/jumingo\/draft\/pickup-window/);
   // TG-F8: die Neubepreisung läuft über den providerneutralen Endpunkt; der Server leitet

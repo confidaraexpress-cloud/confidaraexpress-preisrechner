@@ -299,9 +299,10 @@ test("TG-L2: der Hinweis nennt Abhol- oder Abgabetag — und die Herkunft der Uh
   assert.equal(projectedDeliveryNote(mitZeit, { dropoff: true }),
     `${DELIVERY_PROJECTION_TEXT.noteDropoff} ${DELIVERY_PROJECTION_TEXT.noteTime}`);
   assert.equal(projectedDeliveryNote(null), null);
+  assert.match(projectedDeliveryNote(p, { ownPickup: true }), /^Aus Übergabetag und Laufzeit berechnet/);
   // Die Abgabe nennt im Detailbereich ihren eigenen Hinweis (Karte ohne Profil).
   const details = abschnitt(code(KARTE), "function DetailsPanel", "function OfferCardBase");
-  assert.match(details, /projectedDeliveryNote\(zustellung\.estimate, \{ dropoff: serviceModus === HANDOVER_DROPOFF \}\)/);
+  assert.match(details, /projectedDeliveryNote\(zustellung\.estimate, \{ dropoff: serviceModus === HANDOVER_DROPOFF, ownPickup: [^}]+\}\)/);
 });
 
 test("19 — eigene UPS-Tagesabholung heute statt Abholung morgen: Die Prognose des anderen Tages gilt nicht, die Laufzeit bleibt", () => {
@@ -320,4 +321,16 @@ test("19 — eigene UPS-Tagesabholung heute statt Abholung morgen: Die Prognose 
   assert.equal(deliveryDeadlineAssessment(withoutHandoverChoice(gewaehlt), frist), deliveryDeadlineAssessment(morgen, frist));
   assert.notEqual(deliveryDeadlineAssessment(gewaehlt, frist), deliveryDeadlineAssessment(morgen, frist), "darum bewerten die Seiten ohne die Wahl");
   assert.equal(readDeliveryProjection({ ...morgen, collectionDate: "2026-12-28", handoverChoice: "own_daily_pickup" }).dateMin, "2026-12-30", "derselbe Tag");
+});
+
+test("20 — seit 2026-12-29 nennt der Server je Übergabeweg eine eigene Prognose; null heißt: keine belastbare", () => {
+  const eigen = (deliveryProjection) => ({ serviceType: "pickup", collectionDate: "2026-12-30", handoverChoice: "own_daily_pickup",
+    deliveryProjection: { kind: "estimated", dateMin: "2027-01-04", dateMax: "2027-01-05", timeUntil: null },
+    ownPickup: { available: true, shippingDate: "2026-12-29", netPrice: 10, vatAmount: 1.9, finalPrice: 11.9, difference: null, deliveryProjection } });
+  const p = { kind: "estimated", dateMin: "2026-12-30", dateMax: "2026-12-31", timeUntil: null };
+  assert.equal(readDeliveryProjection(eigen(p)).dateMin, "2026-12-30", "die Prognose des Übergabetags");
+  assert.equal(readDeliveryProjection({ ...eigen(p), handoverChoice: undefined }).dateMin, "2027-01-04", "ohne die Wahl die der Abholung");
+  assert.equal(readDeliveryProjection(eigen(null)), null);
+  // Gebunden an einen anderen Tag als der zweite Preis: Dessen Prognose gilt dann nicht.
+  assert.equal(readDeliveryProjection({ ...eigen(p), handoverChoice: undefined, handoverMode: "own_daily_pickup", handoverDate: "2027-01-08" }), null);
 });

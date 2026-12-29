@@ -15,6 +15,10 @@ import { OWN_DAILY_PICKUP } from "./ownPickupOffer.mjs";
 
 export const OPTION_KINDS = Object.freeze(["joint", "separate", "grouped"]);
 export const PART_DONE = Object.freeze(["booked", "label_ready"]);
+// Womit der Server eine Möglichkeit mit Daily Pickup vergleicht — immer am selben Tag.
+const OWN_PICKUP_COMPARED_TO = Object.freeze({
+  joint: "gemeinsam mit regulärer Abholung am selben Tag", separate: "einzeln mit regulärer Abholung am selben Tag", jointOwnPickup: "gemeinsam mit Daily Pickup",
+});
 
 const objekt = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const ganzzahl = (v) => (Number.isSafeInteger(v) ? v : null);
@@ -63,15 +67,16 @@ function leseOption(v, kind) {
 }
 
 /**
- * „Einzeln mit Daily Pickup“ (2026-12-28): dieselben Einzelsendungen, jede der eigenen UPS-Tagesabholung mitgegeben. Eine
- * eigene Möglichkeit neben den dreien, nie empfohlen. Unlesbar oder nicht vorhanden heißt nur: Dieser Weg fehlt.
+ * Dieselben Pakete der eigenen UPS-Tagesabholung mitgegeben: einzeln (`separateOwnPickup`, 2026-12-28) oder in einer
+ * gemeinsamen Sendung (`jointOwnPickup`, 2026-12-29). Eigene Möglichkeiten neben den dreien, nie empfohlen. Unlesbar oder
+ * nicht vorhanden heißt nur: Dieser Weg fehlt.
  */
-function leseEigeneAbholung(v) {
+function leseEigeneAbholung(v, kind) {
   const o = objekt(v);
-  const option = o && o.handover === OWN_DAILY_PICKUP ? leseOption(o, "separate") : null;
+  const option = o && o.handover === OWN_DAILY_PICKUP ? leseOption(o, kind) : null;
   if (!option || !tag(o.shippingDate)) return null;
-  return { ...option, handover: OWN_DAILY_PICKUP, shippingDate: o.shippingDate, difference: leseUnterschied(o.difference),
-    comparedTo: ["joint", "separate"].includes(o.comparedTo) ? o.comparedTo : null };
+  return { ...option, handover: OWN_DAILY_PICKUP, shippingDate: o.shippingDate, note: text(o.note), difference: leseUnterschied(o.difference),
+    comparedTo: Object.hasOwn(OWN_PICKUP_COMPARED_TO, o.comparedTo) ? o.comparedTo : null };
 }
 
 /** Liest die Antwort des Vergleichs. `null`: nichts zu zeigen (kein Vergleich oder eine unbekannte Form). */
@@ -96,7 +101,7 @@ export function readShipmentComparison(body) {
       key: o.key, serviceLabel: o.serviceLabel, publicCarrierId: text(o.publicCarrierId), fulfillmentMode: o.fulfillmentMode,
       collectionDate: tag(o.collectionDate), deviatesFromDate: o.deviatesFromDate === true,
       recommended: OPTION_KINDS.includes(o.recommended) ? o.recommended : null, difference, joint, separate, grouped,
-      separateOwnPickup: leseEigeneAbholung(o.separateOwnPickup),
+      jointOwnPickup: leseEigeneAbholung(o.jointOwnPickup, "joint"), separateOwnPickup: leseEigeneAbholung(o.separateOwnPickup, "separate"),
     });
   }
   const coverage = objekt(d.coverage) || {};
@@ -182,15 +187,17 @@ export const OPTION_TITLE = Object.freeze({
   joint: "Gemeinsam versenden", separate: "Einzeln versenden", grouped: "In Gruppen versenden",
 });
 
-export const OWN_PICKUP_OPTION_TITLE = "Einzeln mit Daily Pickup";
-export const optionTitle = (option) => (option.handover === OWN_DAILY_PICKUP ? OWN_PICKUP_OPTION_TITLE : OPTION_TITLE[option.kind]);
+export const OWN_PICKUP_OPTION_TITLE = Object.freeze({ joint: "Gemeinsam mit Daily Pickup", separate: "Einzeln mit Daily Pickup" });
+export const optionTitle = (option) => (option.handover === OWN_DAILY_PICKUP ? OWN_PICKUP_OPTION_TITLE : OPTION_TITLE)[option.kind];
+/** Die gemeinsame Sendung mit Daily Pickup bucht der Kunde am Angebot selbst; hier steht sie nur zum Vergleich. */
+export const JOINT_OWN_PICKUP_HINT = "Auswählbar unten am Angebot, bei „Übergabe an UPS“.";
 
-/** Der Unterschied der eigenen Tagesabholung zur genannten Lösung mit Abholung am selben Tag; leer ohne belegten Vergleich. */
+/** Der Unterschied der eigenen Tagesabholung zur genannten Lösung am selben Tag; leer ohne belegten Vergleich. */
 export function ownPickupDifferenceText(option, vatMode) {
   const d = option.difference;
   if (!d || d.status === "unknown" || !option.comparedTo) return "";
   const { primary } = vatDisplay({ net: d.netCents, gross: d.grossCents }, vatMode);
-  const gegen = option.comparedTo === "joint" ? "gemeinsam mit Abholung heute" : "einzeln mit Abholung heute";
+  const gegen = OWN_PICKUP_COMPARED_TO[option.comparedTo];
   if (primary.amount === 0) return `Gleicher Preis wie ${gegen}.`;
   const vorbehalt = d.status === "confirmed" ? "" : "Nach jetzigem Stand ";
   return `${vorbehalt}${centsText(Math.abs(primary.amount))} ${primary.amount > 0 ? "günstiger" : "teurer"} als ${gegen}.`;
@@ -216,8 +223,13 @@ export function handoverText({ fulfillmentMode, collectionDate, ownPickup = fals
   return collectionDate ? `Abholung am ${isoDayDE(collectionDate)}` : "Abholung";
 }
 
-/** Der Tag der Übergabe an die eigene Tagesabholung. Er kann vor dem Abholtag liegen, der über demselben Vergleich steht. */
-export const ownPickupOptionDayText = (option) => `Übergabe heute, ${isoDayDE(option.shippingDate)}`;
+const mitgabenVon = (vergleich) => [vergleich.jointOwnPickup, vergleich.separateOwnPickup].filter(Boolean);
+const regulaereVon = (vergleich) => [vergleich.joint, vergleich.separate, vergleich.grouped].filter(Boolean);
+/** Die Möglichkeiten eines Vergleichs, getrennt nach Übergabe: Jede Gruppe hat ihren eigenen Tag. */
+export const comparisonGroups = (vergleich) => ({ regular: regulaereVon(vergleich), own: mitgabenVon(vergleich) });
+
+/** Die Zeile über den Möglichkeiten mit Daily Pickup. Der Tag kann vor dem Abholtag liegen, der über demselben Vergleich steht. */
+export const ownPickupGroupTitle = (option) => `Mit Daily Pickup, Übergabe am ${isoDayDE(option.shippingDate)}`;
 
 /** Der Termin der Sendung, die zuletzt ankommt. Ohne Angabe steht das ausdrücklich da. */
 export function lastDeliveryText(datum, shipments) {
@@ -253,6 +265,14 @@ export function differenceText(difference, vatMode) {
     : `${wer} kostet nach jetzigem Stand ${betrag} weniger. Fest steht der Unterschied mit der Preisprüfung vor der Buchung.`;
 }
 
+/** Der Satz unter den Möglichkeiten mit regulärer Abholung; leer, wenn es dort nichts gegenüberzustellen gibt. */
+export function comparisonSummaryText(vergleich, vatMode) {
+  if (vergleich.difference) return differenceText(vergleich.difference, vatMode);
+  if (regulaereVon(vergleich).length === 0) return "";
+  if (vergleich.joint) return vergleich.separate || vergleich.grouped ? "" : "Mit regulärer Abholung werden zu diesen Bedingungen keine Einzelsendungen angeboten.";
+  return vergleich.jointOwnPickup ? "Mit regulärer Abholung wird zu diesen Bedingungen keine gemeinsame Sendung angeboten." : differenceText(null, vatMode);
+}
+
 /** Der Vergleich kennt nur Tage. Hat der Kunde zusätzlich eine Uhrzeit gewählt, steht das dabei. */
 export const timeLimitText = (deliverBy, zeit) => (deliverBy && zeit
   ? `Verglichen wird bis zum ${isoDayDE(deliverBy)}. Ihre Uhrzeit (${zeit} Uhr) ist dabei nicht berücksichtigt.` : "");
@@ -269,7 +289,7 @@ export function coverageText(coverage) {
     darunter; die übrigen (andere Übergabe, anderer Tarif) sind eingeklappt. */
 export function splitComparisons({ comparisons }) {
   const [main = null, ...weitere] = comparisons;
-  const daily = main && !main.separateOwnPickup ? weitere.find((v) => v.separateOwnPickup) || null : null;
+  const daily = main && mitgabenVon(main).length === 0 ? weitere.find((v) => mitgabenVon(v).length > 0) || null : null;
   return { main, daily, more: weitere.filter((v) => v !== daily) };
 }
 
@@ -312,6 +332,7 @@ const ABLEHNUNG = Object.freeze({
   legal_changed: "Die Vertragsunterlagen wurden aktualisiert.",
   not_available: "Dieses Angebot ist nicht mehr verfügbar.",
   own_pickup: "Die Übergabe an Ihre eigene UPS-Tagesabholung ist nicht mehr möglich.",
+  own_pickup_confirm: "Für die Übergabe heute fehlt noch Ihre Bestätigung.",
   not_booked: "Diese Sendung konnte nicht gebucht werden.",
 });
 export const rejectionText = (grund) => `${ABLEHNUNG[grund] || ABLEHNUNG.not_booked} Es wurde nichts beauftragt.`;

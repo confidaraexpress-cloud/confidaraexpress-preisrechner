@@ -22,9 +22,11 @@ export const PUBLIC_COMPARE_TEXT = Object.freeze({
   scope: "Verglichen wurden eine gemeinsame Sendung und lauter Einzelsendungen mit derselben Leistung und demselben Versandtag. Teilgruppen prüfen wir im Kundenbereich.",
   estimate: "Hochgerechnet aus dem Preis für ein Paket. Verbindlich wird der Preis im Kundenbereich.",
   action: "Einzeln versenden vormerken",
-  // Dieselben Einzelsendungen, jede der eigenen UPS-Tagesabholung mitgegeben (2026-12-28) — eine eigene Möglichkeit.
+  // Dieselben Pakete der eigenen UPS-Tagesabholung mitgegeben: einzeln (2026-12-28) oder gemeinsam (2026-12-29).
   separateOwnPickup: "Einzeln mit Daily Pickup",
-  ownPickupHint: HANDOVER_CHOICE_TEXT.ownHint,
+  jointOwnPickup: "Gemeinsam mit Daily Pickup",
+  jointOwnPickupHint: "Auswählbar unten am Angebot, bei „Übergabe an UPS“.",
+  ownPickupHint: `${HANDOVER_CHOICE_TEXT.ownHint} Wir beauftragen dafür keine Abholung.`,
   ownPickupAction: "Einzeln mit Daily Pickup vormerken",
 });
 
@@ -63,18 +65,22 @@ export function readPublicComparison(body) {
       joint, separate, difference: joint ? unterschied(o.difference, joint, separate) : null,
       handoffToken: text(o.handoffToken),
       // Fehlt der Weg oder ist er nicht lesbar, entfällt nur er — der Vergleich selbst bleibt.
-      separateOwnPickup: eigeneAbholung(o.separateOwnPickup),
+      jointOwnPickup: eigeneAbholung(o.jointOwnPickup), separateOwnPickup: eigeneAbholung(o.separateOwnPickup),
     };
   }).filter(Boolean);
   // Ohne gemeinsame Sendung fehlt die Gegenüberstellung; dann zählt nur, was eine eigene Möglichkeit zeigt.
-  const erste = zeilen.find((z) => z.joint) || zeilen.find((z) => z.separateOwnPickup);
+  const mitDaily = (z) => z.jointOwnPickup || z.separateOwnPickup;
+  const erste = zeilen.find((z) => z.joint) || zeilen.find(mitDaily);
   if (!erste) return null;
-  const daily = erste.separateOwnPickup ? null : zeilen.find((z) => z.separateOwnPickup) || null;
+  const daily = mitDaily(erste) ? null : zeilen.find(mitDaily) || null;
   return { ...erste, daily: daily && { ...daily, regular: regulaer(daily) } };
 }
 
 /** Dieselbe Leistung mit beauftragter Abholung: die Preise, auf die sich der Unterschied zu Daily Pickup bezieht. */
 const regulaer = (z) => `Dieselbe Leistung mit regulärer ${z.handover}: ${[z.joint && `gemeinsam ${z.joint.price}`, `einzeln ${z.separate.price}`].filter(Boolean).join(", ")} netto.`;
+
+// Verglichen wird mit dem Weg, den der Server nennt — immer am selben Tag.
+const VERGLEICHSWEG = Object.freeze({ joint: "gemeinsam mit regulärer Abholung", separate: "einzeln mit regulärer Abholung", jointOwnPickup: "gemeinsam mit Daily Pickup" });
 
 function eigeneAbholung(v) {
   const o = objekt(v);
@@ -83,15 +89,15 @@ function eigeneAbholung(v) {
   if (!weg || !tag) return null;
   const d = objekt(o.difference);
   const betrag = d ? formatEuro(d.netPrice) : null;
-  // Verglichen wird mit dem Weg, den der Server nennt — am selben Tag. Ohne belegten Vergleich steht kein Unterschied da.
-  const gegen = !d ? null : d.comparedTo === "joint" ? "als gemeinsam mit Abholung" : d.comparedTo === "separate" ? "als einzeln mit Abholung" : null;
+  // Ohne belegten Vergleich steht kein Unterschied da.
+  const gegen = d && Object.hasOwn(VERGLEICHSWEG, d.comparedTo) ? VERGLEICHSWEG[d.comparedTo] : null;
   let satz = null;
   if (betrag !== null && gegen) {
-    if (d.lower === "equal") satz = `Gleicher Preis ${gegen.replace(/^als /, "wie ")}.`;
-    else if (d.lower === "ownPickup") satz = `${betrag} netto günstiger ${gegen}.`;
-    else if (d.lower === "comparedTo") satz = `${betrag} netto teurer ${gegen}.`;
+    if (d.lower === "equal") satz = `Gleicher Preis wie ${gegen}.`;
+    else if (d.lower === "ownPickup") satz = `${betrag} netto günstiger als ${gegen}.`;
+    else if (d.lower === "comparedTo") satz = `${betrag} netto teurer als ${gegen}.`;
   }
-  return { ...weg, handover: `Übergabe heute, ${tag}`, difference: satz, handoffToken: text(o.handoffToken) };
+  return { ...weg, handover: `Übergabe am ${tag}`, note: text(o.note), difference: satz, handoffToken: text(o.handoffToken) };
 }
 
 function unterschied(v, joint, separate) {

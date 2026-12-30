@@ -199,6 +199,16 @@ async function setupRoutes(page, rec, opt = {}) {
   await page.addInitScript(() => localStorage.setItem("ce_token", "e2e-token"));
 }
 
+/** Wartet auf den Zustand statt auf eine feste Zeit. Läuft die Frist ab, entscheidet die Zusage dahinter. */
+async function bis(pruefe, ms = 20000) {
+  for (const ende = Date.now() + ms; Date.now() < ende;) {
+    if (await pruefe()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+const sidebarDa = (page) => page.locator("aside.pp-side").first().waitFor({ timeout: 20000 });
+const vorbelegt = (page) => bis(async () => (await empf(page, "Straße & Hausnr.").inputValue()) === "Zielweg 9");
+
 async function neueSeite(rec, opt) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
   await setupRoutes(page, rec, opt);
@@ -231,6 +241,7 @@ test.after(async () => {
 test("1 — „Lager & Aufträge\u201c ist eine Gruppe derselben Sidebar, NICHT deren Kopf", async () => {
   const page = await neueSeite(neueAufzeichnung());
   await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle" });
+  await sidebarDa(page);
 
   // GENAU EINE Sidebar und GENAU EINE Navigation.
   assert.equal(await page.locator("aside.pp-side").count(), 1, "es gibt mehr als eine Sidebar");
@@ -272,6 +283,7 @@ test("1 — „Lager & Aufträge\u201c ist eine Gruppe derselben Sidebar, NICHT 
 test("2 — die Gruppe hat KEINE eigene Fläche; die Hierarchie kommt aus Abstand und Einrückung", async () => {
   const page = await neueSeite(neueAufzeichnung());
   await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle" });
+  await sidebarDa(page);
 
   /* Diese Prüfung ist gegenüber der früheren umgekehrt, nicht abgeschwächt.
      Vorher wurde eine eigene Fläche mit Kante und Rundung VERLANGT; genau die
@@ -302,6 +314,7 @@ test("2 — die Gruppe hat KEINE eigene Fläche; die Hierarchie kommt aus Abstan
 
   // Zweite Ebene: eingerückt gegenüber dem Gruppenkopf.
   await page.getByRole("button", { name: "Lager & Aufträge", exact: true }).first().click();
+  await page.locator("#pp-nav-group-warehouse-items .nitem").first().waitFor();
   await page.waitForTimeout(300);
   const einzug = await page.locator("#pp-nav-group-warehouse-items .nitem").first()
     .evaluate((el) => parseFloat(getComputedStyle(el).paddingInlineStart));
@@ -317,12 +330,13 @@ test("2 — die Gruppe hat KEINE eigene Fläche; die Hierarchie kommt aus Abstan
 test("3 — jeder der sechs Bereiche lässt sich öffnen und zeigt genau einen Seitenkopf", async () => {
   const page = await neueSeite(neueAufzeichnung());
   await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle" });
+  await sidebarDa(page);
   for (const [label, titel] of [["Lagerübersicht", "Lagerübersicht"], ["Artikel", "Artikel"],
                                 ["Bestand", "Bestand"], ["Aufträge", "Aufträge"], ["Lieferscheine", "Lieferscheine"],
                                 ["Bewegungen", "Bewegungen"]]) {
     await ueberSidebar(page, label);
-    await page.waitForTimeout(350);
     const koepfe = page.locator(".ce-page-header");
+    await bis(async () => (await page.locator(".ce-page-header-title").allInnerTexts()).join() === titel);
     assert.equal(await koepfe.count(), 1, `${label}: ${await koepfe.count()} Seitenköpfe`);
     assert.equal(await page.locator(".ce-page-header-title").innerText(), titel);
     // Redesign 2026-10: keine Versal-Eyebrow mehr über dem Titel — die
@@ -338,10 +352,11 @@ test("3 — jeder der sechs Bereiche lässt sich öffnen und zeigt genau einen S
 test("4 — die Artikeldetailseite läuft über eine echte Route in derselben Shell", async () => {
   const page = await neueSeite(neueAufzeichnung());
   await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle" });
+  await sidebarDa(page);
   await ueberSidebar(page, "Artikel");
   await page.waitForTimeout(400);
   await page.locator("button.inv-cell-link", { hasText: "Artikel A" }).first().click();
-  await page.waitForTimeout(500);
+  await bis(async () => /\/inventory\/products\/100$/.test(page.url()) && (await page.locator(".ce-page-header").count()) === 1);
 
   assert.match(page.url(), /\/inventory\/products\/100$/, "die Detailseite hat keine echte Route");
   // Dieselbe Shell, dieselbe Sidebar — und der Listenbereich bleibt markiert.
@@ -362,6 +377,7 @@ test("5 — Bestand einbuchen schickt Menge und Artikel, nie einen Bestandswert"
   await page.locator(".inv-row-actions button", { hasText: "Einbuchen" }).first().click();
   await page.locator("#inv-stock-qty").fill("50");
   await page.locator(".ce-dialog-actions button", { hasText: "Einbuchen" }).click();
+  await bis(() => rec.receiptBodies.length > 0);
   await page.waitForTimeout(400);
 
   assert.equal(rec.receiptBodies.length, 1, "der Wareneingang wurde nicht gesendet");
@@ -397,7 +413,7 @@ test("6 — die Korrektur meldet den GEZÄHLTEN Bestand, kein clientseitiges Del
   assert.match(await page.locator(".ce-dialog").innerText(), /gezählten Bestand/);
   await page.locator("#inv-stock-qty").fill("98");
   await page.locator(".ce-dialog-actions button", { hasText: "Korrektur buchen" }).click();
-  await page.waitForTimeout(400);
+  await bis(() => body);
 
   assert.ok(body, "die Korrektur wurde nicht gesendet");
   assert.equal(body.countedQuantity, 98, "es wird nicht der gezählte Bestand gesendet");
@@ -442,7 +458,7 @@ test("8 — „Versand vorbereiten“ füllt das BESTEHENDE Formular „Neue Sen
   await page.waitForTimeout(400);
 
   await page.locator("button", { hasText: "Versand vorbereiten" }).first().click();
-  await page.waitForTimeout(700);
+  await vorbelegt(page);
 
   // Es ist wirklich das bestehende Formular (dieselben Feld-IDs), kein zweites.
   /* Geprüft wird, WELCHER Eintrag als aktiv markiert ist. „Neue Sendung" steht seit G5 (2026-10-27) in der
@@ -474,7 +490,7 @@ test("9 — der Prefill wirkt GENAU EINMAL — eine spätere normale Sendung ist
   await page.goto(`${BASE}/dashboard?page=orders`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   await page.locator("button", { hasText: "Versand vorbereiten" }).first().click();
-  await page.waitForTimeout(700);
+  await vorbelegt(page);
   assert.equal(await empf(page, "Straße & Hausnr.").inputValue(), "Zielweg 9",
     "die Auftragsanschrift überlebt den Wechsel");
 
@@ -532,7 +548,8 @@ test("10 — eine normale Sendung schickt KEIN inventory-Feld an die Preisberech
   // Kunde es auch muesste, nicht umgangen.
   await fuelleSendungsangaben(page);
   await page.locator("button", { hasText: CTA_BERECHNEN }).first().click();
-  await page.waitForTimeout(900);
+  await bis(() => rec.calcBodies.length > 0);
+  await page.waitForTimeout(400);
 
   assert.ok(rec.calcBodies.length >= 1, "es wurde keine Preisberechnung ausgelöst");
   for (const body of rec.calcBodies) {
@@ -548,7 +565,7 @@ test("11 — eine Sendung aus dem Lager schickt den Lagerbezug mit (nur IDs und 
   await page.goto(`${BASE}/dashboard?page=orders`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   await page.locator("button", { hasText: "Versand vorbereiten" }).first().click();
-  await page.waitForTimeout(700);
+  await vorbelegt(page);
 
   await fuelleAbsender(page);
   // Der Auftrag fuehrt einen einzelnen Empfaengernamen und keine Kontaktdaten. Vor- und
@@ -567,7 +584,8 @@ test("11 — eine Sendung aus dem Lager schickt den Lagerbezug mit (nur IDs und 
   // Kunde es auch muesste, nicht umgangen.
   await fuelleSendungsangaben(page);
   await page.locator("button", { hasText: CTA_BERECHNEN }).first().click();
-  await page.waitForTimeout(900);
+  await bis(() => rec.calcBodies.length > 0);
+  await page.waitForTimeout(400);
 
   assert.ok(rec.calcBodies.length >= 1, "es wurde keine Preisberechnung ausgelöst");
   const body = rec.calcBodies[rec.calcBodies.length - 1];

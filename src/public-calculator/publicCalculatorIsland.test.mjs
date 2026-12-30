@@ -12,6 +12,9 @@
 //     Ergebnisbereich ist vor der ersten Berechnung leer, und das statische Formularskelett trägt
 //     dieselben Zeilen und Felder wie die Insel (die Höhen misst tests/e2e/publicCalculator.test.mjs).
 //
+//   • Kundenbereich: die Vorschau trägt die Zahlen der Demo, die neun Karten führen an die Stellen aus
+//     src/demo/demoZiele.mjs, die 3D-Symbole kommen beim Build aus raumsymbole.mjs.
+//
 // Run: node --test src/public-calculator/publicCalculatorIsland.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -32,6 +35,9 @@ const INSEL = fs.readdirSync(HIER).filter((f) => /\.(jsx|mjs|js)$/.test(f) && !/
   .map((f) => [f, ohneKommentare(lies(path.join(HIER, f)))]);
 const HTML = lies(path.join(WURZEL, "preisrechner", "index.html"));
 const HTML_OHNE = HTML.replace(/<!--[\s\S]*?-->/g, "");
+// Die Seite liegt in zwei Dateien: Kopf, Hero, Rechner und Ergebnisse, dazu alles darunter (rechner-seite.css).
+const seitenCss = () => ["public-calculator.css", "rechner-seite.css"]
+  .map((d) => lies(path.join(SRC, "styles", d)).replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
 
 test("1 — die erste Anweisung des Einstiegs ist die Aufwärmmeldung, nie abgewartet, vor dem Rendern", () => {
   const koerper = MAIN.replace(/^import[^;]+;\s*$/gm, "").trim();
@@ -71,6 +77,27 @@ test("2 — die Insel bleibt klein: nichts aus Router, Vorgang, Anmeldung, Dashb
   assert.doesNotMatch(api, /localStorage|jumingo|transglobal/i);
   assert.doesNotMatch(lies(path.join(SRC, "utils", "carrierMap.js")), /import [^;]+jumingo\.svg/,
     "das Logo der Einkaufsquelle gehört in keinen Carrierimport");
+});
+
+test("2a — im gesamten Importbaum der Insel liegt keine Logodatei eines Versanddienstleisters und kein Demo-Backend", () => {
+  // Direkte Importe allein (Test 2) übersehen, was ein Hilfsmodul nachzieht: Die Karten zeigen keine Logos, also gehört
+  // auch keine Logodatei ins öffentliche Bündel (Namen: utils/publicCarrierNames.mjs).
+  const besucht = new Set(), offen = [path.join(HIER, "main.jsx")];
+  while (offen.length) {
+    const datei = offen.pop();
+    if (besucht.has(datei)) continue;
+    besucht.add(datei);
+    if (!/\.(jsx?|mjs)$/.test(datei)) continue;
+    for (const [, ziel] of ohneKommentare(lies(datei)).matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) {
+      const basis = path.resolve(path.dirname(datei), ziel);
+      const treffer = ["", ".jsx", ".mjs", ".js", "/index.js"].map((e) => basis + e).find((x) => fs.existsSync(x) && fs.statSync(x).isFile());
+      assert.ok(treffer, `${path.relative(SRC, datei)}: ${ziel} ist nicht auflösbar`);
+      offen.push(treffer);
+    }
+  }
+  const pfade = [...besucht].map((x) => path.relative(SRC, x).split(path.sep).join("/"));
+  assert.ok(pfade.includes("utils/publicCarrierNames.mjs") && pfade.length > 30, `Importbaum unvollständig: ${pfade.length} Dateien`);
+  assert.deepEqual(pfade.filter((x) => /^assets\/carriers\/|carrierMap\.js$|^demo\/|^pages\/|^styles\/index\.css$/.test(x)), []);
 });
 
 async function ladeApi() {
@@ -146,7 +173,9 @@ test("4 — Seitengerüst: Kopf, Hero, Ergebnisse, Kundenbereich mit Vorschau, A
   // Vorschau), danach der Ablauf in drei Schritten.
   const marken = [
     'class="pc-skip"', 'class="pc-header"', 'id="pc-hero-title"', 'id="pc-calculator-card"', 'id="pc-calculator"',
-    'id="pc-results"', 'id="pc-platform-title"', 'id="pc-vorschau-hinweis"', 'id="pc-gruppe-versand"',
+    // 2026-12-30: Die Karte steht nach dem Rechner — schmal liegt die erste Eingabe damit im ersten Bild.
+    'class="pc-hero-map"', 'id="pc-hero-map-canvas"', 'id="pc-bewegung"',
+    'id="pc-results"', 'id="pc-platform-title"', 'class="pc-vorschau"', 'id="pc-vorschau-hinweis"', 'id="pc-gruppe-versand"',
     'id="pc-gruppe-logistik"', 'id="pc-steps-title"', 'id="pc-faq-title"', 'id="pc-service-title"', 'class="pc-footer"',
   ];
   let letzte = -1;
@@ -165,8 +194,11 @@ test("4 — Seitengerüst: Kopf, Hero, Ergebnisse, Kundenbereich mit Vorschau, A
   assert.doesNotMatch(HTML_OHNE, /pc-eyebrow|pc-display-line|pc-hero-points|pc-hero-body/);
   // Premium-Redesign (Betreiberentscheidung 2026-10-27): die Karte trägt die Einstiegswelle der Lichter (nachtkarte.css).
   assert.match(HTML_OHNE, /<div class="pc-hero-map-canvas nk-welle" id="pc-hero-map-canvas">\s*<img class="pc-hero-map-img" src="\.\.\/src\/assets\/illustrations\/nachtkarte-eu\.svg" alt="" width="536" height="497" decoding="async" \/>/);
-  assert.match(HTML_OHNE, /<figcaption class="pc-hero-map-legend"><span class="pc-hero-map-dot" aria-hidden="true"><\/span>Versand innerhalb Deutschlands und in alle anderen Länder der EU<\/figcaption>/);
-  assert.match(HTML_OHNE, /<p class="pc-lead">Preise mehrerer Versanddienstleister vergleichen, Sendungen buchen und verfolgen, Bestand und Aufträge Ihres Lagers führen – in einem Kundenbereich, mit persönlichem Ansprechpartner\.<\/p>/);
+  assert.match(HTML_OHNE, /<figcaption class="pc-hero-map-fuss">\s*<span class="pc-hero-map-legend"><span class="pc-hero-map-dot" aria-hidden="true"><\/span>Versand innerhalb Deutschlands und in alle anderen Länder der EU<\/span>\s*<span class="pc-hero-map-schalter" id="pc-bewegung"><\/span>\s*<\/figcaption>/);
+  // Die Karte ist ein eigenes Element des Hero-Rasters, kein Teil der Botschaft.
+  const kopfHero = HTML_OHNE.slice(HTML_OHNE.indexOf('<div class="pc-hero-head">'), HTML_OHNE.indexOf('<div class="pc-calculator-card"'));
+  assert.doesNotMatch(kopfHero, /<figure/, "die Karte steht wieder zwischen Titel und Rechner");
+  assert.match(HTML_OHNE, /<p class="pc-lead">Preise mehrerer Versanddienstleister vergleichen, Sendungen buchen und verfolgen, Bestand und Aufträge Ihres Lagers führen\.<\/p>/);
   assert.match(HTML, /<title>Versand- und Logistikmanagement für Unternehmen \| ConfidaraExpress<\/title>/);
   // Bereich 2 gibt es erst nach der ersten Berechnung: vorher steht dort nichts, auch keine Überschrift.
   assert.match(HTML_OHNE, /<div id="pc-results"><\/div>/);
@@ -176,6 +208,14 @@ test("4 — Seitengerüst: Kopf, Hero, Ergebnisse, Kundenbereich mit Vorschau, A
   }
   assert.match(HTML_OHNE, /<main id="pc-main">/);
   assert.match(HTML_OHNE, /<html lang="de" data-ce-bereich="preisrechner">/);
+  // Ablauf: drei Schritte im Wortlaut der Entscheidung, der letzte nennt die erneute Preisberechnung; daneben die
+  // Registrierung und die Anmeldung für bestehende Kunden.
+  const ablauf = HTML_OHNE.slice(HTML_OHNE.indexOf('<section class="pc-ablauf"'), HTML_OHNE.indexOf('<section class="pc-fragen"'));
+  assert.deepEqual([...ablauf.matchAll(/<h3 class="pc-step-title">([^<]+)<\/h3>/g)].map((m) => m[1]),
+    ["Preise vergleichen", "Angebot wählen und Geschäftskonto beantragen", "Nach Freischaltung im Konto buchen"]);
+  assert.match(ablauf, /Der Preis wird dabei mit Ihren vollständigen Angaben neu berechnet\./);
+  assert.match(ablauf, /<a class="pc-button pc-button--primary" href="https:\/\/confidaraexpress\.de\/register">Geschäftskonto registrieren<\/a>/);
+  assert.match(ablauf, /Schon freigeschaltet\? <a href="https:\/\/confidaraexpress\.de\/login">Anmelden<\/a>/);
 });
 
 test("5 — Kopf: preconnect zur API, genau ein vorgeladener Schriftschnitt, nur Marken-Lockups", () => {
@@ -184,11 +224,13 @@ test("5 — Kopf: preconnect zur API, genau ein vorgeladener Schriftschnitt, nur
   // Premium-Redesign (Betreiberentscheidung 2026-10-27): Instrument Sans trägt Headline, Text und Formular.
   assert.deepEqual(preloads, ["../src/assets/fonts/instrumentsans-var.woff2"]);
   const bilder = [...HTML_OHNE.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1]);
-  // Kopf und Fuß liegen auf dunklem Grund: zweimal das helle Lockup. Dazwischen die Nachtkarte des Heros
-  // (Konzept A, eigene Zeichnung) — die einzige Illustration, kein Markenasset.
+  // Kopf, Seitenleiste der Miniatur und Fuß liegen auf dunklem Grund: dreimal dieselbe Datei des hellen Lockups.
+  // Dazwischen die Nachtkarte des Heros (Konzept A, eigene Zeichnung) — die einzige Illustration, kein Markenasset.
+  // Weiter unten die beiden Porträts der Ansprechpartner (publicCalculatorKontakte.test.mjs).
   assert.deepEqual(bilder, ["../src/assets/brand/lockup-reverse.svg", "../src/assets/illustrations/nachtkarte-eu.svg",
+    "../src/assets/brand/lockup-reverse.svg", "../src/assets/kontakte/miguel.webp", "../src/assets/kontakte/patrick.webp",
     "../src/assets/brand/lockup-reverse.svg"], "keine Logo-Wand der Carrier, kein Master-SVG");
-  assert.doesNotMatch(HTML_OHNE, /<style|style="|<script(?![^>]*src="\/main\.js")/, "CSP: nichts inline");
+  assert.doesNotMatch(HTML_OHNE, /<style|style="|\son[a-z]+="|<script(?![^>]*src="\/main\.js")/, "CSP: nichts inline");
 });
 
 test("6 — keine Versprechen ohne Beleg und keine Einkaufsquelle", () => {
@@ -203,33 +245,34 @@ test("6 — keine Versprechen ohne Beleg und keine Einkaufsquelle", () => {
   for (const muster of verboten) assert.doesNotMatch(text, muster, String(muster));
   // Die sechs Plattformvorteile stehen in Canonical §2; dazu die Logistik (G1, D7: Lager- und Auftragsverwaltung
   // sind aktiv, Canonical §12). In genau dieser Reihenfolge, je Gruppe unter ihrem Titel.
-  const titel = [...HTML_OHNE.matchAll(/<h3 class="pc-feature-title">([^<]+)<\/h3>/g)].map((m) => m[1]);
-  assert.deepEqual(titel, ["Tarifvergleich", "Buchung", "Versanddokumente", "Tracking", "Rechnungen", "Adressbuch",
+  const titel = [...HTML_OHNE.matchAll(/<h3 class="pc-ziel-titel">([^<]+)<\/h3>/g)].map((m) => m[1]);
+  assert.deepEqual(titel, ["Tarifvergleich", "Buchung", "Versanddokumente", "Sendungsverfolgung", "Rechnungen", "Adressbuch",
     "Artikel und Bestand", "Einbuchungen und Korrekturen", "Aufträge"]);
-  assert.ok(HTML_OHNE.indexOf('id="pc-gruppe-logistik"') > HTML_OHNE.indexOf("<h3 class=\"pc-feature-title\">Adressbuch</h3>"));
+  assert.ok(HTML_OHNE.indexOf('id="pc-gruppe-logistik"') > HTML_OHNE.indexOf("<h3 class=\"pc-ziel-titel\">Adressbuch</h3>"));
+  assert.doesNotMatch(text, /Tracking|Kundinnen/, "ein Begriff je Sache: Sendungsverfolgung, Geschäftskonto, Unternehmen");
   // Ehrlichkeitsgrenze (D6): Lager meint die Software für den EIGENEN Bestand — ConfidaraExpress lagert nicht ein.
   assert.doesNotMatch(text, /Fulfillment|einlager|Einlagerung|Lagerhaltung für|lagern für Sie|wir lagern|Kommissionier/i);
   assert.match(text, /Bestand Ihres eigenen Lagers/);
-  // Kontakt aus der bestehenden Quelle (seit Schritt 3 src/config/companyProfile.js, die das Impressum liest).
+  // Die allgemeine Adresse aus der bestehenden Quelle (src/config/companyProfile.js, die das Impressum liest) steht im
+  // Fuß. Telefonnummern nennt die Seite nicht mehr (2026-12-30); die Ansprechpartner prüft publicCalculatorKontakte.
   const profil = lies(path.join(SRC, "config", "companyProfile.js"));
-  assert.ok(profil.includes("support@confidaraexpress.de") && HTML_OHNE.includes("support@confidaraexpress.de"));
-  // Gesamtauftrag C (2026-10-24): neue Telefonnummer und der Ansprechpartner — dieselben Werte wie im Profil.
-  assert.ok(profil.includes('phone: "016092717124"') && HTML_OHNE.includes('<a href="tel:+4916092717124">016092717124</a>'));
-  assert.ok(!HTML_OHNE.includes("015118003775"), "die alte Telefonnummer steht noch auf der Seite");
-  assert.ok(profil.includes('contactPerson: "Miguel Vance"') && HTML_OHNE.includes("Ansprechpartner: Miguel Vance"));
-  assert.ok(!HTML_OHNE.includes("Patrick Werner") && !/Geschäftsführ/.test(HTML_OHNE), "nur der Ansprechpartner, kein Geschäftsführer");
+  const fuss = HTML_OHNE.slice(HTML_OHNE.indexOf('<footer class="pc-footer">'));
+  assert.ok(profil.includes("support@confidaraexpress.de") && fuss.includes('<a href="mailto:support@confidaraexpress.de"><span>support@<wbr>confidaraexpress.de</span></a>'));
+  assert.doesNotMatch(HTML_OHNE, /href="tel:|016092717124|015118003775/, "eine Telefonnummer steht auf der Seite");
+  assert.doesNotMatch(HTML_OHNE, /Geschäftsführ/);
+  assert.match(fuss, /Angebote ausschließlich für Unternehmen\. Nettopreise zuzüglich Umsatzsteuer\./);
 });
 
 function skelettVorab() {
   const start = HTML_OHNE.indexOf('<div class="pc-form pc-form--skeleton" aria-hidden="true" inert>');
-  return HTML_OHNE.slice(start, HTML_OHNE.indexOf('<div id="pc-results">'));
+  return HTML_OHNE.slice(start, HTML_OHNE.indexOf('<figure class="pc-hero-map">'));
 }
 
 test("7 — Formularskelett: dieselben Zeilen und Felder wie die Insel, nicht bedienbar, ohne reservierte Höhe", () => {
   const app = lies(path.join(HIER, "PublicCalculatorApp.jsx"));
   const start = HTML_OHNE.indexOf('<div class="pc-form pc-form--skeleton" aria-hidden="true" inert>');
   assert.ok(start > HTML_OHNE.indexOf('id="pc-calculator"'), "Skelett fehlt oder steht nicht in #pc-calculator");
-  const skelett = HTML_OHNE.slice(start, HTML_OHNE.indexOf('<div id="pc-results">'));
+  const skelett = skelettVorab();
   // Zeilen und Feldbeschriftungen in derselben Reihenfolge.
   const zeilen = (src, re) => [...src.matchAll(re)].map((m) => m[1]);
   const appZeilen = zeilen(app, /<span className="pc-row-label" id="[^"]+">([^<]+)<\/span>/g);
@@ -280,12 +323,16 @@ test("7 — Formularskelett: dieselben Zeilen und Felder wie die Insel, nicht be
   assert.match(editor, /add: "pc-line-action pc-line-action--add"/);
   // Die Paketbühne (Konzept B) steht in Insel und Skelett an derselben Stelle, im Skelett als Beispielpaket mit
   // derselben Hülle und Unterzeile — sonst spränge die Karte beim Austausch (B5 in publicCalculatorBuild).
-  assert.match(app, /<Paketbuehne variant="public" lines=\{paketzeilen\}/, "die Paketbühne fehlt in der Insel");
+  // Beide in derselben Hülle: In der Insel wendet sich das Paket auch in Ruhe leicht (data-lebt, anhaltbar).
+  assert.match(app, /<div className="pc-paket-leben" data-lebt="" ref=\{paketLebt\}>\s*<Paketbuehne variant="public" lines=\{paketzeilen\}/, "die Paketbühne fehlt in der Insel");
+  assert.match(skelett, /<div class="pc-paket-leben">\s*<figure class="ce-paket /);
   assert.match(skelett, /<figure class="ce-paket ce-paket--public" data-paket-zustand="beispiel" aria-hidden="true">\s*<svg class="ce-paket-svg" viewBox="0 0 320 232" focusable="false">/);
   assert.match(skelett, /<span class="ce-paket-titel">Maße eingeben – das Paket nimmt Form an<\/span><span class="ce-paket-hinweis">Beispielpaket<\/span>/);
   assert.match(editor, />\s*Paket hinzufügen\s*</);
-  // „Gewicht und Maße je Paket.“ steht direkt unter der Zeilenbeschriftung „Paket“, vor den Feldern — in Insel und
-  // Skelett an derselben Stelle (UX-Korrektur A, 2026-10-27; vorher zwischen „Paket hinzufügen“ und Paketbühne).
+  // „Gewicht und Maße je Paket.“ steht direkt nach der Zeilenbeschriftung „Paket“, vor den Feldern — in Insel und
+  // Skelett an derselben Stelle, seit 2026-12-30 in derselben Zeile (Klasse pc-row--paket an beiden).
+  assert.match(skelett, /<div class="pc-row pc-row--paket">/);
+  assert.match(app, /<div className="pc-row pc-row--paket" role="group"/);
   assert.match(skelett, /<span class="pc-row-label">Paket<\/span>\s*<p class="pc-row-hint">Gewicht und Maße je Paket\.<\/p>\s*<div class="pkg-lines">/);
   assert.match(app, /<span className="pc-row-label" id="pc-row-package">Paket<\/span>\s*<p className="pc-row-hint" id="pc-package-hint">Gewicht und Maße je Paket\.<\/p>\s*<PackageLinesEditor/);
   // Nicht bedienbar: keine ids (keine Doppelungen mit der Insel), keine Namen, nichts im Tabulatorweg.
@@ -299,41 +346,97 @@ test("7 — Formularskelett: dieselben Zeilen und Felder wie die Insel, nicht be
   assert.doesNotMatch(css, /\.pc-calculator-root \{[^}]*min-height/);
 });
 
-test("8 — Kundenbereich-Vorschau (G3): ein Link auf die Demo, innen aria-hidden, ohne Bild und Skript, gekennzeichnet", () => {
+test("8 — Kundenbereich-Vorschau: ein Link auf die Demo mit den Zahlen der Demo, innen aria-hidden, ohne Bild und Skript", async () => {
   const start = HTML_OHNE.indexOf('<figure class="pc-vorschau-figur">');
   const ende = HTML_OHNE.indexOf("</figure>", start);
   assert.ok(start > 0 && ende > start, "Vorschau fehlt");
   const figur = HTML_OHNE.slice(start, ende);
-  // Genau ein Link, auf die bestehende Demo der Hauptdomain — keine zweite Demo.
+  // Genau ein Link, auf die bestehende Demo der Hauptdomain — keine zweite Demo. Sein Name ist der sichtbare Text der
+  // Aktion (WCAG 2.5.3), der Hinweis auf erfundene Daten beschreibt ihn.
   assert.deepEqual([...figur.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ["https://confidaraexpress.de/demo"]);
-  assert.match(figur, /<a class="pc-vorschau" href="https:\/\/confidaraexpress\.de\/demo" aria-describedby="pc-vorschau-hinweis">\s*<span class="pc-sr-only">Kundenbereich-Demo öffnen<\/span>\s*<span class="pcv" aria-hidden="true">/);
-  assert.match(figur, /<figcaption class="pc-vorschau-hinweis" id="pc-vorschau-hinweis">Beispielansicht mit erfundenen Daten\. Die Demo öffnet sich ohne Anmeldung — nichts wird gebucht\.<\/figcaption>/);
-  // UX-Korrektur D (Betreiberentscheidung 2026-10-27): die Vorschau ist der eine Weg in die Demo neben ihr — der Knopf
-  // „Kundenbereich ausprobieren“ ist entfallen. Die Marke „Demo öffnen“ steht dauerhaft im Link (auch auf Touch
-  // erkennbar), selbst aria-hidden: der zugängliche Name des Links enthält ihren sichtbaren Text (WCAG 2.5.3).
-  assert.doesNotMatch(HTML_OHNE, /pc-demo-cta|pc-demo-text|class="pc-demo"|Kundenbereich ausprobieren/, "der doppelte Demo-Knopf ist zurück");
-  assert.match(figur, /<\/span>\s*<span class="pc-vorschau-oeffnen" aria-hidden="true">Demo öffnen<\/span>\s*<\/a>/);
-  assert.ok("Kundenbereich-Demo öffnen".includes("Demo öffnen"), "der Linkname enthält die sichtbare Beschriftung nicht");
-  // Der eigene Navigationslink im Kopf bleibt (ab 720 px).
-  assert.match(HTML_OHNE, /<a class="pc-header-demo" href="https:\/\/confidaraexpress\.de\/demo">Demo ansehen<\/a>/);
-  assert.equal([...HTML_OHNE.matchAll(/href="https:\/\/confidaraexpress\.de\/demo"/g)].length, 2, "genau Kopf-Link und Vorschau führen in die Demo");
-  // Keine Bilder, keine Bedienelemente, keine Inline-Stile, keine Einkaufsquelle in der Miniatur.
-  assert.doesNotMatch(figur, /<img|<svg|<button|<input|style=|tabindex/);
+  assert.match(figur, /<a class="pc-vorschau" href="https:\/\/confidaraexpress\.de\/demo" aria-labelledby="pc-vorschau-name" aria-describedby="pc-vorschau-hinweis">\s*<span class="pcv" aria-hidden="true">/);
+  assert.match(figur, /<span class="pc-vorschau-hinweis" id="pc-vorschau-hinweis">Beispielansicht mit erfundenen Daten\. Ohne Anmeldung, es wird nichts gebucht\.<\/span>/);
+  assert.match(figur, /<span class="pc-vorschau-oeffnen" id="pc-vorschau-name">Dashboard testen<\/span>/);
+  // Ein Ziel, ein Name: Kopf, Vorschau und Dialog sagen „Dashboard testen“ — keine zweite Bezeichnung.
+  assert.doesNotMatch(HTML_OHNE, /Demo ansehen|Demo öffnen|Kundenbereich ausprobieren|pc-demo-cta/);
+  assert.match(HTML_OHNE, /<a class="pc-header-demo" href="https:\/\/confidaraexpress\.de\/demo">Dashboard testen<\/a>/);
+  assert.equal([...HTML_OHNE.matchAll(/href="https:\/\/confidaraexpress\.de\/demo"/g)].length, 2, "genau Kopf-Link und Vorschau führen an den Anfang der Demo");
+  // Kein Bild außer der Marke (dieselbe Datei wie im Seitenkopf, also ohne eigene Anfrage), keine Bedienelemente, keine
+  // Inline-Stile, keine Einkaufsquelle in der Miniatur.
+  const marke = '<img class="pcv-marke" src="../src/assets/brand/lockup-reverse.svg" alt="" width="128" height="67" />';
+  assert.equal(figur.split(marke).length - 1, 1, "die Marke fehlt in der Miniatur");
+  assert.doesNotMatch(figur.replace(marke, ""), /<img|<svg|<button|<input|style=|tabindex/);
   assert.doesNotMatch(figur, /jumingo|transglobal/i);
+
+  // Jede Zahl der Miniatur kommt aus der Demo selbst: Kennzahlen, Sendungen, offene Rechnungen, Aufträge, Bestand.
+  const { demoAntwort } = await import(pathToFileURL(path.join(SRC, "demo", "demoBackend.mjs")).href);
+  const ausDemo = async (pfad) => (await demoAntwort(pfad)).json();
+  const { shipments: sendungen } = await ausDemo("/kunde/shipments");
+  const kpi = (art) => Number(figur.match(new RegExp(`pcv-kpi--${art}">[\\s\\S]*?class="pcv-kpi-wert">(\\d+)<`))?.[1]);
+  const zahl = (f) => sendungen.filter(f).length;
+  assert.equal(kpi("aktiv"), zahl((x) => x.is_active));
+  assert.equal(kpi("unterwegs"), zahl((x) => x.customer_status === "in_transit"));
+  assert.equal(kpi("zugestellt"), zahl((x) => x.customer_status === "delivered"));
+  assert.equal(kpi("verzoegert"), zahl((x) => x.is_delayed));
+  const euro = (v) => `${v.toFixed(2).replace(".", ",")}&nbsp;€`;
+  const zeilen = [...figur.matchAll(/class="pcv-zeile">([\s\S]*?)<\/span><span class="pcv-betrag">([^<]+)</g)];
+  assert.equal(zeilen.length, 4);
+  for (const [i, [, inhalt, betrag]] of zeilen.entries()) {
+    const x = sendungen[i];
+    assert.ok(inhalt.includes(`>${x.order_confirmation_number}<`) && inhalt.includes(`>${x.recipient_address.company}<`), `Zeile ${i + 1}: Nummer oder Empfänger`);
+    assert.ok(inhalt.includes(`data-anbieter="${x.selected_carrier}"`), `Zeile ${i + 1}: Versanddienstleister`);
+    assert.equal(betrag, euro(x.price_final), `Zeile ${i + 1}: Betrag`);
+  }
+  const { summary: offen } = await ausDemo("/kunde/invoices");
+  assert.ok(figur.includes(`<span class="pcv-summe">${euro(offen.open_amount)}</span>`), "offener Rechnungsbetrag");
+  assert.ok(figur.includes(`${offen.open_count} offen, davon ${offen.overdue_count} überfällig`));
+  const lager = await ausDemo("/api/kunde/inventory/overview");
+  assert.match(figur, new RegExp(`<span>Offene Aufträge</span><span class="pcv-fakt-wert">${lager.openOrders}</span>`));
+  assert.match(figur, new RegExp(`<span>Unter Mindestbestand</span><span class="pcv-fakt-wert[^"]*">${lager.lowStockCount}</span>`));
+
   // Die Miniatur skaliert als Ganzes mit ihrer Breite (cqw) — kein Bild, das nachlädt, kein Layoutsprung.
-  const css = lies(path.join(SRC, "styles", "public-calculator.css")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = seitenCss();
   assert.match(css, /\.pc-vorschau \{[^}]*container: pc-vorschau \/ inline-size;/);
   assert.match(css, /\.pcv \{[^}]*font-size: [\d.]+cqw;/);
-  // Bewegung nur als Antwort auf Zeigen und Fokus und nur ohne Wunsch nach reduzierter Bewegung.
-  const bewegung = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
-  assert.match(bewegung, /\.pc-vorschau \{\s*transition:/);
+  // In der Miniatur bewegt sich nichts von selbst; sie antwortet nur auf Zeigen und Fokus.
   assert.doesNotMatch(css, /\.pcv[\w-]* \{[^}]*animation/);
+});
+
+test("8a — neun Zielkarten: je EIN Link an die Stelle der Demo, Texte und Symbole aus demoZiele.mjs", async () => {
+  const { DEMO_ZIEL_KARTEN, demoZielAdresse } = await import(pathToFileURL(path.join(SRC, "demo", "demoZiele.mjs")).href);
+  const { setzeSymboleEin } = await import(pathToFileURL(path.join(WURZEL, "preisrechner", "symbolPlatzhalter.mjs")).href);
+  const karten = [...HTML.matchAll(/<li><a class="pc-ziel" href="([^"]+)"><!-- symbol: (\w+) (\d+) -->([\s\S]*?)<\/a><\/li>/g)];
+  assert.equal(karten.length, 9);
+  for (const [i, [, href, motiv, px, innen]] of karten.entries()) {
+    const k = DEMO_ZIEL_KARTEN[i];
+    assert.equal(href, demoZielAdresse(k.kennung));
+    assert.match(href, /^https:\/\/confidaraexpress\.de\/demo\?ziel=[a-z]+$/);
+    assert.equal(motiv, k.motiv);
+    assert.ok(Number(px) >= 48 && Number(px) <= 56, "Kartensymbol 48–56 px");
+    assert.ok(innen.includes(`<h3 class="pc-ziel-titel">${k.titel}</h3><p class="pc-ziel-satz">${k.text}</p>`), k.kennung);
+    assert.doesNotMatch(innen, /<a |<button|öffnen<|testen</i, "kein zweites Ziel und kein Knopftext in der Karte");
+  }
+  assert.equal(new Set(karten.map((k) => k[2])).size, 9, "jede Karte trägt ihr eigenes Motiv");
+  const versand = HTML.slice(HTML.indexOf('id="pc-gruppe-versand"'), HTML.indexOf('id="pc-gruppe-logistik"'));
+  assert.equal((versand.match(/class="pc-ziel"/g) || []).length, DEMO_ZIEL_KARTEN.filter((k) => k.gruppe === "versand").length);
+
+  // Der Build setzt die Zeichnung aus raumsymbole.mjs ein: kein Platzhalter bleibt, nichts Inline-Stiliges, alles
+  // dekorativ. Ein unbekanntes Motiv bricht ab statt eine leere Stelle auszuliefern.
+  const { symbolMarkup, ...motive } = await import(pathToFileURL(path.join(SRC, "components", "ui", "raumsymbole.mjs")).href);
+  const fertig = setzeSymboleEin(HTML);
+  assert.doesNotMatch(fertig, /<!--\s*symbol/);
+  assert.ok(fertig.includes(symbolMarkup(motive.tarifvergleich, 56)));
+  for (const svg of fertig.match(/<svg class="rs [^>]*>/g)) assert.match(svg, /aria-hidden="true"/);
+  assert.doesNotMatch(fertig.replace(/<!--[\s\S]*?-->/g, ""), /style="|<style/, "CSP: nichts inline");
+  assert.throws(() => setzeSymboleEin("<!-- symbol: gibtesnicht 56 -->"), /gibt es nicht/);
+  assert.throws(() => setzeSymboleEin("<!-- symbol: paket gross -->"), /unlesbarer/);
+  assert.match(lies(path.join(WURZEL, "vite.preisrechner.config.js")), /plugins: \[repoAssetsImDevServer, symboleImSeitengeruest\]/);
 });
 
 test("8b — Zeigen nur mit echtem Zeiger: auf Touch bleibt nach dem Tippen kein Zeige-Zustand stehen (UX-Korrektur E2)", () => {
   // Jede :hover-Regel des Preisrechners steht in @media (hover: hover) — außer den Eingabefeldern, deren Fokus ohnehin
   // gewinnt. Fokus und Drücken bleiben außerhalb und zeigen den Zustand auf jedem Gerät.
-  const css = lies(path.join(SRC, "styles", "public-calculator.css")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = seitenCss();
   const ausserhalb = [];
   let tiefe = 0;
   let inHover = [];
@@ -357,7 +460,10 @@ test("8b — Zeigen nur mit echtem Zeiger: auf Touch bleibt nach dem Tippen kein
 test("9 — Tarifkarte ohne Carrier-Logo; Laufzeitpunkte pulsieren anhaltbar, nie bei reduzierter Bewegung", () => {
   const karte = ohneKommentare(lies(path.join(HIER, "PublicOfferCard.jsx")));
   assert.doesNotMatch(karte, /<img\b|\.logo\b|pc-offer-logo/, "die Tarifkarte zeigt wieder ein Carrier-Logo oder seinen Rahmen");
-  assert.match(karte, /<h3 className="pc-offer-carrier" id=\{titelId\}>\{carrier\.name\}<\/h3>/, "der Carriername fehlt");
+  // 2026-12-30: der Name in der markennahen Farbe (AnbieterName) — als Text unverändert der ganze Inhalt der Überschrift.
+  assert.match(karte, /<h3 className="pc-offer-carrier" id=\{titelId\}><AnbieterName name=\{carrierName\} farbig \/><\/h3>/, "der Carriername fehlt");
+  // Übergabeart mit Symbol: Paketshop nur bei Abgabe, Tagesabholung nur bei der eigenen des Servers, sonst Abholung.
+  assert.match(karte, /<RaumSymbol m=\{abgabe \? paketshopSymbol : showsOwnPickup\(offer\) \? tagesabholungSymbol : abholungSymbol\} s=\{20\} \/>\s*\{abholung\.title\}/);
   assert.match(karte, /<p className="pc-offer-service">\{service\}<\/p>/, "der Service fehlt");
 
   const css = ohneKommentare(lies(path.join(SRC, "styles", "public-calculator.css")));
@@ -384,6 +490,11 @@ test("9 — Tarifkarte ohne Carrier-Logo; Laufzeitpunkte pulsieren anhaltbar, ni
   assert.match(liste, /<button type="button" className="pc-puls-schalter" id="pc-puls" aria-controls="pc-offers" onClick=\{onPuls\}>\s*\{puls \? "Pulsieren anhalten" : "Pulsieren fortsetzen"\}/);
   assert.match(liste, /<ul className="pc-offers pc-offers--list" id="pc-offers" data-puls=\{puls \? "an" : "aus"\}>/);
   assert.doesNotMatch(liste, /(?<!aria-)\blive\b|echtzeit|online/i, "der Puls behauptet Verfügbarkeit");
+  // „Bewegung anhalten“ im Hero gilt für die ganze Seite, auch für die Punkte — dann entfällt ihr eigener Schalter.
+  assert.match(css, /:root\[data-bewegung="aus"\] \.pc-offers \.pc-offer-achse::before,\s*:root\[data-bewegung="aus"\] \.pc-offers \.pc-offer-achse::after \{ animation: none; \}/);
+  assert.match(css, /:root\[data-bewegung="aus"\] \.pc-puls-schalter \{ display: none; \}/);
+  // Was „Standardreihenfolge“ heißt, steht an der Sortierung, solange sie gewählt ist.
+  assert.match(liste, /\{ordnung === "recommended" && sichtbar\.length > 1 && \(\s*<p className="pc-sort-hinweis" id="pc-sort-hinweis">\{SORT_DEFAULT_NOTE\}<\/p>/);
 
   // Außerhalb des Preisrechners bleibt alles: die Tarifkarte des Portals zeigt ihr Logo weiter — seit P2
   // (2026-11-04) über carrierLogoAnzeige, das nur in der Demo kein Logo liefert (utils/carrierLogoView.test.mjs).
@@ -427,27 +538,40 @@ test("10 — Demo-Hinweis: nur in der Insel, genau ein Storage-Schlüssel in gen
   assert.match(dialog, /createPortal\(/);
   assert.match(dialog, /document\.body,\s*\);/);
   assert.match(dialog, /role="dialog" aria-modal="true"\s+aria-labelledby="pc-demo-hinweis-titel" aria-describedby="pc-demo-hinweis-text"/);
+  // 2026-12-30: „Dashboard testen“ ist die Hauptaktion — zuerst im Blatt, gefüllt, mit dem ersten Fokus.
   assert.equal([...dialog.matchAll(/<(a|button)\b/g)].length, 2, "genau zwei Aktionen");
-  assert.match(dialog, /<a className="pc-button pc-button--secondary" id="pc-demo-hinweis-demo" href=\{DEMO_URL\}>\{TEXT\.demo\}<\/a>/);
-  assert.match(dialog, /<button type="button" className="pc-button pc-button--primary" id="pc-demo-hinweis-rechner" ref=\{rechner\}\s+onClick=\{zumRechner\}>/);
+  assert.match(dialog, /<a className="pc-button pc-button--primary" id="pc-demo-hinweis-demo" href=\{DEMO_URL\} ref=\{demo\}>\{TEXT\.demo\}<\/a>\s*<button type="button" className="pc-button pc-button--secondary" id="pc-demo-hinweis-rechner" onClick=\{zumRechner\}>/);
+  assert.match(dialog, /if \(demo\.current\) demo\.current\.focus\(\);/);
+  // Die Bühne: Seitenleiste, vier Kennzahlen wie in der Vorschau, eine Strecke und ein bewegtes 3D-Symbol in 64 px —
+  // dekorativ, ohne Bilddatei und ohne Style-Attribut.
+  assert.match(dialog, /<div className="pc-mini" aria-hidden="true">/);
+  assert.match(dialog, /<RaumSymbol m=\{sendungsverfolgung\} s=\{64\} lebt \/>/);
+  assert.doesNotMatch(dialog, /<img\b|style=|\.(webp|png|svg|jpg)"/);
+  const vorschauZahlen = [...HTML_OHNE.matchAll(/class="pcv-kpi-wert">(\d+)</g)].map((m) => m[1]);
+  assert.deepEqual([...dialog.matchAll(/\["[^"]+", (\d+)\]/g)].map((m) => m[1]), vorschauZahlen, "Dialog und Vorschau zeigen verschiedene Zahlen");
   assert.equal(hinweis.DEMO_URL, "https://confidaraexpress.de/demo");
-  assert.ok(HTML_OHNE.includes(`<a class="pc-header-demo" href="${hinweis.DEMO_URL}">Demo ansehen</a>`), "dieselbe Demo wie im Kopf");
+  assert.ok(HTML_OHNE.includes(`<a class="pc-header-demo" href="${hinweis.DEMO_URL}">${hinweis.DEMO_HINWEIS_TEXTE.demo}</a>`), "dieselbe Demo wie im Kopf");
 
-  // Texte: die Frage und die zwei Aktionen wie entschieden; der Satz zur Demo ohne Versprechen (wie Test 6).
-  assert.equal(hinweis.DEMO_HINWEIS_TEXTE.titel, "Möchten Sie zuerst den Kundenbereich ansehen?");
-  assert.equal(hinweis.DEMO_HINWEIS_TEXTE.demo, "Demo ansehen");
-  assert.equal(hinweis.DEMO_HINWEIS_TEXTE.rechner, "Zum Preisrechner");
-  for (const muster of [/garantier|Garantie/i, /günstigst|Bestpreis/i, /\d+\s*%/, /in \d+\s*(Minuten|Stunden|Sekunden)/i, /jumingo|transglobal/i]) {
-    for (const satz of [hinweis.DEMO_HINWEIS_TEXTE.text, hinweis.DEMO_HINWEIS_TEXTE.zusatz]) assert.doesNotMatch(satz, muster);
-  }
-  assert.match(hinweis.DEMO_HINWEIS_TEXTE.text, /mit Beispieldaten\.$/);
-  assert.equal(hinweis.DEMO_HINWEIS_TEXTE.zusatz, "Sie öffnet sich ohne Anmeldung — nichts wird gebucht.");
-  assert.match(dialog, /<div className="pc-dialog-text" id="pc-demo-hinweis-text">\s*<p>\{TEXT\.text\}<\/p>\s*<p>\{TEXT\.zusatz\}<\/p>\s*<\/div>/);
+  // Texte im Wortlaut der Betreiberentscheidung.
+  assert.deepEqual({ ...hinweis.DEMO_HINWEIS_TEXTE }, {
+    titel: "Kunden-Dashboard kostenlos testen",
+    text: "Probieren Sie Versand, Sendungsverfolgung und Lager mit Beispieldaten aus. Ohne Anmeldung. Es wird nichts gebucht.",
+    demo: "Dashboard testen",
+    rechner: "Zum Preisrechner",
+  });
+  assert.match(dialog, /<p className="pc-dialog-text" id="pc-demo-hinweis-text">\{TEXT\.text\}<\/p>/);
 
-  // Stil: fest über der Seite, ohne Animation und ohne Übergang.
-  const css = ohneKommentare(lies(path.join(SRC, "styles", "public-calculator.css")));
+  // Stil: fest über der Seite, ohne Animation und ohne Übergang; solange er offen ist, ruht die Seite dahinter.
+  const css = seitenCss();
+  assert.match(css, /\.pc-page:has\(> \.pc-dialog-schleier\) #pc-main \[data-lebt\],\s*\.pc-page:has\(> \.pc-dialog-schleier\) #pc-main \[data-lebt\] \* \{\s*animation-play-state: paused;/);
+  // Die gemeinsamen Ruheregeln treffen nur echte Elemente: Eine Bewegung an ::before oder ::after liefe nach dem Anhalten
+  // weiter (die Laufzeitpunkte der Tarifkarte haben dafür ihre eigenen Regeln).
+  assert.doesNotMatch(css, /\[data-lebt\][^{},]*::(before|after)\s*[,{]/);
   const regel = (sel) => css.match(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
   assert.match(regel(".pc-page .pc-dialog-schleier"), /position: fixed;[\s\S]*z-index: var\(--ce-z-dialog\);/);
   assert.match(regel(".pc-page .pc-dialog-schleier[hidden]"), /display: none;/);
-  assert.doesNotMatch(css.match(/\.pc-dialog[\w-]*[^{]*\{[^}]*\}/g).join("\n"), /animation|transition/, "der Dialog bewegt sich");
+  // Ausgenommen ist nur die Regel, die die Seite dahinter ANHÄLT.
+  const dialogRegeln = css.match(/\.pc-dialog[\w-]*[^{]*\{[^}]*\}/g).filter((r) => !/#pc-main/.test(r));
+  assert.ok(dialogRegeln.length >= 8);
+  assert.doesNotMatch(dialogRegeln.join("\n"), /animation|transition/, "der Dialog bewegt sich");
 });

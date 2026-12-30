@@ -4,6 +4,7 @@
 // und „weniger“, nie eine Empfehlung oder ein Versprechen. Alles netto wie die Karten darunter.
 import { formatEuro, shortDay, PRICE_TEXT } from "./publicCalculatorView.mjs";
 import { HANDOVER_CHOICE_TEXT } from "./ownPickupOffer.mjs";
+import { anbieterTon } from "./carrierTon.mjs";
 
 const objekt = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const text = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
@@ -16,6 +17,8 @@ export const PUBLIC_COMPARE_TEXT = Object.freeze({
   announcedSeparate: "Die Preise für Einzelsendungen sind da.",
   noJoint: "Zu diesen Bedingungen wird keine gemeinsame Sendung angeboten.",
   loading: "Gemeinsamer Versand und Einzelsendungen werden verglichen …",
+  // Die Preise des Vergleichs gelten wie die Karten nur bis zu ihrer Frist (utils/offerRefresh.mjs).
+  expired: "Dieser Vergleich ist nicht mehr aktuell.",
   announced: "Der Vergleich zwischen gemeinsamem Versand und Einzelsendungen ist da.",
   joint: "Gemeinsam versenden",
   separate: "Einzeln versenden",
@@ -31,6 +34,15 @@ export const PUBLIC_COMPARE_TEXT = Object.freeze({
 });
 
 export const readCompareToken = (body) => (objekt(body) && typeof body.compareToken === "string" && TOKEN.test(body.compareToken) ? body.compareToken : null);
+
+/** Trennt den Namen des Versanddienstleisters vom Rest der Leistung („DHL Express“ + „ Worldwide“). Der längste bekannte
+    Name gewinnt; ohne bekannten Namen bleibt der ganze Text im Rest. */
+export function anbieterImLabel(label) {
+  const ganz = typeof label === "string" ? label : "";
+  const enden = [...ganz.matchAll(/\s|$/g)].map((m) => m.index).slice(0, 3).reverse();
+  const ende = enden.find((i) => i > 0 && anbieterTon(ganz.slice(0, i)) !== null);
+  return ende === undefined ? { name: null, rest: ganz } : { name: ganz.slice(0, ende), rest: ganz.slice(ende) };
+}
 
 function option(v) {
   const o = objekt(v);
@@ -73,7 +85,9 @@ export function readPublicComparison(body) {
   const erste = zeilen.find((z) => z.joint) || zeilen.find(mitDaily);
   if (!erste) return null;
   const daily = mitDaily(erste) ? null : zeilen.find(mitDaily) || null;
-  return { ...erste, daily: daily && { ...daily, regular: regulaer(daily) } };
+  // Früheste Frist aller verglichenen Preise. Ein älterer Server nennt keine, dann läuft der Vergleich nicht ab.
+  const frist = text(d.refreshRequiredAt);
+  return { ...erste, daily: daily && { ...daily, regular: regulaer(daily) }, refreshRequiredAt: frist && Number.isFinite(Date.parse(frist)) ? frist : null };
 }
 
 /** Dieselbe Leistung mit beauftragter Abholung: die Preise, auf die sich der Unterschied zu Daily Pickup bezieht. */

@@ -64,4 +64,7 @@ test("(4) Anmeldeseite: Hinweisband, Übernahmeseite für jede Rolle, nach der R
   assert.ok(umleitung > 0 && weiche > umleitung);
   assert.match(src, /setTab\("login"\);\s*\n\s*if \(hasPendingHandoff\(\)\) \{\s*\n\s*clearPendingHandoff\(\);\s*\n\s*setUebernahmeWartet\(false\);\s*\n\s*setUebernahmeVerworfen\(true\);/);
   assert.match(HANDOFF_AUTH_TEXT.droppedAfterRegistration, /bis zur Freischaltung Ihres Kontos nicht erhalten/);
+  // Schon vor dem Absenden steht da, dass die Auswahl den Antrag nicht überdauert.
+  assert.match(HANDOFF_AUTH_TEXT.pendingRegister, /nur bis zum Absenden des Antrags/);
+  assert.match(HANDOFF_AUTH_TEXT.pendingRegister, /Nach der Freischaltung berechnen Sie die Preise neu\./);
 });

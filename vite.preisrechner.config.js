@@ -7,6 +7,7 @@
 import { defineConfig } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { symboleImSeitengeruest } from "./preisrechner/symbolPlatzhalter.mjs";
 
 const REPO = path.dirname(fileURLToPath(import.meta.url));
 const REPO_FS = REPO.split(path.sep).join("/");
@@ -45,7 +46,7 @@ export default defineConfig({
   root: path.join(REPO, "preisrechner"),
   publicDir: path.join(REPO, "preisrechner", "public"),
   envDir: REPO,
-  plugins: [repoAssetsImDevServer],
+  plugins: [repoAssetsImDevServer, symboleImSeitengeruest],
   css: {
     postcss: { plugins: [ohneVergleichsmodusTokens] },
   },

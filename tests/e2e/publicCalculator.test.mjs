@@ -5,7 +5,7 @@
 //      die Preisabfrage läuft trotzdem; genau die 15 Felder; Karten mit Netto und Brutto, „ab“ samt
 //      Erklärung, Zuschlagshinweis nur laut requiredPriceInputs, Aktion nur bei availableWithShipmentDetails,
 //      Fokus auf der Ergebnisüberschrift, kein horizontales Scrollen, keine Einkaufsquelle im DOM, kein Storage.
-//   B  Zustände partial, leer, 422, 429, 503, Netzfehler — und eine unveränderte Eingabe fragt nicht erneut.
+//   B  Zustände partial, leer, 422, 429, 503, Netzfehler; nach einer Teilantwort rechnet genau ein Klick genau einmal neu.
 //   C  Laden: ehrliche Wartezeit, ab 10 s der Hinweis; keine feste Dauer.
 //   D  prepare meldet „available: false“: Hinweis statt Absenden, keine Preisabfrage.
 //   E  Tastatur: Skip-Link, Pflichtfelder mit Fehlern am Feld, Absenden per Enter, Fokus auf die Ergebnisse.
@@ -19,6 +19,8 @@
 //   M  Berliner Geschäftstag statt Gerätezeit, Mitternacht am Jahreswechsel, ein inzwischen vergangener Tag, Serverfehler
 //      am Datumsfeld.
 //   N  Kalender mit Tastatur, auf 360 px und auf 1366 px: ganz sichtbar, ohne Querscrollen, Fokus zurück am Feld.
+//   P  Veraltete Angebote: Jede wirksame Änderung verwirft Angebote, Vergleich und laufende Anfrage sofort, mit Hinweis beim
+//      Knopf und ohne neue Abfrage; späte Antworten, A → B → A, Ablauf, Browser-Zurück, unlesbare Antwort, Feldfehler.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -68,7 +70,7 @@ let server, browser;
 const kurz = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
-async function setup(page, { prepare = { delayMs: 0, body: { available: true } }, quote } = {}) {
+async function setup(page, { prepare = { delayMs: 0, body: { available: true } }, quote, compare = null } = {}) {
   const p = { reihenfolge: [], quotes: [], prepareBeantwortet: false };
   page.on("request", (req) => {
     if (req.url().startsWith(API)) p.reihenfolge.push(`${req.method()} ${new URL(req.url()).pathname}`);
@@ -83,13 +85,14 @@ async function setup(page, { prepare = { delayMs: 0, body: { available: true } }
       try { return await json(prepare.body); } catch { return undefined; }
     }
     if (pfad === "/api/public/launch-scope") return json({ countries: EU27, destinationCountries: EU27, originCountries: ["DE"] });
+    if (pfad === "/api/public/price-quote/compare") return json(compare || { available: false });
     if (pfad === "/api/public/price-quote") {
       let body = {};
       try { body = JSON.parse(req.postData() || "{}"); } catch { /* leer */ }
       p.quotes.push({ body, prepareBeantwortet: p.prepareBeantwortet });
       const antwort = typeof quote === "function" ? quote(p.quotes.length, body) : null;
-      if (antwort && antwort.abort) return route.abort("failed");
       if (antwort && antwort.delayMs) await kurz(antwort.delayMs);
+      if (antwort && antwort.abort) return route.abort("failed");
       if (antwort && antwort.status) return json(antwort.body || {}, antwort.status, antwort.headers || {});
       return json({ status: "ok", quotedAt: "2026-10-21T08:00:00.000Z", publicCarriers: CARRIER,
         availableShippingModes: ["express", "standard"], offers: ANGEBOTE });
@@ -273,10 +276,11 @@ for (const [breite, hoehe, schrift] of [[320, 568, 100], [360, 780, 100], [390, 
   });
 }
 
-test("B — Zustände partial, leer, 422, 429, 503, Netzfehler; unveränderte Eingabe ohne neuen Request", async () => {
+test("B — Zustände partial, leer, 422, 429, 503, Netzfehler; Teilantwort: genau eine Anfrage je Klick, keine von selbst", async () => {
   const { page, fehler } = await neueSeite({ width: 1440, height: 900 });
+  const teil = (offers) => ({ status: 200, body: { status: "partial", publicCarriers: CARRIER, availableShippingModes: [], offers } });
   const folge = [
-    { status: 200, body: { status: "partial", publicCarriers: CARRIER, availableShippingModes: [], offers: ANGEBOTE.slice(0, 1) } },
+    teil(ANGEBOTE.slice(0, 1)), teil(ANGEBOTE.slice(0, 2)), teil(ANGEBOTE), teil([]),
     { status: 200, body: { status: "no_offers", publicCarriers: [], availableShippingModes: [], offers: [] } },
     { status: 422, body: { error: "Diese Versandroute wird derzeit nicht unterstützt.", code: "ROUTE_NOT_SUPPORTED" } },
     { status: 429, body: { error: "Zu viele Anfragen.", code: "RATE_LIMITED" }, headers: { "Retry-After": "900" } },
@@ -289,9 +293,21 @@ test("B — Zustände partial, leer, 422, 429, 503, Netzfehler; unveränderte Ei
   await page.click("#pc-submit");
   await page.waitForSelector("#pc-partial", { timeout: 20000 });
   assert.equal(await page.locator("#pc-offers .pc-offer").count(), 1, "partial zeigt die vorliegenden Angebote");
-  await page.click("#pc-submit");
   await kurz(400);
-  assert.equal(p.quotes.length, 1, "eine unveränderte Eingabe hat neu gefragt");
+  assert.equal(p.quotes.length, 1, "eine Teilantwort hat von selbst neu gefragt");
+  // Dieselben Angaben, ausdrücklich noch einmal: über den Hauptknopf und über den Knopf am Hinweis, je genau eine Anfrage.
+  await page.click("#pc-submit");
+  await page.waitForFunction(() => document.querySelectorAll("#pc-offers .pc-offer").length === 2, null, { timeout: 20000 });
+  assert.equal(p.quotes.length, 2);
+  await page.locator("#pc-partial").getByRole("button", { name: "Erneut berechnen" }).dblclick();
+  await page.waitForFunction(() => document.querySelectorAll("#pc-offers .pc-offer").length === 3, null, { timeout: 20000 });
+  await kurz(400);
+  assert.equal(p.quotes.length, 3, "ein Doppelklick hat mehrfach gefragt");
+  // Eine Teilantwort ohne Angebote lässt sich ebenso wiederholen.
+  await page.click("#pc-submit");
+  await page.waitForSelector("#pc-empty", { timeout: 20000 });
+  assert.equal(await page.locator("#pc-empty").getByRole("button", { name: "Erneut berechnen" }).count(), 1);
+  assert.deepEqual(new Set(p.quotes.map((q) => JSON.stringify(q.body))).size, 1);
 
   const erwartet = [
     ["2", "#pc-empty", /Keine direkt buchbaren Angebote/],
@@ -308,7 +324,7 @@ test("B — Zustände partial, leer, 422, 429, 503, Netzfehler; unveränderte Ei
     assert.doesNotMatch(norm(await page.locator(selektor).innerText()), /ROUTE_NOT_SUPPORTED|RATE_LIMITED|PUBLIC_CALCULATOR/);
   }
   assert.equal(await page.locator("#pc-retry").count(), 1, "nach einem Netzfehler lässt sich die Berechnung wiederholen");
-  assert.equal(p.quotes.length, 6);
+  assert.equal(p.quotes.length, 9);
   assert.deepEqual(fehler, []);
   await page.close();
 });
@@ -435,14 +451,14 @@ test("G — Ergebnisbereich erst nach der Berechnung, Carrierauswahl, „Angaben
 // ── L, M, N: Versanddatum ─────────────────────────────────────────────────────────────────────────────────────────
 const datum = (page) => page.locator("#pc-shipping-date");
 const tagKnopf = (page, name) => page.locator("#pc-shipping-date-panel").getByRole("button", { name, exact: true });
-async function seiteMitUhr(zeit, { width = 1366, height = 768, quote, ...kontext } = {}) {
+async function seiteMitUhr(zeit, { width = 1366, height = 768, quote, compare, ...kontext } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", ...kontext });
   const page = await ctx.newPage();
   await ohneDemoHinweis(page);
   await page.clock.install({ time: new Date(zeit) });
   const fehler = [];
   page.on("pageerror", (e) => fehler.push(String(e)));
-  const p = await setup(page, { quote });
+  const p = await setup(page, { quote, compare });
   await oeffne(page);
   return { ctx, page, p, fehler };
 }
@@ -466,6 +482,7 @@ test("L — Versanddatum: heute vorausgewählt, spätere Tage ohne Höchstgrenze
   assert.equal(await datum(page).innerText(), "Morgen, 30.12.2026");
   assert.equal(await page.locator("#pc-shipping-date-panel").count(), 0);
   assert.equal(await page.locator("#pc-results-section").count(), 0, "Angebote eines anderen Versandtags bleiben stehen");
+  assert.equal(norm(await page.locator("#pc-changed").innerText()), "Versanddatum geändert. Bitte Preise neu berechnen.");
   await kurz(200);
   assert.equal(p.quotes.length, 1, "die Datumswahl hat Preise abgefragt");
   await absenden();
@@ -624,10 +641,9 @@ async function puls(page) {
 for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
   test(`I ${breite}px — ohne Carrier-Logos; Laufzeitpunkte pulsieren anhaltbar, nichts verschiebt sich`, async () => {
     const { page, fehler } = await neueSeite({ width: breite, height: hoehe });
-    // Nur Bildabrufe zählen: Der Dev-Server lädt die Dateien, die carrierMap.js importiert, als Modul („?import“) —
-    // im Build sind sie bloße Adressen, angefragt würden sie erst von einem <img>.
+    // Seit 2026-12-30 zieht die Insel keine Logodatei mehr, auch nicht als Modul des Dev-Servers („?import“).
     const logoAnfragen = [];
-    page.on("request", (r) => { if (r.resourceType() === "image" && LOGODATEI.test(r.url())) logoAnfragen.push(r.url()); });
+    page.on("request", (r) => { if (LOGODATEI.test(r.url())) logoAnfragen.push(r.url()); });
     await setup(page);
     await oeffne(page);
     await fuelle(page);
@@ -796,6 +812,273 @@ test("K — Zeitleiste in der Kartenmitte, Preisspalte am rechten Rand", async (
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${breite}px: horizontales Scrollen`);
   }
   assert.ok(breiteStufe >= 3 * ZEITLEISTE.length, `nur ${breiteStufe} Messungen in der breiten Karte`);
+  assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+// ── P: veraltete Angebote ─────────────────────────────────────────────────────────────────────────────────────────
+// Der Hinweis steht beim Absendeknopf, nie im Ergebnisbereich; gerechnet wird erst mit dem nächsten Absenden.
+const HINWEIS = Object.freeze({
+  paket: "Paketdaten geändert. Bitte Preise neu berechnen.",
+  strecke: "Strecke geändert. Bitte Preise neu berechnen.",
+  datum: "Versanddatum geändert. Bitte Preise neu berechnen.",
+});
+const T_EINZELN = `h1.${"E".repeat(90)}`, T_DAILY = `h1.${"Y".repeat(90)}`;
+const WEG = { priceStatus: "from", deliveryDateMax: "2026-10-23", sameDaySurchargeNet: null };
+const VERGLEICH = { available: true, comparisons: [{
+  serviceLabel: "UPS Standard", publicCarrierId: "ups", serviceType: "pickup", collectionDate: "2026-10-21", currency: "EUR",
+  joint: { ...WEG, shipments: 1, netPrice: 40.1 }, separate: { ...WEG, shipments: 2, netPrice: 30.72 },
+  difference: { netPrice: 9.38, lower: "separate" }, handoffToken: T_EINZELN,
+  separateOwnPickup: { ...WEG, shipments: 2, netPrice: 24.68, shippingDate: "2026-10-21",
+    difference: { netPrice: 6.04, lower: "ownPickup", comparedTo: "separate" }, handoffToken: T_DAILY },
+}] };
+const antwortMit = (felder = {}) => ({ status: 200, body: { status: "ok", quotedAt: "2026-10-21T08:00:00.000Z", publicCarriers: CARRIER,
+  availableShippingModes: ["express", "standard"], offers: ANGEBOTE, compareToken: `c1.${"C".repeat(90)}`, ...felder } });
+const hinweisZeile = (page) => page.locator("#pc-changed");
+const berechneNeu = async (page) => { await page.click("#pc-submit"); await page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 }); };
+
+/** Nichts von der alten Berechnung ist noch sichtbar, wählbar oder wiederholbar. */
+async function nichtsAltes(page, wobei) {
+  assert.equal(await page.locator("#pc-results-section, .pc-offer, .pc-offer-continue, #pc-compare, #pc-compare-weiter, #pc-refresh-button, #pc-retry").count(), 0, `${wobei}: Altes bleibt stehen`);
+  assert.equal(await page.locator("#pc-submit").isDisabled(), false, `${wobei}: Absenden gesperrt`);
+}
+async function pruefeHinweis(page, text, wobei) {
+  assert.equal(await hinweisZeile(page).count(), 1, `${wobei}: kein Hinweis`);
+  assert.equal(norm(await hinweisZeile(page).innerText()), text, wobei);
+  assert.equal(await hinweisZeile(page).getAttribute("role"), "status");
+  assert.ok(await hinweisZeile(page).isVisible());
+  assert.equal(await page.locator("#pc-calculator #pc-changed").count(), 1, `${wobei}: der Hinweis steht nicht beim Formular`);
+}
+
+test("P1 — 2 kg berechnet, 12 kg eingegeben: kein altes Angebot mehr, Hinweis beim Knopf, erst Absenden rechnet neu", async () => {
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const { page, fehler } = await neueSeite({ width, height });
+    const p = await setup(page, { quote: () => antwortMit(), compare: VERGLEICH });
+    await oeffne(page);
+    await fuelle(page, { gewicht: "2" });
+    await berechneNeu(page);
+    await page.waitForSelector("#pc-compare-weiter", { timeout: 10000 });
+    assert.equal(await hinweisZeile(page).count(), 0, "ein Hinweis ohne Änderung");
+
+    await page.fill("#pc-weight", "12");
+    await nichtsAltes(page, "Gewicht");
+    await pruefeHinweis(page, HINWEIS.paket, "Gewicht");
+    assert.equal(await page.inputValue("#pc-weight"), "12", "die neue Eingabe bleibt stehen");
+    assert.equal(await page.inputValue("#pc-to-city"), "Berlin");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Querscrollen");
+    await kurz(300);
+    assert.equal(p.quotes.length, 1, "die Änderung hat von selbst neu gerechnet");
+
+    await berechneNeu(page);
+    assert.deepEqual(p.quotes.map((q) => q.body.weight), [2, 12]);
+    assert.equal(await hinweisZeile(page).count(), 0, "der Hinweis bleibt nach dem Absenden stehen");
+    assert.match(norm(await page.locator("#pc-results-summary").innerText()), / · 12 kg · /);
+    assert.deepEqual(fehler, []);
+    await page.close();
+  }
+});
+
+test("P2 — jede wirksame Änderung verwirft: Land, PLZ, Ort bei gleicher PLZ, Anzahl, Maß, Paketzeile; Schreibweise und Filter nicht", async () => {
+  const { page, fehler } = await neueSeite({ width: 1440, height: 900 });
+  const p = await setup(page);
+  await oeffne(page);
+  await fuelle(page, { gewicht: "2" });
+  await berechneNeu(page);
+
+  // Dieselbe Sendung, anders geschrieben oder nur anders angezeigt.
+  await page.focus("#pc-weight");
+  await page.keyboard.press("End");
+  for (const zeichen of ",0") {
+    await page.keyboard.type(zeichen);
+    assert.equal(await page.locator("#pc-offers .pc-offer").count(), 3, `„2“ → „2,0“ verwirft bei „${zeichen}“`);
+  }
+  assert.equal(await page.inputValue("#pc-weight"), "2,0");
+  await page.fill("#pc-to-city", "Berlin ");
+  await page.fill("#pc-package-count", "01");
+  await page.locator("label.pc-chip", { hasText: "DPD" }).click();
+  assert.equal(await page.locator("#pc-offers .pc-offer").count(), 1);
+  await page.click("#pc-carrier-reset");
+  await page.selectOption("#pc-sort", "cheapest");
+  assert.equal(await page.locator("#pc-offers .pc-offer").count(), 3);
+  assert.equal(await hinweisZeile(page).count(), 0);
+  await page.click("#pc-submit");
+  await kurz(300);
+  assert.equal(p.quotes.length, 1, "dieselbe Sendung wurde neu angefragt");
+
+  const aenderungen = [
+    ["Land", HINWEIS.strecke, () => page.selectOption("#pc-to-country", "AT"), () => page.selectOption("#pc-to-country", "DE")],
+    ["PLZ", HINWEIS.strecke, () => page.fill("#pc-to-zip", "10117")],
+    ["Ort bei gleicher PLZ", HINWEIS.strecke, () => page.fill("#pc-to-city", "Berlin-Mitte")],
+    ["Ort des Absenders", HINWEIS.strecke, () => page.fill("#pc-from-city", "Stuttgart-Mitte")],
+    ["Anzahl", HINWEIS.paket, () => page.fill("#pc-package-count", "2")],
+    ["Länge", HINWEIS.paket, () => page.fill("#pc-length", "31")],
+    ["Feld geleert", HINWEIS.paket, () => page.fill("#pc-height", ""), () => page.fill("#pc-height", "10")],
+    ["Paket hinzufügen", HINWEIS.paket, () => page.getByRole("button", { name: "Paket hinzufügen" }).click(), async () => {
+      for (const [feld, v] of [["package-count", "1"], ["weight", "8"], ["length", "40"], ["width", "30"], ["height", "25"]]) await page.fill(`#pc-${feld}-2`, v);
+    }],
+    ["Paket entfernen", HINWEIS.paket, () => page.getByRole("button", { name: "Paket 2 entfernen" }).click()],
+  ];
+  let anfragen = 1;
+  for (const [name, text, aendere, danach] of aenderungen) {
+    await aendere();
+    await nichtsAltes(page, name);
+    await pruefeHinweis(page, text, name);
+    if (danach) await danach();
+    await nichtsAltes(page, `${name}, danach`);
+    assert.equal(p.quotes.length, anfragen, `${name}: ohne Absenden angefragt`);
+    await berechneNeu(page);
+    anfragen += 1;
+    assert.equal(p.quotes.length, anfragen);
+    assert.equal(await hinweisZeile(page).count(), 0, name);
+  }
+  assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+// Mit `ohneAbbruch` erreicht die Antwort die Seite trotz Abbruch: Dann schützt allein der Bezug zur aktiven Anfrage.
+for (const ohneAbbruch of [false, true]) {
+  test(`P3 — Änderung während der Berechnung: späte Antwort, später 504 und Abbruch ändern nichts${ohneAbbruch ? " (Antwort trifft trotzdem ein)" : ""}`, async () => {
+    const { page, fehler } = await neueSeite({ width: 1440, height: 900 });
+    if (ohneAbbruch) await page.addInitScript(() => { AbortController.prototype.abort = () => {}; });
+    const spaet = [antwortMit(), { status: 504, body: { error: "Zeitüberschreitung" } }, { abort: true }];
+    const p = await setup(page, { quote: (n) => (n <= spaet.length ? { ...spaet[n - 1], delayMs: 1500 } : antwortMit()), compare: VERGLEICH });
+    await oeffne(page);
+    for (let i = 0; i < spaet.length; i++) {
+      await fuelle(page, { gewicht: "2" });
+      await page.click("#pc-submit");
+      await page.waitForSelector("#pc-loading", { timeout: 5000 });
+      assert.equal(await hinweisZeile(page).count(), 0, "der Hinweis verschwindet nicht beim Absenden");
+      await page.fill("#pc-weight", String(12 + i));
+      await nichtsAltes(page, `Anfrage ${i + 1}`);
+      await pruefeHinweis(page, HINWEIS.paket, `Anfrage ${i + 1}`);
+      await kurz(1900);
+      await nichtsAltes(page, `Anfrage ${i + 1}, späte Antwort`);
+      assert.equal(await page.locator('[role="alert"]').count(), 0, "ein Fehler der verworfenen Anfrage erscheint");
+      assert.equal(p.quotes.length, i + 1);
+    }
+    await berechneNeu(page);
+    assert.equal(p.quotes.at(-1).body.weight, 14);
+    assert.deepEqual(fehler, []);
+    await page.close();
+  });
+
+  test(`P4 — A, B und wieder A: nichts Altes kehrt zurück, nur die zweite Berechnung zählt${ohneAbbruch ? " (erste Antwort trifft zuletzt ein)" : ""}`, async () => {
+    const { page, fehler } = await neueSeite({ width: 1440, height: 900 });
+    if (ohneAbbruch) await page.addInitScript(() => { AbortController.prototype.abort = () => {}; });
+    const p = await setup(page, { quote: (n) => (n === 2 ? { ...antwortMit(), delayMs: 1500 } : n === 3 ? antwortMit({ offers: ANGEBOTE.slice(0, 1) }) : antwortMit()) });
+    await oeffne(page);
+    await fuelle(page, { gewicht: "2" });
+    await berechneNeu(page);
+    await page.fill("#pc-weight", "12");
+    await page.fill("#pc-weight", "2");
+    await nichtsAltes(page, "A → B → A");
+    await pruefeHinweis(page, HINWEIS.paket, "A → B → A");
+    assert.equal(p.quotes.length, 1);
+
+    await page.click("#pc-submit");
+    await page.waitForSelector("#pc-loading", { timeout: 5000 });
+    await page.fill("#pc-weight", "12");
+    await page.fill("#pc-weight", "2");
+    await berechneNeu(page);
+    assert.equal(await page.locator("#pc-offers .pc-offer").count(), 1);
+    await kurz(1900);
+    assert.equal(await page.locator("#pc-offers .pc-offer").count(), 1, "die späte erste Antwort hat die zweite ersetzt");
+    assert.deepEqual(p.quotes.map((q) => q.body.weight), [2, 2, 2]);
+    assert.deepEqual(fehler, []);
+    await page.close();
+  });
+}
+
+test("P5 — Ablauf bei offener Seite: Vergleich und Karten nach ihrer eigenen Frist; dieselben Angaben rechnen danach neu", async () => {
+  const { ctx, page, p, fehler } = await seiteMitUhr("2026-10-21T10:00:00+02:00", {
+    quote: (n) => antwortMit(n === 1
+      ? { offers: ANGEBOTE.map((o) => ({ ...o, refreshRequiredAt: "2026-10-21T09:00:00.000Z" })) }
+      : { quotedAt: "2026-10-21T09:05:00.000Z" }),
+    compare: { ...VERGLEICH, refreshRequiredAt: "2026-10-21T08:30:00.000Z" },
+  });
+  await fuelle(page, { gewicht: "2" });
+  await berechneNeu(page);
+  await page.waitForSelector("#pc-compare-weiter", { timeout: 10000 });
+  assert.equal(await page.locator("#pc-compare-weiter-daily").count(), 1);
+  await page.click("#pc-submit");
+  await kurz(300);
+  assert.equal(p.quotes.length, 1, "vor Ablauf bleibt es bei den vorhandenen Angeboten");
+
+  await page.clock.fastForward("31:00");
+  await page.waitForSelector("#pc-compare-refresh", { timeout: 5000 });
+  assert.equal(await page.locator("#pc-compare-weiter, #pc-compare-weiter-daily").count(), 0, "ein abgelaufener Vergleich ist noch wählbar");
+  assert.ok(await page.locator(".pc-offer-continue").count() > 0, "die Karten gelten noch");
+  assert.equal(await page.locator("#pc-refresh-button").count(), 0);
+
+  await page.clock.fastForward("30:00");
+  await page.waitForSelector("#pc-refresh-button", { timeout: 5000 });
+  assert.equal(await page.getByRole("button", { name: "Angebot auswählen" }).count(), 0, "eine abgelaufene Karte ist noch wählbar");
+  assert.equal(p.quotes.length, 1, "der Ablauf hat von selbst neu gerechnet");
+  await berechneNeu(page);
+  await page.waitForSelector(".pc-offer-continue", { timeout: 10000 });
+  assert.equal(p.quotes.length, 2, "nach Ablauf rechnet Absenden mit denselben Angaben nicht neu");
+  assert.deepEqual(p.quotes[0].body, p.quotes[1].body);
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+});
+
+test("P6 — Browser-Zurück nach der Auswahl: kein altes Angebot ohne gültige Frist, keine Anfrage von selbst", async () => {
+  const { ctx, page, p, fehler } = await seiteMitUhr("2026-10-21T10:00:00+02:00", {
+    quote: () => antwortMit({ offers: ANGEBOTE.map((o) => ({ ...o, refreshRequiredAt: "2026-10-21T09:00:00.000Z" })) }),
+  });
+  await page.route("https://confidaraexpress.de/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Hauptdomain</title>" }));
+  await fuelle(page, { gewicht: "2" });
+  await berechneNeu(page);
+  // Rückkehr aus dem Seitenspeicher des Browsers: Der Stand ist noch da, die Frist wird sofort neu geprüft.
+  await page.clock.setFixedTime(new Date("2026-10-21T11:01:00+02:00"));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await page.waitForSelector("#pc-refresh-button", { timeout: 5000 });
+  assert.equal(await page.getByRole("button", { name: "Angebot auswählen" }).count(), 0);
+
+  await page.clock.setFixedTime(new Date("2026-10-21T10:05:00+02:00"));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await page.getByRole("button", { name: "Angebot auswählen" }).first().click();
+  await page.waitForURL(/^https:\/\/confidaraexpress\.de\/preisrechner-uebernahme/, { timeout: 10000 });
+  const vorher = p.quotes.length;
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#pc-submit", { timeout: 30000 });
+  await kurz(400);
+  assert.equal(p.quotes.length, vorher, "die Rückkehr hat Preise abgefragt");
+  // Neu geladen: leeres Formular ohne Angebote. Aus dem Seitenspeicher: Angebote samt ihren Eingaben.
+  assert.equal(await page.locator("#pc-offers .pc-offer").count() > 0, (await page.inputValue("#pc-weight")) !== "", "Angebote ohne ihre Eingaben");
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+});
+
+test("P7 — unlesbare Antwort ist ein Fehler mit neuem Versuch; Serverfehler zu Absender und Empfänger stehen am Feld", async () => {
+  const { page, fehler } = await neueSeite({ width: 1440, height: 900 });
+  const folge = [
+    { status: 200, body: {} },
+    { status: 422, body: { error: "Bitte prüfen Sie die Postleitzahl.", code: "INVALID_POSTAL_CODE_FORMAT", field: "recipient.postalCode" } },
+    { status: 422, body: { error: "x", code: "ROUTE_NOT_SUPPORTED", field: "recipient", reason: "special_territory", territory: "Kanarische Inseln" } },
+  ];
+  const p = await setup(page, { quote: (n) => folge[n - 1] || null });
+  await oeffne(page);
+  await fuelle(page, { gewicht: "2" });
+  await page.click("#pc-submit");
+  await page.waitForSelector("#pc-outcome-server", { timeout: 20000 });
+  assert.equal(await page.locator("#pc-empty").count(), 0, "eine unlesbare Antwort gilt als Nulltreffer");
+  await page.click("#pc-retry");
+  await page.waitForSelector("#pc-to-zip-err", { timeout: 20000 });
+  assert.equal(norm(await page.locator("#pc-to-zip-err").innerText()), "Bitte prüfen Sie die Postleitzahl.");
+  await page.fill("#pc-to-zip", "10117");
+  assert.equal(await page.locator("#pc-to-zip-err").count(), 0);
+  await nichtsAltes(page, "nach einem Serverfehler");
+  await page.click("#pc-submit");
+  await page.waitForSelector("#pc-outcome-route", { timeout: 20000 });
+  assert.equal(await page.locator("#pc-to-zip").getAttribute("aria-invalid"), "true", "das gesperrte Gebiet ist nicht am Feld markiert");
+  assert.match(norm(await page.locator("#pc-to-zip-err").innerText()), /Kanarische Inseln/);
+  // Eine andere Stadt gehört zur selben Strecke: Der Fehler der alten Anfrage bleibt nicht am Feld hängen.
+  await page.fill("#pc-to-city", "Potsdam");
+  assert.equal(await page.locator("#pc-to-zip-err").count(), 0);
+  await pruefeHinweis(page, HINWEIS.strecke, "nach dem Gebietsfehler");
+  await berechneNeu(page);
+  assert.equal(p.quotes.length, 4);
   assert.deepEqual(fehler, []);
   await page.close();
 });

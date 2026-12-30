@@ -19,7 +19,7 @@
 // Bestwahl-Markierung, und statt „Buchen" die Übernahme über die Registrierung.
 
 import { addDaysToISO, isCalendarDay, weekdayShortDE } from "./businessDate.mjs";
-import { getCalculatorErrors, firstErrorField } from "./calculatorValidation.mjs";
+import { CALCULATOR_FIELD_MAP, getCalculatorErrors, firstErrorField } from "./calculatorValidation.mjs";
 import { deliveryContractOf, DELIVERY_ON_REQUEST } from "./deliveryContractView.mjs";
 import { projectedDeliveryText } from "./deliveryProjectionView.mjs";
 import { pickupContractOf, pickupTimeText, pickupAdjustedNote } from "./pickupContractView.mjs";
@@ -72,6 +72,9 @@ export const SORT_OPTIONS = Object.freeze([
   Object.freeze({ id: "priciest", label: "Preis absteigend" }),
   Object.freeze({ id: "fastest", label: "Schnellste" }),
 ]);
+
+/** Was „Standardreihenfolge“ heißt: die Reihenfolge des Servers, keine Wertung. */
+export const SORT_DEFAULT_NOTE = "Die Standardreihenfolge zeigt die Tarife, wie sie vorliegen. Sie ist keine Empfehlung.";
 
 const SERVICE_IDS = SERVICE_FILTER_OPTIONS.map((o) => o.id);
 const MODE_IDS = SHIPPING_MODE_OPTIONS.map((o) => o.id);
@@ -144,12 +147,8 @@ export function localIsoDate(now) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Ein Versandtag ist zulässig, wenn es ihn gibt und er nicht vor `today` liegt (Berliner Geschäftstag). Kein Höchstdatum. */
-export function shippingDateAllowed(iso, today) {
-  return isCalendarDay(iso) && iso >= today;
-}
-
-export const SHIPPING_DATE_PAST_TEXT = "Dieser Tag liegt in der Vergangenheit. Bitte wählen Sie ein neues Versanddatum.";
+// Dieselbe Datumsregel wie im Kundenrechner (calculatorValidation.mjs); „heute“ ist hier der Berliner Geschäftstag.
+export { SHIPPING_DATE_PAST_TEXT, shippingDateAllowed } from "./calculatorValidation.mjs";
 
 const tagText = (iso) => iso.split("-").reverse().join(".");
 
@@ -193,6 +192,24 @@ export function buildPublicQuoteRequest(form, { serviceFilter = "all", shippingM
 /** Kennung einer Anfrage: dieselbe Eingabe ergibt keinen neuen Request. */
 export function requestKey(body) {
   return JSON.stringify(body);
+}
+
+// Ein Trennzeichen am Ende steht nur beim Tippen da: „2,“ ist noch dieselbe Zahl wie „2“ und „2,0“.
+const ohneOffenesTrennzeichen = (zeile) => {
+  const z = { ...zeile };
+  for (const k of DEZIMALFELDER) if (typeof z[k] === "string") z[k] = z[k].trim().replace(/^(\d+)[.,]$/, "$1");
+  return z;
+};
+
+/**
+ * Kennung der preisbestimmenden Eingaben ohne Versanddatum (das vergleicht die Seite selbst). Gleich heißt: dieselbe
+ * Anfrage, gleich wie die Zahl geschrieben ist. Unfertige Paketzeilen kennt die Anfrage nicht; sie zählen hier mit, damit
+ * auch „Paket hinzufügen“ eine Änderung ist.
+ */
+export function quoteInputKey(form) {
+  const f = normalisiert({ ...ohneOffenesTrennzeichen(form), [EXTRA_PACKAGE_LINES_KEY]: normalizeExtraPackageLines(form && form[EXTRA_PACKAGE_LINES_KEY]).map(ohneOffenesTrennzeichen) });
+  const zeilen = formPackageLines(f);
+  return requestKey({ ...buildPublicQuoteRequest(f), offen: packageLinesPayload(zeilen) ? undefined : zeilen.map(({ key, ...z }) => z) });
 }
 
 const ZAHL = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
@@ -480,13 +497,13 @@ export const OUTCOME_TEXT = Object.freeze({
   },
 });
 
-// Feldnamen des Servers → Formularfelder (Fehler am richtigen Feld).
-const FELD = Object.freeze({
-  from_country: "from_country", from_zip: "from_zip", from_city: "from_city",
-  to_country: "to_country", to_zip: "to_zip", to_city: "to_city",
-  packageCount: "packageCount", weight: "weight", length: "length", width: "width", height: "height",
-  shippingDate: "shippingDate",
-});
+// Feldnamen des Servers → Formularfelder: dieselbe Tabelle wie im Kundenrechner (calculatorValidation.mjs), Paketzeilen
+// `packageLines[i].<feld>` an Zeile i, `packageLines` an der Summe (Canonical v2.79).
+const formularfeld = (name) => (typeof name === "string" && Object.hasOwn(CALCULATOR_FIELD_MAP, name) ? CALCULATOR_FIELD_MAP[name] : mapPackageLinesServerField(name));
+
+// Eine gesperrte Strecke nennt die Seite (`sender`/`recipient`) und den Grund: am Land, wenn der Grund das Land ist, sonst an der PLZ.
+const LANDGRUENDE = new Set(["country_not_supported", "origin_not_supported", "missing_country", "invalid_country"]);
+const streckenfeld = (b) => (b.field === "sender" || b.field === "recipient" ? `${b.field === "sender" ? "from" : "to"}_${LANDGRUENDE.has(b.reason) ? "country" : "zip"}` : null);
 
 const text = (w) => (typeof w === "string" && w.trim() !== "" ? w.trim() : null);
 
@@ -501,7 +518,9 @@ const text = (w) => (typeof w === "string" && w.trim() !== "" ? w.trim() : null)
 export function quoteOutcomeFromResponse(status, body) {
   const b = body && typeof body === "object" ? body : {};
   if (status === 200) {
-    const offers = Array.isArray(b.offers) ? b.offers.filter(istAngebot) : [];
+    // Ohne Angebotsliste ist die Antwort unlesbar. Das ist ein Fehler mit neuem Versuch, kein „keine Angebote“.
+    if (!Array.isArray(b.offers)) return { outcome: OUTCOME.SERVER };
+    const offers = b.offers.filter(istAngebot);
     const result = {
       status: b.status === "partial" || b.status === "no_offers" ? b.status : "ok",
       quotedAt: text(b.quotedAt),
@@ -512,7 +531,11 @@ export function quoteOutcomeFromResponse(status, body) {
     if (offers.length === 0) return { outcome: result.status === "partial" ? OUTCOME.PARTIAL : OUTCOME.NO_OFFERS, result };
     return { outcome: result.status === "partial" ? OUTCOME.PARTIAL : OUTCOME.OK, result };
   }
-  if (status === 422 && b.code === "ROUTE_NOT_SUPPORTED") return { outcome: OUTCOME.ROUTE, message: launchRouteBlockedText(b) };
+  if (status === 422 && b.code === "ROUTE_NOT_SUPPORTED") {
+    const message = launchRouteBlockedText(b);
+    const field = streckenfeld(b);
+    return { outcome: OUTCOME.ROUTE, message, field, fieldMessage: field ? message : null };
+  }
   // Unterschiedliche Pakete ohne Angebot (Canonical v2.79) sind kein Eingabefehler — kein Feld wäre markiert —,
   // sondern der Leerzustand einer leeren Liste: „Keine direkt buchbaren Angebote“ mit dem Paketzusatz, wie im
   // Portal (apiError.mjs).
@@ -520,8 +543,7 @@ export function quoteOutcomeFromResponse(status, body) {
     return { outcome: OUTCOME.NO_OFFERS, result: { status: "no_offers", quotedAt: null, offers: [], publicCarriers: [], availableShippingModes: [] } };
   }
   if (status === 400 || status === 422) {
-    // Paketzeilen: `packageLines[i].<feld>` an Zeile i, `packageLines` an der Summe (Canonical v2.79).
-    const field = typeof b.field === "string" && FELD[b.field] ? FELD[b.field] : mapPackageLinesServerField(b.field);
+    const field = formularfeld(b.field);
     return { outcome: OUTCOME.INVALID, field, fieldMessage: field ? text(b.error) : null };
   }
   if (status === 429) return { outcome: OUTCOME.RATE_LIMITED };

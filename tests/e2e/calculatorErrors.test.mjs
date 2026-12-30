@@ -165,6 +165,33 @@ test("das fehlerhafte Feld ist markiert, fokussiert, sichtbar und barrierefrei v
   await page.close();
 });
 
+test("Gesperrtes Zielgebiet: Hinweis und Fokus an der PLZ, Eingaben bleiben, eine Korrektur rechnet", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  let n = 0;
+  await setup(page, { onCalc: (route, json) => { n += 1; return json(n === 1
+    ? { code: "ROUTE_NOT_SUPPORTED", reason: "special_territory", field: "recipient", territory: "Kanarische Inseln", error: "x" }
+    : { error: "x", code: "NO_RATES_FOUND" }, 422); } });
+  await page.goto(`${BASE}/calculator`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#calc-to-zip", { timeout: 20000 });
+  await fill(page, { toZip: "35001" });
+  const rechne = () => page.getByRole("button", { name: /Angebote vergleichen/i }).first().click();
+  await rechne();
+  const plz = page.locator("#calc-to-zip");
+  await page.waitForFunction(() => document.activeElement?.id === "calc-to-zip", null, { timeout: 10000 });
+  assert.equal(await plz.getAttribute("aria-invalid"), "true");
+  assert.equal(await page.locator(`#${(await plz.getAttribute("aria-describedby")).split(" ")[0]}`).innerText(), "Kanarische Inseln: Versand derzeit nicht möglich.");
+  assert.match(await page.locator(".alert-error").first().innerText(), /Versandziel nicht verfügbar/);
+  assert.deepEqual([await plz.inputValue(), await page.inputValue("#calc-weight"), await page.inputValue("#calc-length")], ["35001", "2", "30"]);
+  // Schon ein anderer Ort derselben Seite nimmt den Hinweis weg; die neue Berechnung geht hinaus.
+  await page.fill("#calc-to-city", "Potsdam");
+  assert.notEqual(await plz.getAttribute("aria-invalid"), "true", "der Hinweis der alten Strecke bleibt stehen");
+  await plz.fill("14467");
+  await rechne();
+  await page.waitForFunction(() => /Keine Angebote gefunden/.test(document.body.innerText), null, { timeout: 10000 });
+  assert.equal(n, 2);
+  await page.close();
+});
+
 test("Eingaben bleiben nach einem Serverfehler vollständig erhalten", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await setup(page, {
@@ -374,7 +401,7 @@ test("ohne Ort geht KEIN Request hinaus — der Klick markiert den Ort", async (
 
   // Nach dem Klick zeigt das Formular alle Fehler live: der gesetzte Ort nimmt die Markierung
   // sofort weg, ein geleerter Herkunftsort ist sofort markiert.
-  await page.fill("#calc-to-city", "Berlin");
+  await page.fill("#calc-to-city", "Potsdam");
   assert.equal(await page.getAttribute("#calc-to-city", "aria-invalid"), null);
   await page.fill("#calc-from-city", "");
   assert.equal(await page.getAttribute("#calc-from-city", "aria-invalid"), "true", "auch der Herkunftsort ist Pflicht");

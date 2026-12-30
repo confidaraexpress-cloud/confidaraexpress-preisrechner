@@ -3,33 +3,8 @@
   "assets": {
     "404.html": {
       "raw": 2348,
-      "gzip": 956,
-      "brotli": 799
-    },
-    "assets/der-kurier.svg": {
-      "raw": 81313,
-      "gzip": 58742,
-      "brotli": 58455
-    },
-    "assets/dhl.svg": {
-      "raw": 6240,
-      "gzip": 2350,
-      "brotli": 2026
-    },
-    "assets/emons.svg": {
-      "raw": 14656,
-      "gzip": 5705,
-      "brotli": 4950
-    },
-    "assets/fedex.svg": {
-      "raw": 5130,
-      "gzip": 2083,
-      "brotli": 1883
-    },
-    "assets/gls.svg": {
-      "raw": 8241,
-      "gzip": 3086,
-      "brotli": 2653
+      "gzip": 957,
+      "brotli": 796
     },
     "assets/hostgrotesk-var.woff2": {
       "raw": 20296,
@@ -42,9 +17,9 @@
       "brotli": 11832
     },
     "assets/index.js": {
-      "raw": 312748,
-      "gzip": 100845,
-      "brotli": 87021
+      "raw": 347732,
+      "gzip": 110906,
+      "brotli": 95746
     },
     "assets/instrumentsans-var.woff2": {
       "raw": 57332,
@@ -61,25 +36,25 @@
       "gzip": 3942,
       "brotli": 2531
     },
+    "assets/miguel.webp": {
+      "raw": 5998,
+      "gzip": 5643,
+      "brotli": 5405
+    },
     "assets/nachtkarte-eu.svg": {
       "raw": 109146,
       "gzip": 18727,
       "brotli": 16226
     },
+    "assets/patrick.webp": {
+      "raw": 5172,
+      "gzip": 5045,
+      "brotli": 4972
+    },
     "assets/public-calculator.css": {
-      "raw": 83959,
-      "gzip": 16122,
-      "brotli": 14365
-    },
-    "assets/tnt.svg": {
-      "raw": 13707,
-      "gzip": 4952,
-      "brotli": 4172
-    },
-    "assets/trans-o-flex.svg": {
-      "raw": 18050,
-      "gzip": 6714,
-      "brotli": 5424
+      "raw": 115433,
+      "gzip": 21964,
+      "brotli": 19288
     },
     "favicon-v2.svg": {
       "raw": 4238,
@@ -87,9 +62,9 @@
       "brotli": 1282
     },
     "index.html": {
-      "raw": 22993,
-      "gzip": 5634,
-      "brotli": 4954
+      "raw": 46956,
+      "gzip": 10689,
+      "brotli": 9066
     },
     "robots.txt": {
       "raw": 23,

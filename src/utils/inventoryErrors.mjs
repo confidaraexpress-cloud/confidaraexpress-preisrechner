@@ -12,6 +12,8 @@ const ERROR_TEXTS = Object.freeze({
   WAREHOUSE_NOT_FOUND: "Es wurde kein passendes Lager gefunden. Ein Lager legen Sie in der Lagerübersicht an.",
   ORDER_NOT_FOUND: "Der Auftrag wurde nicht gefunden.",
   ORDER_NOT_SHIPPABLE: "Dieser Auftrag ist nicht mehr versandbereit.",
+  // Mengenwahl: zwischen Auswahl und Preisberechnung oder Buchung wurde der Auftrag anderweitig versendet oder storniert.
+  ORDER_REMAINDER_CHANGED: "Der Auftrag hat sich seit Ihrer Auswahl geändert. Bitte wählen Sie die Mengen erneut.",
   INVALID_QUANTITY: "Bitte prüfen Sie Ihre Eingabe.",
   CONCURRENT_STOCK_CHANGE: "Der Bestand hat sich zwischenzeitlich geändert. Bitte erneut versuchen.",
   RESERVATION_NOT_FOUND: "Die Reservierung wurde nicht gefunden.",

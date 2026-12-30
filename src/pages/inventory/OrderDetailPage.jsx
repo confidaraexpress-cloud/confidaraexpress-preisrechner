@@ -4,6 +4,8 @@ import { PageHeader } from "../../components/ui/PageHeader";
 import { Werte } from "../../components/ui/Werte";
 import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
 import { InlineError, InventoryDialog, ProductRef } from "../../components/inventory/InventoryShared";
+import OrderPartialShipDialog from "../../components/inventory/OrderPartialShipDialog";
+import { useShippingFlow } from "../../context/ShippingFlowContext";
 import { getOrder, cancelOrder, getOrderShippingPrefill } from "../../api/inventoryApi";
 import {
   orderStatusView, formatUnits, formatKg, inventoryErrorText,
@@ -35,6 +37,9 @@ import { multiTrackingReferencesOf } from "../../utils/trackingReferencesView.mj
    Hauptaktion ist „Versand vorbereiten". Sie erzeugt keine Sendung: sie holt
    den serverseitig bestimmten Prefill und übergibt ihn dem bestehenden Prozess
    „Neue Sendung". Bei abgeschlossenem oder storniertem Auftrag entfällt sie.
+   Sie versendet den ganzen offenen Rest; „Mengen wählen" daneben öffnet die
+   Auswahl je Position und mündet in denselben Prozess. Die zweite Aktion
+   erscheint nur, wenn der Server eine Auswahl verarbeitet (partialSelection).
 
    Aufbau (Redesign 2026-10): Zurück (Text) → Identität + Status → Positionen
    als zentrale Arbeitsfläche, Empfänger/Referenz sekundär daneben →
@@ -55,6 +60,10 @@ export default function OrderDetailPage() {
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const [mengenOffen, setMengenOffen] = useState(false);
+  // Läuft zu diesem Auftrag schon ein Versandvorgang mit Mengenwahl, beginnt der Dialog mit ihr.
+  const { shipment: vorgang } = useShippingFlow();
+  const letzteWahl = vorgang?.inventoryContext?.orderId === String(id) ? vorgang.inventoryContext.items || null : null;
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -142,6 +151,10 @@ export default function OrderDetailPage() {
     );
   };
 
+  // Der Prefill reist im History-State zum Dashboard und wird dort genau
+  // EINMAL gelesen und sofort aus der History entfernt.
+  const uebergeben = (payload) => navigate("/dashboard", { state: { page: "new", inventoryPrefill: payload } });
+
   const versandVorbereiten = async () => {
     setPreparing(true);
     setError("");
@@ -150,9 +163,7 @@ export default function OrderDetailPage() {
       if (!res.ok) { setError(inventoryErrorText(await res.json().catch(() => null), "Die Versandvorbereitung ist fehlgeschlagen.")); return; }
       const payload = mapOrderPrefillToShipment(await res.json());
       if (!payload) { setError("Die Versandvorbereitung ist fehlgeschlagen."); return; }
-      // Der Prefill reist im History-State zum Dashboard und wird dort genau
-      // EINMAL gelesen und sofort aus der History entfernt.
-      navigate("/dashboard", { state: { page: "new", inventoryPrefill: payload } });
+      uebergeben(payload);
     } catch { setError("Die Versandvorbereitung ist fehlgeschlagen."); }
     finally { setPreparing(false); }
   };
@@ -221,6 +232,9 @@ export default function OrderDetailPage() {
           <>
             {stornierbar && (
               <button type="button" className="btn btn-outline" onClick={() => { setCancelError(""); setCancelOpen(true); }}>Auftrag stornieren</button>
+            )}
+            {versandbereit && data.partialSelection === true && (
+              <button type="button" className="btn btn-outline" disabled={preparing} onClick={() => setMengenOffen(true)}>Mengen wählen</button>
             )}
             {versandbereit && (
               <button type="button" className="btn btn-primary" disabled={preparing} onClick={versandVorbereiten}>
@@ -414,6 +428,11 @@ export default function OrderDetailPage() {
             </p>
           </section>
         </>
+      )}
+
+      {mengenOffen && (
+        <OrderPartialShipDialog orderId={id} previousItems={letzteWahl} onClose={() => setMengenOffen(false)}
+          onChoose={(payload) => { setMengenOffen(false); uebergeben(payload); }} />
       )}
 
       <InventoryDialog

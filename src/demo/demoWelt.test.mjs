@@ -646,6 +646,69 @@ test("27 — Einbuchen, Korrigieren und Sperren wirken im Demo-Speicher: Bestand
   demoZuruecksetzen();
 });
 
+test("27b — Teilversand in der Demo: zehn offen, vier, dann sechs; Teilstatus, Sendungen mit ihrem Inhalt, zehn abgebucht", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const vorlage = async () => (await anfrage("/api/kunde/orders/501/shipping-prefill")).daten;
+    const auftrag = async () => (await anfrage("/api/kunde/orders/501")).daten;
+    const bestand = async () => { const s = (await anfrage("/api/kunde/products/101")).daten.product.stock; return [s.onHand, s.reserved]; };
+    const rechne = (items) => anfrage("/api/jumingo/calculate-price", POST({ packageLines: [{ quantity: 1, weight: 4, length: 30, width: 20, height: 10 }],
+      sender: { country: "DE", postalCode: "70173" }, recipient: { country: "DE", postalCode: "10115" }, inventory: { orderId: "501", ...(items ? { items } : {}) } }));
+    const buche = async (items) => {
+      const r = await rechne(items);
+      assert.equal(r.status, 200, JSON.stringify(r.daten));
+      const t = r.daten.tariffs.find((x) => x.bookable);
+      return anfrage("/api/jumingo/book", POST({ offerId: t.offerId, price_final: t.finalPrice }));
+    };
+    const v = await vorlage();
+    assert.equal(v.partialSelection, true);
+    assert.deepEqual(v.items.map((p) => [p.orderItemId, p.orderedQuantity, p.shippedQuantity, p.quantity, p.inBooking]), [["5011", 10, 0, 10, false], ["5012", 2, 0, 2, false]]);
+    const [start, reserviert] = await bestand();
+
+    // Unbrauchbar, zu viel, fremde Position, veralteter Rest: abgelehnt, nichts ändert sich.
+    for (const [items, status, code] of [
+      [[], 400, "INVALID_QUANTITY"], [[{ orderItemId: "5011", quantity: 0 }], 400, "INVALID_QUANTITY"],
+      [[{ orderItemId: "5011", quantity: 1 }, { orderItemId: "5011", quantity: 1 }], 400, "INVALID_QUANTITY"],
+      [[{ orderItemId: "5011", quantity: 11 }], 409, "ORDER_REMAINDER_CHANGED"], [[{ orderItemId: "4991", quantity: 1 }], 409, "ORDER_REMAINDER_CHANGED"],
+      [[{ orderItemId: "5011", quantity: 4, expectedOpen: 9 }], 409, "ORDER_REMAINDER_CHANGED"],
+    ]) {
+      const r = await rechne(items);
+      assert.deepEqual([r.status, r.daten.code], [status, code], JSON.stringify(items));
+    }
+    assert.deepEqual(await bestand(), [start, reserviert]);
+
+    assert.equal((await buche([{ orderItemId: "5011", quantity: 4, expectedOpen: 10 }])).status, 201);
+    let d = await auftrag();
+    assert.deepEqual([d.order.status, d.items.map((p) => [p.shippedQuantity, p.reservedQuantity])], ["partially_shipped", [[4, 6], [0, 2]]]);
+    assert.deepEqual(d.shipments.map((s) => s.items.map((p) => p.quantity)), [[4]]);
+    assert.deepEqual(await bestand(), [start - 4, reserviert - 4]);
+
+    assert.equal((await buche([{ orderItemId: "5011", quantity: 6, expectedOpen: 6 }])).status, 201);
+    assert.equal((await rechne([{ orderItemId: "5011", quantity: 3, expectedOpen: 6 }])).daten.code, "ORDER_REMAINDER_CHANGED");
+
+    // Zwischen Preisberechnung und Buchung storniert: Die Buchung wird abgelehnt, nichts geht ab.
+    const andere = (await anfrage("/api/kunde/orders", POST({ recipient: { streetAndNumber: "Musterweg 1", postalCode: "10115", city: "Berlin", country: "DE" }, items: [{ productId: "101", quantity: 3 }] }))).daten;
+    const alt = await rechne([{ orderItemId: andere.items[0].id, quantity: 1 }]);
+    assert.equal(alt.status, 409, "eine Position eines anderen Auftrags passt nicht zu diesem");
+    const passend = await anfrage("/api/jumingo/calculate-price", POST({ packageLines: [{ quantity: 1, weight: 4, length: 30, width: 20, height: 10 }],
+      sender: { country: "DE", postalCode: "70173" }, recipient: { country: "DE", postalCode: "10115" }, inventory: { orderId: andere.order.id, items: [{ orderItemId: andere.items[0].id, quantity: 1 }] } }));
+    await anfrage(`/api/kunde/orders/${andere.order.id}/cancel`, POST({}));
+    const zuSpaet = passend.daten.tariffs.find((x) => x.bookable);
+    const abgelehnt = await anfrage("/api/jumingo/book", POST({ offerId: zuSpaet.offerId, price_final: zuSpaet.finalPrice }));
+    assert.deepEqual([abgelehnt.status, abgelehnt.daten.code], [409, "ORDER_REMAINDER_CHANGED"]);
+    // Vollversand ohne Auswahl nimmt den Rest der zweiten Position.
+    assert.equal((await buche(null)).status, 201);
+    d = await auftrag();
+    assert.deepEqual([d.order.status, d.order.openQuantity, d.shipments.length], ["shipped", 0, 3]);
+    assert.deepEqual(d.shipments.map((s) => s.items.map((p) => p.quantity)), [[2], [6], [4]], "je Sendung ihr eigener Inhalt, neueste zuerst");
+    assert.deepEqual(await bestand(), [start - 10, reserviert - 10]);
+    const bewegt = (await anfrage("/api/kunde/inventory/movements?productId=101&type=SHIPMENT")).daten.movements.map((m) => m.quantity);
+    assert.deepEqual(bewegt.slice(0, 2), [-6, -4]);
+    assert.equal((await anfrage("/api/kunde/orders/501/shipping-prefill")).status, 409);
+  });
+  demoZuruecksetzen();
+});
+
 test("28 — ein Auftrag reserviert Bestand, lässt sich vorbereiten und stornieren; ohne Deckung entsteht keiner", async () => {
   demoZuruecksetzen();
   await ohneNetz(async () => {

@@ -231,6 +231,10 @@ test("C7 „Versand vorbereiten“ bleibt die Hauptaktion des Kopfes", () => {
   assert.equal((kopf.match(/btn btn-primary/g) || []).length, 1, "genau eine Hauptaktion im Kopf");
 });
 
+test("C8 „Mengen wählen“ steht als Nebenaktion daneben und nur, wenn der Server eine Auswahl verarbeitet", () => {
+  assert.match(detailPage, /\{versandbereit && data\.partialSelection === true && \(\s*<button type="button" className="btn btn-outline"[\s\S]{0,100}?>Mengen wählen<\/button>/);
+});
+
 /* ══════════ D — Verbundene Sendungen ══════════════════════════════════════ */
 
 test("D1 mehrere Sendungen je Auftrag sind darstellbar", () => {

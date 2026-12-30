@@ -184,6 +184,6 @@
   clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%, 0 0, 64% 0, 100% 0, 100% 100%, 64% 100%, 64% 0);
 }
 .ce-bewegung-zeichen[data-angehalten] { clip-path: polygon(8% 0, 100% 50%, 8% 100%); }
-@media (pointer: coarse) { .ce-bewegung-schalter { min-height: var(--ce-size-touch-target); } }
+@media (pointer: coarse), (max-width: 860px) { .ce-bewegung-schalter { min-height: var(--ce-size-touch-target); } }
 @media print { .ce-bewegung-schalter { display: none; } }
 @media (forced-colors: active) { .ce-bewegung-zeichen { background: ButtonText; } }

@@ -66,7 +66,7 @@ export function formatLogoSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
   if (kb < 1000) return `${Math.round(kb)} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
+  return `${(kb / 1024).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
 /* Maße als Text, falls der Server sie lesen konnte (bei JPEG nicht garantiert). */

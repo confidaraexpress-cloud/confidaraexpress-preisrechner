@@ -519,7 +519,7 @@ export function Profile({ user, utility }) {
     <div className="page-body">
         <PageHeader
           title={<>Kontoeinstellungen</>}
-          subtitle="Verwalten Sie Ihre Unternehmens- und Kontodaten sicher an einem Ort."
+          subtitle="Unternehmensdaten, Anmeldung und Abrechnung Ihres Kontos."
           utility={utility}
           className="profile-page-head"
         />

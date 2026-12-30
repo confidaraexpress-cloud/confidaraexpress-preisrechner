@@ -359,6 +359,8 @@
   font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); font-weight: 600;
   color: var(--ce-color-text-primary);
 }
+/* Eine Zeile mit mehreren gleichen Paketen: die Summe am Ende der Aktionszeile, ohne eigene Zeile. */
+.pkg-lines-sum--zeile { margin-inline-start: auto; }
 .pkg-lines-sum:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
 .pkg-lines-sum.is-error { color: var(--ce-color-status-error-fg); }
 @media (max-width: 460px) {

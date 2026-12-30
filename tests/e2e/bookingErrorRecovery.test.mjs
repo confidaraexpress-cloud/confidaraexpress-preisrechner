@@ -32,6 +32,7 @@ import {
 } from "./helpers/newShipmentForm.mjs";
 import { lieferadressZustand, mockeLieferadresse, waehleLieferadresse } from "./helpers/residentialPriceInputs.mjs";
 import { waehleOption } from "./helpers/auswahlMenue.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5491, BASE = `http://127.0.0.1:${PORT}`;
 const CE_ID = 4991;
@@ -175,6 +176,7 @@ async function zurBuchungsseite(page, tarif) {
   await adressen;
   await karteVon(page, tarif).locator("button.offer-cta-btn").click();
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   if (tarif === TG) await waehleLieferadresse(page, false);
 }

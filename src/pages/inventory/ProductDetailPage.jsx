@@ -11,15 +11,8 @@ import { bookingWarehouseOptions, preferredBookingWarehouseId, warehouseOptionLa
 import {
   formatKg, formatUnits, signedQuantity, movementTypeView,
   inventoryErrorText, mapProductToShipment, adjustmentReasonLabel,
-  lowStockInfo, BLOCK_REASONS, blockEntryView,
+  lowStockInfo, BLOCK_REASONS, blockEntryView, dateTimeShort,
 } from "../../utils/inventoryView.mjs";
-
-function dtDE(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
 
 /* ── Artikeldetail (echte Route /inventory/products/:id) ─────────────────────
    Detailseiten im Kundenbereich laufen über echte Routen, nicht über den
@@ -368,7 +361,7 @@ export default function ProductDetailPage() {
                       {b.note && <span className="inv-cell-meta">{b.note}</span>}
                     </span>
                     <span className="ce-num inv-block-qty">{b.quantityText}</span>
-                    <span className="inv-cell-meta">{dtDE(b.createdAt)}</span>
+                    <span className="inv-cell-meta">{dateTimeShort(b.createdAt) || "—"}</span>
                   </li>
                 ))}
               </ul>
@@ -402,7 +395,7 @@ export default function ProductDetailPage() {
                             als eigenes Feld an der Bewegung, nicht in der Notiz. */}
                         {adjustmentReasonLabel(m.reason) && <span className="inv-cell-meta">{adjustmentReasonLabel(m.reason)}</span>}
                         <span className="inv-cell-meta">{m.warehouseName}</span>
-                        <span className="inv-cell-meta">{dtDE(m.createdAt)}</span>
+                        <span className="inv-cell-meta">{dateTimeShort(m.createdAt) || "—"}</span>
                       </li>
                     );
                   })}

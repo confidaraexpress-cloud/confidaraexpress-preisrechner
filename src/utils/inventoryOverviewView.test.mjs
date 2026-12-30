@@ -312,11 +312,12 @@ test("20 — der Aufklappdialog nutzt den bestehenden Dialog, kein zweites Panel
 
 test("21 — jede Aufklappung führt auf eine bestehende Seite mit passendem Filter", () => {
   const ziele = Object.fromEntries(OVERVIEW_METRICS.map((m) => [m.key, [m.target, m.targetFilter || null]]));
-  assert.deepEqual(ziele.activeProducts, ["products", null]);
+  // Deckungsgleich mit der Zahl: aktive Artikel, und „offen“ heißt offen oder teilweise versendet.
+  assert.deepEqual(ziele.activeProducts, ["products", "active"]);
   assert.deepEqual(ziele.availableUnits, ["stock", null]);
-  assert.deepEqual(ziele.reservedUnits, ["orders", null]);
+  assert.deepEqual(ziele.reservedUnits, ["orders", "shippable"]);
   assert.deepEqual(ziele.lowStockCount, ["stock", "low"]);
-  assert.deepEqual(ziele.openOrders, ["orders", "open"]);
+  assert.deepEqual(ziele.openOrders, ["orders", "shippable"]);
   assert.deepEqual(ziele.shippedToday, ["movements", "shipmentsToday"]);
 });
 
@@ -327,11 +328,11 @@ test("22 — der Startfilter wirkt genau einmal und ändert das Navigationsmodel
   assert.match(code, /const navigateTo = \(id, filter = null, onCommit = null\) =>/);
   assert.match(code, /setInventoryFilter\(filter \? \{ page: id, filter \} : null\)/);
   // Der Filter trägt seine Zielseite mit, damit er nicht auf einer anderen landet.
-  for (const seiteName of ["stock", "orders", "movements"]) {
+  for (const seiteName of ["stock", "orders", "movements", "products", "addressbook"]) {
     assert.ok(code.includes(`inventoryFilter?.page === "${seiteName}"`), `${seiteName} prüft die Zielseite nicht`);
   }
   // Und er wird nach der Anwendung verworfen.
-  assert.ok((code.match(/onFilterApplied=\{\(\) => setInventoryFilter\(null\)\}/g) || []).length === 3);
+  assert.ok((code.match(/onFilterApplied=\{\(\) => setInventoryFilter\(null\)\}/g) || []).length === 5);
   // Keine neue Route, kein neuer page-Wert.
   assert.ok(!/\/inventory\/(stock|orders|movements)/.test(code), "es wurde eine neue Route eingeführt");
 });

@@ -21,6 +21,7 @@ export const SUCHE_SEITEN_HOECHSTENS = 10;
 export const SUCHE_TEXTE = Object.freeze({
   label: "Sendungen, Rechnungen und Adressen suchen",
   platzhalter: "Suchen",
+  einstieg: "Sendungsnummer, Rechnungsnummer, Empfänger oder Ort eingeben.",
   laedt: "Suche wird vorbereitet …",
   fehler: "Die Suche ist gerade nicht verfügbar. Bitte versuchen Sie es erneut.",
   keine: (begriff) => `Keine Treffer für „${begriff}“`,

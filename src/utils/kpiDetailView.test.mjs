@@ -132,8 +132,11 @@ test("9 — Zeile: Vorgangsnummer nur als Auftragsbestätigung, Carrier · Servi
   assert.deepEqual(kpiZeile("delayed", { ...s, is_delayed: false }, { carrierName: "DHL" }).zeit, { text: "Liefertermin 04.11.2026", ton: null });
   assert.deepEqual(kpiZeile("delivered_this_month", s).zeit, { text: "Zustellung gemeldet am 06.11.2026", ton: null });
   assert.deepEqual(kpiZeile("in_transit", s).zeit, { text: "Voraussichtlich bis 04.11.2026", ton: null });
-  assert.deepEqual(kpiZeile("in_transit", { ...s, delivery_date_max: null }).zeit, { text: "Gebucht am 05.11.2026", ton: null });
-  assert.deepEqual(kpiZeile("active", s).zeit, { text: "Gebucht am 05.11.2026", ton: null });
+  // „Gebucht am“ nur mit dem Buchungszeitpunkt; der Datensatz entsteht schon beim Berechnen der Preise.
+  const gebucht = { ...s, booked_at: "2026-11-07T08:00:00.000Z" };
+  assert.deepEqual(kpiZeile("in_transit", { ...gebucht, delivery_date_max: null }).zeit, { text: "Gebucht am 07.11.2026", ton: null });
+  assert.deepEqual(kpiZeile("active", gebucht).zeit, { text: "Gebucht am 07.11.2026", ton: null });
+  assert.deepEqual(kpiZeile("active", s).zeit, { text: "Angelegt am 05.11.2026", ton: null });
   assert.equal(kpiZeile("delivered_this_month", { ...s, delivered_at: null }).zeit, null, "keine erfundene Zustellung");
   assert.deepEqual(kpiZeile("active", { ...s, applied_tariff_display_name: null }, { carrierName: " " }).versand, [], "nichts Leeres");
 });
@@ -158,6 +161,9 @@ test("10 — aufgeklappt je Kennzahl: nur vorhandene Angaben, in der Reihenfolge
   assert.equal(wert("in_transit", "trackingstand").wert, "Unterwegs");
   assert.equal(wert("in_transit", "trackingstandVom").wert, "07.11.2026, 09:12 Uhr");
   assert.equal(wert("delayed", "buchungsdatum").wert, "05.11.2026");
+  assert.equal(wert("delayed", "buchungsdatum").label, "Angelegt am");
+  const mitBuchung = kpiDetailAngaben("delayed", { ...voll, booked_at: "2026-11-06T08:00:00.000Z" }).find((a) => a.key === "buchungsdatum");
+  assert.deepEqual([mitBuchung.label, mitBuchung.wert], ["Gebucht am", "06.11.2026"]);
   assert.equal(wert("active", "von").wert, "73207 Plochingen, DE");
   assert.equal(wert("active", "nach").wert, "20457 Hamburg, DE", "nur der Ort, kein Name");
   assert.equal(wert("active", "tracking").art, "nummer");

@@ -182,9 +182,9 @@ test("D1 ohne Referenz gibt es kein Anzeigemodell", () => {
 
 test("D2 eine Sendung zeigt die CE-Bestellnummer, nie die interne ID", () => {
   const r = movementReferenceView({ referenceType: "shipment", referenceId: "42", referenceNumber: "CE-2026-0007" });
-  assert.deepEqual(r, { kind: "shipment", label: "Sendung", number: "CE-2026-0007", orderId: null });
-  // orderId bleibt null: es gibt keine kundenseitige Sendungsdetailroute.
-  assert.equal(r.orderId, null);
+  assert.deepEqual(r, { kind: "shipment", label: "Sendung", number: "CE-2026-0007", orderId: null, shipmentId: 42 });
+  // Eine unbrauchbare Kennung ergibt kein Linkziel.
+  assert.equal(movementReferenceView({ referenceType: "shipment", referenceId: "x", referenceNumber: "CE-2026-0007" }).shipmentId, null);
 });
 
 test("D3 ohne kundenseitige Nummer bleibt nur die Art der Referenz", () => {
@@ -195,16 +195,20 @@ test("D3 ohne kundenseitige Nummer bleibt nur die Art der Referenz", () => {
 
 test("D4 ein Auftrag wird verlinkt — dafür gibt es eine echte Detailseite", () => {
   const r = movementReferenceView({ referenceType: "order", referenceId: "500", referenceNumber: "CE-AU26-00001" });
-  assert.deepEqual(r, { kind: "order", label: "Auftrag", number: "CE-AU26-00001", orderId: "500" });
+  assert.deepEqual(r, { kind: "order", label: "Auftrag", number: "CE-AU26-00001", orderId: "500", shipmentId: null });
   assert.match(code, /navigate\(`\/inventory\/orders\/\$\{reference\.orderId\}`\)/);
 });
 
-test("D5 die Sendungsreferenz wird NICHT verlinkt", () => {
-  // Es gibt keine Route /shipments/:id und die Sendungsliste kennt keinen
-  // Filter — ein Link landete auf einer ungefilterten Liste.
+test("D5 die Sendungsreferenz öffnet genau diese Sendung, nie eine ungefilterte Liste", () => {
+  // Seit 2026-12-29 filtert die Sendungsliste nach einer Sendung. Ohne Nummer, Kennung oder Ziel bleibt es Text.
   const ref = code.slice(code.indexOf("function MovementReference"));
   assert.match(ref, /reference\.kind === "order" && reference\.number && reference\.orderId/);
+  assert.match(ref, /reference\.kind === "shipment" && reference\.number && reference\.shipmentId && onOpenShipment/);
+  assert.match(ref, /onClick=\{\(\) => onOpenShipment\(reference\.shipmentId\)\}/);
   assert.doesNotMatch(ref, /page=shipments|\/shipments\//);
+  const seite = readFileSync(new URL("../pages/DashboardPage.jsx", import.meta.url), "utf8");
+  const aufruf = seite.slice(seite.indexOf("<MovementsPage"), seite.indexOf("/>", seite.indexOf("<MovementsPage")));
+  assert.match(aufruf, /onOpenShipment=\{\(id\) => oeffneGefiltert\("shipments", \{ sendung: id \}\)\}/);
 });
 
 test("D6 keine internen Provider- oder Rohreferenzen im sichtbaren Text", () => {
@@ -213,7 +217,7 @@ test("D6 keine internen Provider- oder Rohreferenzen im sichtbaren Text", () => 
   // deshalb nur, was zwischen zwei Tags steht.
   const sichtbar = [...code.matchAll(/>\s*\{([^}]+)\}\s*</g)].map((m) => m[1]);
   for (const ausdruck of sichtbar) {
-    assert.doesNotMatch(ausdruck, /referenceId|reference\.orderId/, `interne ID im Text: ${ausdruck}`);
+    assert.doesNotMatch(ausdruck, /referenceId|reference\.(orderId|shipmentId)/, `interne ID im Text: ${ausdruck}`);
   }
 });
 
@@ -310,7 +314,7 @@ test("H4 die vorhandene Pagination wird weiterverwendet", () => {
 /* ══════════ I — Oberfläche ═════════════════════════════════════════════ */
 
 test("I1 der Seitentext ist eine natürliche Aufforderung", () => {
-  assert.match(code, /subtitle="Alle physischen Bestandsänderungen mit Zeitpunkt, Menge, Grund und Referenz nachvollziehen\."/);
+  assert.match(code, /subtitle="Jede Bestandsänderung mit Zeitpunkt, Menge, Grund und Referenz\."/);
 });
 
 test("I2 die Badgefarben tragen Bedeutung und bleiben gedeckt", () => {

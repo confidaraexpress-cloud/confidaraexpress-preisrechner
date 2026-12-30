@@ -31,6 +31,7 @@
 // globale .badge-*-Migration — bewusst auf dieses Modul begrenzt.
 // Unbekannte Werte erscheinen nach der projektweiten Regel nie roh (docs/frontend-vertraege.md, Fehlerdarstellung).
 import { UNBEKANNTER_STATUS, STATUS_LEER } from "./statusFallback.mjs";
+import { calendarDay } from "./businessDate.mjs";
 
 export const TONE = Object.freeze({
   NEUTRAL: "neutral",
@@ -146,31 +147,8 @@ export function emailDeliveryMeta(inv) {
 // Vergleich über toISOString() rechnete BEIDE nach UTC und ließ dadurch den
 // 31.07. (als 2026-07-30T22:00:00Z geliefert) mit dem 30.07. zusammenfallen:
 // das Leistungsdatum verschwand im Portal vollständig.
-// Geschäftszeitzone des Ausstellers — identisch zu lib/calendarDate.js im Backend.
-// Der Kalendertag eines Zeitpunkts wird NICHT in der Zeitzone des Betrachters bestimmt,
-// sondern dort, wo die Rechnung ausgestellt wurde. Sonst sähe derselbe Beleg für einen
-// Kunden auf Reisen ein anderes Rechnungsdatum als auf seinem PDF.
-export const BUSINESS_TIME_ZONE = "Europe/Berlin";
-
-export function calendarDay(value) {
-  if (value == null || value === "") return null;
-  // Reines Kalenderdatum → unverändert übernehmen. KEIN new Date(): "2026-07-31"
-  // würde als UTC-Mitternacht geparst und in westlichen Zeitzonen zum Vortag.
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  // Echter Zeitpunkt → Kalendertag in der Geschäftszeitzone (wie im PDF).
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: BUSINESS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
-    }).formatToParts(d);
-    const get = (t) => (parts.find((p) => p.type === t) || {}).value;
-    const y = get("year"), mo = get("month"), da = get("day");
-    if (y && mo && da) return `${y}-${mo}-${da}`;
-  } catch { /* ohne volles ICU: lokaler Kalendertag als Rückfallebene */ }
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+// Der Kalendertag eines Zeitpunkts gilt in der Zeitzone des Ausstellers, nicht des Betrachters (businessDate.mjs) —
+// sonst sähe derselbe Beleg für einen Kunden auf Reisen ein anderes Datum als auf seinem PDF.
 function sameCalendarDay(a, b) {
   const ca = calendarDay(a), cb = calendarDay(b);
   return ca !== null && cb !== null && ca === cb;
@@ -181,7 +159,9 @@ export function invoicePeriod(inv) {
   const serviceAt = serviceRaw && !sameCalendarDay(serviceRaw, issuedAt) ? serviceRaw : null;
   // Canonical v2.60: ein Testbeleg (Sandbox oder Testphase) ist KEINE Forderung — er trägt keine Fälligkeit.
   const showDue = !!inv && inv.status !== "paid" && !isTestInvoice(inv);
-  const dueAt = showDue ? (inv.due_date || null) : null;
+  // Der Server nennt die Fälligkeit zusätzlich als Kalendertag: due_date behält die Uhrzeit der Ausstellung und läge
+  // kurz vor Mitternacht sonst einen Tag später als auf dem PDF.
+  const dueAt = showDue ? (inv.due_date_calendar || inv.due_date || null) : null;
   return {
     issuedAt,
     // Das Testdokument der Testphase ist keine Rechnung — sein Datum heißt „Beleg".
@@ -225,10 +205,10 @@ export function unavailableActionReason(inv) {
   return "Derzeit nicht verfügbar";
 }
 
-// ── Filter (rein lokal — der Kundenendpoint liefert unpaginiert die volle
-// Liste, ein Serverfilter ist nicht nötig). Ausschließlich echte
-// Zahlungszustände; ein „Test & Vorschau"-Filter existiert nicht mehr, weil
-// solche Dokumente den Kundenbereich gar nicht mehr erreichen. ─────────────
+// ── Filter ─────────────────────────────────────────────────────────────────
+// Die Liste kommt seitenweise; gefiltert wird deshalb auf dem Server (GET /kunde/invoices?status=…). Nur so findet
+// „Offen“ auch eine offene Rechnung, die hinter fünfzig bezahlten auf einer Folgeseite steht. Bestätigt eine Antwort
+// den Filter nicht, gilt matchesInvoiceFilter für die geladenen Zeilen — und die Oberfläche sagt, dass es nur diese sind.
 export const INVOICE_FILTERS = Object.freeze([
   { value: "", label: "Alle" },
   { value: "open", label: "Offen" },
@@ -255,11 +235,77 @@ export function matchesInvoiceFilter(inv, filterValue) {
   return true;
 }
 
+export const isInvoiceFilter = (value) =>
+  typeof value === "string" && value !== "" && INVOICE_FILTERS.some((f) => f.value === value);
+
+/**
+ * Bestätigt die Antwort genau diesen Filter? Nur dann ist ihre Liste die gefilterte.
+ * @returns {{ invoices: object[], cursor: string|null, total: number } | null}
+ */
+export function confirmedInvoicePage(body, status) {
+  if (!isInvoiceFilter(status) || !body || typeof body !== "object" || !Array.isArray(body.invoices)) return null;
+  const f = body.filter;
+  if (!f || typeof f !== "object" || f.status !== status) return null;
+  if (!Number.isInteger(f.total) || f.total < body.invoices.length) return null;
+  return { invoices: body.invoices, cursor: body.nextCursor ?? null, total: f.total };
+}
+
+/**
+ * Was die Rechnungsliste zeigt.
+ *   liste      { status, invoices, cursor }              alle Rechnungen, seitenweise
+ *   gefiltert  { key, status, invoices, cursor, total }  die Serverantwort des Filters; status "partial" heißt: der
+ *                                                        Server hat ihn nicht bestätigt, es gilt der geladene Teil
+ * `teilbestand` ist nur dann wahr, wenn ungeladene Rechnungen fehlen könnten.
+ */
+export function invoiceListView({ filter, liste, gefiltert }) {
+  if (!isInvoiceFilter(filter)) {
+    return { status: liste.status, invoices: liste.invoices, hasMore: !!liste.cursor, total: null, teilbestand: false, geladen: liste.invoices.length };
+  }
+  if (!gefiltert || gefiltert.key !== filter) {
+    return { status: "loading", invoices: [], hasMore: false, total: null, teilbestand: false, geladen: 0 };
+  }
+  if (gefiltert.status === "partial") {
+    const treffer = liste.invoices.filter((inv) => matchesInvoiceFilter(inv, filter));
+    const teilbestand = !!liste.cursor;
+    return { status: liste.status, invoices: treffer, hasMore: teilbestand, total: teilbestand ? null : treffer.length, teilbestand, geladen: liste.invoices.length };
+  }
+  return {
+    status: gefiltert.status, invoices: gefiltert.invoices, hasMore: gefiltert.status === "ready" && !!gefiltert.cursor,
+    total: gefiltert.status === "ready" ? gefiltert.total : null, teilbestand: false, geladen: gefiltert.invoices.length,
+  };
+}
+
+/**
+ * Frische erste Seite in eine bereits weiter geladene Liste übernehmen: geänderte Zeilen ersetzen, neue voranstellen,
+ * nachgeladene Seiten behalten. Hängt die neue Seite nicht mehr mit der alten Liste zusammen, gilt nur die neue —
+ * lieber weniger Zeilen als eine Lücke dazwischen.
+ */
+export function mergeFirstInvoicePage(alt, neu) {
+  const frisch = Array.isArray(neu.invoices) ? neu.invoices : [];
+  if (!neu.cursor || !alt || !Array.isArray(alt.invoices) || alt.invoices.length === 0) return { invoices: frisch, cursor: neu.cursor ?? null };
+  const ids = new Set(frisch.map((r) => String(r.id)));
+  const rest = alt.invoices.filter((r) => !ids.has(String(r.id)));
+  const ueberlappt = rest.length < alt.invoices.length;
+  if (rest.length === 0 || !ueberlappt) return { invoices: frisch, cursor: neu.cursor };
+  return { invoices: [...frisch, ...rest], cursor: alt.cursor ?? null };
+}
+
+export const rechnungenAnzahl = (n) => `${n} ${n === 1 ? "Rechnung" : "Rechnungen"}`;
+
+// Ein Leersatz je Filter. Er steht nur, wenn wirklich alle Rechnungen geprüft sind.
+export const FILTER_EMPTY = Object.freeze({
+  open: "Aktuell ist keine Rechnung offen.",
+  overdue: "Aktuell ist keine Rechnung überfällig.",
+  paid: "Es liegt noch keine bezahlte Rechnung vor.",
+});
 export const FILTER_EMPTY_TEXT = "Für diesen Filter wurden keine Rechnungen gefunden.";
+export const partialEmptyTitle = (geladen) => `In den ${geladen} geladenen Rechnungen ist keine passende.`;
+export const PARTIAL_HINT = "Ältere Rechnungen sind noch nicht geprüft. Laden Sie weitere Rechnungen, um sie einzubeziehen.";
 export const LIST_EMPTY_TITLE = "Noch keine Rechnungen vorhanden";
 export const LIST_EMPTY_TEXT = "Sobald eine Rechnung für eine gebuchte Sendung erstellt wurde, erscheint sie hier automatisch.";
 export const LOADING_TEXT = "Rechnungen werden geladen …";
 export const LOAD_ERROR_TEXT = "Die Rechnungen konnten nicht geladen werden.";
+export const SUMMARY_UNKNOWN_TEXT = "Der offene Betrag ist gerade nicht verfügbar.";
 
 // ── Zusammenfassung oberhalb der Liste ──────────────────────────────────────
 // Nutzt AUSSCHLIESSLICH die serverseitige summary als Quelle für Betrag/Anzahl/
@@ -269,17 +315,20 @@ export const LOAD_ERROR_TEXT = "Die Rechnungen konnten nicht geladen werden.";
 // die kanonische Quelle).
 //
 // Zustände:
-//   "empty"  — keine Rechnungen vorhanden
-//   "open"   — mindestens eine offene Forderung (serverseitig)
-//   "noOpen" — Rechnungen vorhanden, aber keine offene Forderung (alle bezahlt)
-export function customerInvoiceSummary(invoices, serverSummary) {
+//   "loading" / "error" — noch nichts bzw. nichts geladen: keine Aussage über Rechnungen, nie „keine vorhanden“
+//   "empty"   — geladen, keine Rechnungen vorhanden
+//   "open"    — mindestens eine offene Forderung (serverseitig)
+//   "noOpen"  — Rechnungen vorhanden, und der Server meldet ausdrücklich keine offene Forderung
+//   "unknown" — Rechnungen vorhanden, aber keine Summe vom Server: nicht als „nichts offen“ ausgeben
+export function customerInvoiceSummary(invoices, serverSummary, status = "ready") {
   const list = Array.isArray(invoices) ? invoices : [];
-  if (list.length === 0) return { state: "empty" };
+  if (list.length === 0) return { state: status === "loading" || status === "error" ? status : "empty" };
 
   const s = serverSummary && typeof serverSummary === "object" ? serverSummary : null;
-  const openCount = s && Number.isFinite(Number(s.open_count)) ? Number(s.open_count) : 0;
+  const openCount = s && s.open_count != null && Number.isFinite(Number(s.open_count)) ? Number(s.open_count) : null;
 
-  if (!s || openCount <= 0) return { state: "noOpen" };
+  if (openCount === null) return { state: "unknown" };
+  if (openCount <= 0) return { state: "noOpen" };
   return {
     state: "open",
     openAmount: Number(s.open_amount) || 0,

@@ -329,6 +329,7 @@ export const DOCUMENTS_TEXT = {
   empty: "Für diese Sendung sind derzeit keine Dokumente verfügbar.",
   loadError: "Dokumente konnten derzeit nicht geladen werden.",
   retry: "Erneut versuchen",
+  view: "Ansehen",
   download: "Herunterladen",
   downloading: "Wird geladen …",
   processing: "Wird erstellt …",

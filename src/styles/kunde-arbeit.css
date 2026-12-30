@@ -1,0 +1,465 @@
+/* Arbeitsebene des Kundenbereichs (Betreiberauftrag 2026-12-29): Ansprechpartner in der Seitenleiste, lebendige Bühne,
+   Schnellzugriffe, Auftragsdetail und die mobile Neue Sendung. Letzte Ebene des Kundenbereichs: Jede Regel hängt an
+   :root[data-ce-bereich="kunde"] und verwendet nur vorhandene Token. */
+
+/* ═══════════ 1 · ANSPRECHPARTNER IN DER SEITENLEISTE ══════════════════════
+   Ein natürlicher Teil der Spalte: gleiche Außenkanten, gleiche Rundung und dieselbe Lichtsprache wie die Einträge der
+   Navigation. Zugeklappt eine Zeile, aufgeklappt eine leise Glasfläche mit den Kontaktwegen. */
+:root[data-ce-bereich="kunde"] .pp-ansprech {
+  flex: 0 0 auto;
+  margin-top: var(--ce-space-5);
+  border: 1px solid var(--ce-sidebar-border);
+  border-radius: var(--ce-pr-radius-card);
+  background: var(--ce-sidebar-hover);
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech-zeile {
+  display: flex;
+  align-items: center;
+  gap: var(--ce-space-2);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--ce-space-2) var(--ce-space-3);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--ce-sidebar-text-strong);
+  font: inherit;
+  text-align: left;
+}
+:root[data-ce-bereich="kunde"] button.pp-ansprech-zeile { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-ce-bereich="kunde"] button.pp-ansprech-zeile:hover { background: var(--ce-sidebar-hover); }
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech :is(button, a):focus-visible {
+  outline: 2px solid var(--ce-pr-signal-on-navy);
+  outline-offset: -2px;
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech-bild {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  overflow: hidden;
+  border-radius: var(--ce-radius-full);
+  background: var(--ce-sidebar-active-bg);
+  color: var(--ce-sidebar-text-strong);
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech-foto { display: block; width: 100%; height: 100%; object-fit: cover; }
+:root[data-ce-bereich="kunde"] .pp-ansprech-initialen { font-size: 0.875rem; font-weight: 600; letter-spacing: 0.02em; }
+/* BrandLogo legt das Signet in eine Hülle, die als Rasterelement die volle Kreisbreite einnimmt. */
+:root[data-ce-bereich="kunde"] .pp-ansprech-bild--marke > .ce-brand { display: grid; place-items: center; width: 100%; height: 100%; }
+:root[data-ce-bereich="kunde"] .pp-ansprech-bild--marke .ce-brandmark-img { display: block; width: 46%; height: auto; }
+:root[data-ce-bereich="kunde"] .pp-ansprech-text { display: grid; flex: 1 1 auto; min-width: 0; }
+:root[data-ce-bereich="kunde"] .pp-ansprech-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+/* Name und Bezeichnung reichen bis an den Pfeil (dort ohne Zwischenraum), sonst passten „ConfidaraExpress“ und „Ihr
+   Ansprechpartner“ nicht in die schmale Leiste. */
+:root[data-ce-bereich="kunde"] .pp-ansprech-rolle {
+  margin-right: calc(-1 * var(--ce-space-1));
+  color: var(--ce-sidebar-text-muted);
+  font-size: 0.8125rem;
+  font-weight: var(--ce-weight-text);
+  line-height: 1.4;
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech-pfeil {
+  display: grid;
+  flex: none;
+  margin-left: calc(-1 * var(--ce-space-2));
+  place-items: center;
+  color: var(--ce-sidebar-section);
+  transition: rotate var(--ce-sidebar-expand-duration) var(--ce-sidebar-expand-ease);
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech[data-offen="ja"] .pp-ansprech-pfeil { rotate: 180deg; }
+:root[data-ce-bereich="kunde"] .pp-ansprech-wege {
+  display: grid;
+  gap: var(--ce-space-1);
+  padding: 0 var(--ce-space-3) var(--ce-space-3);
+  font-style: normal;
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech-wege[hidden] { display: none; }
+/* Nummer und Adresse sind selbst die Verweise. Passt die Adresse nicht in die Zeile, bricht sie nur vor dem „@“. */
+:root[data-ce-bereich="kunde"] .pp-ansprech-weg {
+  display: block;
+  padding: 0.3125rem 0;
+  color: var(--ce-sidebar-text);
+  font-size: 0.8125rem;
+  font-weight: var(--ce-weight-medium);
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: break-word;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-ce-bereich="kunde"] .pp-ansprech-weg:hover { color: var(--ce-sidebar-text-strong); text-decoration: underline; text-underline-offset: 3px; }
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech-rueckruf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ce-space-2);
+  min-height: 2.5rem;
+  margin-top: var(--ce-space-1);
+  padding: var(--ce-space-2) var(--ce-space-3);
+  border: 1px solid var(--ce-pr-on-navy-line);
+  border-radius: var(--ce-pr-radius-control);
+  background: var(--ce-pr-on-navy-hover);
+  color: var(--ce-pr-on-navy);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+:root[data-ce-bereich="kunde"] .pp-ansprech-rueckruf > svg { flex: none; color: var(--ce-pr-signal-on-navy); }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-ce-bereich="kunde"] .pp-ansprech-rueckruf:hover { background: var(--ce-sidebar-active-bg); color: var(--ce-sidebar-text-strong); }
+}
+@media (max-width: 860px), (pointer: coarse) {
+  :root[data-ce-bereich="kunde"] .pp-ansprech-weg { display: flex; flex-wrap: wrap; align-items: center; min-height: var(--ce-size-touch-target); }
+  :root[data-ce-bereich="kunde"] .pp-ansprech-rueckruf { min-height: var(--ce-size-touch-target); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ce-bereich="kunde"] .pp-ansprech-pfeil { transition: none; }
+}
+@media (forced-colors: active) {
+  :root[data-ce-bereich="kunde"] .pp-ansprech-rueckruf { border-color: ButtonText; }
+}
+
+/* Der Schalter der wiederkehrenden Bewegung steht leise im Fuß der Leiste. */
+:root[data-ce-bereich="kunde"] .pp-foot { display: grid; justify-items: start; gap: var(--ce-space-1); }
+:root[data-ce-bereich="kunde"] .pp-bewegung {
+  margin-left: calc(-1 * var(--ce-space-2));
+  color: var(--ce-sidebar-text-muted);
+}
+:root[data-ce-bereich="kunde"] .pp-bewegung:hover { color: var(--ce-sidebar-text-strong); }
+
+/* ═══════════ 2 · ÜBERSICHT ════════════════════════════════════════════════
+   Motive statt Punkt im Kopf der vier Kennzahlen (der Status steht als Wort daneben), Schnellzugriffe, Wege in den
+   Modulen und das Paket auf der Bühne der Versanddienstleister. */
+:root[data-ce-bereich="kunde"] .ov-kpi-label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--ce-space-3);
+}
+:root[data-ce-bereich="kunde"] .ov-kpi-label-text::before { content: none; }
+:root[data-ce-bereich="kunde"] .ov-kpi-motiv { flex: none; margin: calc(-1 * var(--ce-space-1)) 0 calc(-1 * var(--ce-space-1)) calc(-1 * var(--ce-space-1)); }
+:root[data-ce-bereich="kunde"] .ov-kpi-pfeil { align-self: center; }
+/* Telefon: Motiv und Pfeil oben, die Bezeichnung darunter in voller Breite. */
+@container ce-seite (width < 30rem) {
+  :root[data-ce-bereich="kunde"] .ov-kpi-label { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--ce-space-2); }
+  :root[data-ce-bereich="kunde"] .ov-kpi-pfeil { grid-area: 1 / 2; }
+  :root[data-ce-bereich="kunde"] .ov-kpi-label-text { grid-column: 1 / -1; }
+}
+
+/* Schnellzugriffe: eine gemeinsame Fläche, sechs Wege — keine sechs weiteren Karten. */
+:root[data-ce-bereich="kunde"] .ov-schnell { margin: calc(-1 * var(--ce-space-3)) 0 var(--ce-space-8); }
+:root[data-ce-bereich="kunde"] .ov-schnell-liste {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  gap: var(--ce-space-1);
+  margin: 0;
+  padding: var(--ce-space-1);
+  border: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-pr-radius-card);
+  background: var(--ce-color-surface);
+  list-style: none;
+}
+:root[data-ce-bereich="kunde"] .ov-schnell-liste > li { display: grid; min-width: 0; }
+:root[data-ce-bereich="kunde"] .ov-schnell-ziel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ce-space-2);
+  min-width: 0;
+  min-height: 3rem;
+  padding: var(--ce-space-1) var(--ce-space-2);
+  border: 0;
+  border-radius: var(--ce-pr-radius-control);
+  background: none;
+  color: var(--ce-color-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+:root[data-ce-bereich="kunde"] .ov-schnell-ziel > span { min-width: 0; overflow-wrap: break-word; }
+:root[data-ce-bereich="kunde"] .ov-schnell-ziel > svg { flex: none; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-ce-bereich="kunde"] .ov-schnell-ziel:hover { background: var(--ce-color-surface-hover); color: var(--ce-pr-signal-ink); }
+}
+:root[data-ce-bereich="kunde"] .ov-schnell-ziel:focus-visible { outline: 2px solid var(--ce-pr-signal); outline-offset: -2px; }
+@container ce-seite (width < 62rem) {
+  :root[data-ce-bereich="kunde"] .ov-schnell-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :root[data-ce-bereich="kunde"] .ov-schnell-ziel { justify-content: flex-start; padding-inline: var(--ce-space-2); }
+}
+@container ce-seite (width < 40rem) {
+  :root[data-ce-bereich="kunde"] .ov-schnell-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container ce-seite (width < 34rem) {
+  :root[data-ce-bereich="kunde"] .ov-schnell-ziel { gap: var(--ce-space-1); padding-inline: var(--ce-space-1); font-size: 0.8125rem; hyphens: auto; }
+}
+
+/* Letzte Sendungen: Die ganze Zeile führt zur Sendung. Der Knopf bleibt die Nummer (Name, Tastatur), sein Klickbereich
+   deckt die Zeile; im Raster der Liste (Subgrid) bleibt die Zeile der Bezug. */
+:root[data-ce-bereich="kunde"] .ov-list-row--ziel { position: relative; }
+:root[data-ce-bereich="kunde"] .ov-list-ziel {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+:root[data-ce-bereich="kunde"] .ov-list-ziel::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: var(--ce-pr-radius-control); }
+:root[data-ce-bereich="kunde"] .ov-list-ziel:focus-visible { outline: none; }
+:root[data-ce-bereich="kunde"] .ov-list-ziel:focus-visible::after { outline: 2px solid var(--ce-pr-signal); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-ce-bereich="kunde"] .ov-list-row--ziel:hover .ov-list-ziel { color: var(--ce-pr-signal-ink); }
+}
+
+/* Zahlen in Rechnungs- und Lagermodul sind Wege zur gefilterten Liste. */
+:root[data-ce-bereich="kunde"] :is(.ov-inv-ziel, .ov-lager-ziel, .inv-summary-ziel) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ce-pr-signal-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+:root[data-ce-bereich="kunde"] .inv-summary-meta { align-items: center; }
+:root[data-ce-bereich="kunde"] .inv-summary-ziel--ueberfaellig { color: var(--ce-color-status-error-fg); }
+:root[data-ce-bereich="kunde"] .ov-inv-ueberfaellig { border: 0; font-family: inherit; cursor: pointer; }
+:root[data-ce-bereich="kunde"] .ov-inv-retry { margin-top: var(--ce-space-3); }
+:root[data-ce-bereich="kunde"] :is(.ov-inv-ziel, .ov-lager-ziel, .inv-summary-ziel, .ov-inv-ueberfaellig):focus-visible { outline: 2px solid var(--ce-pr-signal); outline-offset: 3px; border-radius: var(--ce-radius-sm); }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-ce-bereich="kunde"] :is(.ov-inv-ziel, .ov-lager-ziel, .inv-summary-ziel):hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (max-width: 860px), (pointer: coarse) {
+  :root[data-ce-bereich="kunde"] :is(.ov-inv-ziel, .ov-lager-ziel, .inv-summary-ziel, .ov-inv-ueberfaellig) { min-height: var(--ce-size-touch-target); }
+}
+
+/* Das Paket auf der Bühne: Es läuft die helle Linie entlang, drei Lichtpunkte ziehen ihm nach — unter den Namen
+   herein, hinter der letzten Kachel hinauf und oben rechts hinaus. Der Streifen unter den Kacheln gibt ihm freie Bahn.
+   Ohne Bewegung (System, Schalter) steht es sichtbar auf der Strecke. Kreuzt es einen Namen, hält dessen Schein in der
+   Farbe der Fläche die Schrift lesbar. */
+:root[data-ce-bereich="kunde"] .ov-page .ov-carrier-zeile { padding-bottom: calc(var(--ce-space-8) + var(--ce-space-7)); }
+:root[data-ce-bereich="kunde"] .ov-page .ov-carrier-eintrag:not(.ov-carrier-eintrag--ohne-logo) .ov-carrier-name { text-shadow: 0 0 4px var(--ce-pr-navy-900), 0 0 8px var(--ce-pr-navy-900); }
+:root[data-ce-bereich="kunde"] .ov-carrier-fracht { display: none; }
+@supports (offset-path: path("M0 0L1 1")) {
+  :root[data-ce-bereich="kunde"] .ov-carrier-fracht { display: inline; }
+  :root[data-ce-bereich="kunde"] :is(.ov-fracht-paket, .ov-fracht-spur) {
+    offset-path: path("M120 430 C 300 330, 560 380, 780 250 S 1080 60, 1240 38");
+    offset-rotate: 0deg;
+    offset-distance: 30%;
+  }
+  :root[data-ce-bereich="kunde"] .ov-fracht-spur { fill: var(--ce-pr-signal-on-navy); }
+  :root[data-ce-bereich="kunde"] .ov-fracht-spur--1 { offset-distance: 27%; opacity: 0.75; }
+  :root[data-ce-bereich="kunde"] .ov-fracht-spur--2 { offset-distance: 25%; opacity: 0.5; }
+  :root[data-ce-bereich="kunde"] .ov-fracht-spur--3 { offset-distance: 23.4%; opacity: 0.3; }
+}
+/* Schmal liegt die ganze Zeichnung im Streifen unter den Kacheln: In voller Höhe wäre fast nur ihre Mitte zu sehen. */
+@media (max-width: 720px) {
+  :root[data-ce-bereich="kunde"] .ov-page .ov-carrier-zeile { padding-bottom: 5.5rem; }
+  :root[data-ce-bereich="kunde"] .ov-carrier-linien { inset: auto 0 0; height: 9rem; }
+  :root[data-ce-bereich="kunde"] :is(.ov-fracht-paket, .ov-fracht-spur) { transform: scale(2.4); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ce-bereich="kunde"] :is(.ov-fracht-paket, .ov-fracht-spur) { animation: ce-ka-fracht 16s linear -3s infinite; }
+  :root[data-ce-bereich="kunde"] .ov-fracht-spur--1 { animation-delay: -2.55s; }
+  :root[data-ce-bereich="kunde"] .ov-fracht-spur--2 { animation-delay: -2.25s; }
+  :root[data-ce-bereich="kunde"] .ov-fracht-spur--3 { animation-delay: -2s; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 720px) {
+  :root[data-ce-bereich="kunde"] :is(.ov-fracht-paket, .ov-fracht-spur) { animation-duration: 10s; }
+}
+@keyframes ce-ka-fracht {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+
+/* ═══════════ 3 · RECHNUNGEN ════════════════════════════════════════════════ */
+:root[data-ce-bereich="kunde"] .inv-filterzeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ce-space-2) var(--ce-space-4);
+  margin-bottom: var(--ce-space-3);
+}
+:root[data-ce-bereich="kunde"] .inv-filterzeile .inv-filters { margin-bottom: 0; }
+:root[data-ce-bereich="kunde"] .inv-filter-stand { margin: 0; color: var(--ce-color-text-secondary); font-size: 0.875rem; }
+:root[data-ce-bereich="kunde"] .inv-summary-platz { display: block; width: 9rem; height: 2.5rem; border-radius: var(--ce-pr-radius-control); background: var(--ce-color-surface-subtle); }
+
+/* ═══════════ 4 · SUCHE AUF SCHMALEN BILDSCHIRMEN ═══════════════════════════
+   Unter 1024 px ist neben „Benachrichtigungen“ kein Platz für das Feld: Ein Symbolknopf öffnet dieselbe Suche als Blatt
+   am oberen Rand. In der mobilen Kopfleiste (bis 860 px) und in der Werkzeugzeile (861 bis 1023 px) steht je einer. */
+:root[data-ce-bereich="kunde"] .ce-suche-knopf {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ce-size-touch-target);
+  height: var(--ce-size-touch-target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ce-pr-radius-control);
+  background: none;
+  color: var(--ce-color-text-primary);
+  cursor: pointer;
+}
+:root[data-ce-bereich="kunde"] .ce-suche-knopf:focus-visible { outline: 2px solid var(--ce-pr-signal); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-ce-bereich="kunde"] .ce-suche-knopf:hover { background: var(--ce-color-surface-hover); }
+}
+:root[data-ce-bereich="kunde"] .ce-suche-knopf--leiste { display: inline-flex; }
+@media (min-width: 861px) and (max-width: 1023px) {
+  :root[data-ce-bereich="kunde"] .ce-suche-knopf--kopf { display: inline-flex; }
+}
+:root[data-ce-bereich="kunde"] .ce-suche-overlay { align-items: flex-start; justify-content: center; padding: 0; }
+/* Ein Treffer ist eine Zeile der Liste, keine eigene schwebende Fläche. */
+:root[data-ce-bereich="kunde"] .ce-suche-panel :is(.ce-suche-liste, .ce-suche-treffer) { border: 0; box-shadow: none; }
+:root[data-ce-bereich="kunde"] .ce-suche-blatt {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--ce-space-3);
+  width: min(100%, 44rem);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--ce-space-3);
+  padding-top: max(var(--ce-space-3), env(safe-area-inset-top));
+  border-bottom-left-radius: var(--ce-pr-radius-card);
+  border-bottom-right-radius: var(--ce-pr-radius-card);
+  background: var(--ce-color-surface);
+  box-shadow: var(--ce-elevation-3);
+}
+:root[data-ce-bereich="kunde"] .ce-suche-blatt .ce-suche { display: contents; }
+:root[data-ce-bereich="kunde"] .ce-suche-blatt .ce-suche-lupe { grid-area: 1 / 1; margin-left: var(--ce-space-3); pointer-events: none; }
+:root[data-ce-bereich="kunde"] .ce-suche-blatt .ce-suche-feld {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 2.875rem;
+  padding: 0 var(--ce-space-3) 0 2.5rem;
+  border: 1px solid var(--ce-color-border-interactive);
+  border-radius: var(--ce-pr-radius-control);
+  font-size: 1rem;
+}
+:root[data-ce-bereich="kunde"] .ce-suche-blatt .ce-suche-feld:focus { border-color: var(--ce-pr-signal); box-shadow: 0 0 0 3px var(--ce-pr-signal-soft); }
+:root[data-ce-bereich="kunde"] .ce-suche-blatt .ce-suche-panel {
+  position: static;
+  grid-column: 1 / -1;
+  width: auto;
+  margin-top: var(--ce-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+:root[data-ce-bereich="kunde"] .ce-suche-blatt .ce-suche-treffer { min-height: var(--ce-size-touch-target); padding-inline: var(--ce-space-2); }
+:root[data-ce-bereich="kunde"] .ce-suche-einstieg { grid-column: 1 / -1; margin: 0; padding: var(--ce-space-3) var(--ce-space-1) var(--ce-space-1); color: var(--ce-color-text-secondary); font-size: 0.875rem; }
+:root[data-ce-bereich="kunde"] .ce-suche-schliessen { grid-area: 1 / 2; min-height: 2.875rem; }
+
+/* ═══════════ 5 · SELTEN GENUTZTE OPTIONEN (bis 860 px) ═════════════════════
+   components/ui/OptionenGruppe.jsx. Ab 861 px gibt es keinen Kopf: Alle Optionen stehen offen da wie bisher. */
+:root[data-ce-bereich="kunde"] .ce-optgruppe-kopf { display: none; }
+@media (max-width: 860px) {
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-kopf {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ce-space-3);
+    width: 100%;
+    min-height: 3.5rem;
+    padding: var(--ce-space-2) var(--ce-space-3) var(--ce-space-2) 0.875rem;
+    border: 1px solid var(--ce-pr-bs-kontur);
+    border-radius: var(--ce-pr-radius-control);
+    background: var(--ce-color-surface);
+    box-shadow: var(--ce-pr-bs-schatten-sekundaer);
+    color: var(--ce-color-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-kopf:focus-visible { outline: 2px solid var(--ce-pr-signal); outline-offset: 2px; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-text { display: grid; gap: 0.125rem; min-width: 0; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-titel { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-kurz { color: var(--ce-color-text-secondary); font-size: 0.875rem; line-height: 1.4; overflow-wrap: break-word; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-kopf[data-abweichung] .ce-optgruppe-kurz { color: var(--ce-pr-signal-ink); font-weight: 600; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-kopf[data-pruefen] .ce-optgruppe-kurz { color: var(--ce-color-status-error-fg); font-weight: 600; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-klappe {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: 0 var(--ce-space-1);
+    border-right: 2px solid var(--ce-color-text-secondary);
+    border-bottom: 2px solid var(--ce-color-text-secondary);
+    rotate: 45deg;
+  }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe-kopf[aria-expanded="true"] .ce-optgruppe-klappe { rotate: 225deg; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe[data-offen="false"] > .ce-optgruppe-inhalt { display: none; }
+  :root[data-ce-bereich="kunde"] .ce-optgruppe[data-offen="true"] > .ce-optgruppe-inhalt { padding-top: var(--ce-space-4); }
+  :root[data-ce-bereich="kunde"] .calc-filter-bar[data-weitere="zu"] > [data-weiterer-filter] { display: none; }
+}
+
+/* ═══════════ 6 · AUFTRAGSDETAIL ════════════════════════════════════════════ */
+:root[data-ce-bereich="kunde"] .inv-menge-offen { color: var(--ce-color-text-primary); font-weight: 600; }
+:root[data-ce-bereich="kunde"] .inv-sendung-inhalt { display: grid; gap: 0.125rem; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; line-height: 1.45; }
+:root[data-ce-bereich="kunde"] .inv-sendung-menge { font-family: var(--ce-font-numeric); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; font-weight: 600; white-space: nowrap; }
+
+/* ═══════════ 7 · ORIGINALLOGOS IN EINER OPTISCHEN GRÖSSE ═══════════════════
+   Alle Dateien stehen in einem 48 × 30-Rahmen mit verschiedenem Innenrand: Das UPS-Schild füllt 39 % der Breite, das
+   DHL-Feld 90 %. Ein Faktor je Marke gleicht die sichtbare Fläche an — einmal, für Bühne, Übersicht und
+   Sendungsliste. Tarifkarten und Buchung behalten ihre eigenen Maße. */
+:root[data-ce-bereich="kunde"] :is([data-carrier="ups"], [data-marke="UPS"]) { --ce-logo-optik: 1.28; }
+:root[data-ce-bereich="kunde"] :is([data-carrier="dhl"], [data-marke="DHL"], [data-marke="DHL Express"]) { --ce-logo-optik: 1.06; }
+:root[data-ce-bereich="kunde"] :is([data-carrier="gls"], [data-marke="GLS"]) { --ce-logo-optik: 1.12; }
+:root[data-ce-bereich="kunde"] :is([data-carrier="tnt"], [data-marke="TNT"]) { --ce-logo-optik: 1.08; }
+:root[data-ce-bereich="kunde"] :is([data-carrier="der-kurier"], [data-marke="Der Kurier"]) { --ce-logo-optik: 0.94; }
+:root[data-ce-bereich="kunde"] [data-carrier="trans-o-flex"] { --ce-logo-optik: 1.12; }
+:root[data-ce-bereich="kunde"] :is(.ov-list-carrier-logo, .shipment-versand-logo) {
+  flex: none;
+  width: 2.75rem;
+  height: 1.75rem;
+  margin-block: calc(-1 * var(--ce-space-1));
+  object-fit: contain;
+  scale: var(--ce-logo-optik, 1);
+}
+:root[data-ce-bereich="kunde"] .ov-carrier-logo img { height: 2.875rem; max-width: 78%; scale: var(--ce-logo-optik, 1); }
+@media (max-width: 720px) {
+  :root[data-ce-bereich="kunde"] .ov-carrier-logo img { height: 2.5rem; }
+}
+
+/* Sendungsliste schmal: Die Einträge stehen auf einer weißen Fläche und brauchen deren Innenrand. */
+:root[data-ce-bereich="kunde"] .shipment-cards .ce-list-card { padding-inline: var(--ce-space-3); }
+:root[data-ce-bereich="kunde"] .shipment-cards .ce-list-card-row:has(> .shipment-versand-carrier) { align-items: center; }
+/* Sehr schmal im Verhältnis zur Schrift (premium-editorial.css, Abschnitt 24): Bezeichnung und Wert stehen untereinander,
+   lange Orts- und Dienstnamen trennen an der Silbe statt aus der Karte zu ragen. */
+@media (width < 20em) {
+  :root[data-ce-bereich="kunde"] .ce-list-card-row { flex-wrap: wrap; }
+  :root[data-ce-bereich="kunde"] .ce-list-card-val { max-width: 100%; margin-left: auto; hyphens: auto; overflow-wrap: break-word; }
+}
+
+/* Ein fehlender Preis ist ein Satz, keine Zahl: ruhiger gesetzt und umbruchfähig, statt Spalten breitzudrücken. */
+:root[data-ce-bereich="kunde"] :is(.ov-list--sendungen .ov-list-num, .shipment-price, .shipment-card-price).ce-betrag-offen {
+  color: var(--ce-color-text-secondary);
+  font-size: 0.875rem;
+  font-stretch: normal;
+  font-weight: var(--ce-weight-medium);
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+:root[data-ce-bereich="kunde"] .shipment-price.ce-betrag-offen { line-height: 1.5rem; }
+:root[data-ce-bereich="kunde"] .ov-list--sendungen .ov-list-num.ce-betrag-offen { max-width: 4.75rem; white-space: normal; }
+@container ov-sendungen (width < 32.5rem) {
+  :root[data-ce-bereich="kunde"] .ov-list--sendungen .ov-list-num.ce-betrag-offen { max-width: none; }
+}

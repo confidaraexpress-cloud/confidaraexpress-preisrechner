@@ -25,6 +25,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fuelleVersandformular, STANDARD_PAKET } from "./helpers/newShipmentForm.mjs";
 import { gewaehlterWert, waehleOption } from "./helpers/auswahlMenue.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 import {
   LIEFERADRESSE_ID, lieferadressZustand, mockeLieferadresse, waehleLieferadresse, bestandteile, invalidiereLieferadresse, warteAufLieferadressAuswahl, warteAufLieferadresse, lieferadressWert, LIEFERADRESSE_AUSWAHL, lieferadressOptionen, schliesseLieferadresse,
 } from "./helpers/residentialPriceInputs.mjs";
@@ -204,6 +205,7 @@ async function zuDenAngeboten(page) {
 async function waehle(page, tarif) {
   await karteVon(page, tarif).locator("button.offer-cta-btn").click();
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
 }
 

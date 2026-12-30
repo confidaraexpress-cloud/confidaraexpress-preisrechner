@@ -30,7 +30,7 @@
 export const SHIPMENT_KPIS = /*#__PURE__*/ Object.freeze([
   /*#__PURE__*/ Object.freeze({ key: "active", cls: "active", label: "Aktive Sendungen", context: "Gebucht, noch nicht zugestellt",
     filter: "Aktive Sendungen", explain: "Gebucht, noch nicht zugestellt", empty: "Aktuell keine aktiven Sendungen." }),
-  /*#__PURE__*/ Object.freeze({ key: "in_transit", cls: "transit", label: "Unterwegs", context: "Beim Versanddienstleister unterwegs",
+  /*#__PURE__*/ Object.freeze({ key: "in_transit", cls: "transit", label: "Unterwegs", context: "Aktive Sendungen beim Versanddienstleister",
     filter: "Unterwegs", explain: "Beim Versanddienstleister unterwegs, noch nicht zugestellt", empty: "Aktuell keine Sendungen unterwegs." }),
   /*#__PURE__*/ Object.freeze({ key: "delivered_this_month", cls: "delivered", label: "Zugestellt", context: "Im aktuellen Monat",
     filter: "Zugestellt im aktuellen Monat", explain: "Zustellung in diesem Kalendermonat gemeldet", empty: "In diesem Monat wurde noch keine Sendung zugestellt." }),

@@ -1,5 +1,7 @@
 import React from "react";
 import { publicCarrierDisplay } from "../../utils/carrierMap";
+import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
+import { AnbieterText } from "../ui/AnbieterName";
 import { ParcelShopFinderTrigger } from "../offers/ParcelShopFinderTrigger";
 
 // Step 1 — Paketshop-Karte bei Shopabgabe (serviceType === "dropoff").
@@ -28,9 +30,9 @@ export function DropoffNoticeModule({ tariff, senderPrefill, required = false, s
       <div className="calc-panel-body">
         <div className="dropoff-intro">
           <p className="dropoff-intro-text">
-            {required
+            <AnbieterText anbieter={carrierName} farbig={carrierLogoAnzeige(null).farbig} text={required
               ? `Diese Sendung wird nicht abgeholt. Bitte wählen Sie den ${carrierName}-Paketshop, in dem Sie die Sendung abgeben — er wird für die Buchung benötigt.`
-              : `Diese Sendung wird nicht abgeholt. Geben Sie sie nach der Buchung in einem passenden Paketshop von ${carrierName} ab.`}
+              : `Diese Sendung wird nicht abgeholt. Geben Sie sie nach der Buchung in einem passenden Paketshop von ${carrierName} ab.`} />
           </p>
           {hasPrefill && (
             <p className="dropoff-intro-note">Die Suche ist anhand Ihrer Absenderadresse vorbelegt.</p>

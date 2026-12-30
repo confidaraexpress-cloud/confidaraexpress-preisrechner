@@ -24,9 +24,9 @@ function Navbar() {
   // Der geöffnete Drawer verhält sich wie ein Dialog: Fokus hinein, Tab bleibt darin,
   // Escape schließt, danach steht der Fokus wieder auf dem Menüknopf.
   const drawerRef = useDialog({ open: drawerOpen, onClose: () => setDrawerOpen(false) });
-  // „Dashboard" führt rollenabhängig: Vertriebspartner ins Partnerportal,
-  // alle anderen unverändert in den Kundenbereich.
+  // Der Weg zurück in den eigenen Bereich ist rollenabhängig und nennt sein Ziel.
   const startziel = landingPathFor(user);
+  const startname = startziel.startsWith("/partner") ? "Partnerbereich" : startziel.startsWith("/admin") ? "Adminbereich" : "Kundenbereich";
   return (
     <>
       <nav className="navbar">
@@ -50,7 +50,7 @@ function Navbar() {
           </button>
           <div className="navbar-actions">
             {authed ? (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(startziel)}>Dashboard</button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(startziel)}>{startname}</button>
             ) : (
               <>
                 <button type="button" className="btn btn-ghost btn-sm navbar-login-btn" onClick={() => navigate("/login")}>Anmelden</button>
@@ -76,7 +76,7 @@ function Navbar() {
             </div>
             <nav className="mobile-drawer-nav">
               {authed ? (
-                <button type="button" className="drawer-nav-item" onClick={() => { navigate(startziel); setDrawerOpen(false); }}>Dashboard</button>
+                <button type="button" className="drawer-nav-item" onClick={() => { navigate(startziel); setDrawerOpen(false); }}>{startname}</button>
               ) : (
                 <>
                   <button type="button" className="drawer-nav-item" onClick={() => { navigate("/login"); setDrawerOpen(false); }}>Anmelden</button>

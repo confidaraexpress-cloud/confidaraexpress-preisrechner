@@ -546,7 +546,7 @@ test("32 — der CTA fokussiert die Aufschlagssektion", () => {
   assert.match(sectionSrc, /ref=\{sectionRef\}/);
   // Kundenliste: springt in die Detailansicht und fokussiert dort — über
   // Router-State, NICHT über einen Query-Parameter.
-  assert.match(listSrc, /navigate\(detailPath\(confirm\.id\), \{ state: \{ focusPricing: true \} \}\)/);
+  assert.match(listSrc, /navigate\(detailPath\(confirm\.id\), \{ state: \{ \.\.\.returnState\(location\), focusPricing: true \} \}\)/);
   assert.match(listSrc, /const detailPath = \(id\) => `\/admin\/users\/\$\{encodeURIComponent\(id\)\}`;/);
   assert.match(detailSrc, /if \(!location\.state \|\| !location\.state\.focusPricing\) return;/);
   // Erst fokussieren, wenn Kundendaten UND Aufschlag geladen sind — sonst gäbe
@@ -749,9 +749,10 @@ test("45 — die bestehende Kundenliste funktioniert unverändert", () => {
   assert.equal((body.match(/<td[\s>]/g) || []).length, headers);
   // Laden, Suche, Pagination und der Blockieren-Ablauf sind unangetastet.
   // Bewusste Ankeränderung (2026-11-22): der Statusfilter wirkt serverseitig (GET /admin/users?status=, BE-1).
-  assert.match(listSrc, /const r = await listAdminUsers\(\{ page, pageSize: PAGE_SIZE, status: serverStatus \}\)/);
+  assert.match(listSrc, /abfrage: \(\) => listAdminUsers\(\{ page: seite, pageSize: PAGE_SIZE, status: serverStatus \}\)/);
   assert.match(listSrc, /filterCustomerRows\(rows, filters\)/);
-  assert.match(listSrc, /className="adm-pagination"/);
+  // Die Seitennavigation gehört zum gemeinsamen Rahmen (components/admin/adminListe.test.mjs, 7).
+  assert.match(listSrc, /<ListenRahmen[\s\S]*?onSeite=\{blaettern\}/);
   assert.match(listSrc, /const target = key === "approve" \? "approved" : "blocked";/);
   // Beim Blockieren wird kein Aufschlag geladen.
   assert.match(listSrc, /if \(target === "approved"\) loadConfirmPricing\(f\.id\);\s*else setConfirmPricing/);

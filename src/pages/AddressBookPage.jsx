@@ -11,7 +11,7 @@ import {
   TAB_SENDER, ROLE_SENDER, ROLE_RECIPIENT,
   addressListStateKey, appendPageResults, resolveEmptyStateKind,
   emptyAddressForm, addressToFormValues, prepareDuplicateFormValues,
-  resolveNewShipmentRole, mapAddressToShipmentFormPatch, applyAddressMutation, applyPromotedDefaultSender,
+  isDefaultForTab, resolveNewShipmentRole, mapAddressToShipmentFormPatch, applyAddressMutation, applyPromotedDefaultSender,
   ADDRESS_OPERATIONS, addressFailureMessage, addressExceptionMessage, addressServerFieldErrors,
 } from "../utils/addressBookView.mjs";
 import { adressSucheStart } from "../utils/kundenSuche.mjs";
@@ -28,7 +28,7 @@ const PAGE_LIMIT = 20;
 // Adressbuch — Hauptseite. Hält den gesamten Seiten-State (Tab/Filter/Suche,
 // geladene Adressen + Cursor, Drawer-/Dialogzustand). Alle API-Aufrufe laufen
 // über addressBookApi.js (zentrales apiFetch, Auth/401-Handling unverändert).
-export default function AddressBookPage({ onUseForNewShipment, utility, sucheFokus = null }) {
+export default function AddressBookPage({ onUseForNewShipment, utility, sucheFokus = null, initialFilter = null, onFilterApplied = null }) {
   // Kopfsuche (Premium-Redesign): ein Adresstreffer öffnet das Adressbuch im Reiter seiner Rolle, mit seiner Firma
   // (sonst dem Namen) als Suche — dieselbe Suche wie über das Feld der Seite.
   const sucheStart = adressSucheStart(sucheFokus);
@@ -42,6 +42,9 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
     setQ(start.q);
   }, [sucheFokus]);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  // „Standardabsender“ aus der Übersicht: das Adressbuch mit genau dieser Adresse. Der Startfilter gilt einmal je Aufruf.
+  const [defaultOnly, setDefaultOnly] = useState(initialFilter === "standard");
+  useEffect(() => { if (initialFilter && onFilterApplied) onFilterApplied(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [items, setItems] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
@@ -84,7 +87,7 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
     const ac = new AbortController();
     reqAbort.current = ac;
     setLoading(true); setError("");
-    getAddresses({ tab, q: debouncedQ, favoritesOnly, cursor: null, limit: PAGE_LIMIT }, { signal: ac.signal })
+    getAddresses({ tab, q: debouncedQ, favoritesOnly, defaultOnly, cursor: null, limit: PAGE_LIMIT }, { signal: ac.signal })
       .then(async (r) => {
         if (seq !== reqSeq.current) return;
         if (r.status === 401 || r.status === 403) { setLoading(false); return; }
@@ -98,7 +101,9 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
         }
         let d = null; try { d = await r.json(); } catch { d = null; }
         if (seq !== reqSeq.current) return;
-        setItems(Array.isArray(d?.items) ? d.items : []);
+        const zeilen = Array.isArray(d?.items) ? d.items : [];
+        // Am Kennzeichen geprüft: Ein Server ohne diesen Filter liefert die gewöhnliche Liste.
+        setItems(defaultOnly ? zeilen.filter((a) => isDefaultForTab(a, tab)) : zeilen);
         setNextCursor(d?.nextCursor ?? null);
         setLoading(false);
       })
@@ -110,16 +115,16 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
         setLoading(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, debouncedQ, favoritesOnly]);
+  }, [tab, debouncedQ, favoritesOnly, defaultOnly]);
 
   // Nur bei tatsächlichem Such-/Filterwechsel neu laden (Cursor-Reset); ein
   // reiner Re-Render (z. B. durch Drawer-Öffnen) löst keinen neuen Request aus.
   useEffect(() => {
-    const key = addressListStateKey({ tab, q: debouncedQ, favoritesOnly });
+    const key = addressListStateKey({ tab, q: debouncedQ, favoritesOnly, defaultOnly });
     if (key === stateKeyRef.current) return;
     stateKeyRef.current = key;
     load();
-  }, [tab, debouncedQ, favoritesOnly, load]);
+  }, [tab, debouncedQ, favoritesOnly, defaultOnly, load]);
 
   useEffect(() => () => { if (reqAbort.current) reqAbort.current.abort(); }, []);
 
@@ -127,7 +132,7 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true); setLoadMoreError("");
     try {
-      const r = await getAddresses({ tab, q: debouncedQ, favoritesOnly, cursor: nextCursor, limit: PAGE_LIMIT });
+      const r = await getAddresses({ tab, q: debouncedQ, favoritesOnly, defaultOnly, cursor: nextCursor, limit: PAGE_LIMIT });
       if (r.status === 401 || r.status === 403) { setLoadingMore(false); return; }
       if (!r.ok) {
         setLoadMoreError(addressFailureMessage(ADDRESS_OPERATIONS.LOAD_MORE, await fehlerAusAntwort(r)));
@@ -143,7 +148,7 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
   };
 
   const emptyKind = resolveEmptyStateKind({
-    resultCount: items.length, hasQuery: debouncedQ.length > 0, favoritesOnly,
+    resultCount: items.length, hasQuery: debouncedQ.length > 0, favoritesOnly, defaultOnly,
   });
   // Nachweislich leerer Bereich (fertig geladen, kein Fehler, keine Suche, kein
   // Filter): dann trägt der Leerzustand die eine Hauptaktion „anlegen".
@@ -157,7 +162,7 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
 
   // Die sichtbare Ansicht — eine geänderte Adresse, die nicht mehr hineingehört (Rolle gewechselt,
   // Favorit entfernt unter „Nur Favoriten“), verschwindet aus ihr (applyAddressMutation).
-  const ansicht = { tab, favoritesOnly };
+  const ansicht = { tab, favoritesOnly, defaultOnly };
 
   const onSubmitDrawer = async (payload) => {
     try {
@@ -276,11 +281,12 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
         <AddressBookToolbar
           q={q} onQChange={setQ} searching={loading && items.length > 0}
           favoritesOnly={favoritesOnly} onToggleFavorites={setFavoritesOnly}
+          tab={tab} defaultOnly={defaultOnly} onToggleDefault={setDefaultOnly}
         />
 
         <AddressList
           items={items} loading={loading} error={error} onRetry={load}
-          emptyKind={emptyKind} tab={tab} onCreate={openCreate}
+          emptyKind={emptyKind} tab={tab} onCreate={openCreate} onShowAll={() => setDefaultOnly(false)}
           hasMore={!!nextCursor} loadingMore={loadingMore} loadMoreError={loadMoreError} onLoadMore={loadMore}
           busyId={busyId} rowActions={rowActions}
         />

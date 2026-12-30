@@ -142,8 +142,8 @@ export const storno = {
     return [...boden(s, 22, 38.5, 17, 5), ...karton(R, -9.5, -9.5, -9, 19, 19, 17, 0, 1), ...abzeichen(s, KREUZ)];
   },
 };
-export const mehrpaket = {
-  name: "mehrpaket",
+export const paketgruppe = {
+  name: "paketgruppe",
   rahmen: ["2.1 -3.8 46 46","2.1 -3.8 46 46","2.1 0.9 46 46"],
   flaechen(s) {
     const R = raum(24, 22.5);
@@ -490,18 +490,22 @@ export const kunden = {
     ];
   },
 };
+// Der Umschlag steht fast frontal: In der vollen Isometrie wäre er unter 32 px nicht mehr als Brief zu erkennen.
 export const email = {
   name: "email",
-  rahmen: ["3.7 2.1 39.1 39.1","3.7 2.1 39.1 39.1","2.9 2.1 44.2 44.2"],
+  rahmen: ["1.6 3.6 41.8 41.8","1.6 3.6 41.8 41.8","0.4 1.6 46.4 46.4"],
   flaechen(s) {
-    const R = raum(24, 23);
-    const z0 = -8, z1 = 11.5, x0 = -16, x1 = 16, y = 3;
+    const v = (...ps) => `M${ps.map(([x, y]) => `${r2(x)} ${r2(y)}`).join("L")}Z`;
+    const f = (u, w) => [3.4 + 34 * u, 12.6 + 4.6 * u + 24 * w]; // Vorderseite: u nach rechts, w nach unten
+    const h = ([x, y]) => [x + 4.4, y - 3.6];
+    const [ol, or, ur, ul] = [f(0, 0), f(1, 0), f(1, 1), f(0, 1)];
     return [
-      ...boden(s, 25, 41, 19, 4.6),
-      ...R.quader(x0, -1.4, z0, x1 - x0, 4.4, z1 - z0, "w", 1),
-      ["wr", R.links(y + 0.1, [[x0, z0], [0, 3.2], [x1, z0]]), 1],
-      ["a", R.links(y + 0.1, [[x0, z1], [x1, z1], [0, -0.6]]), 2],
-      ...(s === 2 ? [["g", R.links(y + 0.2, [[x0 + 5, z1 - 1], [x1 - 9, z1 - 1], [-1, 6.5]]), 2]] : []),
+      ...boden(s, 24, 42.4, 19, 3.6),
+      ["o", v(ol, h(ol), h(or), or), 1], ["r", v(or, h(or), h(ur), ur), 1],
+      ["wl", v(ol, or, ur, ul), 1],
+      ...(s === 0 ? [] : [["wr", v(ul, f(0.4, 0.46), f(0.6, 0.46), ur), 1]]),
+      ["ar", v(ol, or, f(0.5, 0.66)), 2], ["a", v(ol, or, f(0.5, 0.58)), 2],
+      ...(s === 2 ? [["g", v(f(0.07, 0.03), f(0.62, 0.03), f(0.36, 0.33)), 2]] : []),
     ];
   },
 };

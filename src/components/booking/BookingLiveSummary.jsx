@@ -1,5 +1,5 @@
 import React from "react";
-import { money, isoDayDE } from "../../utils/formatters";
+import { money, moneyOderOffen, betragBekannt, isoDayDE } from "../../utils/formatters";
 import { publicCarrierDisplay, publicServiceName, publicDropoffLabel } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
 import { AnbieterName } from "../ui/AnbieterName";
@@ -60,8 +60,8 @@ export function BookingLiveSummary({ tariff, priceView, pickupWindow, vatMode })
   const nettoZuerst = !isGrossVatMode(vatMode) && preis.net != null;
   const bruttoZeile = (
     <span className="blsum-price-gross">
-      {preis.gross != null ? money(preis.gross) : "—"}
-      <span className="blsum-price-unit"> brutto</span>
+      {moneyOderOffen(preis.gross)}
+      {betragBekannt(preis.gross) && <span className="blsum-price-unit"> brutto</span>}
     </span>
   );
 

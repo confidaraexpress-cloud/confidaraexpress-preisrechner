@@ -67,7 +67,7 @@ test("1 — die Übersicht zeigt bei vorhandenen Daten die operativen Module", (
     assert.ok(overview.includes(modul), `Modul fehlt: ${modul}`);
   }
   // Sie hängen am tatsächlichen Datenbestand, nicht an einem Schalter.
-  assert.match(overview, /const operational = hasOperationalData\(\{ shipments, invoices, ready \}\)/);
+  assert.match(overview, /const operational = hasOperationalData\(\{ shipments, invoices, ready: ready && invoicesStatus === "ready" \}\)/);
   assert.match(overview, /\{operational && \(/, "die Module sind nicht an den Datenbestand gebunden");
 });
 
@@ -130,14 +130,14 @@ test("5 — die letzten Sendungen sind eine kompakte Auswahl, keine zweite Sendu
     assert.ok(!muster.test(code), `Modul enthält eigene Listenlogik: ${name}`);
   }
   // Preis, Status und Datum kommen unverändert aus den bestehenden Feldern.
-  assert.match(modules, /money\(s\.price_final\)/);
+  assert.match(modules, /moneyOderOffen\(s\.price_final\)/);
   // E4 (2026-11-06): der Kundenstand des Servers (customer_status, TEST, Verzögert) statt des Buchungsstatus.
   assert.match(modules, /<ShipmentStatus shipment=\{s\} \/>/);
-  assert.match(modules, /dateDE\(s\.created_at\)/);
+  assert.match(modules, /sendungsdatum\(s\)/);
 });
 
 test("6 — offene Rechnungen nutzen die bestehenden Rechnungswerte und das globale Overdue-Badge", () => {
-  assert.match(modules, /overviewInvoiceFacts\(invoices, summary\)/);
+  assert.match(modules, /overviewInvoiceFacts\(invoices, summary, status\)/);
   assert.match(modules, /className="badge badge--overdue"/, "Überfälligkeit ohne globales Statussystem");
   // Kein Nachrechnen im Modul: Betrag und Fälligkeit kommen aus der Summary.
   assert.match(modules, /money\(facts\.openAmount\)/);
@@ -364,8 +364,8 @@ test("18 — auf der Übersicht steht genau EIN „Mitteilungen“-Einstieg, auf
   // Utility-Zeile des gemeinsamen Seitenkopfs, die sich unter 860 px
   // ausblendet. Die Topbar ist deshalb auf JEDER Seite der mobile Mount —
   // ohne Sonderfall für die Übersicht. Je Viewport bleibt es EIN Einstieg.
-  assert.match(dashPage, /<div className="topbar-right">\s*<NotificationBell variant="topbar"/,
-    "die Topbar trägt „Mitteilungen“ nicht auf jeder Seite");
+  assert.match(dashPage, /<div className="topbar-right">\s*<KopfsucheKnopf [^>]*ort="leiste" \/>\s*<NotificationBell variant="topbar"/,
+    "die Topbar trägt Suche und Benachrichtigungen nicht auf jeder Seite");
   assert.doesNotMatch(dashPage, /page !== "overview" && \(\s*<NotificationBell/,
     "die Übersicht ist wieder vom mobilen Mount ausgenommen");
   assert.match(overview, /<UtilityCluster>/, "die Übersicht nutzt nicht die gemeinsame Utility-Zeile");
@@ -449,7 +449,8 @@ test("24 — KPI-Berechnung, Rechnungs- und Sendungsfelder sind unverändert", (
   // Die Sendungs- und Rechnungsabrufe der Seite laden seit Phase 1 als erste
   // Keyset-Seite (limit=50) — ein altes Backend ignoriert den Parameter.
   assert.match(dashPage, /apiFetch\(`\/kunde\/shipments\?limit=50`, \{ auth: true \}\)/);
-  assert.match(dashPage, /apiFetch\(`\/kunde\/invoices\?limit=50`,  \{ auth: true \}\)/);
+  assert.match(read("hooks/useRechnungen.js"), /\/kunde\/invoices\?/);
+  assert.match(read("hooks/useRechnungen.js"), /limit=50/);
 });
 
 /* ══════════ 25 — Iconbuttons vollständig beschriftet ════════════════ */

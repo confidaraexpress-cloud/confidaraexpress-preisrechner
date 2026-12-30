@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState, NoResultsState, ErrorState } from "../ui/StateView";
-import { money, dateDE, isoDayDE } from "../../utils/formatters";
+import { money, betragBekannt, PREIS_OFFEN, dateDE, isoDayDE } from "../../utils/formatters";
 import { InvoicePdfPreviewModal } from "./InvoicePdfPreviewModal";
 import { useNotifications } from "../../context/NotificationsContext";
 import { downloadCustomerInvoicePdf, fetchCustomerInvoicePdf } from "../../utils/downloadInvoicePdf";
@@ -13,14 +13,15 @@ import {
   paymentStatus,
   documentStatusMeta, emailDeliveryMeta, unavailableActionReason,
   invoiceDateDay, invoiceDueLine, INVOICE_DATE_COLUMN, INVOICE_DUE_PREFIX,
-  INVOICE_FILTERS, matchesInvoiceFilter,
-  FILTER_EMPTY_TEXT, LIST_EMPTY_TITLE, LIST_EMPTY_TEXT, LOADING_TEXT, LOAD_ERROR_TEXT,
-  customerInvoiceSummary,
+  INVOICE_FILTERS,
+  FILTER_EMPTY, FILTER_EMPTY_TEXT, LIST_EMPTY_TITLE, LIST_EMPTY_TEXT, LOADING_TEXT, LOAD_ERROR_TEXT, SUMMARY_UNKNOWN_TEXT,
+  partialEmptyTitle, PARTIAL_HINT, rechnungenAnzahl, customerInvoiceSummary,
 } from "../../utils/customerInvoiceView.mjs";
 import { listeMitFokus } from "../../utils/kundenSuche.mjs";
 
 // Rechnungsliste (Kunde) — Phase 5: Forderungsklassifizierung, sechs fachliche
-// Bereiche, Premium-Statussystem, mobile Kartenansicht, lokale Filter.
+// Bereiche, Premium-Statussystem, mobile Kartenansicht. Gefiltert wird auf dem Server
+// (hooks/useRechnungen.js); `sicht` sagt, welche Zeilen stehen und ob es nur ein Teil ist.
 //
 // Zahlungsstatus/Dokumentmodus/Zeitraum/Betrag kommen AUSSCHLIESSLICH aus dem
 // zentralen View-Model (customerInvoiceView.mjs) — keine eigene Fachlogik hier.
@@ -41,8 +42,9 @@ function StatusPill({ tone, label, title }) {
 }
 
 // ── Zusammenfassung oberhalb der Liste ──────────────────────────────────────
-function InvoiceSummaryCard({ invoices, summary, onReload, loading }) {
-  const view = customerInvoiceSummary(invoices, summary);
+// Beide Zahlen führen in genau die Liste, die sie zählen (Filter „Offen“ bzw. „Überfällig“).
+function InvoiceSummaryCard({ invoices, summary, status, onReload, onFilter, loading }) {
+  const view = customerInvoiceSummary(invoices, summary, status);
   return (
     <div className="inv-summary">
       <div className="inv-summary-row">
@@ -52,8 +54,14 @@ function InvoiceSummaryCard({ invoices, summary, onReload, loading }) {
               <p className="inv-summary-label">Offener Betrag</p>
               <div className="inv-summary-amount">{money(view.openAmount)}</div>
               <div className="inv-summary-meta">
-                <span>{view.openCount} {view.openCount === 1 ? "offene Rechnung" : "offene Rechnungen"}</span>
-                {view.overdueCount > 0 && <span><strong>{view.overdueCount}</strong> {view.overdueCount === 1 ? "davon überfällig" : "davon überfällig"}</span>}
+                <button type="button" className="btn-link inv-summary-ziel" onClick={() => onFilter("open")}>
+                  {view.openCount} {view.openCount === 1 ? "offene Rechnung" : "offene Rechnungen"}
+                </button>
+                {view.overdueCount > 0 && (
+                  <button type="button" className="btn-link inv-summary-ziel inv-summary-ziel--ueberfaellig" onClick={() => onFilter("overdue")}>
+                    davon {view.overdueCount} überfällig
+                  </button>
+                )}
                 {view.nextDueDate && <span>Nächste Fälligkeit: <strong>{dateDE(view.nextDueDate)}</strong></span>}
               </div>
               {view.mixedCurrency && (
@@ -62,7 +70,10 @@ function InvoiceSummaryCard({ invoices, summary, onReload, loading }) {
             </>
           )}
           {view.state === "noOpen" && <p className="inv-summary-title">Keine offenen Forderungen</p>}
-          {view.state === "empty" && <p className="inv-summary-title">{LIST_EMPTY_TITLE}</p>}
+          {view.state === "unknown" && <p className="inv-summary-title">{SUMMARY_UNKNOWN_TEXT}</p>}
+          {(view.state === "loading" || view.state === "error" || view.state === "empty") && <p className="inv-summary-label">Offener Betrag</p>}
+          {view.state === "loading" && <span className="inv-summary-platz" aria-hidden="true" />}
+          {(view.state === "error" || view.state === "empty") && <div className="inv-summary-amount">{view.state === "empty" ? money(0) : "—"}</div>}
         </div>
         {typeof onReload === "function" && (
           <button type="button" className="btn btn-outline btn-sm" onClick={onReload} disabled={loading} aria-label="Rechnungsliste aktualisieren">
@@ -103,10 +114,16 @@ function DateCell({ inv }) {
   return <span className="inv-date">{isoDayDE(invoiceDateDay(inv))}</span>;
 }
 
+// Fehlt der Betrag, steht „Preis noch offen“ — nie „0,00 €“ (formatters.js).
+const betragText = (inv) => {
+  const betrag = inv.gross_amount ?? inv.amount;
+  return betragBekannt(betrag) ? formatInvoiceAmount(betrag, inv.currency) : PREIS_OFFEN;
+};
+
 function AmountBlock({ inv }) {
   return (
     <div>
-      <span className="inv-amount-value">{formatInvoiceAmount(inv.gross_amount ?? inv.amount, inv.currency)}</span>
+      <span className="inv-amount-value">{betragText(inv)}</span>
     </div>
   );
 }
@@ -196,7 +213,7 @@ function InvoiceCard({ inv, downloadingId, onView, onDownload, gesucht = false }
         <StatusPill tone={payTone} label={payLabel} />
       </div>
       <dl className="inv-card-kv">
-        <div className="inv-card-kv-row inv-card-kv-row--amount"><dt>Betrag</dt><dd>{formatInvoiceAmount(inv.gross_amount ?? inv.amount, inv.currency)}</dd></div>
+        <div className="inv-card-kv-row inv-card-kv-row--amount"><dt>Betrag</dt><dd>{betragText(inv)}</dd></div>
         {/* Phase 1: der Feldname „Datum" steht außerhalb, im Wert nur das Datum. Die Fälligkeit ist ein eigenes
             Feld (nur offene und überfällige Forderungen); das Leistungsdatum steht im PDF. */}
         <div className="inv-card-kv-row"><dt>{INVOICE_DATE_COLUMN}</dt><dd>{isoDayDE(invoiceDateDay(inv))}</dd></div>
@@ -212,9 +229,32 @@ function InvoiceCard({ inv, downloadingId, onView, onDownload, gesucht = false }
   );
 }
 
-export function InvoicesList({ invoices, summary, loading, error, onReload, onRetry, refreshError, hasMore, loadingMore, loadMoreError, onLoadMore, fokus = null }) {
+// Trefferzahl unter den Filtern. Mit bestätigtem Filter die Zahl des Servers; ist nur ein Teil geprüft, steht genau das da.
+function FilterStand({ sicht }) {
+  let text = "";
+  // Ohne Treffer sagt es die Fläche darunter; hier wird derselbe Satz nur angesagt.
+  const nurAnsage = sicht.teilbestand && sicht.invoices.length === 0;
+  if (nurAnsage) text = partialEmptyTitle(sicht.geladen);
+  else if (sicht.teilbestand) text = `${rechnungenAnzahl(sicht.invoices.length)} in den ${sicht.geladen} geladenen. ${PARTIAL_HINT}`;
+  else if (sicht.total !== null && sicht.total > 0) {
+    text = sicht.invoices.length < sicht.total ? `${sicht.invoices.length} von ${rechnungenAnzahl(sicht.total)}` : rechnungenAnzahl(sicht.total);
+  }
+  return <p className={nurAnsage ? "sr-only" : "inv-filter-stand"} role="status" aria-live="polite">{text}</p>;
+}
+
+// Ein Knopf für die nächste Seite. Ohne Treffer im geladenen Teil steht er in der Hinweisfläche, sonst unter der Liste.
+function MehrLaden({ onLoadMore, loadingMore }) {
+  return (
+    <button type="button" className="btn btn-outline" onClick={onLoadMore} disabled={loadingMore}>
+      {loadingMore ? "Wird geladen …" : "Weitere Rechnungen laden"}
+    </button>
+  );
+}
+
+export function InvoicesList({ sicht, alle, alleStatus, summary, error, filter = "", onFilter, hinweis = "", onReload, onRetry, refreshError, loadingMore, loadMoreError, onLoadMore, fokus = null }) {
   const { refresh: refreshNotifications } = useNotifications();
-  const [filter, setFilter] = useState("");
+  const loading = sicht.status === "loading";
+  const { invoices, hasMore } = sicht;
   const [downloadingId, setDownloadingId] = useState(null);
   const [downloadError, setDownloadError] = useState("");
   const [previewInvoice, setPreviewInvoice] = useState(null); // { id, invoice_number } | null
@@ -291,24 +331,31 @@ export function InvoicesList({ invoices, summary, loading, error, onReload, onRe
   // geladenen Seiten, vorn. Die Zusammenfassung rechnet weiter nur mit den geladenen Rechnungen.
   const anzeige = listeMitFokus(list, fokus);
   const fokusId = fokus && fokus.id != null ? String(fokus.id) : null;
-  const filtered = anzeige.filter((inv) => matchesInvoiceFilter(inv, filter) || (fokusId !== null && String(inv.id) === fokusId));
   useEffect(() => {
-    if (!fokusId) return;
+    if (!fokusId || loading) return;
     const ziel = [...document.querySelectorAll("[data-suche-fokus]")].find((e) => e.getAttribute("data-suche-fokus") === fokusId && e.offsetParent !== null);
-    if (ziel && typeof ziel.scrollIntoView === "function") ziel.scrollIntoView({ block: "center" });
-  }, [fokusId]);
+    if (!ziel) return;
+    if (typeof ziel.scrollIntoView === "function") ziel.scrollIntoView({ block: "center" });
+    // Aus einer Benachrichtigung ist der Fokus frei: Er geht auf „Ansehen“ dieser Rechnung, Enter öffnet sie.
+    if (document.activeElement === document.body) ziel.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [fokusId, loading]);
+  const leer = !loading && !error && list.length === 0;
+  // Ohne eine einzige Rechnung gibt es nichts zu filtern; mit aktivem Filter bleibt der Rückweg immer sichtbar.
+  const mitFiltern = filter !== "" || list.length > 0;
 
   return (
     <>
       <div className="page-body">
-        <InvoiceSummaryCard invoices={list} summary={summary} onReload={manualReload} loading={loading || reloadBusy} />
+        <InvoiceSummaryCard invoices={alle} summary={summary} status={alleStatus} onReload={manualReload} onFilter={onFilter} loading={loading || reloadBusy} />
         {refreshError && (
           <div className="alert alert-error mb-16" role="alert">
-            Die Rechnungsliste konnte nicht aktualisiert werden. Die Anzeige zeigt den letzten geladenen Stand — bitte versuchen Sie es erneut.
+            Die Rechnungsliste konnte nicht aktualisiert werden. Sie sehen den zuletzt geladenen Stand. Bitte versuchen Sie es erneut.
           </div>
         )}
+        {hinweis && <div className="alert alert-info mb-16" role="status">{hinweis}</div>}
 
-        {list.length > 0 && (
+        {mitFiltern && (
+          <div className="inv-filterzeile">
           <div className="inv-filters ce-segment" role="group" aria-label="Rechnungen filtern">
             {INVOICE_FILTERS.map((f) => (
               <button
@@ -316,11 +363,13 @@ export function InvoicesList({ invoices, summary, loading, error, onReload, onRe
                 type="button"
                 className={`inv-filter-chip ce-segment-option${filter === f.value ? " inv-filter-chip--active" : ""}`}
                 aria-pressed={filter === f.value}
-                onClick={() => setFilter(f.value)}
+                onClick={() => onFilter(f.value)}
               >
                 {f.label}
               </button>
             ))}
+          </div>
+          <FilterStand sicht={sicht} />
           </div>
         )}
 
@@ -337,12 +386,16 @@ export function InvoicesList({ invoices, summary, loading, error, onReload, onRe
             title={error || LOAD_ERROR_TEXT}
             action={<button type="button" className="btn btn-primary btn-sm" onClick={onRetry}>Erneut versuchen</button>}
           />
-        ) : list.length === 0 ? (
+        ) : leer && filter === "" && anzeige.length === 0 ? (
           <EmptyState title={LIST_EMPTY_TITLE} text={LIST_EMPTY_TEXT} />
-        ) : filtered.length === 0 ? (
+        ) : anzeige.length === 0 ? (
           <NoResultsState
-            title={FILTER_EMPTY_TEXT}
-            action={<button type="button" className="btn btn-outline btn-sm" onClick={() => setFilter("")}>Filter zurücksetzen</button>}
+            title={sicht.teilbestand ? partialEmptyTitle(sicht.geladen) : (FILTER_EMPTY[filter] || FILTER_EMPTY_TEXT)}
+            text={sicht.teilbestand ? PARTIAL_HINT : undefined}
+            action={sicht.teilbestand
+              ? <MehrLaden onLoadMore={onLoadMore} loadingMore={loadingMore} />
+              : <button type="button" className="btn btn-outline btn-sm" onClick={() => onFilter("")}>Alle Rechnungen anzeigen</button>}
+            secondaryAction={sicht.teilbestand ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => onFilter("")}>Alle Rechnungen anzeigen</button> : undefined}
           />
         ) : (
           <>
@@ -359,13 +412,13 @@ export function InvoicesList({ invoices, summary, loading, error, onReload, onRe
                   <tr>
                     <th scope="col">Rechnung</th>
                     <th scope="col">{INVOICE_DATE_COLUMN}</th>
-                    <th scope="col">Betrag</th>
+                    <th scope="col" className="ce-num">Betrag</th>
                     <th scope="col">Zahlungsstatus</th>
                     <th scope="col">Dokument</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((inv) => (
+                  {anzeige.map((inv) => (
                     <tr
                       key={inv.id}
                       className={fokusId !== null && String(inv.id) === fokusId ? "ce-suche-fokus" : undefined}
@@ -373,7 +426,7 @@ export function InvoicesList({ invoices, summary, loading, error, onReload, onRe
                     >
                       <td><InvoiceNumberBlock inv={inv} /></td>
                       <td><DateCell inv={inv} /></td>
-                      <td><AmountBlock inv={inv} /></td>
+                      <td className="ce-num"><AmountBlock inv={inv} /></td>
                       <td><PaymentStatusCell inv={inv} /></td>
                       <td><DocumentActionsCell inv={inv} downloadingId={downloadingId} onView={(i) => setPreviewInvoice({ id: i.id, invoice_number: i.invoice_number })} onDownload={handleDownload} /></td>
                     </tr>
@@ -384,7 +437,7 @@ export function InvoicesList({ invoices, summary, loading, error, onReload, onRe
 
             {/* Mobil: Kartenansicht statt Tabelle. */}
             <ul className="inv-cards">
-              {filtered.map((inv) => (
+              {anzeige.map((inv) => (
                 <InvoiceCard
                   key={inv.id} inv={inv} downloadingId={downloadingId}
                   gesucht={fokusId !== null && String(inv.id) === fokusId}
@@ -399,12 +452,8 @@ export function InvoicesList({ invoices, summary, loading, error, onReload, onRe
         {/* Nachladen weiterer Seiten (Phase 1 Betriebsreife): sichtbar nur, solange der
             Server einen nextCursor meldet — auch bei aktiver Suche, denn ältere Treffer
             liegen dann erst in den noch nicht geladenen Seiten. Kein Scroll-Trigger. */}
-        {hasMore && (
-          <div className="ce-load-more">
-            <button type="button" className="btn btn-outline" onClick={onLoadMore} disabled={loadingMore}>
-              {loadingMore ? "Wird geladen …" : "Weitere Rechnungen laden"}
-            </button>
-          </div>
+        {hasMore && !(sicht.teilbestand && anzeige.length === 0) && (
+          <div className="ce-load-more"><MehrLaden onLoadMore={onLoadMore} loadingMore={loadingMore} /></div>
         )}
         {loadMoreError && <p className="ce-load-more-error" role="alert">{loadMoreError}</p>}
       </div>

@@ -208,16 +208,16 @@ test("(Q1) `quotedAt`: nur ein lesbarer ISO-Zeitpunkt bleibt, ohne Angebote kein
 
 /* ══════════ FE-8 — Kundenservice-Karte ══════════ */
 
-test("(K1) die Kundenservice-Karte überdeckt keine Angebotsaktion: die Liste fordert die kleine Form an", () => {
-  const liste = code(LISTE);
-  assert.match(liste, /import \{ useAnsprechKarteKompakt \} from "\.\.\/layout\/AccountManagerCard";/);
-  // Erste Anweisung der Liste — unbedingt, also keine Hook-Reihenfolge, die von Daten abhängt.
-  assert.match(liste, /export function OffersList\(\{[\s\S]*?\n\}\) \{\s*useAnsprechKarteKompakt\(\);/);
-  // Beide Seiten hängen die Liste nur mit Ergebnissen oder beim Laden ein: die Anforderung gilt genau auf dem
-  // Angebotsschritt und endet mit ihm (wie auf der Erfolgsseite).
+test("(K1) der Ansprechpartner überdeckt keine Angebotsaktion: er steht in der Seitenleiste, nicht über der Seite", () => {
+  // Betreiberentscheidung 2026-12-29: statt eine kleinere Form anzufordern, liegt der Kontakt gar nicht mehr über dem Inhalt.
+  assert.doesNotMatch(code(LISTE), /AccountManagerCard|useAnsprechKarteKompakt/);
+  const leiste = code("components/layout/DashboardSidebar.jsx");
+  assert.ok(leiste.indexOf("<AccountManagerCard />") > leiste.indexOf('className="pp-side-scroll"')
+    && leiste.indexOf("<AccountManagerCard />") < leiste.indexOf("</aside>"), "der Kontakt steht nicht in der Leiste");
+  assert.doesNotMatch(leiste, /createPortal/);
+  // Beide Seiten hängen die Liste nur mit Ergebnissen oder beim Laden ein.
   // In „Neue Sendung“ steht dazwischen seit 2026-12-27 der Paketvergleich.
   for (const [seite, abstand] of [["pages/NewShipmentPage.jsx", 900], ["pages/CalculatorPage.jsx", 400]]) {
     assert.match(code(seite), new RegExp(`\\{\\(hasResults \\|\\| loading\\) && \\(\\s*<div ref=\\{offersRef\\}[^>]*>[\\s\\S]{0,${abstand}}?<OffersList`), seite);
   }
-  assert.match(code("components/booking/BookingSuccessStep.jsx"), /useAnsprechKarteKompakt\(\);/);
 });

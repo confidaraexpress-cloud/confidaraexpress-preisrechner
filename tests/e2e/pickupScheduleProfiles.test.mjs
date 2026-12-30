@@ -24,6 +24,7 @@ import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fuelleVersandformular, STANDARD_PAKET, STANDARD_SENDUNGSANGABEN } from "./helpers/newShipmentForm.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5611, BASE = `http://127.0.0.1:${PORT}`;
 const CE_ID = 6411;
@@ -181,6 +182,7 @@ async function zuDenAngeboten(page) {
 async function waehle(page, tarif) {
   await karteVon(page, tarif).locator("button.offer-cta-btn").click();
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
 }
 

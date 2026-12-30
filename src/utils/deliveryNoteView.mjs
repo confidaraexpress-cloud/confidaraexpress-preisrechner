@@ -7,6 +7,9 @@
 // Provider. Grenzen kommen aus der Serverantwort (`limits`); die Werte hier sind nur das
 // Netz für eine Antwort ohne sie.
 
+import { dateDE } from "./formatters.js";
+import { BUSINESS_TIME_ZONE } from "./kpis.mjs";
+
 const MB = 1024 * 1024;
 
 export const UPLOAD_LIMITS = Object.freeze({ maxBytes: 5 * MB, maxPages: 20, maxVersions: 20, numberMaxLength: 64 });
@@ -74,20 +77,15 @@ export function recipientText(recipient) {
   return { name: text(recipient.company) || text(recipient.fullName) || "—", place: text(recipient.city) };
 }
 
-/** Datum TT.MM.JJJJ (de-DE). */
-export function dateDe(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
+/** Datum TT.MM.JJJJ (Berliner Tag). */
+export const dateDe = (value) => dateDE(value instanceof Date ? value.toISOString() : value);
 
 /** Datum und Uhrzeit ohne Sekunden (de-DE). */
 export function dateTimeDe(value) {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return `${dateDe(d)}, ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
+  return `${dateDe(d)}, ${d.toLocaleTimeString("de-DE", { timeZone: BUSINESS_TIME_ZONE, hour: "2-digit", minute: "2-digit" })} Uhr`;
 }
 
 /** Dateigröße für Menschen: „850 KB“, „1,2 MB“. */

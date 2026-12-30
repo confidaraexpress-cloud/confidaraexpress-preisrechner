@@ -191,7 +191,8 @@ test("B4 — Genehmigen nur mit Bestätigung und nur bei Verfügbarkeit; der Tex
 
 test("B5 — Liste: Zustandsmuster und mobile Karten wie die übrigen Adminlisten", () => {
   const seite = strip(src("pages/admin/AdminBillingModeRequestsPage.jsx"));
-  for (const m of [/<ListSkeleton\b/, /<ErrorState\b/, /adm-bmr-cards/, /adm-bmr-table/, /<caption className="sr-only">/]) {
+  // Zustände: gemeinsamer Rahmen (components/admin/adminListe.test.mjs).
+  for (const m of [/<ListenRahmen\b/, /ladeText="Anträge werden geladen …"/, /adm-bmr-cards/, /adm-bmr-table/, /<caption className="sr-only">/]) {
     assert.match(seite, m);
   }
   const css = src("styles/admin.css");

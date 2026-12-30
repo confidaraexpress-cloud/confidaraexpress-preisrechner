@@ -46,6 +46,8 @@ const PartnerPortalPage   = React.lazy(() => import("./pages/PartnerPortalPage")
 // Vertriebspartnervereinbarung: öffentliche Leseseite im Rechtslayout. Die
 // Vereinbarung selbst ist ausschließlich das registrierte Dokument des Servers.
 const PartnerAgreementPage = React.lazy(() => import("./pages/PartnerAgreementPage"));
+// Nachträgliche Zustimmung wartender Bewerber zu dieser Vereinbarung (öffentlich, im Partnerbereich).
+const PartnerVereinbarungPage = React.lazy(() => import("./pages/PartnerVereinbarungPage"));
 
 // Lager & Aufträge: DETAILseiten mit echter Route. Die fünf Listenbereiche
 // laufen als page-State in DashboardPage (unverändertes Navigationsmodell);
@@ -57,6 +59,7 @@ const OrderDetailPage   = React.lazy(() => import("./pages/inventory/OrderDetail
 // Admin (separater, URL-basierter Bereich — hinter AdminRoute-UX-Gate;
 // serverseitig zusätzlich durch requireAdmin geschützt).
 const AdminOverviewPage  = React.lazy(() => import("./pages/admin/AdminOverviewPage"));
+const AdminOperationsCasesPage = React.lazy(() => import("./pages/admin/AdminOperationsCasesPage"));
 const AuditLogPage       = React.lazy(() => import("./pages/admin/AuditLogPage"));
 const AdminShipmentsPage = React.lazy(() => import("./pages/admin/AdminShipmentsPage"));
 const AdminShipmentDetailPage = React.lazy(() => import("./pages/admin/AdminShipmentDetailPage"));
@@ -174,6 +177,7 @@ export default function App() {
           {/* Anmeldung des Partnerbereichs (Betreiberauftrag 2026-11-22): öffentlich, nur zum Anmelden; der Server gibt
               über /auth/partner-login nur Vertriebspartnern ein Token. */}
           <Route path="/partner/login" element={<PartnerAnmeldungSeite />} />
+          <Route path="/partner/vereinbarung" element={<PartnerVereinbarungPage />} />
 
           {/* Öffentliche Bestätigung der Login-E-Mail-Änderung (E-Mail-Token, kein
               Login nötig; eigene Auth-Ästhetik, nicht im Dashboard). */}
@@ -230,6 +234,7 @@ export default function App() {
             requireAdmin schützt die /admin/*-Endpunkte serverseitig. */}
         <Route element={<AdminRoute><AdminLayout /></AdminRoute>}>
           <Route path="/admin"              element={<AdminOverviewPage />} />
+          <Route path="/admin/aufgaben/:key" element={<AdminOperationsCasesPage />} />
           <Route path="/admin/users"        element={<AdminUsersPage />} />
           <Route path="/admin/users/:id"    element={<AdminUserDetailPage />} />
           <Route path="/admin/shipments"    element={<AdminShipmentsPage />} />

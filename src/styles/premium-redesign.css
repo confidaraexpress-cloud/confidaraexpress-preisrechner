@@ -2243,7 +2243,6 @@
   font-weight: 600;
   color: var(--ce-color-text-primary);
 }
-[data-ce-bereich="kunde"] .shipment-versand-logo { flex: none; width: 32px; height: 20px; object-fit: contain; }
 
 /* Feste Aktionsplätze: Tracking, das Menü „Weitere Aktionen“ (Dokumente, Stornierung anfragen) und der Stornostatus —
    in jeder Zeile an derselben Stelle, linksbündig (Bediensystem D3, 2026-11-14). */

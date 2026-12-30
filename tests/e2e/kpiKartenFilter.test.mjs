@@ -270,7 +270,7 @@ test("4 — Filter entfernen: volle Liste, Fokus auf der Überschrift, und nach 
     assert.equal(await filterLeiste(page).count(), 0, "ein entfernter Filter kam zurück");
     // Ungefilterte Liste: Kundenstand statt Buchungsstatus, TEST-Marke, veralteter Stand.
     const tabelle = (await page.locator(".shipment-table").innerText()).replace(/\s+/g, " ");
-    for (const t of ["Zugestellt", "Zustellproblem", "Storniert", "Unterwegs", "Label bereit", "Buchungsstatus wird geprüft", "Trackingstand nicht mehr aktuell", "TEST"]) {
+    for (const t of ["Zugestellt", "Zustellproblem", "Storniert", "Unterwegs", "Versandlabel bereit", "Buchungsstatus wird geprüft", "Trackingstand nicht mehr aktuell", "TEST"]) {
       assert.ok(tabelle.includes(t), `„${t}“ fehlt in der Liste`);
     }
   } finally { await page.close(); }

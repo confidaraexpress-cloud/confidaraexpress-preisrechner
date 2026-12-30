@@ -34,7 +34,7 @@
 /* ─── Result Header ───────────────────────────────────────────────────────────
    Ruhiger Summary-Kopf auf der Kartenfläche (Redesign 2026-10): Trefferzahl in
    der Abschnittstitel-Stufe, darunter ein Satz. Kein Verlauf, keine zweite
-   Trust-Leiste (eine Erwähnung genügt, siehe .offers-tipp/TRUST_ITEMS). */
+   Trust-Leiste (eine Erwähnung genügt, siehe TRUST_ITEMS). */
 .offers-result-header {
   padding: 20px 28px;
   background: var(--ce-color-surface);
@@ -1108,20 +1108,6 @@
 }
 .offers-trust-desc { font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line); color: var(--ce-color-text-secondary); }
 
-/* ─── Tipp-Leiste ───────────────────────────────────────────────────────────────
-   Ein Hinweis, kein Alarm: neutrale Fläche, Text ohne Symbol. */
-.offers-tipp {
-  padding: 14px 28px;
-  background: var(--ce-color-surface-subtle);
-  border-top: 1px solid var(--ce-color-border-subtle);
-}
-.offers-tipp-text {
-  margin: 0;
-  font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line);
-  color: var(--ce-color-text-secondary);
-}
-.offers-tipp-text strong { color: var(--ce-color-text-primary); font-weight: 600; }
-
 /* ─── Neu berechnen ─────────────────────────────────────────────────────────── */
 .offers-recalc { display: flex; justify-content: center; padding: 12px 28px 4px; }
 .offers-recalc-btn {
@@ -1425,7 +1411,6 @@
   .offers-trust-strip { grid-template-columns: 1fr; }
   .offers-trust-item { border-right: none; border-bottom: 1px solid var(--ce-color-border-subtle); }
   .offers-trust-item:last-child { border-bottom: none; }
-  .offers-tipp { padding: 14px 16px; }
   .offers-recalc { padding: 8px 16px 4px; }
   /* Dropdowns auf Mobile als Block sauber unter der Leiste — ohne Schatten,
      eingebettet in die Toolbarfläche. */

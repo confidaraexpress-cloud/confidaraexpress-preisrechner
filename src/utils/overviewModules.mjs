@@ -58,8 +58,8 @@ export function recentShipments(shipments, limit = 4) {
 // `overdueFromList` ist ein reiner Anzeige-Fallback für den Fall, dass die
 // Serversummary die Zahl nicht mitliefert; er zählt NUR das serverseitige
 // is_overdue-Flag (über isOverdueInvoice) und leitet nichts aus Datumswerten ab.
-export function overviewInvoiceFacts(invoices, summary) {
-  const view = customerInvoiceSummary(invoices, summary);
+export function overviewInvoiceFacts(invoices, summary, status = "ready") {
+  const view = customerInvoiceSummary(invoices, summary, status);
   if (view.state !== "open") return { ...view, showModule: false, overdueCount: 0 };
   const list = Array.isArray(invoices) ? invoices : [];
   const overdueCount = view.overdueCount > 0

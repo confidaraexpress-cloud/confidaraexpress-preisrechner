@@ -15,6 +15,7 @@
 //   D11 Reguläre Abholung morgen, eigene Übergabe heute: beide Tage, kein Sparbetrag. Nennt der Server auf der Buchungsseite
 //       einen anderen Tag als die Karte, wählt der Kunde neu.
 //   D12 Ein älterer Server ohne Übergabetage: alles wie am 2026-12-28.
+//   D13 Die Auswahl der Lieferadresse, während die Seite noch weich scrollt: Auslöser und Liste stehen danach im Bild.
 //   D9  Angemeldeter Rechner → „Neue Sendung“ und Übernahme aus dem öffentlichen Rechner: die Wahl reist als Wunsch mit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,6 +27,7 @@ import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
 import { STANDARD_PAKET, STANDARD_SENDUNGSANGABEN, fuelleAdresse, fuelleSendungsangaben, fuelleVersandformular } from "./helpers/newShipmentForm.mjs";
 import { lieferadressZustand, mockeLieferadresse, waehleLieferadresse } from "./helpers/residentialPriceInputs.mjs";
 import { bestaetigungFuer, buchungsAblehnung, eigeneAbholungZustand, mockeEigeneAbholung, sperreEigeneAbholung } from "./helpers/ownPickup.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5841, BASE = `http://127.0.0.1:${PORT}`;
 const HEUTE = "2026-10-21", UHR = "2026-10-21T10:00:00+02:00";   // Mittwoch
@@ -116,7 +118,7 @@ async function seite({ tarife = [TG, JM], breite = 1440, status = 200, buche = n
     await page.locator(".offers-calc-cta button").first().click();
     await page.waitForSelector(".offer-card", { timeout: 20000 });
   };
-  p.waehle = async (t = TG) => { await p.karte(t).locator("button.offer-cta-btn").click(); await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 }); };
+  p.waehle = async (t = TG) => { await p.karte(t).locator("button.offer-cta-btn").click(); await optionenOeffnen(page); await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 }); };
   p.weiter = async () => { await page.getByRole("button", { name: /^Weiter/ }).first().click(); await page.waitForSelector(".booking-confirm-panel", { timeout: 20000 }); };
   // Bis zur letzten Bestätigung mit gewählter eigener Tagesabholung und Geschäftsadresse.
   p.bisZurBestaetigung = async () => {
@@ -337,6 +339,7 @@ test("D6c — zurück, bevor die nächste Seite geladen ist: Eine späte Statusa
   await p.page.route("**/src/pages/DashboardPage.jsx*", async (route) => { await dashboard; await route.continue().catch(() => {}); });
   const vorher = p.uebergabe.statusCalls.length;
   await p.page.reload({ waitUntil: "domcontentloaded" });
+  await optionenOeffnen(p.page);
   await p.page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   for (let i = 0; i < 100 && p.uebergabe.statusCalls.length === vorher; i++) await kurz(50);
   // Die Wahl wurde inzwischen in einem zweiten Tab zurückgenommen: Die Seite würde dem Serverstand folgen.
@@ -351,6 +354,36 @@ test("D6c — zurück, bevor die nächste Seite geladen ist: Eine späte Statusa
   await p.page.waitForSelector(".offers-form-section", { timeout: 20000 });
   assert.equal(new URL(p.page.url()).pathname, "/dashboard");
   assert.equal(p.book.length, 0);
+  await p.ende();
+});
+
+test("D13 — Auswahl während einer weichen Scrollfahrt geöffnet: die ganze Liste steht im Bild", async () => {
+  // Der Fokus per Tabulator und der Seitenwechsel scrollen weich. Endete die Fahrt erst nach dem Öffnen, stand der
+  // Auslöser am unteren Rand und die Liste darunter, außerhalb des Fensters.
+  const p = await seite();
+  await p.zuDenAngeboten();
+  await p.karte().locator(EIGENE).check(); await p.waehle();
+  const knopf = p.page.locator("#residential-delivery");
+  await knopf.waitFor({ state: "visible", timeout: 20000 });
+  for (const wann of [0, 120]) {
+    await p.page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await kurz(400);
+    await knopf.evaluate(async (el, ms) => {
+      el.scrollIntoView({ block: "end" });
+      if (ms) await new Promise((r) => setTimeout(r, ms));
+      el.focus({ preventScroll: true });
+      el.click();
+    }, wann);
+    await kurz(900);
+    const r = await p.page.evaluate(() => {
+      const l = document.querySelector("#residential-delivery-liste")?.getBoundingClientRect(), a = document.querySelector("#residential-delivery").getBoundingClientRect();
+      return { hoehe: innerHeight, ausloeser: [a.top, a.bottom], liste: l ? [l.top, l.bottom, document.querySelector("#residential-delivery-liste").scrollHeight - Math.round(l.height)] : null };
+    });
+    assert.ok(r.liste, `nach ${wann} ms: die Liste ist zu`);
+    assert.ok(r.ausloeser[0] >= 0 && r.liste[1] <= r.hoehe && r.liste[2] <= 2, `nach ${wann} ms: die Liste steht nicht ganz im Bild ${JSON.stringify(r)}`);
+    await p.page.keyboard.press("Escape");
+    await p.page.locator("#residential-delivery-liste").waitFor({ state: "detached", timeout: 5000 });
+  }
   await p.ende();
 });
 

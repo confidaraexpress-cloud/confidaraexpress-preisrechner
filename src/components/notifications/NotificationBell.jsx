@@ -3,9 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useNotifications } from "../../context/NotificationsContext";
 import { NotificationPanel } from "./NotificationPanel";
 import { Icon, ICON_SIZE } from "../ui/Icon";
-import { showBadge, notificationTarget } from "../../utils/notificationsView.mjs";
+import { showBadge, notificationTarget, notificationHref } from "../../utils/notificationsView.mjs";
 
-// ── „Mitteilungen" ───────────────────────────────────────────────────────────
+// ── „Benachrichtigungen" ───────────────────────────────────────────────────────────
 // Eine Komponente, mehrere Mountpunkte (Übersicht, beide mobilen Topbars, der
 // Utility-Mount der übrigen Unterseiten). Zustand und Polling liegen im
 // gemeinsamen Provider — es läuft also genau EINE Abfrageschleife pro Shell,
@@ -14,7 +14,7 @@ import { showBadge, notificationTarget } from "../../utils/notificationsView.mjs
 // Seit Paket G (Master-Implementierungsauftrag 2026-10-23, Betreiberentscheidung D9) steht auf JEDER
 // Seite oben rechts dasselbe Glockensymbol — auf dem Desktop auf der Soft-Button-Fläche, in der
 // mobilen Topbar ohne Fläche. Ungelesene Meldungen zeigt ein roter Punkt OHNE Zahl. Die Zahl steht
-// weiter im zugänglichen Namen und im Tooltip („Mitteilungen, 3 ungelesen“), ausgeschrieben.
+// weiter im zugänglichen Namen und im Tooltip („Benachrichtigungen, 3 ungelesen“), ausgeschrieben.
 //
 // `variant` steuert nur Fläche und Größe des Knopfes, nie den Inhalt:
 //   "overview" — Utility-Zeile der Übersicht (40 × 40, Soft-Button-Fläche)
@@ -22,7 +22,7 @@ import { showBadge, notificationTarget } from "../../utils/notificationsView.mjs
 //   "page"     — Utility-Zeile der übrigen Desktop-Unterseiten (40 × 40, Soft-Button-Fläche)
 //
 // Das Öffnen des Fensters markiert NICHTS als gelesen und erledigt nichts.
-const KNOPF_TEXT = "Mitteilungen";
+const KNOPF_TEXT = "Benachrichtigungen";
 function knopfName(count) {
   const n = Number(count);
   if (!Number.isFinite(n) || n <= 0) return KNOPF_TEXT;
@@ -64,8 +64,8 @@ export function NotificationBell({ variant = "page", navigateTo }) {
       else navigate(`/dashboard?page=support&ticket=${encodeURIComponent(String(target.ticket))}`);
       return;
     }
-    if (navigateTo) navigateTo("invoices", { invoice: target.invoice });
-    else navigate("/dashboard?page=invoices");
+    if (navigateTo) navigateTo("invoices", { invoice: target.invoice, status: target.status });
+    else navigate(notificationHref(n));
   }, [navigateTo, navigate]);
 
   // Escape schließt auch, wenn der Fokus (noch) auf der Glocke liegt.

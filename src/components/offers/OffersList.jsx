@@ -13,10 +13,9 @@ import {
 } from "../../utils/offersFilterView.mjs";
 import DeliveryTimeSelect from "./DeliveryTimeSelect.jsx";
 import { VatModeToggle } from "./VatModeToggle.jsx";
-import { useAnsprechKarteKompakt } from "../layout/AccountManagerCard";
 
 const SORT_OPTIONS = [
-  { id: "recommended", label: "Empfehlung" },
+  { id: "recommended", label: "Standardreihenfolge" },
   { id: "cheapest",    label: "Günstigste" },
   { id: "fastest",     label: "Schnellste" },
   { id: "priciest",    label: "Teuerste"   },
@@ -25,9 +24,9 @@ const SORT_OPTIONS = [
 // Ruhige Textzeile unter den Ergebnissen (Redesign 2026-10: ohne Symbole). Go-Live (Paket E):
 // nur Aussagen mit Systembeleg — keine Konformitäts-, Nachhaltigkeits- oder Rund-um-die-Uhr-Behauptung.
 const TRUST_ITEMS = [
-  { title: "Sicher & zuverlässig",  desc: "SSL-verschlüsselte Übertragung" },
+  { title: "Verschlüsselt",          desc: "Ihre Angaben werden verschlüsselt übertragen" },
   { title: "Abholung oder Abgabe",   desc: "Je nach Tarif mit Abholung oder Abgabe im Paketshop" },
-  { title: "Zeitsparnis",            desc: "Vergleich in Sekunden, nicht Stunden" },
+  { title: "Zeitersparnis",          desc: "Alle Angebote zu Ihrer Sendung in einem Vergleich" },
   { title: "Persönlicher Support",   desc: "Per E-Mail und Telefon" },
 ];
 
@@ -65,11 +64,6 @@ export function OffersList({
   // (ms). Daraus gilt die Uhr der Liste; ohne Angaben gilt nur die eigene Frist jedes Angebots (`refreshRequiredAt`).
   quotedAt = null, receivedAtMs = null,
 }) {
-  // FE-8 (Masteranalyse Angebotskarten 2026-11-20): die offene Kundenservice-Karte überdeckte bei 1440 × 1000 Preis und
-  // Aktion der vierten Karte. Solange Angebote stehen (die Liste hängt nur mit Ergebnissen oder beim Laden), fordert die
-  // Liste wie die Erfolgsseite die kleine Form an; ein Klick öffnet die Karte weiterhin. Beim Verlassen gilt wieder die
-  // Regel des Fensters.
-  useAnsprechKarteKompakt();
   // Aktives Filter-Dropdown: "price" | "delivery" | null. Es ist immer höchstens
   // eines offen; das Öffnen des einen schließt das andere. Ersetzt den früheren
   // kombinierten Inline-Panel-Toggle durch rechts angedockte JUMiNGO-Dropdowns.
@@ -605,15 +599,6 @@ export function OffersList({
               <div className="offers-trust-desc">{item.desc}</div>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* ── Tipp Leiste ── */}
-      {showTrust && (
-        <div className="offers-tipp">
-          <p className="offers-tipp-text">
-            <strong>Tipp:</strong> Vergleichen Sie Preis, Laufzeit und Abholart, bevor Sie ein Angebot auswählen.
-          </p>
         </div>
       )}
     </div>

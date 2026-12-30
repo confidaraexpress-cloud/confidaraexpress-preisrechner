@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from "react";
-import { useParams, useNavigate, useOutletContext } from "react-router-dom";
+import { Link, useParams, useNavigate, useOutletContext } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Werte } from "../../components/ui/Werte";
 import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
@@ -8,13 +8,20 @@ import { getOrder, cancelOrder, getOrderShippingPrefill } from "../../api/invent
 import {
   orderStatusView, formatUnits, formatKg, inventoryErrorText,
   isOrderShippable, mapOrderPrefillToShipment, orderSummary, dateShort as dDE,
+  orderShipmentStatus, orderShipmentItems, hasReleasedQuantity,
 } from "../../utils/inventoryView.mjs";
 // Vorhandener Auflöser aus dem Preisrechner — „DE" ist eine Eingabehilfe, kein
 // Text, den man einem Empfänger vorlegt. Keine zweite Länderdatenquelle.
 import { countryName } from "../../utils/calculatorValidation.mjs";
 // Sendungsstatus kommt aus dem BESTEHENDEN Bauteil — der Lagerbereich führt
-// kein zweites Statusmodell für Sendungen und keine zweite Badge-Abbildung.
-import { StatusBadge } from "../../components/ui/StatusBadge";
+// kein zweites Statusmodell für Sendungen und keine zweite Badge-Abbildung. Er nennt
+// denselben Kundenstand wie die Sendungsliste (zugestellt, verzögert, storniert).
+import { ShipmentStatus } from "../../components/ui/ShipmentStatus";
+import { AnbieterName } from "../../components/ui/AnbieterName";
+import { resolveCarrierName } from "../../utils/carrierMap";
+import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
+import { sendungsdatum } from "../../utils/shipmentDateView.mjs";
+import { shipmentHref } from "../../utils/shipmentIdFilter.mjs";
 import { downloadDeliveryNote } from "../../utils/downloadDeliveryNote";
 // TG-F6: mehrere Trackingnummern einer Sendung — vom Server geliefert, hier nur angezeigt.
 import { multiTrackingReferencesOf } from "../../utils/trackingReferencesView.mjs";
@@ -35,6 +42,9 @@ import { multiTrackingReferencesOf } from "../../utils/trackingReferencesView.mj
    die Tabelle (Container inv-detail), stehen Positionen und Sendungen als
    beschriftete Karten untereinander — dieselben Daten,
    dieselben Handler, jede Zahl bleibt erreichbar. */
+// Anzeigename statt des Serverschlüssels; in der Demo in der Farbe des Anbieters.
+const anbieter = (raw) => (raw ? <AnbieterName name={resolveCarrierName(raw)} farbig={carrierLogoAnzeige(null).farbig} /> : "—");
+
 export default function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -109,6 +119,29 @@ export default function OrderDetailPage() {
     return <span className="inv-cell-meta">—</span>;
   };
 
+  // Die Vorgangsnummer führt zu GENAU dieser Sendung (Sendungsliste mit entfernbarem Filter); dort stehen Dokumente,
+  // Sendungsverfolgung und Stornierung.
+  const renderNummer = (s, cls) => (
+    <Link className={`btn btn-link ${cls}`} to={shipmentHref(s.id)}>
+      <span className="sr-only">Sendung </span>
+      {s.orderConfirmationNumber ? <span className="ce-wert">{s.orderConfirmationNumber}</span> : "ohne Vorgangsnummer"}
+      <span className="sr-only"> anzeigen</span>
+    </Link>
+  );
+  const renderDatum = (s) => {
+    const d = sendungsdatum(s);
+    return d ? `${d.label} ${d.wert}` : "—";
+  };
+  const renderInhalt = (s) => {
+    const inhalt = orderShipmentItems(s) || [];
+    if (inhalt.length === 0) return <span className="inv-cell-meta">—</span>;
+    return (
+      <ul className="inv-sendung-inhalt">
+        {inhalt.map((it) => <li key={it.key}><span className="inv-sendung-menge">{formatUnits(it.menge)} ×</span> <span>{it.name}</span></li>)}
+      </ul>
+    );
+  };
+
   const versandVorbereiten = async () => {
     setPreparing(true);
     setError("");
@@ -164,6 +197,8 @@ export default function OrderDetailPage() {
   // Ein Satz statt dreier Zahlen nebeneinander: „Positionen" zählt Positionen,
   // die beiden anderen Werte zählen Mengen (siehe utils/inventoryView.mjs).
   const zusammenfassung = orderSummary(o);
+  const mitFreigabe = hasReleasedQuantity(data?.items);
+  const mitInhalt = (data?.shipments || []).some((s) => orderShipmentItems(s) !== null);
   const stornierbar = o && o.status !== "cancelled" && o.status !== "shipped";
 
   return (
@@ -214,8 +249,9 @@ export default function OrderDetailPage() {
                         zerbrach lange Nummern in der 2/3-Spalte zeichenweise. */}
                     <th scope="col">Artikel</th>
                     <th scope="col" className="ce-num">Bestellt</th>
-                    <th scope="col" className="ce-num">Reserviert</th>
                     <th scope="col" className="ce-num">Versendet</th>
+                    {mitFreigabe && <th scope="col" className="ce-num">Freigegeben</th>}
+                    <th scope="col" className="ce-num">Noch offen</th>
                     <th scope="col" className="ce-num">Stückgewicht</th>
                   </tr>
                 </thead>
@@ -229,8 +265,9 @@ export default function OrderDetailPage() {
                         </div>
                       </td>
                       <td className="ce-num">{formatUnits(it.quantity)}</td>
-                      <td className="ce-num">{formatUnits(it.reservedQuantity)}</td>
                       <td className="ce-num">{formatUnits(it.shippedQuantity)}</td>
+                      {mitFreigabe && <td className="ce-num">{formatUnits(it.releasedQuantity)}</td>}
+                      <td className="ce-num inv-menge-offen">{formatUnits(it.reservedQuantity)}</td>
                       <td className="ce-num">{it.unitWeightKg != null ? formatKg(it.unitWeightKg) : "—"}</td>
                     </tr>
                   ))}
@@ -238,7 +275,7 @@ export default function OrderDetailPage() {
               </table>
             </div>
             {/* Dieselben Positionen als beschriftete Karten, wenn die Tabelle nicht passt —
-                Bestellt, Reserviert, Versendet und Stückgewicht bleiben
+                Bestellt, Versendet, Noch offen und Stückgewicht bleiben
                 vollständig lesbar, statt in einer abgeschnittenen Tabelle zu
                 verschwinden. */}
             <ul className="inv-detail-cards" aria-label="Auftragspositionen">
@@ -248,16 +285,18 @@ export default function OrderDetailPage() {
                   <span className="inv-cell-meta"><span className="inv-cell-sku"><Werte>{it.sku}</Werte></span></span>
                   <dl className="inv-card-facts">
                     <div><dt>Bestellt</dt><dd>{formatUnits(it.quantity)}</dd></div>
-                    <div><dt>Reserviert</dt><dd>{formatUnits(it.reservedQuantity)}</dd></div>
                     <div><dt>Versendet</dt><dd>{formatUnits(it.shippedQuantity)}</dd></div>
+                    {mitFreigabe && <div><dt>Freigegeben</dt><dd>{formatUnits(it.releasedQuantity)}</dd></div>}
+                    <div><dt>Noch offen</dt><dd className="inv-menge-offen">{formatUnits(it.reservedQuantity)}</dd></div>
                     <div><dt>Stückgewicht</dt><dd>{it.unitWeightKg != null ? formatKg(it.unitWeightKg) : "—"}</dd></div>
                   </dl>
                 </li>
               ))}
             </ul>
             <p className="inv-form-note">
-              Reservierte Ware liegt weiterhin im Lager und ist nur für diesen Auftrag vorgemerkt.
+              Noch offene Ware ist für diesen Auftrag reserviert und liegt weiterhin im Lager.
               Aus dem Lager entfernt wird sie erst mit der Buchung der Sendung.
+              {mitFreigabe && " Freigegebene Ware gehört nicht mehr zum Auftrag und ist wieder verfügbar."}
             </p>
           </section>
 
@@ -275,8 +314,8 @@ export default function OrderDetailPage() {
               <div><dt>Lager</dt><dd>{o.warehouseName}</dd></div>
               <div><dt>Erstellt</dt><dd>{dDE(o.createdAt)}</dd></div>
               {o.cancelledAt && <div><dt>Storniert</dt><dd>{dDE(o.cancelledAt)}</dd></div>}
+              {o.notes && <div><dt>Notiz</dt><dd>{o.notes}</dd></div>}
             </dl>
-            {o.notes && <p className="inv-cell-meta">{o.notes}</p>}
           </section>
           </div>
 
@@ -297,18 +336,23 @@ export default function OrderDetailPage() {
                             der Auftragsnummer des LAGERauftrags (CE-AU…) — die steht oben
                             am Auftrag selbst, nicht je Sendung. */}
                         <th scope="col">Auftragsbestätigung</th>
-                        <th scope="col">Carrier</th>
+                        <th scope="col">Versanddienstleister</th>
                         <th scope="col">Trackingnummer</th>
+                        {mitInhalt && <th scope="col">Inhalt</th>}
                         <th scope="col">Status</th>
                         <th scope="col">Lieferschein</th>
-                        <th scope="col">Gebucht</th>
                       </tr>
                     </thead>
                     <tbody>
                       {data.shipments.map((s) => (
                         <tr key={s.id}>
-                          <td>{s.orderConfirmationNumber || "—"}</td>
-                          <td>{s.carrier || "—"}</td>
+                          <td>
+                            <div className="inv-cell-stack">
+                              {renderNummer(s, "inv-cell-link")}
+                              <span className="inv-cell-meta">{renderDatum(s)}</span>
+                            </div>
+                          </td>
+                          <td>{anbieter(s.carrier)}</td>
                           {/* TG-F6: bei mehreren Trackingnummern stehen ALLE untereinander;
                               eine Einzelnummer bleibt, wie sie war. */}
                           <td className="inv-cell-meta">
@@ -318,7 +362,8 @@ export default function OrderDetailPage() {
                                 ))
                               : (s.trackingNumber || "—")}
                           </td>
-                          <td><StatusBadge status={s.status} /></td>
+                          {mitInhalt && <td>{renderInhalt(s)}</td>}
+                          <td><ShipmentStatus shipment={orderShipmentStatus(s)} /></td>
                           {/* Je Sendung ein eigener Lieferschein — bei Teilversand hat jede
                               Sendung ihren. Deshalb hier in der Zeile und nicht als ein
                               Kasten oben am Auftrag, der nur einen Wert tragen könnte.
@@ -326,7 +371,6 @@ export default function OrderDetailPage() {
                               Eigener Lieferschein: nur die Nummer als Text — es liegt kein
                               PDF in Confidara, also wird auch kein Download behauptet. */}
                           <td>{renderDeliveryNoteCell(s)}</td>
-                          <td className="inv-cell-meta">{dDE(s.createdAt)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -339,11 +383,12 @@ export default function OrderDetailPage() {
                   {data.shipments.map((s) => (
                     <li key={s.id} className="inv-detail-card">
                       <div className="inv-card-head">
-                        <span className="inv-card-title-static">{s.orderConfirmationNumber || "—"}</span>
-                        <StatusBadge status={s.status} />
+                        {renderNummer(s, "inv-card-title")}
+                        <ShipmentStatus shipment={orderShipmentStatus(s)} />
                       </div>
+                      {mitInhalt && renderInhalt(s)}
                       <dl className="inv-card-facts">
-                        <div><dt>Carrier</dt><dd>{s.carrier || "—"}</dd></div>
+                        <div><dt>Versanddienstleister</dt><dd>{anbieter(s.carrier)}</dd></div>
                         <div>
                           <dt>Trackingnummer</dt>
                           <dd>
@@ -355,7 +400,7 @@ export default function OrderDetailPage() {
                           </dd>
                         </div>
                         <div><dt>Lieferschein</dt><dd>{renderDeliveryNoteCell(s)}</dd></div>
-                        <div><dt>Gebucht</dt><dd>{dDE(s.createdAt)}</dd></div>
+                        <div><dt>{sendungsdatum(s)?.label || "Gebucht am"}</dt><dd>{sendungsdatum(s)?.wert || "—"}</dd></div>
                       </dl>
                     </li>
                   ))}
@@ -363,7 +408,7 @@ export default function OrderDetailPage() {
                 </>
               )}
             <p className="inv-form-note">
-              Label und Sendungsverfolgung finden Sie wie gewohnt unter{" "}
+              Versandlabel und Sendungsverfolgung öffnen Sie über die Nummer der Sendung oder unter{" "}
               <button type="button" className="btn btn-link inv-cell-link"
                       onClick={() => navigate("/dashboard?page=shipments")}>Sendungen</button>.
             </p>

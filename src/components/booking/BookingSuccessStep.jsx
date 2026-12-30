@@ -38,7 +38,7 @@
 // abhängen — ein fehlgeschlagener Nachladeversuch würde einen erfolgreichen
 // Vorgang unvollständig aussehen lassen.
 import { CopyableNumber } from "../ui/CopyableNumber";
-import { useAnsprechKarteKompakt } from "../layout/AccountManagerCard";
+import { AnbieterText } from "../ui/AnbieterName";
 import { PriceSummaryModule } from "./PriceSummaryModule";
 import { BookingSuccessDocuments, useBookingSuccessDocuments } from "./BookingSuccessDocuments";
 import { BookingSuccessHero } from "./BookingSuccessHero";
@@ -80,8 +80,6 @@ export function BookingSuccessStep({
   // Öffentliche Kundenbereich-Demo: dieselbe Bestätigung, eindeutig als Simulation gekennzeichnet — nichts wurde
   // beauftragt und keine E-Mail versendet (demo/demoModus.mjs). Außerhalb der Demo unverändert.
   const demo = istDemo();
-  // Die schwebende Ansprechpartnerkarte steht auf dieser Seite als Foto: offen verdeckte sie ab 1280 px den Beleg.
-  useAnsprechKarteKompakt();
 
   // Downloads und Labelabruf: EIN Zustand für Kopf und Dokumentliste (useBookingSuccessDocuments).
   const docs = useBookingSuccessDocuments(booking, proformaEntry);
@@ -95,7 +93,7 @@ export function BookingSuccessStep({
   const uebergabe = eigeneAbholung ? OWN_PICKUP_TEXT.own : tariff.serviceType === "pickup" ? T.pickup : tariff.serviceType === "dropoff" ? T.dropoff : null;
   // Die Sendung in drei Fakten — nur hier, nicht noch einmal im Beleg.
   const fakten = [
-    carrierZeile && { icon: "truck", text: carrierZeile },
+    carrierZeile && { icon: "truck", text: carrierZeile, inhalt: <AnbieterText text={carrierZeile} anbieter={carrierName} farbig={demo} /> },
     route && { icon: "routeArrow", text: route },
     uebergabe && { icon: tariff.serviceType === "dropoff" ? "mapPin" : "calendar", text: uebergabe },
   ].filter(Boolean);

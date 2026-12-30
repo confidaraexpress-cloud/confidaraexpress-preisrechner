@@ -346,8 +346,8 @@ export function packageLinesTotalWeight(lines) {
 }
 
 /**
- * „3 Pakete · 31 kg gesamt“ — ab zwei Zeilen die Summe (Canonical §15). Das Gewicht erscheint erst,
- * wenn jede Zeile Menge und Gewicht trägt; davor nur die Zahl der Pakete.
+ * „3 Pakete · 31 kg gesamt“ — die Summe, ab zwei Zeilen oder mehreren gleichen Paketen (Canonical §15).
+ * Das Gewicht erscheint erst, wenn jede Zeile Menge und Gewicht trägt; davor nur die Zahl der Pakete.
  */
 export function packageLinesSummaryText(lines) {
   const liste = Array.isArray(lines) ? lines : [];

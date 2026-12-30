@@ -4,6 +4,7 @@ import { FormAlert } from "../ui/FormAlert";
 import { getSupportRequest, replySupportRequest, confirmSupportViewed } from "../../api/supportApi";
 import { newIdempotencyKey } from "../../utils/idempotencyKey.mjs";
 import { useNotifications } from "../../context/NotificationsContext";
+import { dateTimeShort } from "../../utils/inventoryFormat.mjs";
 import { statusFallback } from "../../utils/statusFallback.mjs";
 import { Werte } from "../ui/Werte";
 import {
@@ -33,13 +34,7 @@ const STATUS_META = {
   closed: ["badge-gray", "Geschlossen"],
 };
 
-function fmt(value) {
-  if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+const fmt = (value) => dateTimeShort(value) || "";
 
 export function SupportThread({ requestId, onBack }) {
   const { refresh: refreshNotifications } = useNotifications();

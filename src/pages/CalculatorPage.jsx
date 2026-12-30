@@ -23,7 +23,10 @@ import { todayISO } from "../utils/date";
 import { FormAlert } from "../components/ui/FormAlert";
 import { errorFromResponse, normalizeThrownError, summaryMessage } from "../utils/apiError.mjs";
 import { sourceCoverageNotice } from "../utils/sourceCoverageView.mjs";
-import { getCalculatorErrors, firstErrorField, CALCULATOR_FIELD_MAP, CITY_MAX_LENGTH } from "../utils/calculatorValidation.mjs";
+import {
+  getCalculatorErrors, firstErrorField, shippingDateAllowed, CALCULATOR_FIELD_MAP, CITY_MAX_LENGTH, SHIPPING_DATE_PAST_TEXT,
+} from "../utils/calculatorValidation.mjs";
+import { offerListReusable } from "../utils/offerRefresh.mjs";
 import { focusFirstError } from "../utils/focusField";
 import { visibleFieldErrors, markFieldTouched, withoutFieldError, keepFocusOnMouseDown } from "../utils/fieldTouchState.mjs";
 import { Field } from "../components/ui/Field";
@@ -324,7 +327,11 @@ export default function CalculatorPage() {
   // Sichtbare Feldfehler, abgeleitet (siehe oben). Kein zweiter Regelsatz: dieselbe Funktion
   // entscheidet über Markierung, Klickprüfung und Request.
   const liveFieldErrors = useMemo(() => getCalculatorErrors(form).fieldErrors, [form]);
-  const fieldErrors = visibleFieldErrors({ live: liveFieldErrors, touched, submitted, server: serverErrors });
+  // Über Mitternacht oder aus einem älteren Vorgang kann das Versanddatum vergangen sein. Es wird nicht still ersetzt.
+  const datumVorbei = !shippingDateAllowed(shippingDate, todayISO());
+  const fieldErrors = visibleFieldErrors({
+    live: datumVorbei ? { shippingDate: SHIPPING_DATE_PAST_TEXT, ...liveFieldErrors } : liveFieldErrors, touched, submitted, server: serverErrors,
+  });
   const markTouched = (k) => setTouched(t => markFieldTouched(t, k));
   // Fokus erst NACH dem Rendern der Markierungen — dann trägt das Feld schon aria-invalid und
   // seinen Fehlertext.
@@ -444,6 +451,7 @@ export default function CalculatorPage() {
   const handleDateChange = (iso) => {
     if (!iso || iso < todayISO()) return;
     setShippingDate(iso);
+    setServerErrors(p => withoutFieldError(p, "shippingDate"));
     setDatePickerOpen(false);
     // Späteste Lieferzeit darf nie vor dem Versanddatum liegen → ungültige
     // Auswahl beim Vorziehen des Versanddatums verwerfen.
@@ -483,6 +491,7 @@ export default function CalculatorPage() {
   calcKeyRef.current = JSON.stringify({
     from_country: form.from_country, from_zip: form.from_zip,
     to_country:   form.to_country,   to_zip:   form.to_zip,
+    from_city: String(form.from_city ?? "").trim(), to_city: String(form.to_city ?? "").trim(),
     packageCount: form.packageCount, weight:   form.weight,
     length:       form.length,       width:    form.width, height: form.height,
     // Weitere Paketzeilen (Canonical v2.79) — leer, solange es nur eine Zeile gibt.
@@ -497,9 +506,11 @@ export default function CalculatorPage() {
     // zweiter /calculate-price, kein zweites JUMiNGO-Shipment. Der Schlüssel
     // enthält ausschließlich preisbestimmende Größen; ändert sich eine davon,
     // hat `upd` bereits `invalidateResults()` gerufen und `hasResults`/`tariffs`
-    // sind leer — dieser Zweig greift dann gar nicht erst.
+    // sind leer — dieser Zweig greift dann gar nicht erst. Eine Teilantwort und eine
+    // Liste mit abgelaufener Frist bleiben nicht stehen: Dann rechnet der Klick neu.
     if (
       hasResults && tariffs.length > 0 &&
+      !coverageNotice && offerListReusable(tariffs, { quotedAt: quotedAtRef.current, receivedAtMs: calculatedAtRef.current, nowMs: Date.now() }) &&
       lastCalcKeyRef.current !== "" && lastCalcKeyRef.current === calcKeyRef.current
     ) {
       setError(null);
@@ -516,12 +527,13 @@ export default function CalculatorPage() {
     // Korrekturanweisung sofort am Feld, statt nach einem Netzwerkumlauf einen
     // Sammeltext zu sehen.
     const { fieldErrors: preErrors, banner } = getCalculatorErrors(form);
+    if (!shippingDateAllowed(shippingDate, todayISO())) preErrors.shippingDate = SHIPPING_DATE_PAST_TEXT;
     if (Object.keys(preErrors).length > 0) {
       setSubmitted(true);
       const anzahl = Object.keys(preErrors).length;
       setError({
         title: banner?.title || "Angaben prüfen",
-        message: anzahl > 1 ? `${banner?.message || ""} ${summaryMessage(anzahl)}`.trim() : banner?.message,
+        message: anzahl > 1 ? `${banner?.message || ""} ${summaryMessage(anzahl)}`.trim() : (banner?.message || preErrors.shippingDate),
       });
       setFocusRequest({ field: firstErrorField(preErrors), at: Date.now() });
       return;
@@ -734,7 +746,8 @@ export default function CalculatorPage() {
             handleLatestDeliveryChange={handleLatestDeliveryChange} handleLatestDeliveryTimeChange={handleLatestDeliveryTimeChange}
             zeitOptionen={zeitOptionen}
             idPrefix="calc-form"
-            carrierEmptyHint="Zuerst Preise berechnen, um Carrier-Filter zu aktivieren"
+            dateError={fieldErrors.shippingDate}
+            carrierEmptyHint="Nach dem ersten Vergleich wählen Sie hier Versanddienstleister aus."
           />
 
           {/* ── Versandroute — Land + PLZ + Ort ──

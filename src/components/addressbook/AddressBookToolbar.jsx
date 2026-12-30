@@ -1,4 +1,5 @@
 import React from "react";
+import { TAB_SENDER } from "../../utils/addressBookView.mjs";
 
 // Werkzeugleiste — reine Darstellung. Debounce/Abbruch laufender Requests
 // passiert im Orchestrator (AddressBookPage); dieses Modul meldet nur rohe
@@ -11,6 +12,7 @@ import React from "react";
 export function AddressBookToolbar({
   q, onQChange, searching,
   favoritesOnly, onToggleFavorites,
+  tab, defaultOnly, onToggleDefault,
 }) {
   return (
     <div className="abk-toolbar">
@@ -23,7 +25,7 @@ export function AddressBookToolbar({
             className="abk-search-input"
             value={q}
             onChange={(e) => onQChange(e.target.value)}
-            placeholder="Label, Firma, Ort oder PLZ"
+            placeholder="Bezeichnung, Firma, Ort oder PLZ"
           />
           {searching && (
             <span className="abk-search-status" aria-hidden="true">
@@ -40,6 +42,14 @@ export function AddressBookToolbar({
           aria-pressed={favoritesOnly}
         >
           Nur Favoriten
+        </button>
+        <button
+          type="button"
+          className={`abk-filter-pill${defaultOnly ? " abk-filter-pill--active" : ""}`}
+          onClick={() => onToggleDefault(!defaultOnly)}
+          aria-pressed={defaultOnly}
+        >
+          {tab === TAB_SENDER ? "Nur Standardabsender" : "Nur Standardempfänger"}
         </button>
       </div>
     </div>

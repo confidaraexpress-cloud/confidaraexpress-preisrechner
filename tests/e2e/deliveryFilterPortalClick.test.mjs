@@ -20,6 +20,7 @@
 //   P8  Touch 390 und 768: Wischen in der Liste schließt nichts, Tipp auf eine Uhrzeit wählt sie
 //   P9  oben: höchstens ein offenes Filterpanel — Öffnen schließt die übrigen, zweiter Druck, Escape (Fokus zurück),
 //       Tab aus dem Panel und Außenklick schließen; kein Filterwert ändert sich, keine Preisanfrage
+//   P11 geöffnet, während die Seite noch weich scrollt: Auslöser und Uhrzeitliste stehen danach im Bild
 //   P10 schmal (768 Maus, 390 Touch): der Druck auf den nächsten Filter wechselt, obwohl das offene Panel im Fluss liegt
 //
 // Bedienung der Portal-Liste per Koordinate, nachdem die Seite ruht: `locator.click()` scrollt mit
@@ -551,7 +552,7 @@ test("P8 — Touch 390 und 768: Wischen in der Liste schließt nichts, Tipp auf 
 });
 
 /* ══════════ P9 — oben: höchstens ein offenes Filterpanel (Bediensystem, Betreiberauftrag 2026-11-14) ══════════
-   Die fünf Filter der Leiste (Service, Versanddatum, Carrier, Versandart, Späteste Lieferzeit) teilen sich einen
+   Die fünf Filter der Leiste (Versanddatum, Übergabe, Versanddienst, Versandart, Späteste Lieferzeit) teilen sich einen
    Bedienzustand: Öffnen schließt die übrigen, ein zweiter Druck auf den Auslöser schließt, Escape schließt und gibt den
    Fokus an den Auslöser zurück, ein Fokuswechsel aus dem Panel heraus (Tab) und ein Druck außerhalb schließen. Kein
    Filterwert ändert sich dadurch, und es entsteht keine Preisanfrage. */
@@ -590,7 +591,7 @@ test("P9 — oben: die fünf Filter schließen sich gegenseitig; zweiter Druck, 
   await frames(page);
   assert.equal(await offene(), 1);
   const imPanel = () => page.evaluate(() => !!document.activeElement?.closest(".calc-filter-bar .calc-panel:first-child"));
-  for (let n = 0; n < 40 && (await imPanel()); n += 1) await page.keyboard.press("Tab");
+  for (let n = 0; n < 60 && (await imPanel()); n += 1) await page.keyboard.press("Tab");
   await frames(page);
   assert.equal(await imPanel(), false, "Vorbedingung: der Fokus hat das Panel verlassen");
   assert.equal(await ausloeser.nth(0).getAttribute("aria-expanded"), "false", "Tab aus dem Panel schließt es nicht");
@@ -623,6 +624,13 @@ test("P10 — schmal (768 Maus, 390 Touch): der Druck auf den nächsten Filter w
     await betaetige(page, ausloeser.nth(0), touch);
     await frames(page);
     assert.equal(await ausloeser.nth(0).getAttribute("aria-expanded"), "true", `${viewport.width}px: Filter 1 öffnet nicht`);
+    // Die vier seltenen Filter liegen schmal unter einem Kopf (Betreiberauftrag 2026-12-29); das Versanddatum bleibt davor.
+    const kopf = page.locator(".calc-filter-bar .ce-optgruppe-kopf");
+    assert.equal(await ausloeser.nth(1).isVisible(), false, `${viewport.width}px: die seltenen Filter beginnen zugeklappt`);
+    await betaetige(page, kopf, touch);
+    await frames(page);
+    assert.equal(await kopf.getAttribute("aria-expanded"), "true", `${viewport.width}px: der Druck auf den Gruppenkopf öffnet nicht`);
+    assert.equal(await offene(), 0, `${viewport.width}px: der Kalender bleibt neben der Gruppe offen`);
     for (const i of [3, 1, 4]) {
       await betaetige(page, ausloeser.nth(i), touch);
       await frames(page);
@@ -633,4 +641,29 @@ test("P10 — schmal (768 Maus, 390 Touch): der Druck auf den nächsten Filter w
     assert.deepEqual(fehler, [], `${viewport.width}px`);
     await ctx.close();
   }
+});
+
+test("P11 — Uhrzeitliste während einer weichen Scrollfahrt geöffnet: sie steht im Bild", async () => {
+  // Der Fokus per Tabulator scrollt weich. Endete die Fahrt erst nach dem Öffnen, stand der Auslöser am unteren Rand
+  // und die Liste darunter, außerhalb des Fensters.
+  const { ctx, page, fehler } = await neueSeite(browser);
+  await zuDenAngeboten(page);
+  await untenFristtag(page);
+  await untenOeffnen(page);
+  const ausloeser = page.locator("#offers-dd-zeit");
+  await page.waitForFunction(() => document.querySelector("#offers-dd-zeit")?.disabled === false, null, { timeout: 10000 });
+  // Der Auslöser steht zuerst weit oben; die Fahrt „bis an den unteren Rand“ beginnt und wird sofort überholt.
+  await ausloeser.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+  await ruhe(page);
+  await ausloeser.evaluate((el) => { el.scrollIntoView({ block: "end" }); el.click(); });
+  await liste(page).waitFor({ state: "visible", timeout: 10000 });
+  await ruhe(page);
+  await frames(page);
+  const r = await page.evaluate(() => {
+    const l = document.querySelector('.offers-time-list[role="listbox"]').getBoundingClientRect(), a = document.querySelector("#offers-dd-zeit").getBoundingClientRect();
+    return { hoehe: innerHeight, ausloeser: [Math.round(a.top), Math.round(a.bottom)], liste: [Math.round(l.top), Math.round(l.bottom)] };
+  });
+  assert.ok(r.ausloeser[0] >= 0 && r.liste[1] <= r.hoehe, `die Liste steht nicht im Bild: ${JSON.stringify(r)}`);
+  assert.deepEqual(fehler, []);
+  await ctx.close();
 });

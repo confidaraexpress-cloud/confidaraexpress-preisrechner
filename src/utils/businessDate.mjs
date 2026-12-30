@@ -48,3 +48,15 @@ export function businessTodayISO(now = new Date()) {
   const y = hole("year"), m = hole("month"), d = hole("day");
   return y && m && d ? `${y}-${m}-${d}` : null;
 }
+
+/**
+ * Der Kalendertag eines Serverwerts als "YYYY-MM-DD", sonst `null` — die eine Regel für jede Datumsanzeige.
+ * Ein reines Kalenderdatum bleibt unverändert: `new Date("2026-07-31")` ist UTC-Mitternacht und fiele westlich davon
+ * auf den Vortag. Ein Zeitpunkt bekommt den Tag in Europe/Berlin, unabhängig von der Zeitzone des Geräts; dieselbe
+ * Sendung und dieselbe Rechnung tragen damit überall das Datum, das auch auf dem Beleg steht.
+ */
+export function calendarDay(value) {
+  if (value == null || value === "") return null;
+  if (typeof value === "string" && KALENDERTAG.test(value)) return value;
+  return businessTodayISO(value);
+}

@@ -5,7 +5,7 @@
   --an-tinte: inherit;
   --an-akzent: transparent;
   color: var(--an-tinte);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.005em;
   padding-bottom: 0.1em;
   background: linear-gradient(var(--an-akzent), var(--an-akzent)) 0 100% / 100% 0.14em no-repeat;

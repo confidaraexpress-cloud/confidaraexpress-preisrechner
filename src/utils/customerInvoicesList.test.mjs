@@ -20,13 +20,14 @@ test("1 — fünf fachliche Spalten mit scope, echte <caption>; Dokument und Akt
   // Komplettabschluss (Audit B.4, 2026-10-27): ist das PDF bereit, stehen „Ansehen“ und „PDF herunterladen“ in der
   // Dokumentspalte, statt dass „PDF bereit“ daneben die Aktion doppelt; sonst stehen dort Status und Grund.
   // Phase 1 (Betreiberentscheidung 2026-11-06): „Datum" statt „Zeitraum" — der Kopf kommt aus INVOICE_DATE_COLUMN.
-  for (const col of ["Rechnung", "Betrag", "Zahlungsstatus", "Dokument"]) {
+  for (const col of ["Rechnung", "Zahlungsstatus", "Dokument"]) {
     assert.match(listSrc, new RegExp(`<th scope="col">${col}</th>`), `Spalte fehlt: ${col}`);
   }
+  assert.match(listSrc, /<th scope="col" className="ce-num">Betrag<\/th>/, "Spalte fehlt: Betrag, rechtsbündig wie ihre Werte");
   assert.match(listSrc, /<th scope="col">\{INVOICE_DATE_COLUMN\}<\/th>/, "Spalte Datum fehlt");
   const listCode = listSrc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
   assert.ok(!/Zeitraum/.test(listCode), "„Zeitraum“ steht noch in der Rechnungsliste");
-  assert.equal((listSrc.match(/<th scope="col">/g) || []).length, 5, "genau fünf Spalten erwartet");
+  assert.equal((listSrc.match(/<th scope="col"/g) || []).length, 5, "genau fünf Spalten erwartet");
   assert.ok(!/<th scope="col">Aktion<\/th>/.test(listSrc), "die Aktion steht wieder in einer eigenen Spalte");
   assert.match(listSrc, /<td><DocumentActionsCell inv=\{inv\} /, "Dokument und Aktionen stehen nicht in einer Zelle");
   const zelle = listSrc.slice(listSrc.indexOf("function DocumentActionsCell"), listSrc.indexOf("// ── Mobilkarte"));
@@ -102,11 +103,12 @@ test("9 — eigener Fehlerzustand mit Retry, getrennt von Sendungen", () => {
 test("10 — Leerzustände: global vs. Filter-Treffer unterschieden", () => {
   assert.match(listSrc, /\{LIST_EMPTY_TITLE\}/);
   assert.match(listSrc, /\{LIST_EMPTY_TEXT\}/);
-  assert.match(listSrc, /\{FILTER_EMPTY_TEXT\}/);
+  // Je Filter ein eigener Satz; ein nur teilweise geprüfter Bestand sagt das, statt „keine“ zu behaupten.
+  assert.match(listSrc, /sicht\.teilbestand \? partialEmptyTitle\(sicht\.geladen\) : \(FILTER_EMPTY\[filter\] \|\| FILTER_EMPTY_TEXT\)/);
 });
 
 test("11 — Zusammenfassung nutzt customerInvoiceSummary(), keine lokale Neuberechnung als primäre Wahrheit", () => {
-  assert.match(listSrc, /customerInvoiceSummary\(invoices, summary\)/);
+  assert.match(listSrc, /customerInvoiceSummary\(invoices, summary, status\)/);
   // Der offene Betrag wird aus der Server-Summary gelesen (view.openAmount), nicht neu summiert.
   assert.match(listSrc, /view\.openAmount/);
   assert.equal(/invoices\.filter\([^)]*status === ["']unpaid["']\)/.test(listSrc), false,

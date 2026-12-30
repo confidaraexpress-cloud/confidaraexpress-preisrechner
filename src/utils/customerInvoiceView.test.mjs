@@ -21,6 +21,7 @@ import {
   INVOICE_FILTERS, matchesInvoiceFilter,
   FILTER_EMPTY_TEXT, LIST_EMPTY_TITLE, LIST_EMPTY_TEXT, LOADING_TEXT, LOAD_ERROR_TEXT,
   customerInvoiceSummary,
+  isInvoiceFilter, confirmedInvoicePage, invoiceListView, mergeFirstInvoicePage, partialEmptyTitle,
 } from "./customerInvoiceView.mjs";
 
 import * as viewModule from "./customerInvoiceView.mjs";
@@ -257,9 +258,80 @@ test("18 — customerInvoiceSummary: alles bezahlt ⇒ 'noOpen', ohne Preview-Zu
   assert.equal(s.state, "noOpen");
   assert.equal("previewCount" in s, false, "GO-LIVE: kein Zähler für interne Dokumente mehr");
 });
-test("19 — customerInvoiceSummary: fehlende Server-Summary ⇒ fail-closed 'noOpen'", () => {
-  assert.equal(customerInvoiceSummary([inv()], null).state, "noOpen");
-  assert.equal(customerInvoiceSummary([inv()], { open_count: "nicht-numerisch" }).state, "noOpen");
+test("19 — customerInvoiceSummary: ohne belastbare Summe keine Aussage — weder „nichts offen“ noch „keine Rechnungen“", () => {
+  // Bis 2026-12-29 ergab eine fehlende Summe 'noOpen' und damit „Keine offenen Forderungen“ — auch neben einer offenen Rechnung.
+  for (const summe of [null, {}, { open_count: null }, { open_count: "nicht-numerisch" }]) {
+    assert.equal(customerInvoiceSummary([inv()], summe).state, "unknown", JSON.stringify(summe));
+  }
+  assert.equal(customerInvoiceSummary([], null, "loading").state, "loading");
+  assert.equal(customerInvoiceSummary([], null, "error").state, "error");
+  assert.equal(customerInvoiceSummary([], null, "ready").state, "empty");
+  // Ein fehlgeschlagenes Neuladen verdeckt den vorhandenen Stand nicht.
+  assert.equal(customerInvoiceSummary([inv()], { open_count: 1, open_amount: 5 }, "error").state, "open");
+});
+
+// ── 51 Rechnungen: fünfzig bezahlte vorn, eine offene über 23,50 € auf der Folgeseite ─────────────────────────
+const BEZAHLT_50 = Array.from({ length: 50 }, (_, i) => inv({ id: 100 - i, invoice_number: `CE-RE26-${100 - i}`, status: "paid" }));
+const OFFEN_51 = inv({ id: 7, invoice_number: "CE-RE26-00007", amount: "23.50", gross_amount: "23.50" });
+const SEITE_1 = { status: "ready", invoices: BEZAHLT_50, cursor: "c1" };
+
+test("19b — bestätigt der Server den Filter, zeigt „Offen“ die Rechnung von der Folgeseite ohne Nachladen", () => {
+  const antwort = confirmedInvoicePage({ invoices: [OFFEN_51], nextCursor: null, filter: { status: "open", total: 1 } }, "open");
+  assert.deepEqual(antwort, { invoices: [OFFEN_51], cursor: null, total: 1 });
+  const sicht = invoiceListView({ filter: "open", liste: SEITE_1, gefiltert: { key: "open", status: "ready", ...antwort } });
+  assert.deepEqual(sicht.invoices.map((r) => r.id), [7]);
+  assert.equal(sicht.total, 1);
+  assert.equal(sicht.hasMore, false);
+  assert.equal(sicht.teilbestand, false);
+});
+
+test("19c — ohne Bestätigung: leer heißt nicht „keine offene Rechnung“, sondern „in den geladenen 50 keine“", () => {
+  for (const body of [
+    { invoices: BEZAHLT_50, nextCursor: "c1" },                                     // älterer Server ignoriert ?status=
+    { invoices: [OFFEN_51], nextCursor: null, filter: { status: "paid", total: 1 } }, // Antwort eines anderen Filters
+    { invoices: [OFFEN_51], nextCursor: null, filter: { status: "open", total: 0 } }, // Zahl widerspricht den Zeilen
+    { invoices: [OFFEN_51], nextCursor: null, filter: { status: "open" } },
+    null,
+  ]) assert.equal(confirmedInvoicePage(body, "open"), null);
+  const teil = { key: "open", status: "partial", invoices: [], cursor: null, total: null };
+  const sicht = invoiceListView({ filter: "open", liste: SEITE_1, gefiltert: teil });
+  assert.deepEqual({ n: sicht.invoices.length, teil: sicht.teilbestand, mehr: sicht.hasMore, total: sicht.total, geladen: sicht.geladen },
+    { n: 0, teil: true, mehr: true, total: null, geladen: 50 });
+  assert.match(partialEmptyTitle(50), /50 geladenen/);
+  // Nach dem Nachladen ist der Bestand vollständig und die Rechnung da.
+  const voll = invoiceListView({ filter: "open", liste: { status: "ready", invoices: [...BEZAHLT_50, OFFEN_51], cursor: null }, gefiltert: teil });
+  assert.deepEqual(voll.invoices.map((r) => r.id), [7]);
+  assert.equal(voll.teilbestand, false);
+  assert.equal(voll.total, 1);
+});
+
+test("19d — Filterwechsel: bis zur Antwort lädt die Liste, statt Zeilen des vorigen Filters zu zeigen", () => {
+  const alt = { key: "paid", status: "ready", invoices: BEZAHLT_50, cursor: "p1", total: 70 };
+  assert.deepEqual(invoiceListView({ filter: "open", liste: SEITE_1, gefiltert: alt }), {
+    status: "loading", invoices: [], hasMore: false, total: null, teilbestand: false, geladen: 0,
+  });
+  assert.equal(invoiceListView({ filter: "", liste: SEITE_1, gefiltert: alt }).invoices.length, 50);
+  for (const wert of ["", null, undefined, "unpaid", "open;drop"]) assert.equal(isInvoiceFilter(wert), false, String(wert));
+});
+
+test("19e — Aktualisieren behält nachgeladene Seiten und lässt nie eine Lücke", () => {
+  const alt = { invoices: [5, 4, 3, 2, 1].map((id) => inv({ id })), cursor: "nach-1" };
+  // Neue Rechnung 6, Rechnung 4 inzwischen bezahlt; die Seite umfasst nur drei Zeilen.
+  const neu = { invoices: [inv({ id: 6 }), inv({ id: 5 }), inv({ id: 4, status: "paid" })], cursor: "nach-4" };
+  const zusammen = mergeFirstInvoicePage(alt, neu);
+  assert.deepEqual(zusammen.invoices.map((r) => r.id), [6, 5, 4, 3, 2, 1]);
+  assert.equal(zusammen.invoices[2].status, "paid");
+  assert.equal(zusammen.cursor, "nach-1");
+  // Kein Anschluss mehr: nur die frische Seite, das Nachladen beginnt dort neu.
+  assert.deepEqual(mergeFirstInvoicePage(alt, { invoices: [inv({ id: 60 })], cursor: "nach-60" }), { invoices: [inv({ id: 60 })], cursor: "nach-60" });
+  // Ohne Cursor ist die Antwort der ganze Bestand.
+  assert.deepEqual(mergeFirstInvoicePage(alt, { invoices: [inv({ id: 5 })], cursor: null }).invoices.map((r) => r.id), [5]);
+});
+
+test("19f — die Fälligkeit ist der Kalendertag des Servers, nicht der eines Zeitpunkts kurz vor Mitternacht", () => {
+  const knapp = inv({ due_date: "2026-12-31T23:30:00.000Z", due_date_calendar: "2026-12-31" });
+  assert.equal(invoicePeriod(knapp).dueDay, "2026-12-31");
+  assert.equal(invoicePeriod(inv({ due_date: "2026-08-06" })).dueDay, "2026-08-06", "ohne das neue Feld wie bisher");
 });
 test("20 — customerInvoiceSummary: mixedCurrency wird durchgereicht", () => {
   const s = customerInvoiceSummary([inv()], { open_amount: 10, open_count: 1, overdue_count: 0, next_due_date: null, currency: "EUR", mixed_currency: true });

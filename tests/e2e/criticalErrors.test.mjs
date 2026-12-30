@@ -179,7 +179,7 @@ test("manueller Rechnungs-Refresh scheitert SICHTBAR, Daten bleiben, Erfolg räu
   await page.waitForSelector('.alert-error[role="alert"]', { timeout: 10000 });
   const t = (await page.locator('.alert-error[role="alert"]').first().innerText()).replace(/\s+/g, " ");
   assert.match(t, /konnte nicht aktualisiert werden/);
-  assert.match(t, /letzten geladenen Stand/);
+  assert.match(t, /zuletzt geladenen Stand/);
   assert.equal(await page.locator(".inv-cell-number-value").count() > 0, true, "vorhandene Daten bleiben stehen");
 
   mode = "ok";
@@ -203,10 +203,10 @@ test("mark-read scheitert: sichtbare Meldung im Panel, Zustand wird zurückgerol
   // wie hier — eine Sendung hat.
   await page.waitForSelector(".ov-kpis", { timeout: 15000 });
   // Der Einstieg ist die Glocke (seit Paket G auf jeder Seite das Symbol); ihr
-  // zugänglicher Name beginnt mit „Mitteilungen“.
+  // zugänglicher Name beginnt mit „Benachrichtigungen“.
   // Es gibt zwei Einstiege (Topbar mobil, Seitenkopf am Desktop) — geklickt
   // wird der sichtbare.
-  await page.locator('button[aria-label^="Mitteilungen"]').locator("visible=true").first().click();
+  await page.locator('button.ntf-bell').locator("visible=true").first().click();
   await page.waitForSelector(".ntf-item, .ntf-body", { timeout: 10000 });
   await page.getByRole("button", { name: /Alle als gelesen|gelesen markieren/i }).first().click().catch(async () => {
     await page.locator(".ntf-item").first().click();

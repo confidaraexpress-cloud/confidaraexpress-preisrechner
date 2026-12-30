@@ -21,6 +21,7 @@ const ohneKommentare = (q) => q.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:
 
 const KARTE = "src/components/offers/OfferCard.jsx";
 const CARRIER_MAP = "src/utils/carrierMap.js";
+const NAMEN = "src/utils/publicCarrierNames.mjs";
 const FILTER = "src/utils/offersFilterView.mjs";
 const OFFERS_CSS = "src/styles/offers.css";
 
@@ -36,7 +37,7 @@ test("S1 — die Samstagszeile liest allein das Providerflag, streng === true", 
 
 test("S2 — keine Samstagserkennung über Namen: weder in Karte, Namenshelfer noch Filter", () => {
   // Namenshelfer und Filter kennen das Wort gar nicht.
-  for (const datei of [CARRIER_MAP, FILTER]) {
+  for (const datei of [CARRIER_MAP, NAMEN, FILTER]) {
     assert.ok(!/samstag|saturday/i.test(ohneKommentare(lies(datei))), `${datei} kennt einen Samstagsbezug`);
   }
   // Im Code der Karte steht es ausschließlich als Beschriftung der Detailzeile — kein Textvergleich.
@@ -57,7 +58,8 @@ test("S3 — die Zeile steht im Detailbereich (Hauptmerkmale), nicht auf der Kar
 });
 
 test("N1 — der Kartenname ist der Servername; Rückfall nur über die Versandart, inklusive Economy", () => {
-  const q = ohneKommentare(lies(CARRIER_MAP));
+  const q = ohneKommentare(lies(NAMEN));
+  assert.match(lies(CARRIER_MAP), /export \{ publicServiceName \} from "\.\/publicCarrierNames\.mjs";/, "eine zweite Fassung des Leistungsnamens");
   assert.match(q, /const s = tariff\?\.publicServiceName;/);
   assert.match(q, /economy:\s*"Economyversand"/);
   assert.match(q, /return PUBLIC_SERVICE_BY_MODE\[tariff\?\.shippingMode\] \|\| "Versandservice";/);

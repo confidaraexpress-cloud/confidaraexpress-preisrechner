@@ -12,6 +12,7 @@ import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fuelleVersandformular } from "./helpers/newShipmentForm.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5254, BASE = `http://127.0.0.1:${PORT}`;
 
@@ -143,6 +144,7 @@ test("Auswahlkarten (Labelformat) sind vollständig per Tastatur bedienbar", asy
   // dem Schalter „Versandlabel-Format ändern" — erst einschalten, dann prüfen.
   // Bedient über das Label — die Schaltereingabe ist wie .labelfmt-card visuell
   // versteckt und für einen direkten Klick bewusst nicht erreichbar.
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-labelformat-toggle", { timeout: 20000 });
   await page.locator("#booking-labelformat-toggle").locator("xpath=ancestor::label[1]").click();
   await page.waitForSelector(".labelfmt-card", { timeout: 20000 });

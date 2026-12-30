@@ -69,9 +69,9 @@ test("1 — der gemeinsame Seitenkopf stellt keine Eyebrow mehr dar", () => {
 // Bediensystem (Betreiberentscheidung D3, 2026-11-14): „Tracking" bleibt sichtbar,
 // „Dokumente" und „Stornierung anfragen" stehen mit denselben Namen im Menü
 // „Weitere Aktionen" (RowActionsMenu); die Stornierung ist dort ein gefährlicher Eintrag.
-test("2 — die Trackingaktion heißt „Tracking“ und hängt am CE-Handle", () => {
+test("2 — die Aktion der Sendungsverfolgung heißt „Verfolgen“ und hängt am CE-Handle", () => {
   assert.ok(!/>Track</.test(shipmentsList), "der rohe Button-Text „Track“ darf nicht mehr vorkommen");
-  assert.match(shipmentsList, /onTrack\(s\.id\)\}>Tracking</);
+  assert.match(shipmentsList, /onTrack\(s\.id\)\}>Verfolgen</);
   assert.match(shipmentsList, /label: "Stornierung anfragen", tone: "danger", onClick: \(\) => onCancel\(s\)/, "die Stornoaktion ist nicht als Anfrage im Menü benannt");
   assert.match(shipmentsList, /label: DOCUMENTS_TEXT\.action, onClick: \(\) => onDocuments\(s\)/, "„Dokumente“ steht nicht im Menü");
   assert.match(shipmentsList, /<RowActionsMenu items=\{eintraege\}/, "die Sendungszeile nutzt nicht das gemeinsame Menü „Weitere Aktionen“");
@@ -207,7 +207,7 @@ test("12 — Entwürfe und Adressbuch laufen durch den gemeinsamen Seitenrahmen 
 test("13 — die Rechnungstabelle zeigt „Betrag“ nur noch im Spaltenkopf, nicht zusätzlich pro Zeile", () => {
   const amountBlock = invoicesList.match(/function AmountBlock\(\{ inv \}\) \{([\s\S]*?)\n\}/)[1];
   assert.ok(!/inv-amount-label/.test(amountBlock), "das redundante Zellen-Mikrolabel darf nicht mehr vorkommen");
-  assert.match(invoicesList, /<th scope="col">Betrag<\/th>/, "der Spaltenkopf bleibt die einzige Beschriftung");
+  assert.match(invoicesList, /<th scope="col" className="ce-num">Betrag<\/th>/, "der Spaltenkopf bleibt die einzige Beschriftung");
   assert.ok(!/inv-amount-label/.test(dashboardCss), "die zugehörige CSS-Regel muss mit entfernt sein");
 });
 

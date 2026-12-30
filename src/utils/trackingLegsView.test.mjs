@@ -184,7 +184,8 @@ test("(10) öffentliche Trackingseite: ausschließlich Abschnitte aus dem Modul 
   assert.match(seite, /const legs = trackingLegsOf\(result\);/);
   assert.match(seite, /const eventCount = trackingLegEventCount\(legs\);/);
   assert.match(seite, /buildTrackingView\(result, \{ hasEvents: eventCount > 0 \}\)/);
-  assert.match(seite, /const heroWhen = eventWhenText\(latestTrackingLegEvent\(legs\)\);/);
+  // Unter „Zugestellt“ belegt nur ein Zustellereignis die Zeit (pages/trackingView.mjs, heroTimeLegs).
+  assert.match(seite, /const heroWhen = eventWhenText\(latestTrackingLegEvent\(heroTimeLegs\(legs, isDelivered\)\)\);/);
   assert.match(seite, /heading: legs\.length > 1 \? trackingLegHeading\(leg\) : null/);
   assert.match(seite, /const sections = legs\.map\(/);
   assert.match(seite, /typeof result\?\.carrier === "string"/);

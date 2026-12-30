@@ -10,7 +10,7 @@ const statusMap = {
   // Package C: der Buchungsausgang wird geklärt — neutral, ohne Anbieter und ohne Grund.
   booking:     ["badge-yellow", BOOKING_IN_REVIEW_TEXT.badge],
   booked:      ["badge-blue",   "Gebucht"],
-  label_ready: ["badge-blue",   "Label bereit"],
+  label_ready: ["badge-blue",   "Versandlabel bereit"],
   draft:       ["badge-gray",   "Entwurf"],
   paid:        ["badge-green",  "Bezahlt"],
   unpaid:      ["badge-yellow", "Offen"],

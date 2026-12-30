@@ -157,7 +157,10 @@ export default function DeliveryTimeSelect({ options, value, onChange, hasDate, 
     // also wird stattdessen der Auslöser in den Blick geholt; danach ist unten
     // Platz und die Liste öffnet regulär nach unten. Synchron und ohne
     // Animation, damit die Messung im useLayoutEffect schon den neuen Stand
-    // sieht.
+    // sieht. Läuft noch eine weiche Fahrt (Fokus per Tabulator), wird sie zuerst
+    // angehalten — sonst endete sie erst nach dem Öffnen und schöbe die Liste
+    // aus dem Fenster (tests/e2e/deliveryFilterPortalClick.test.mjs P11).
+    window.scrollTo({ top: window.scrollY, behavior: "instant" });
     const t = triggerRef.current?.getBoundingClientRect();
     if (t && window.innerHeight - t.bottom - RAND < MIN_HOEHE) {
       // `globals.css` setzt `html { scroll-behavior: smooth }`. Ein animierter

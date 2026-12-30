@@ -42,7 +42,7 @@ export default function OrdersPage({ utility, onNavigate, onPrepareShipment, ini
   // Startfilter aus der Lagerübersicht („Alle offenen Aufträge anzeigen").
   // Beim Mount abgeleitet statt per Effekt nachgereicht — sonst lüde die Seite
   // zweimal, einmal ungefiltert und einmal gefiltert.
-  const [statusFilter, setStatusFilter] = useState(initialFilter === "open" ? "open" : "");
+  const [statusFilter, setStatusFilter] = useState(["open", "shippable"].includes(initialFilter) ? initialFilter : "");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
@@ -72,6 +72,8 @@ export default function OrdersPage({ utility, onNavigate, onPrepareShipment, ini
         q: debouncedQ || undefined, status: statusFilter || undefined,
       });
       if (seq.current !== meins) return;
+      // Ein älterer Serverstand kennt „Noch zu versenden“ nicht: dann gilt „Offen“, und die Auswahl sagt es.
+      if (res.status === 400 && statusFilter === "shippable") { setStatusFilter("open"); return; }
       if (!res.ok) { setError(inventoryErrorText(await res.json().catch(() => null), "Die Aufträge konnten nicht geladen werden.")); return; }
       const data = await res.json();
       setItems((cur) => (cursor ? [...cur, ...(data.orders || [])] : (data.orders || [])));
@@ -167,13 +169,14 @@ export default function OrdersPage({ utility, onNavigate, onPrepareShipment, ini
       <div className="ce-toolbar inv-toolbar">
         <div className="inv-toolbar-search">
           <label className="field-label" htmlFor="inv-orders-q">Aufträge durchsuchen</label>
-          <input id="inv-orders-q" className="field-input" type="search" placeholder="Auftragsnummer, Referenz oder Empfänger"
+          <input id="inv-orders-q" className="field-input" type="search" placeholder="Nummer, Referenz oder Empfänger"
                  value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="inv-toolbar-filter">
           <label className="field-label" htmlFor="inv-orders-status">Status</label>
           <select id="inv-orders-status" className="field-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">Alle</option>
+            <option value="shippable">Noch zu versenden</option>
             <option value="open">Offen</option>
             <option value="partially_shipped">Teilweise versendet</option>
             <option value="shipped">Versendet</option>

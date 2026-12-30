@@ -1,14 +1,15 @@
 import React, { useId, useRef, useState } from "react";
 import { Icon, ICON_SIZE } from "../ui/Icon";
-import { money } from "../../utils/formatters";
+import { moneyOderOffen } from "../../utils/formatters";
 import { useKundenSuche } from "../../hooks/useKundenSuche";
 import { SUCHE_TEXTE, suchFokus, suchZiel } from "../../utils/kundenSuche.mjs";
 
 /* Die Kopfsuche des Kundenbereichs (Premium-Redesign, Vorschau-Parität mit Konzept A und B): ein Suchfeld im
    Seitenkopf über Sendungen, Rechnungen und Adressen des eigenen Kontos. Muster „Combobox mit Liste“: Pfeiltasten
    wählen, Enter öffnet, Escape schließt bzw. leert. Ein Treffer führt in den Bereich, der ihn zeigt
-   (`onOeffnen(fokus, ziel)`); dort steht er hervorgehoben. Das Lupensymbol kennzeichnet das Feld (funktional). */
-export function KundenSuche({ nutzerId, onOeffnen }) {
+   (`onOeffnen(fokus, ziel)`); dort steht er hervorgehoben. `hinweis` nennt vor der ersten Eingabe, wonach gesucht
+   werden kann (nur im Suchblatt auf schmalen Bildschirmen, components/layout/KopfsucheKnopf.jsx). Das Lupensymbol kennzeichnet das Feld (funktional). */
+export function KundenSuche({ nutzerId, onOeffnen, hinweis = null }) {
   const id = useId().replace(/:/g, "");
   const feldId = `ce-suche-${id}`;
   const listeId = `ce-suche-liste-${id}`;
@@ -68,6 +69,7 @@ export function KundenSuche({ nutzerId, onOeffnen }) {
         onFocus={() => setOffen(true)}
         onKeyDown={tasten}
       />
+      {hinweis && phase === "leer" && <p className="ce-suche-einstieg">{hinweis}</p>}
       <div className="ce-suche-panel" hidden={!sichtbar}>
         {phase === "laedt" && <p className="ce-suche-status" role="status">{SUCHE_TEXTE.laedt}</p>}
         {phase === "fehler" && <p className="ce-suche-status" role="alert">{SUCHE_TEXTE.fehler}</p>}
@@ -88,7 +90,7 @@ export function KundenSuche({ nutzerId, onOeffnen }) {
             >
               <span className="ce-suche-art">{SUCHE_TEXTE.arten[t.art]}</span>
               <span className="ce-suche-titel">{t.titel}</span>
-              <span className="ce-suche-text">{t.art === "rechnung" ? (t.betrag != null ? money(t.betrag) : "") : t.text}</span>
+              <span className="ce-suche-text">{t.art === "rechnung" ? moneyOderOffen(t.betrag) : t.text}</span>
             </li>
           ))}
         </ul>

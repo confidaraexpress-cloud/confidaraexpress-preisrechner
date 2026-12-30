@@ -8,7 +8,7 @@ const css = readFileSync(new URL("../../styles/symbole.css", import.meta.url), "
 const komponente = readFileSync(new URL("./RaumSymbol.jsx", import.meta.url), "utf8");
 const MOTIVE = Object.entries(S).filter(([, m]) => m && typeof m === "object" && typeof m.flaechen === "function");
 
-const PFLICHT = ["abholung", "tagesabholung", "paketshop", "express", "mehrpaket", "tarifvergleich", "dokumente",
+const PFLICHT = ["abholung", "tagesabholung", "paketshop", "express", "paketgruppe", "tarifvergleich", "dokumente",
   "sendungsverfolgung", "rechnung", "sammelrechnung", "adressbuch", "konto", "lager", "wareneingang", "auftraege",
   "rueckruf", "email", "kunden", "team", "provision", "aufgaben", "administration"];
 
@@ -62,7 +62,7 @@ test("5 — jede Zeichnung liegt vollständig in ihrem Bildausschnitt", () => {
 });
 
 test("6 — Übergabearten, Adressbuch und Konto sind verschiedene Zeichnungen", () => {
-  for (const gruppe of [["abholung", "tagesabholung", "paketshop"], ["adressbuch", "konto", "kunden", "team"], ["paket", "mehrpaket", "neueSendung"]]) {
+  for (const gruppe of [["abholung", "tagesabholung", "paketshop"], ["adressbuch", "konto", "kunden", "team"], ["paket", "paketgruppe", "neueSendung"]]) {
     for (const s of [0, 1, 2]) {
       const bilder = gruppe.map((n) => JSON.stringify(S[n].flaechen(s)));
       assert.equal(new Set(bilder).size, gruppe.length, gruppe.join(", "));

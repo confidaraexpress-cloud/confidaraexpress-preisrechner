@@ -14,7 +14,7 @@
 
 import { PASSWORD_MIN_LEN, PASSWORD_MAX_LEN, passwordLengthError } from "./passwordPolicy.mjs";
 // Formprüfung des Empfehlungscodes (Vertriebspartnerprogramm, unten ergänzt).
-import { normalizeReferralCode } from "./referralCapture.mjs";
+import { MAX_REFERRAL_CANDIDATES, normalizeReferralCode } from "./referralCapture.mjs";
 // Auftrag 2 / P10: USt-IdNr. — EINE Regel, gespiegelt aus Backend lib/vatId.js (gemeinsame Falltabelle).
 import { validateRequiredVatId, normalizeVatId, isLegalFormWithoutVatId, VAT_ID_ABSENT_TEXT } from "./vatId.mjs";
 // Eingabe-Audit A13: PLZ nach Landesregel und Telefon über den zentralen Telefonvertrag — wie Profil, Adressbuch, Sendung.
@@ -247,9 +247,22 @@ export function buildRegistrationPayload(form = {}) {
 // nur, wenn ein formal gültiger Code vorliegt. Ohne Code ist der Payload exakt
 // der bisherige (dieselben Schlüssel, dieselbe Reihenfolge). Ob der Code gilt,
 // entscheidet allein der Server; die Antwort verrät es nicht.
-export function withReferralCode(payload, code) {
+export function withReferralCode(payload, code, candidates = null) {
   const sauber = normalizeReferralCode(code);
-  return sauber ? { ...payload, referralCode: sauber } : payload;
+  if (!sauber) return payload;
+  const liste = referralCandidateList(candidates);
+  return { ...payload, referralCode: sauber, ...(liste ? { referralCandidates: liste } : {}) };
+}
+
+// Gemerkte Codes mit Klickzeit als eigene Liste — nur, wenn es mehrere sind: bei einem einzigen sagt das Einzelfeld
+// bereits alles. Der Server nimmt den ersten Code der Liste, der gilt.
+function referralCandidateList(candidates) {
+  const liste = (Array.isArray(candidates) ? candidates : [])
+    .map((k) => ({ code: normalizeReferralCode(k?.code), zeit: k?.capturedAt }))
+    .filter((k) => k.code && Number.isFinite(k.zeit) && k.zeit > 0)
+    .slice(0, MAX_REFERRAL_CANDIDATES)
+    .map((k) => ({ code: k.code, capturedAt: new Date(k.zeit).toISOString() }));
+  return liste.length > 1 ? liste : null;
 }
 
 // Partnerregistrierung: eigener Flow, eigene Feldnamen (camelCase laut
@@ -312,7 +325,7 @@ export function getPartnerRegErrors(form = {}, passwordRepeat = "", { requireAgr
 // Body für POST /api/sales-partner/register. Optionale Felder nur, wenn sie
 // einen Wert tragen; der Sponsorcode nur, wenn er formal gültig ist; die
 // Vereinbarungsfassung nur bei bestätigter Zustimmung.
-export function buildPartnerRegistrationPayload(form = {}, { sponsorCode = null, agreementVersion = null } = {}) {
+export function buildPartnerRegistrationPayload(form = {}, { sponsorCode = null, sponsorCandidates = null, agreementVersion = null } = {}) {
   const payload = {
     name: trimmed(form.name),
     email: trimmed(form.email),
@@ -323,7 +336,11 @@ export function buildPartnerRegistrationPayload(form = {}, { sponsorCode = null,
   const phone = trimmed(form.phone);
   if (phone) payload.phone = phone;
   const sponsor = normalizeReferralCode(sponsorCode);
-  if (sponsor) payload.sponsorCode = sponsor;
+  if (sponsor) {
+    payload.sponsorCode = sponsor;
+    const liste = referralCandidateList(sponsorCandidates);
+    if (liste) payload.sponsorCandidates = liste;
+  }
   const version = trimmed(agreementVersion);
   if (form.agreementAccepted === true && version) payload.acceptedAgreementVersion = version;
   return payload;

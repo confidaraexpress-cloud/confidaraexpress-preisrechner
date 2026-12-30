@@ -23,7 +23,9 @@
    Neue Konsumenten dürfen direkt aus dem Fachmodul importieren; die Fassade
    bleibt für die Bestandskonsumenten stehen. */
 
-export { orderStatusView, isOrderShippable, orderSummary } from "./inventoryOrdersView.mjs";
+export {
+  orderStatusView, isOrderShippable, orderSummary, orderShipmentStatus, orderShipmentItems, hasReleasedQuantity,
+} from "./inventoryOrdersView.mjs";
 
 export {
   MOVEMENT_TYPES,

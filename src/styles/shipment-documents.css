@@ -150,4 +150,5 @@
      Breite — kein gequetschter Knopf am rechten Rand. */
   .sdoc-row-action { margin-inline-start: 0; width: 100%; }
   .sdoc-row-action .btn { width: 100%; }
+  .sdoc-row-action:has(.btn + .btn) .btn { flex: 1 1 8rem; width: auto; }
 }

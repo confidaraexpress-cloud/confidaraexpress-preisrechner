@@ -255,8 +255,9 @@ test("23 — ein zu langer Ort wird als Längenfehler gemeldet, nicht als fehlen
 });
 
 test("24 — der Ort steht in der Sprungreihenfolge direkt hinter SEINER PLZ", () => {
-  assert.deepEqual(CALCULATOR_FIELD_ORDER.slice(0, 6),
-    ["from_country", "from_zip", "from_city", "to_country", "to_zip", "to_city"]);
+  // Zuerst das Versanddatum: Es steht im Kundenrechner über den Adressfeldern.
+  assert.deepEqual(CALCULATOR_FIELD_ORDER.slice(0, 7),
+    ["shippingDate", "from_country", "from_zip", "from_city", "to_country", "to_zip", "to_city"]);
   // Fehlt beides auf derselben Seite, wird die PLZ angesprungen — sie steht darüber.
   const r = getCalculatorErrors(mit({ from_zip: "", from_city: "" }));
   assert.equal(firstErrorField(r.fieldErrors), "from_zip");

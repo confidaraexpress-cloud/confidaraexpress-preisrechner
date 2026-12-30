@@ -34,7 +34,9 @@ test("2 — DashboardPage reicht Fehler und Wiederholung durch, das Band steht d
   // Ohne Kennzahlfilter die gewohnte Liste; mit Filter (E1–E4) dieselbe Liste mit den gefilterten Zeilen, eigenem
   // Lade- und Fehlerzustand und eigener Wiederholung.
   assert.match(seite, /<ShipmentsList\s+shipments=\{shipmentsKpi \? kpiListe\.shipments : shipments\}\s+loading=\{shipmentsKpi \? \(kpiListe\.key !== shipmentsKpi \|\| kpiListe\.status === "loading"\) : loading\}\s+loadError=\{shipmentsKpi \? \(kpiListe\.status === "error" \? KPI_TEXT\.loadError : ""\) : loadError\}\s+onRetry=\{shipmentsKpi \? \(\) => ladeKpiListe\(shipmentsKpi\) : fetchData\}/);
-  assert.match(seite, /\{loadError && !\(page === "shipments" && shipments\.length === 0\) && \(/);
+  // Sendungsliste und Übersicht zeigen den Fehler ohne Daten selbst — als Fehler, nie als „Noch keine Sendungen“.
+  assert.match(seite, /\{loadError && !\(page === "shipments" && shipments\.length === 0\) && !\(page === "overview" && shipments\.length === 0\) && \(/);
+  assert.match(seite, /shipmentsError=\{loadError\}/, "die Übersicht kennt den Ladefehler nicht");
   // fetchData setzt den Fehler zu Beginn zurück; eine erfolgreiche Wiederholung räumt ihn ab.
   assert.match(seite, /const fetchData = useCallback\(\(\) => \{\s+setLoading\(true\);\s+setLoadError\(""\);/);
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { money } from "../../utils/formatters";
+import { money, moneyOderOffen, betragBekannt } from "../../utils/formatters";
 import { publicCarrierDisplay, publicServiceName } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
 import { AnbieterName } from "../ui/AnbieterName";
@@ -88,8 +88,8 @@ export function BookingStickySummary({ tariff, priceView, observeRef, vatMode })
   const nettoZuerst = !isGrossVatMode(vatMode) && preis.net != null;
   const bruttoZeile = (
     <span className="bsum-price-gross">
-      {preis.gross != null ? money(preis.gross) : "—"}
-      <span className="bsum-price-unit"> brutto</span>
+      {moneyOderOffen(preis.gross)}
+      {betragBekannt(preis.gross) && <span className="bsum-price-unit"> brutto</span>}
     </span>
   );
 

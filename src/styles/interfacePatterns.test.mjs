@@ -266,7 +266,7 @@ test("7 — Zahlen- und Betragsspalten sind rechtsbündig", () => {
   // dem Komplettabschluss (Audit B.4, 2026-10-27) in der Versandzelle; die Zahlenspalte ist der Preis.
   const sendungen = read("../components/dashboard/ShipmentsList.jsx");
   assert.match(sendungen, /<th[^>]*className="ce-num"[^>]*>Preis<\/th>/);
-  assert.match(sendungen, /<td className="shipment-price ce-num">/);
+  assert.match(sendungen, /<td className=\{`shipment-price \$\{betragKlasse\(s\.price_final\)\}`\}>/);
   const admShip = read("../pages/admin/AdminShipmentsPage.jsx");
   assert.match(admShip, /<th scope="col" className="adm-num">Preis<\/th>/);
   const admInv = read("../pages/admin/AdminInvoicesPage.jsx");
@@ -382,8 +382,10 @@ test("11 — Tokens, Primitives und Typografie bleiben eingehalten", () => {
   // letzte — ebenfalls nur am Kundenbereich (kundeObsidian.test.mjs).
   // Confidara Leitstand Nacht (Betreiberauftrag 2026-11-17): ganz zuletzt die Adminebene, nur am Adminbereich
   // (adminNacht.test.mjs); davor seit 2026-11-22 die Nachtebene des Partnerportals (partnerNacht.test.mjs).
-  assert.deepEqual(reihenfolge.slice(-7),
-    ["patterns.css", "premium-redesign.css", "premium-editorial.css", "kunde-schriften.css", "kunde-obsidian.css", "partner-nacht.css", "admin-nacht.css"],
+  // Arbeitsebene des Kundenbereichs (2026-12-29) nach der Obsidian-Ebene (kundeObsidian.test.mjs, O6 und O8).
+  // Arbeitsebene des Adminpanels (2026-12-29) vor den beiden Nachtebenen (adminNacht.test.mjs).
+  assert.deepEqual(reihenfolge.slice(-9),
+    ["patterns.css", "premium-redesign.css", "premium-editorial.css", "kunde-schriften.css", "kunde-obsidian.css", "kunde-arbeit.css", "admin-arbeit.css", "partner-nacht.css", "admin-nacht.css"],
     "die Musterebene steht zuletzt vor der Bereichs-, der Editorial- und der Obsidian-Ebene des Redesigns");
   assert.equal(reihenfolge.filter((f) => f === "patterns.css").length, 1);
 
@@ -448,8 +450,12 @@ test("12 — Phase 3 fasst weder Routing noch API noch Businesslogik an", () => 
   // /admin/login, die öffentliche Anmeldeseite des Adminbereichs am bestehenden Auth-Rahmen; keine neue Layoutroute.
   // Admin-/Partner-Apps (Betreiberauftrag 2026-11-22, dokumentierte Ankeränderung): +3 — /partner/login im Auth-Rahmen,
   // /admin/sicherheit und /admin/suche am bestehenden Adminrahmen; keine neue Layoutroute.
-  assert.equal(mitPfad + indexRt, 52,
-    "52 Routen einschliesslich der Admin-Rechtstextvorschau, der Seitenvorschau, des öffentlichen Preisrechners, des Rechnungseditors, der Demo, der Sammelrechnungsanträge, der Admin-Anmeldung, der Partner-Anmeldung, der Sicherheit und der Suche");
+  // Fallliste einer Betriebsaufgabe (Betreiberauftrag 2026-12-29, dokumentierte Ankeränderung): +1 — /admin/aufgaben/:key
+  // am bestehenden Adminrahmen, nur aus „Zu erledigen“ erreichbar; keine neue Layoutroute.
+  // Nachträgliche Zustimmung zur Vertriebspartnervereinbarung (Betreiberauftrag 2026-12-29, dokumentierte
+  // Ankeränderung): +1 — /partner/vereinbarung im Auth-Rahmen neben /partner/login; keine neue Layoutroute.
+  assert.equal(mitPfad + indexRt, 54,
+    "54 Routen einschliesslich der Admin-Rechtstextvorschau, der Seitenvorschau, des öffentlichen Preisrechners, des Rechnungseditors, der Demo, der Sammelrechnungsanträge, der Admin-Anmeldung, der Partner-Anmeldung, der Sicherheit, der Suche, der Fallliste und der Zustimmung zur Partnervereinbarung");
   assert.equal(pfadlos, 4,
     "die Zahl der pfadlosen Layoutrouten ist unverändert (4: Dashboard, öffentlich, Admin, Auth)");
 

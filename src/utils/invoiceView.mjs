@@ -1,4 +1,5 @@
 import { statusFallback } from "./statusFallback.mjs";
+import { dateDE } from "./formatters.js";
 // ─────────────────────────────────────────────────────────────────────────────
 // Rechnungs-Dokumentansicht (Phase 3) — reine, framework-freie Hilfslogik (.mjs,
 // wie adminInvoices/addressBookView). Bündelt die testbare Logik rund um den
@@ -119,9 +120,8 @@ export function emailDisplayMeta(inv) {
 
 export function formatEmailSentAt(emailSentAt) {
   if (!emailSentAt) return "";
-  const d = new Date(emailSentAt);
-  if (Number.isNaN(d.getTime())) return "";
-  return `Versendet am ${d.toLocaleDateString("de-DE")}`;
+  const tag = dateDE(emailSentAt);
+  return tag === "—" ? "" : `Versendet am ${tag}`;
 }
 
 // PDF-Vorschau-Freigabe: identische Server-Wahrheit wie der Download — was der Kunde

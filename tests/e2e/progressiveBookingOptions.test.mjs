@@ -87,6 +87,13 @@ async function setupRoutes(page) {
 // Muster wie .labelfmt-card/.ins-card im übrigen Projekt) — bedient wird über
 // ihr Label, genau wie ein Mensch es tut. Playwrights check() greift auf einer
 // 0×0-Eingabe bewusst nicht.
+// Bis 860 px liegen die Optionen unter einem Kopf (Betreiberauftrag 2026-12-29), darüber stehen sie offen da.
+const gruppenkopf = (page) => page.locator(".addopt-panel .ce-optgruppe-kopf");
+async function gruppeOeffnen(page) {
+  const kopf = gruppenkopf(page);
+  if ((await kopf.isVisible()) && (await kopf.getAttribute("aria-expanded")) === "false") await kopf.click();
+}
+
 async function schalte(page, sel, an) {
   const input = page.locator(sel);
   if ((await input.isChecked()) === an) return;
@@ -107,7 +114,7 @@ async function zurBuchung(page) {
   await page.locator(".offers-calc-cta button").first().click();
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
-  await page.waitForSelector(REF_TOGGLE, { timeout: 20000 });
+  await page.waitForSelector(".addopt-panel", { timeout: 20000 });
 }
 
 // Buchung bis zum /book-Request durchspielen und dessen Payload zurückgeben.
@@ -405,6 +412,13 @@ test("15 — auf allen Zielbreiten ohne Überlauf und ohne Gedränge bedienbar",
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
     assert.ok(await keinUeberlauf(), `horizontaler Überlauf im Grundzustand bei ${w}px`);
 
+    assert.equal(await gruppenkopf(page).isVisible(), w <= 860, `Kopf der Optionengruppe bei ${w}px`);
+    if (w <= 860) {
+      assert.equal(await page.locator(REF_TOGGLE).locator("xpath=ancestor::label[1]").isVisible(), false, `die Optionen beginnen bei ${w}px zugeklappt`);
+      assert.ok((await gruppenkopf(page).boundingBox()).height >= 44, `Kopf unter 44px bei ${w}px`);
+      await gruppeOeffnen(page);
+    }
+
     // Trefferfläche: unter 860px muss die Zeile 44px hoch sein (WCAG 2.5.5).
     const zeile = await page.locator(REF_TOGGLE).locator("xpath=ancestor::label[1]").boundingBox();
     if (w <= 860) assert.ok(zeile.height >= 44, `Schalterzeile nur ${zeile.height}px hoch bei ${w}px`);
@@ -418,4 +432,58 @@ test("15 — auf allen Zielbreiten ohne Überlauf und ohne Gedränge bedienbar",
     assert.equal(await page.locator(".labelfmt-card").count(), 2);
     await page.close();
   }
+});
+
+test("16 — 390 × 844: zu eine Zeile, der Kopf nennt Gewähltes, ein Fehler öffnet die Gruppe, der Payload bleibt feldgleich", async () => {
+  // Vergleichswert: dieselben Eingaben am großen Bildschirm.
+  const buche = async (viewport) => {
+    const page = await browser.newPage({ viewport });
+    await setupRoutes(page);
+    await zurBuchung(page);
+    const schmal = viewport.width <= 860;
+    if (schmal) {
+      const leer = await gruppenkopf(page).innerText();
+      assert.match(leer, /Keine zusätzliche Option gewählt/);
+      assert.ok((await page.locator(".addopt-panel .ce-optgruppe").boundingBox()).height <= 80, "zugeklappt mehr als eine Zeile");
+    }
+    await gruppeOeffnen(page);
+    await schalte(page, REF_TOGGLE, true);
+    await page.locator(REF_INPUT).fill("PO-4711");
+    await schalte(page, FMT_TOGGLE, true);
+    await waehleFormat(page, "DIN A6");
+    if (schmal) {
+      await gruppenkopf(page).click();
+      assert.equal(await page.locator(REF_INPUT).isVisible(), false, "zugeklappt");
+      const kopf = (await gruppenkopf(page).innerText()).replace(/\s+/g, " ");
+      assert.match(kopf, /Referenz PO-4711/);
+      assert.match(kopf, /DIN A6/);
+      // Eine ungültige Zusatzadresse: Der Kopf meldet sie, die Gruppe geht auf, der Fokus steht im Feld.
+      await gruppeOeffnen(page);
+      await schalte(page, "#booking-tracking-email-toggle", true);
+      await page.locator("#booking-tracking-email-toggle-input").fill("keine-adresse");
+      await gruppenkopf(page).click();
+      await page.getByRole("button", { name: /^Weiter/ }).locator("visible=true").first().click();
+      await page.waitForFunction(() => document.activeElement?.id === "booking-tracking-email-toggle-input", null, { timeout: 5000 });
+      assert.equal(await gruppenkopf(page).getAttribute("aria-expanded"), "true");
+      assert.match(await gruppenkopf(page).innerText(), /Bitte Angaben prüfen/);
+      const lage = await page.locator("#booking-tracking-email-toggle-input").evaluate((e) => {
+        const r = e.getBoundingClientRect(); const o = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { oben: o === e, invalid: e.getAttribute("aria-invalid") };
+      });
+      assert.deepEqual(lage, { oben: true, invalid: "true" }, "das fehlerhafte Feld ist sichtbar und unverdeckt");
+      // Beim Korrigieren verschwindet die Meldung, nicht das Feld.
+      await page.locator("#booking-tracking-email-toggle-input").pressSequentially("@beispiel.de");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "booking-tracking-email-toggle-input", "das Feld bleibt offen und behält den Fokus");
+      assert.equal(await gruppenkopf(page).getAttribute("aria-expanded"), "true");
+      await schalte(page, "#booking-tracking-email-toggle", false);
+    }
+    const payload = await bucheUndLiesPayload(page);
+    await page.close();
+    return payload;
+  };
+  const breit = await buche({ width: 1440, height: 1000 });
+  const schmal = await buche({ width: 390, height: 844 });
+  assert.equal(breit.referenceNumber, "PO-4711");
+  assert.equal(breit.labelFormat, "A6");
+  assert.deepEqual(schmal, breit, "die mobile Gruppe verändert den Auftrag");
 });

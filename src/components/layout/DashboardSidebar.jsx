@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { SupportRequestDialog } from "../support/SupportRequestDialog";
@@ -8,6 +7,7 @@ import { BrandLogo } from "../ui/BrandLogo";
 import { ICON_SIZE } from "../ui/Icon";
 import { NavSymbol } from "./NavSymbol";
 import { AccountManagerCard } from "./AccountManagerCard";
+import { BewegungSchalter } from "../common/BewegungSchalter";
 import { usePwaInstall } from "../../hooks/usePwaInstall";
 import { useNavigationDrawer } from "../../hooks/useNavigationDrawer";
 import {
@@ -372,6 +372,11 @@ export function DashboardSidebar({ page, navigateTo, sidebarOpen, setSidebarOpen
               />
             </nav>
 
+            {/* Der persönliche Ansprechpartner ist Teil der Leiste (Betreiberentscheidung 2026-12-29): direkt unter der
+                Navigation, mobil im Menü, nie über dem Seiteninhalt. Beide Shells rendern diese Leiste, er steht also
+                auf jeder Kundenseite genau einmal. */}
+            <AccountManagerCard />
+
             {/* Sekundäre Aktionen, von der Inhaltsnavigation durch die einzige
                 Linie der Spalte getrennt: App installieren (nur mit echtem
                 Installationsweg), Support kontaktieren, Abmelden. Alle drei
@@ -398,7 +403,10 @@ export function DashboardSidebar({ page, navigateTo, sidebarOpen, setSidebarOpen
               </button>
             </div>
 
-            <div className="pp-foot">© 2026 ConfidaraExpress</div>
+            <div className="pp-foot">
+              <BewegungSchalter className="pp-bewegung" />
+              <span>© 2026 ConfidaraExpress</span>
+            </div>
           </div>
         </div>
       </aside>
@@ -406,12 +414,6 @@ export function DashboardSidebar({ page, navigateTo, sidebarOpen, setSidebarOpen
       {/* Außerhalb der <aside>: der Dialog ist ein Overlay über der gesamten Seite,
           kein Sidebarinhalt — sonst würde er auf Mobil im Drawer eingesperrt. */}
       {supportOpen && <SupportRequestDialog onClose={() => setSupportOpen(false)} />}
-
-      {/* Der persönliche ConfidaraExpress-Ansprechpartner dieses Kontos (Canonical 1A, v2.90/v2.91): schwebend unten
-          rechts, per Portal an <body> — nicht in der Seitenleiste, deren Schublade mobil ein transform trägt und
-          position: fixed einfangen würde. Beide Shells rendern diese Seitenleiste, die Karte steht also auf jeder
-          Kundenseite genau einmal und am Ende der Tab-Reihenfolge. */}
-      {typeof document !== "undefined" && createPortal(<AccountManagerCard />, document.body)}
     </>
   );
 }

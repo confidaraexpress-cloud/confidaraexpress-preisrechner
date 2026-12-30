@@ -35,8 +35,8 @@ test("1 — beide Optionen nutzen das bestehende Schalterprimitiv", () => {
 });
 
 test("2 — die Texte benennen den Umfang, den der Empfänger bekommt", () => {
-  assert.match(modul, /label="Tracking-Link an weitere E-Mail-Adresse senden"/);
-  assert.match(modul, /label="Versandlabel & Tracking-Link an weitere E-Mail-Adresse senden"/);
+  assert.match(modul, /label="Link zur Sendungsverfolgung an weitere E-Mail-Adresse senden"/);
+  assert.match(modul, /label="Versandlabel und Link zur Sendungsverfolgung an weitere E-Mail-Adresse senden"/);
 });
 
 test("3 — die Felder liegen hinter ihrem Schalter", () => {

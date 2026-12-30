@@ -1,7 +1,8 @@
 import React from "react";
 import { useDialog } from "../../hooks/useDialog";
 import { getShipmentDocuments } from "../../api/client";
-import { downloadDocument } from "../../utils/downloadDocument";
+import { downloadDocument, fetchDocument } from "../../utils/downloadDocument";
+import { InvoicePdfPreviewModal } from "./InvoicePdfPreviewModal";
 import { packageLabelHintText } from "../../utils/packageLabelHint.mjs";
 import {
   DOC_STATUS, DOCUMENTS_TEXT, groupShipmentDocuments, shipmentDocumentsPrintNotice,
@@ -32,12 +33,12 @@ import {
    Kopf (Titel + Kontextnummer aus bereits vorhandenen Zeilendaten, ohne
    zusätzlichen Request, daneben die Textaktion „Schließen") · Gruppen aus der
    servergelieferten `category` · je Dokument EINE Zeile: links Name und
-   optionale Belegnummer, rechts genau eine Textaktion beziehungsweise ein
-   ruhiger Zustandstext. Seit dem Redesign (2026-10) ohne Dateisymbole — der
+   optionale Belegnummer, rechts die Textaktionen „Herunterladen“ und „Ansehen“
+   beziehungsweise ein ruhiger Zustandstext. Seit dem Redesign (2026-10) ohne Dateisymbole — der
    Name sagt, was das Dokument ist.
    ───────────────────────────────────────────────────────────────────────── */
 
-function DocumentRow({ doc, onDownload, onRetrieve, busy }) {
+function DocumentRow({ doc, onDownload, onView, onRetrieve, busy }) {
   const zustand = documentViewState(doc);
   // EXTRA: ein Beleg, der noch nicht in ConfidaraExpress liegt, beim Anbieter aber abrufbar ist.
   const abruf = documentRetrievePath(doc);
@@ -65,6 +66,11 @@ function DocumentRow({ doc, onDownload, onRetrieve, busy }) {
             {busy
               ? <><span className="spinner spinner-dark" /> {DOCUMENTS_TEXT.downloading}</>
               : DOCUMENTS_TEXT.download}
+          </button>
+        )}
+        {zustand === DOC_STATUS.READY && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onView(doc)} aria-label={`${name} ansehen`}>
+            {DOCUMENTS_TEXT.view}
           </button>
         )}
         {/* Zustände tragen TEXT, nicht nur Farbe — und der Fehlerfall ist ruhig:
@@ -116,6 +122,7 @@ export function ShipmentDocumentsDrawer({ shipmentId, contextNumber, onClose }) 
   const [loadError, setLoadError] = React.useState(false);
   const [downloadError, setDownloadError] = React.useState("");
   const [busyPath, setBusyPath] = React.useState("");
+  const [vorschau, setVorschau] = React.useState(null);   // Dokument in der PDF-Vorschau
   const [versuch, setVersuch] = React.useState(0);    // erzwingt einen neuen Ladelauf
   const timerRef = React.useRef(null);
 
@@ -182,6 +189,10 @@ export function ShipmentDocumentsDrawer({ shipmentId, contextNumber, onClose }) 
       if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
     };
   }, [shipmentId, versuch]);
+
+  // Vorschau und Download nutzen denselben Serverpfad und dieselben Prüfungen.
+  const abrufOptionen = (doc) => ({ fallbackFilename: documentFallbackFilename(doc.type, documentOrdinal(doc), documentLabelSize(doc)) });
+  const vorschauLaden = React.useCallback(() => fetchDocument(documentDownloadPath(vorschau)), [vorschau]);
 
   const handleDownload = async (doc) => {
     // AUSSCHLIESSLICH der servergelieferte Pfad — er wird hier nicht gebaut und
@@ -279,6 +290,7 @@ export function ShipmentDocumentsDrawer({ shipmentId, contextNumber, onClose }) 
                       key={`${doc.type}-${documentOrdinal(doc) ?? i}`}
                       doc={doc}
                       onDownload={handleDownload}
+                      onView={setVorschau}
                       onRetrieve={handleRetrieve}
                       busy={busyPath !== ""
                         && (busyPath === documentDownloadPath(doc) || busyPath === documentRetrievePath(doc))}
@@ -299,6 +311,14 @@ export function ShipmentDocumentsDrawer({ shipmentId, contextNumber, onClose }) 
           )}
         </div>
       </div>
+      {vorschau && (
+        <InvoicePdfPreviewModal
+          title={documentLabel(vorschau)}
+          fetchPdf={vorschauLaden}
+          onDownload={() => downloadDocument(documentDownloadPath(vorschau), abrufOptionen(vorschau))}
+          onClose={() => setVorschau(null)}
+        />
+      )}
     </div>
   );
 }

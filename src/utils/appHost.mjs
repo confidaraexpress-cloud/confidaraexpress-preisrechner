@@ -71,7 +71,8 @@ function ohneEndSchraegstrich(pathname) {
 
 /* Die Seiten, die eine App selbst zeigt. Alles andere führt auf ihren Start (App.jsx) — so öffnet die Admin-App nie den
    Kundenbereich oder die Demo in ihrem eigenen Speicher. Admin: der ganze Adminbereich und die geschützte Vorschau der
-   Rechtsseiten (nur Admins). Partner: das Partnerportal und seine Anmeldung. */
+   Rechtsseiten (nur Admins). Partner: das Partnerportal, seine Anmeldung und die nachträgliche Zustimmung zur
+   Vertriebspartnervereinbarung. */
 const VORSCHAU = /^\/vorschau\/rechtstexte\/[a-z0-9-]{1,40}$/;
 
 export function pfadGehoertZurApp(app, pathname) {
@@ -79,7 +80,7 @@ export function pfadGehoertZurApp(app, pathname) {
   if (typeof pathname !== "string" || !pathname.startsWith("/") || pathname.startsWith("//")) return false;
   const p = ohneEndSchraegstrich(pathname);
   if (app === APP_ADMIN) return p === "/admin" || p.startsWith("/admin/") || VORSCHAU.test(p);
-  if (app === APP_PARTNER) return p === "/partner" || p === "/partner/login";
+  if (app === APP_PARTNER) return p === "/partner" || p === "/partner/login" || p === "/partner/vereinbarung";
   return false;
 }
 

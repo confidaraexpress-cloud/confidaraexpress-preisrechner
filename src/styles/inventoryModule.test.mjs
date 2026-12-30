@@ -268,9 +268,11 @@ test("11 — Statusbadges tragen IMMER Text (nie nur Farbe) und keinen Zierpunkt
 
 test("12 — der Sendungsstatus kommt aus dem BESTEHENDEN Bauteil", () => {
   const detail = lies("../pages/inventory/OrderDetailPage.jsx");
-  assert.ok(detail.includes('from "../../components/ui/StatusBadge"'),
+  // Seit 2026-12-29 der Kundenstand wie in der Sendungsliste (ShipmentStatus) statt nur des Buchungsstatus.
+  assert.ok(detail.includes('from "../../components/ui/ShipmentStatus"'),
     "der Lagerbereich führt ein zweites Statusmodell für Sendungen");
-  assert.ok(detail.includes("<StatusBadge status={s.status} />"));
+  assert.equal((detail.match(/<ShipmentStatus shipment=\{orderShipmentStatus\(s\)\} \/>/g) || []).length, 2, "Tabelle und Mobilkarte zeigen nicht denselben Stand");
+  assert.ok(!detail.includes("<StatusBadge"), "der reine Buchungsstatus steht wieder an der Sendung");
 });
 
 /* ══════════ 4 — CSS-Disziplin ════════════════════════════════════════════ */

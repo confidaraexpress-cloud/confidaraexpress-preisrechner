@@ -194,7 +194,11 @@ test("(4) Übersicht: Letzte Sendungen zeigt CE-AB, keine Altnummer", async () =
   await page.waitForSelector(".ov-list-row", { timeout: 20000 });
 
   const ersteZeile = await page.locator(".ov-list-primary").first().innerText();
-  assert.equal(ersteZeile.trim(), CE_AB, "die Übersicht zeigt nicht die Auftragsbestätigungsnummer");
+  // Die Nummer führt seit 2026-12-29 zur Sendung: sichtbar steht nur sie, vorgelesen „Sendung … anzeigen“.
+  assert.equal(ersteZeile.replace(/\s+/g, " ").trim(), `Sendung ${CE_AB} anzeigen`, "die Übersicht zeigt nicht die Auftragsbestätigungsnummer");
+  assert.equal(await page.locator(".ov-list-primary").first().evaluate((e) => {
+    const k = e.cloneNode(true); k.querySelectorAll(".sr-only").forEach((s) => s.remove()); return k.textContent.trim();
+  }), CE_AB, "sichtbar steht mehr als die Auftragsbestätigungsnummer");
   await keineAltnummer(page, "Übersicht");
   await page.close();
 });

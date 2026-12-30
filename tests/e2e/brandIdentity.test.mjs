@@ -271,7 +271,7 @@ test("3 — die Anmeldung trägt genau einen Markenanker, das Formular bleibt", 
 /* ══════════ 4 — mobile Kopfzeile ═══════════════════════════════════════ */
 
 test("4 — die flache mobile Kopfzeile trägt das Signet, unverzerrt und im Rahmen", async () => {
-  // Redesign 2026-10: auch 320 px; „Menü" und „Mitteilungen" stehen als Text
+  // Redesign 2026-10: auch 320 px; „Menü" und „Benachrichtigungen" stehen als Text
   // daneben, und der geöffnete Sidebar-Drawer trägt die Originalkomposition.
   for (const breite of [320, 360, 390, 430, 768]) {
     const page = await browser.newPage({ viewport: { width: breite, height: 844 } });

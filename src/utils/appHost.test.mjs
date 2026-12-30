@@ -40,8 +40,8 @@ test("2 — jede App zeigt nur ihre eigenen Seiten; der Kundenbereich bleibt unv
     "/vorschau/andere/agb", "//evil.example/admin", "admin", "", null, undefined, 7]) {
     assert.equal(pfadGehoertZurApp(APP_ADMIN, nein), false, String(nein));
   }
-  for (const ok of ["/partner", "/partner/", "/partner/login", "/partner/login/"]) assert.equal(pfadGehoertZurApp(APP_PARTNER, ok), true, ok);
-  for (const nein of ["/", "/partner-registrieren", "/partnervereinbarung", "/partner/x", "/admin", "/admin/login", "/dashboard",
+  for (const ok of ["/partner", "/partner/", "/partner/login", "/partner/login/", "/partner/vereinbarung", "/partner/vereinbarung/"]) assert.equal(pfadGehoertZurApp(APP_PARTNER, ok), true, ok);
+  for (const nein of ["/", "/partner-registrieren", "/partnervereinbarung", "/partner/x", "/partner/vereinbarung/x", "/admin", "/admin/login", "/dashboard",
     "/demo", "//evil.example/partner", null]) {
     assert.equal(pfadGehoertZurApp(APP_PARTNER, nein), false, String(nein));
   }

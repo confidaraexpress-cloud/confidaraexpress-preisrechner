@@ -48,6 +48,8 @@ import { countries } from "../utils/countries";
 import { money } from "../utils/formatters";
 import { publicCarrierDisplay, publicServiceName, publicDropoffLabel } from "../utils/carrierMap";
 import { carrierServiceLabel } from "../utils/carrierServiceLabel.mjs";
+import { carrierLogoAnzeige } from "../utils/carrierLogoView.mjs";
+import { AnbieterText } from "../components/ui/AnbieterName";
 import { useAuth } from "../context/AuthContext";
 // Nur die Formatprüfung des Kontofelds — die Buchungsentscheidung selbst trifft
 // ausschließlich das Backend (422 EORI_REQUIRED). Hier wird nur entschieden, ob die
@@ -552,6 +554,10 @@ export default function BookingPage() {
   const trackingEmailProblem      = shipmentEmailError(trackingEmailEnabled, trackingEmail);
   const labelTrackingEmailProblem = shipmentEmailError(effectiveLabelTrackingEmailEnabled, labelTrackingEmail);
   const shipmentEmailsValid = !trackingEmailProblem && !labelTrackingEmailProblem;
+  // Eine beanstandete Zusatzoption: Die Meldung steht oben, der Fokus geht an das Feld. Auf schmalen Bildschirmen öffnet
+  // der Fehler zugleich die Optionengruppe — deshalb erst nach dem nächsten Bild.
+  const zumOptionsfeld = (id) => window.requestAnimationFrame(() => document.getElementById(id)?.focus());
+  const zurZusatzadresse = () => zumOptionsfeld(trackingEmailProblem ? "booking-tracking-email-toggle-input" : "booking-label-email-toggle-input");
 
   // ── Zollangaben (Phase 2): State im Orchestrator, nur bei customsRequired ───
   const makeCustomsItem = () => ({
@@ -1296,6 +1302,7 @@ export default function BookingPage() {
       setEmailShowErrors(true);
       setStep(1);
       setError("Bitte prüfen Sie die zusätzliche E-Mail-Adresse, bevor Sie buchen.");
+      zurZusatzadresse();
       return;
     }
     // Referenzauftrag 2026-11-05 (B5): eine Referenz, die die Buchungsschranke ablehnen würde (über 35 Zeichen,
@@ -1304,6 +1311,7 @@ export default function BookingPage() {
       setReferenceError(referenzProblem.message);
       setStep(1);
       setError("Bitte prüfen Sie die Referenznummer, bevor Sie buchen.");
+      zumOptionsfeld("booking-reference");
       return;
     }
     // TG22 Residential — zweite Hälfte der doppelten Absicherung (die erste ist das Weiter-Gate):
@@ -2489,12 +2497,14 @@ export default function BookingPage() {
     if (!shipmentEmailsValid) {
       setEmailShowErrors(true);
       setError("Bitte prüfen Sie die zusätzliche E-Mail-Adresse, bevor Sie fortfahren.");
+      zurZusatzadresse();
       return;
     }
     // Referenzauftrag 2026-11-05 (B5): dieselbe Regel wie beim Buchen — erste Hälfte der doppelten Absicherung.
     if (referenzProblem) {
       setReferenceError(referenzProblem.message);
       setError("Bitte prüfen Sie die Referenznummer, bevor Sie fortfahren.");
+      zumOptionsfeld("booking-reference");
       return;
     }
     // TG22 Residential: ohne gebundene Art der Lieferadresse geht es nicht weiter — der Preis ist
@@ -2852,8 +2862,9 @@ export default function BookingPage() {
 
                 <div className="booking-confirm-box">
                   <div className="booking-confirm-row">
-                    <span className="text-sm text-muted">Carrier</span>
-                    <span className="text-sm font-bold booking-confirm-val">{carrierServiceLabel(publicCarrierDisplay(tariff).name, publicServiceName(tariff), " — ")}</span>
+                    <span className="text-sm text-muted">Versanddienstleister</span>
+                    <span className="text-sm font-bold booking-confirm-val"><AnbieterText anbieter={publicCarrierDisplay(tariff).name} farbig={carrierLogoAnzeige(null).farbig}
+                      text={carrierServiceLabel(publicCarrierDisplay(tariff).name, publicServiceName(tariff), " — ")} /></span>
                   </div>
                   {tariff.serviceType && (
                     <div className="booking-confirm-row">

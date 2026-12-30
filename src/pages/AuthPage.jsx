@@ -16,7 +16,7 @@ import { useCeBereich } from "../hooks/useCeBereich";
 // Vertriebspartner landen im Partnerportal; der Empfehlungscode des
 // Kundenlinks wird bei der Kundenregistrierung mitgesendet (nur Art „customer").
 import { isSalesPartner, landingPathFor } from "../utils/roleLanding.mjs";
-import { clearReferral, referralCodeFor } from "../utils/referralCapture.mjs";
+import { clearReferral, referralCandidatesFor, referralCodeFor } from "../utils/referralCapture.mjs";
 import { HANDOFF_PATH, clearPendingHandoff, hasPendingHandoff } from "../utils/publicQuoteHandoffStore.mjs";
 import { HANDOFF_AUTH_TEXT, PUBLIC_CALCULATOR_URL } from "../utils/publicQuoteHandoffView.mjs";
 // Die öffentliche Demo läuft als eigene Seitenladung (main.jsx erkennt den Pfad vor dem ersten Rendern) — deshalb ein
@@ -260,7 +260,7 @@ export default function AuthPage() {
         // Code ist der Body exakt der bisherige. Dazu die beiden Erklärungen
         // und — falls angezeigt — der Schlüssel der gesehenen AGB-Fassung.
         body: JSON.stringify(withRegistrationDeclarations(
-          withReferralCode(buildRegistrationPayload(regForm), referralCodeFor("customer")),
+          withReferralCode(buildRegistrationPayload(regForm), referralCodeFor("customer"), referralCandidatesFor("customer")),
           regDeclarations, regLegal)),
       });
       let d = {};

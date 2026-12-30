@@ -79,6 +79,12 @@ test("6 — der Lichtpunkt läuft auf dem Bogen, mit der Kurve der Linie, von St
   const s = kartenStrecke({ from_country: "DE", from_city: "Stuttgart", to_country: "AT", to_city: "Wien" });
   assert.equal(s.licht.length, LICHTPUNKT_STUETZEN);
   const css = readFileSync(path.join(hier, "../styles/public-calculator.css"), "utf8");
-  const stuetzen = [...css.matchAll(/translate\(var\(--pc-l(\d+)x, 0px\), var\(--pc-l\1y, 0px\)\)/g)].map((m) => Number(m[1]));
-  assert.deepEqual(stuetzen, Array.from({ length: LICHTPUNKT_STUETZEN }, (_, i) => i));
+  // Seit 2026-12-30 zwei Läufe auf denselben Stützpunkten: das Licht beim Zeichnen und der wiederkehrende Impuls.
+  for (const lauf of ["pc-route-licht", "pc-impuls-lauf"]) {
+    const von = css.indexOf(`@keyframes ${lauf} {`);
+    assert.ok(von > 0, `${lauf} fehlt`);
+    const bilder = css.slice(von, css.indexOf("\n}", von));
+    const stuetzen = [...bilder.matchAll(/translate\(var\(--pc-l(\d+)x, 0px\), var\(--pc-l\1y, 0px\)\)/g)].map((m) => Number(m[1]));
+    assert.deepEqual(stuetzen, Array.from({ length: LICHTPUNKT_STUETZEN }, (_, i) => i), lauf);
+  }
 });

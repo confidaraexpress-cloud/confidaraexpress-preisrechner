@@ -228,7 +228,7 @@ test("1 — Rechnung bereit → Glocke zeigt Punkt → PDF-Abruf → Meldung ver
   const dot = visibleDot(page).first();
   await dot.waitFor({ timeout: 10_000 });
   assert.equal((await dot.textContent()).trim(), "", "der Punkt trägt eine Zahl");
-  assert.equal(await visibleBell(page).getAttribute("aria-label"), "Mitteilungen, 1 ungelesen");
+  assert.equal(await visibleBell(page).getAttribute("aria-label"), "Benachrichtigungen, 1 ungelesen");
 
   // Panel öffnen — das allein markiert NICHTS als gelesen.
   await visibleBell(page).click();
@@ -442,7 +442,7 @@ test("7 — eine interne Adminnotiz erreicht den Kundenbereich nie", async () =>
 //
 // Redesign 2026-10: auch die Übersicht läuft über den gemeinsamen Seitenkopf,
 // dessen Utility-Zeile unter 860 px entfällt — dort trägt die mobile Topbar
-// „Mitteilungen" auf JEDER Seite, auch auf der Übersicht.
+// „Benachrichtigungen" auf JEDER Seite, auch auf der Übersicht.
 for (const viewport of [{ width: 1440, height: 1100 }, { width: 390, height: 780 }]) {
   for (const [seite, erwartet] of [
     ["overview", viewport.width <= 860 ? "ntf-bell-topbar" : "ntf-bell-overview"],

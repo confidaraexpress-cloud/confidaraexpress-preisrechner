@@ -390,6 +390,8 @@ test("11 — weder API noch Routen wurden im Abschlusspaket verändert", () => {
                   // Demo selbst läuft in einer eigenen Seitenladung (src/demo/).
                   "/demo/*",
                   "/admin", "/admin/users", "/admin/users/:id",
+                  // Fallliste einer Betriebsaufgabe (2026-12-29), nur aus „Zu erledigen“ erreichbar.
+                  "/admin/aufgaben/:key",
                   "/admin/shipments", "/admin/shipments/:id",
                   "/admin/invoices", "/admin/invoices/backfill", "/admin/legal-drafts", "/admin/invoices/:id",
                   "/admin/cancellation-requests", "/admin/cancellation-requests/:id",
@@ -445,6 +447,9 @@ test("11 — weder API noch Routen wurden im Abschlusspaket verändert", () => {
                   // Admin-/Partner-Apps (Betreiberauftrag 2026-11-22, bewusste Ankeränderung, +3): die Anmeldung des
                   // Partnerbereichs (öffentlich, Auth-Rahmen) sowie Sicherheit und Suche am bestehenden Adminrahmen.
                   "/partner/login", "/admin/sicherheit", "/admin/suche",
+                  // Nachträgliche Zustimmung zur Vertriebspartnervereinbarung (Betreiberauftrag 2026-12-29, bewusste
+                  // Ankeränderung, +1): öffentlich im Auth-Rahmen neben der Partner-Anmeldung.
+                  "/partner/vereinbarung",
                   "*"];
   const gefunden = [...app.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(gefunden.sort(), [...ROUTEN].sort(), "der Routenbestand hat sich verändert");

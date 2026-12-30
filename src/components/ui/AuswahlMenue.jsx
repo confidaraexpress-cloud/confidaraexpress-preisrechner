@@ -157,7 +157,11 @@ export function AuswahlMenue({
   // bleibt er fokussiert, auch wenn er weggescrollt ist, und der Fokus selbst scrollt mit `scroll-behavior: smooth`
   // erst noch hin — gemessen schloss die Liste sonst im selben Augenblick wieder, weil platziere() den Auslöser
   // außer Sicht fand (Enter direkt nach dem Fokus, tests/e2e/billingMode.test.mjs B12). Ohne Animation, wie unten.
+  // Läuft beim Öffnen noch eine weiche Fahrt (Fokus per Tabulator, Seitenwechsel), wird sie zuerst angehalten: Ein Sprung
+  // auf die aktuelle Stelle beendet sie. Sonst endete sie nach dem Platzieren mit dem Auslöser am unteren Rand und der
+  // Liste außerhalb des Fensters (gemessen, tests/e2e/ownPickupSelfService.test.mjs D13).
   const insBild = useCallback(() => {
+    window.scrollTo({ top: window.scrollY, behavior: "instant" });
     const t = ausloeserRef.current?.getBoundingClientRect();
     if (!t) return;
     const x = t.left + t.width / 2;
@@ -206,7 +210,8 @@ export function AuswahlMenue({
     if (sichtbarBis > liste.clientHeight) liste.scrollTop = sichtbarBis - liste.clientHeight;
   }, []);
 
-  // Messen vor dem Zeichnen; ein zweites Mal im nächsten Frame, falls sich der Auslöser noch bewegt.
+  // Messen vor dem Zeichnen; ein zweites Mal im nächsten Frame, falls sich der Auslöser noch bewegt (von einer
+  // angehaltenen Fahrt kommt höchstens dieses eine Bild nach).
   useLayoutEffect(() => {
     if (!offen) return undefined;
     zeigeObenauf(listeRef.current);
@@ -214,7 +219,7 @@ export function AuswahlMenue({
     platziere();
     platzSchaffen();
     startScroll();
-    const frame = requestAnimationFrame(platziere);
+    const frame = requestAnimationFrame(() => { insBild(); platziere(); platzSchaffen(); });
     return () => cancelAnimationFrame(frame);
   }, [offen, insBild, platziere, platzSchaffen, startScroll]);
 

@@ -121,7 +121,14 @@ test("9 — die Uhr wird im gemeinsamen Einstieg gesetzt, nicht je Testfall", ()
     const kopf = src.slice(start, route);
     assert.match(kopf, /page\.clock\.setFixedTime\(new Date\(VERSANDZEITPUNKT\)\)/,
       `${name}: die Uhr muss im Kopf von setupRoutes stehen, sonst greift sie nicht für jede Seite`);
-    assert.equal(src.split("page.clock.setFixedTime").length - 1, 1,
-      `${name}: genau EIN Ort — je Testfall wiederholt wäre es wieder Copy/Paste`);
+    const aufrufe = [...src.matchAll(/page\.clock\.setFixedTime\(new Date\(([^)]+)\)\)/g)].map((m) => m[1]);
+    assert.equal(aufrufe.length, src.split("page.clock.setFixedTime").length - 1, `${name}: unbekannte Form des Uhrstellens`);
+    assert.equal(aufrufe.filter((x) => x === "VERSANDZEITPUNKT").length, 1,
+      `${name}: die Ausgangszeit wird an genau EINEM Ort gesetzt — je Testfall wiederholt wäre es wieder Copy/Paste`);
+    // Ein Testfall darf die Uhr nur VORSTELLEN (Ablauf der Angebote, Tageswechsel), nie eine eigene Ausgangszeit erfinden.
+    for (const x of aufrufe.filter((w) => w !== "VERSANDZEITPUNKT")) {
+      const zeit = Date.parse(x.replace(/^"|"$/g, ""));
+      assert.ok(zeit > Date.parse(VERSANDZEITPUNKT), `${name}: ${x} liegt nicht nach der Ausgangszeit`);
+    }
   }
 });

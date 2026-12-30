@@ -4,6 +4,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { listSupportRequests } from "../../api/supportApi";
 import { SupportThread } from "./SupportThread";
 import { SupportRequestDialog } from "./SupportRequestDialog";
+import { dateDE } from "../../utils/formatters";
 import { statusFallback } from "../../utils/statusFallback.mjs";
 import { Werte } from "../ui/Werte";
 import {
@@ -30,12 +31,6 @@ const STATUS_META = {
   resolved: ["badge-green", "Erledigt"],
   closed: ["badge-gray", "Geschlossen"],
 };
-
-function fmt(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("de-DE");
-}
 
 function selectRows(d) {
   if (Array.isArray(d)) return d;
@@ -170,7 +165,7 @@ export function SupportRequestsView({ initialTicketId = null, onTicketConsumed, 
                   <span className="sup-list-status">
                     <span className={`badge ${cls}`}>{row.statusLabel || fallback}</span>
                   </span>
-                  <span className="sup-list-date">Zuletzt aktualisiert <span className="ce-wert">{fmt(row.updatedAt || row.createdAt)}</span></span>
+                  <span className="sup-list-date">Zuletzt aktualisiert <span className="ce-wert">{dateDE(row.updatedAt || row.createdAt)}</span></span>
                 </button>
               </li>
             );

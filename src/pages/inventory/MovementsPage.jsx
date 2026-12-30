@@ -6,21 +6,14 @@ import { EmptyState, NoResultsState, ListSkeleton } from "../../components/ui/St
 import { InlineError, ProductFilterField, ProductRef } from "../../components/inventory/InventoryShared";
 import { getMovements, getProduct } from "../../api/inventoryApi";
 import { useAllWarehouses } from "../../hooks/useAllWarehouses";
+import { businessTodayISO } from "../../utils/businessDate.mjs";
 import { showWarehouseFilter, warehouseOptionLabel } from "../../utils/warehouseView.mjs";
 import {
   adjustmentReasonLabel, movementTypeView, movementTypeOptions, movementReferenceView,
-  movementNote, signedQuantity, formatUnits, inventoryErrorText,
+  movementNote, signedQuantity, formatUnits, inventoryErrorText, dateTimeShort,
 } from "../../utils/inventoryView.mjs";
 
 const PAGE_LIMIT = 25;
-
-// dtDE ohne Sekunden — dieselbe ruhige Formatierung wie in den Entwürfen.
-function dtDE(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
 
 /* ── Bewegungen ──────────────────────────────────────────────────────────────
    Das Bestandsledger. Es dokumentiert ausschließlich PHYSISCHE Änderungen:
@@ -41,16 +34,9 @@ function dtDE(value) {
    der Typ steht als Text im Badge (ohne Punkt), die Menge trägt immer ihr
    Vorzeichen. Mobil stehen Bewegungsart, Menge, Datum und Referenz als
    beschriftete Textwerte untereinander. */
-// Der Startfilter „heutige Versandbewegungen" aus der Lagerübersicht. Das Datum
-// entsteht LOKAL (nicht per toISOString): der Nutzer meint seinen Tag, nicht den
-// UTC-Tag — vor 01:00 MEZ läge der UTC-Tag sonst einen Tag zurück.
-function heuteIso() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-export default function MovementsPage({ utility, initialFilter = null, onFilterApplied }) {
+// Der Startfilter „heutige Versandbewegungen" aus der Lagerübersicht meint denselben Tag wie die Kennzahl des Servers:
+// den Berliner Geschäftstag, unabhängig von der Zeitzone des Geräts.
+export default function MovementsPage({ utility, onNavigate = null, onOpenShipment = null, initialFilter = null, onFilterApplied }) {
   const navigate = useNavigate();
   const heute = initialFilter === "shipmentsToday";
   // Artikelfilter aus „Alle Bewegungen anzeigen" der Artikeldetailseite und aus
@@ -72,8 +58,8 @@ export default function MovementsPage({ utility, initialFilter = null, onFilterA
   // Paritätsaudit BI7: Lagerfilter ("" = alle Lager), Serverparameter warehouseId.
   const [warehouseId, setWarehouseId] = useState("");
   const lagerListe = useAllWarehouses();
-  const [from, setFrom] = useState(heute ? heuteIso() : "");
-  const [to, setTo] = useState(heute ? heuteIso() : "");
+  const [from, setFrom] = useState(heute ? businessTodayISO() || "" : "");
+  const [to, setTo] = useState(heute ? businessTodayISO() || "" : "");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
@@ -141,8 +127,15 @@ export default function MovementsPage({ utility, initialFilter = null, onFilterA
     <div className="page-body">
       <PageHeader
         title="Bewegungen"
-        subtitle="Alle physischen Bestandsänderungen mit Zeitpunkt, Menge, Grund und Referenz nachvollziehen."
+        subtitle="Jede Bestandsänderung mit Zeitpunkt, Menge, Grund und Referenz."
         utility={utility}
+        // Gebucht wird auf der Bestandsseite: Sie öffnet den passenden Dialog, die Bewegung steht danach hier.
+        actions={onNavigate && (
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => onNavigate("stock", "adjust")}>Bestand korrigieren</button>
+            <button type="button" className="btn btn-primary" onClick={() => onNavigate("stock", "receipt")}>Bestand einbuchen</button>
+          </>
+        )}
       />
 
       <InlineError text={error} onRetry={() => load(null)} />
@@ -249,7 +242,7 @@ export default function MovementsPage({ utility, initialFilter = null, onFilterA
                   const ref = movementReferenceView(m);
                   return (
                     <tr key={m.id}>
-                      <td className="inv-cell-meta">{dtDE(m.createdAt)}</td>
+                      <td className="inv-cell-meta">{dateTimeShort(m.createdAt) || "—"}</td>
                       <td>
                         {/* Der Name führt, die SKU steht darunter: gesucht wird
                             nach dem Artikel, nicht nach seiner Nummer. */}
@@ -270,7 +263,7 @@ export default function MovementsPage({ utility, initialFilter = null, onFilterA
                       <td className={`ce-num${Number(m.quantity) < 0 ? " inv-num-out" : " inv-num-in"}`}>{signedQuantity(m.quantity)}</td>
                       <td className="ce-num">{formatUnits(m.onHandAfter)}</td>
                       <td>{m.warehouseName}</td>
-                      <td className="inv-cell-meta"><MovementReference reference={ref} navigate={navigate} /></td>
+                      <td className="inv-cell-meta"><MovementReference reference={ref} navigate={navigate} onOpenShipment={onOpenShipment} /></td>
                       <td className="inv-cell-meta">{m.createdByName || "—"}</td>
                     </tr>
                   );
@@ -296,9 +289,9 @@ export default function MovementsPage({ utility, initialFilter = null, onFilterA
                   {grund && <div className="inv-cell-meta inv-mv-reason">{grund}</div>}
                   {notiz && <div className="inv-cell-meta inv-mv-note">Notiz: {notiz}</div>}
                   <dl className="inv-card-facts">
-                    <div><dt>Zeitpunkt</dt><dd><Werte>{dtDE(m.createdAt)}</Werte></dd></div>
+                    <div><dt>Zeitpunkt</dt><dd><Werte>{dateTimeShort(m.createdAt) || "—"}</Werte></dd></div>
                     <div><dt>Bestand danach</dt><dd>{formatUnits(m.onHandAfter)}</dd></div>
-                    {ref && <div><dt>Referenz</dt><dd><MovementReference reference={ref} navigate={navigate} /></dd></div>}
+                    {ref && <div><dt>Referenz</dt><dd><MovementReference reference={ref} navigate={navigate} onOpenShipment={onOpenShipment} /></dd></div>}
                     <div><dt>Erfasst durch</dt><dd>{m.createdByName || "—"}</dd></div>
                   </dl>
                 </li>
@@ -320,16 +313,14 @@ export default function MovementsPage({ utility, initialFilter = null, onFilterA
 }
 
 /* ── Referenz einer Bewegung ──
-   Verlinkt wird NUR, wo es eine echte Zielseite gibt: ein Auftrag hat mit
-   `/inventory/orders/:id` eine Kundendetailseite. Für Sendungen gibt es keine
-   kundenseitige Detailroute, und die Sendungsliste kennt keinen Filter — die
-   Vorgangsnummer bleibt deshalb Text. Ein Link, der auf einer ungefilterten
-   Liste landete, wäre ein Versprechen, das die Seite nicht hält.
+   Verlinkt wird NUR, wo es ein echtes Ziel gibt: ein Auftrag hat mit
+   `/inventory/orders/:id` eine Detailseite, eine Sendung öffnet die
+   Sendungsliste mit genau dieser Sendung.
 
    Fehlt die kundenseitige Nummer (eine Sendung aus der Zeit vor CE-AB), steht dort
    nur die Art der Referenz. Weder die interne Bestellnummer (CE-BS…) noch die
    interne ID werden angezeigt: sie sagen einem Kunden nichts. */
-function MovementReference({ reference, navigate }) {
+function MovementReference({ reference, navigate, onOpenShipment }) {
   if (!reference) return "—";
   if (reference.kind === "order" && reference.number && reference.orderId) {
     return (
@@ -339,5 +330,12 @@ function MovementReference({ reference, navigate }) {
       </button>
     );
   }
-  return <span className="inv-mv-ref">{reference.number ? `${reference.label} ${reference.number}` : reference.label}</span>;
+  if (reference.kind === "shipment" && reference.number && reference.shipmentId && onOpenShipment) {
+    return (
+      <button type="button" className="btn btn-link inv-cell-link" onClick={() => onOpenShipment(reference.shipmentId)}>
+        <Werte>{`${reference.label} ${reference.number}`}</Werte>
+      </button>
+    );
+  }
+  return <span className="inv-mv-ref"><Werte>{reference.number ? `${reference.label} ${reference.number}` : reference.label}</Werte></span>;
 }

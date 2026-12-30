@@ -6,7 +6,7 @@
    die vier Kennzahlen: Jede Zeile trägt `customer_status`, `is_delayed` und `tracking_stale`.
    Diese Datei rechnet nichts nach; sie übersetzt nur Serverwerte in Text und Ton. Prioritätsregel
    des Servers (oben gewinnt): Buchungsstatus wird geprüft → Storniert → Zugestellt → Zustellproblem
-   → Unterwegs → Label bereit → Gebucht. Zwei Kennzeichen verdecken den Stand nie, sie stehen
+   → Unterwegs → Versandlabel bereit → Gebucht. Zwei Kennzeichen verdecken den Stand nie, sie stehen
    daneben: „Verzögert" und „Trackingstand nicht mehr aktuell". Unabhängig davon trägt jede
    Testbuchung (`is_test_booking`) die Marke TEST — eine simulierte Zustellung bleibt so als
    Testzustellung erkennbar, nie als echter Versand.
@@ -23,7 +23,7 @@ export const CUSTOMER_STATUS_VIEW = Object.freeze({
   delivered:   Object.freeze({ cls: "badge-green", label: "Zugestellt" }),
   exception:   Object.freeze({ cls: "badge-red", label: "Zustellproblem" }),
   in_transit:  Object.freeze({ cls: "badge-blue", label: "Unterwegs" }),
-  label_ready: Object.freeze({ cls: "badge-blue", label: "Label bereit" }),
+  label_ready: Object.freeze({ cls: "badge-blue", label: "Versandlabel bereit" }),
   booked:      Object.freeze({ cls: "badge-blue", label: "Gebucht" }),
 });
 

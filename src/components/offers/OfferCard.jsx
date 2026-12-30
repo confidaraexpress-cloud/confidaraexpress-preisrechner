@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Icon } from "../ui/Icon";
-import { money, fmtDelivery } from "../../utils/formatters";
+import { money, moneyOderOffen, betragBekannt, fmtDelivery } from "../../utils/formatters";
 import { publicCarrierDisplay, publicServiceName, publicDropoffLabel } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
 import { AnbieterName } from "../ui/AnbieterName";
@@ -262,7 +262,7 @@ function buildLimitLines(tariffLimits) {
 // ── carrierLinks: nur valide http(s)-URLs, neutrale deutsche Labels ──
 const CARRIER_LINK_DEFS = [
   { key: "agb",         label: "AGB / Versandbedingungen" },
-  { key: "tracking",    label: "Sendungsverfolgung beim Carrier" },
+  { key: "tracking",    label: "Sendungsverfolgung beim Versanddienstleister" },
   { key: "transitTime", label: "Laufzeitinformationen" },
 ];
 
@@ -874,11 +874,13 @@ function OfferCardBase({
                     unter den Betrag um; die Zuordnung bleibt eindeutig. */}
                 <div className="offer-price-line">
                   <div className="offer-price">
-                    {preisAnzeige.primary.amount != null ? money(preisAnzeige.primary.amount) : "—"}
+                    {moneyOderOffen(preisAnzeige.primary.amount)}
                   </div>
-                  <div className="offer-price-sub">
-                    {vatSuffixText(preisAnzeige.primary.isGross)}
-                  </div>
+                  {betragBekannt(preisAnzeige.primary.amount) && (
+                    <div className="offer-price-sub">
+                      {vatSuffixText(preisAnzeige.primary.isGross)}
+                    </div>
+                  )}
                 </div>
                 {/* Kein zweiter Betrag mehr unter dem Preis (2026-10-04): Netto, MwSt. und Brutto
                     stehen in der Preisaufschlüsselung, der Zuschlag einer Abholung am selben Tag dort

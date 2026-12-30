@@ -78,7 +78,11 @@ export default function StockPage({ utility, onNavigate, initialFilter = null, o
   // Der Startfilter wirkt GENAU EINMAL: danach meldet die Seite ihn ab, damit
   // ein späterer Wechsel hierher wieder ungefiltert beginnt und der Nutzer den
   // Haken selbst kontrolliert.
-  useEffect(() => { if (initialFilter && onFilterApplied) onFilterApplied(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // „receipt“ und „adjust“ (Aktionen der Bewegungsseite) öffnen stattdessen den Dialog.
+  useEffect(() => {
+    if (initialFilter === "receipt" || initialFilter === "adjust") oeffne(initialFilter);
+    if (initialFilter && onFilterApplied) onFilterApplied();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 300);

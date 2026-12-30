@@ -34,13 +34,15 @@ const PAGE_LIMIT = 25;
    Zeilenaktion (Secondary), „Bearbeiten" eine Textaktion — gefüllte
    Primärknöpfe gibt es nur einmal je Seite. Zollangaben nennt die Seite nur,
    wenn der bestehende Launch-Schalter sie anbietet. */
-export default function ProductsPage({ utility, onShipProduct }) {
+export default function ProductsPage({ utility, onShipProduct, initialFilter = null, onFilterApplied = null }) {
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  // Startfilter aus der Lagerübersicht („Alle aktiven Artikel anzeigen“) — gilt einmal, danach gehört die Auswahl dem Nutzer.
+  const [statusFilter, setStatusFilter] = useState(initialFilter === "active" ? "active" : "");
+  useEffect(() => { if (initialFilter && onFilterApplied) onFilterApplied(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [lowOnly, setLowOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);

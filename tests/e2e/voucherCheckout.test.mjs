@@ -15,6 +15,7 @@ import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fuelleSendungsangaben } from "./helpers/newShipmentForm.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 // Warum dieser Test zwischenzeitlich vollständig rot war — und niemand es bemerkt hat:
 // Er stand NICHT in `npm run test:e2e` (package.json). Dadurch liefen zwei spätere Pakete
 // an ihm vorbei: „Paketmaße sind Pflicht" stellte die Platzhalter auf „z. B. 5" um (die
@@ -163,6 +164,7 @@ async function zurBestelluebersicht(page) {
   await page.locator(".offers-calc-cta button").first().click();
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   await page.getByRole("button", { name: /^Weiter/ }).first().click();
   await page.waitForSelector(VOUCHER_INPUT, { timeout: 20000 });
@@ -324,6 +326,7 @@ test("Smoke 5 — Referenznummer behält den Gutschein, eine Preisänderung verw
 
   // (a) Zurück zu Schritt 1, Referenznummer einschalten und befüllen — NICHT preisrelevant.
   await page.getByRole("button", { name: /Zurück zur Übersicht/ }).click();
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   const toggle = page.locator("#booking-reference-toggle");
   if (!(await toggle.isChecked())) await toggle.locator("xpath=ancestor::label[1]").click();
@@ -343,6 +346,7 @@ test("Smoke 5 — Referenznummer behält den Gutschein, eine Preisänderung verw
   // hätte danach ein leeres Formular vor sich statt einer preisrelevanten ÄNDERUNG.
   // Die SPA-Navigation erhält den Vorgang — genau wie beim echten Nutzer.
   await page.getByRole("button", { name: /Zurück zur Übersicht/ }).click();
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   await page.locator("button").filter({ hasText: /^Zurück$/ }).first().click();
   await page.waitForSelector(".offers-form-section", { timeout: 20000 });
@@ -350,6 +354,7 @@ test("Smoke 5 — Referenznummer behält den Gutschein, eine Preisänderung verw
   await page.locator(".offers-calc-cta button").first().click();
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   await page.getByRole("button", { name: /^Weiter/ }).first().click();
   await page.waitForSelector(VOUCHER_INPUT, { timeout: 20000 });

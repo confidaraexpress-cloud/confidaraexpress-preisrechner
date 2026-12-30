@@ -1,5 +1,5 @@
 import React from "react";
-import { money } from "../../utils/formatters";
+import { money, betragBekannt, PREIS_OFFEN } from "../../utils/formatters";
 import { vatDisplay, vatSuffixText } from "../../utils/vatDisplayView.mjs";
 import { HANDOVER_CHOICE_TEXT as T, COLLECTION, OWN_DAILY_PICKUP, ownPickupSavingText } from "../../utils/ownPickupOffer.mjs";
 
@@ -32,7 +32,7 @@ export function HandoverChoice({ name, own, ownLabel, collectionLabel, collectio
           <input type="radio" name={name} value={w.wert} checked={(chosen === OWN_DAILY_PICKUP ? OWN_DAILY_PICKUP : COLLECTION) === w.wert}
             onChange={() => onChange(w.wert)} />
           <span className="uebergabe-name">{w.label}</span>
-          <span className="uebergabe-preis">{w.betrag && w.betrag.amount !== null ? `${prefix}${money(w.betrag.amount)}` : "—"}</span>
+          <span className="uebergabe-preis">{betragBekannt(w.betrag?.amount) ? `${prefix}${money(w.betrag.amount)}` : PREIS_OFFEN}</span>
           {(w.hinweis || w.vorteil) && (
             <span className="uebergabe-zusatz">
               {w.hinweis}{w.vorteil && <> <strong className="uebergabe-vorteil">{w.vorteil}</strong></>}

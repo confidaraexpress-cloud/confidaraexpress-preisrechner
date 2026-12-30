@@ -25,6 +25,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
 import { MENUE, waehleOption } from "./helpers/auswahlMenue.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 import { chromium } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -358,6 +359,7 @@ async function oeffneDetails(page, tarif) {
 async function waehle(page, tarif) {
   await karteVon(page, tarif).locator("button.offer-cta-btn").click();
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
 }
 

@@ -293,6 +293,11 @@ tr:last-child td { border-bottom: none; }
   color: var(--ce-color-text-inverse);
 }
 .tracking-steps .step-label.active { color: var(--ce-color-success-solid); }
+/* Verbindungen von Kreis zu Kreis, unabhängig von der Breite der Beschriftung (Kreis 32 px, unter 480 px 28 px). */
+.tracking-steps { --ts-kreis: 32px; overflow: visible; }
+.tracking-steps > .step-item:nth-child(n) { position: relative; flex: 1 1 0; flex-direction: column; }
+.tracking-steps .step-item > .step-line { position: absolute; top: calc(var(--ts-kreis) / 2 - 1px); left: calc(50% + var(--ts-kreis) / 2 + 6px); right: calc(-50% + var(--ts-kreis) / 2 + 6px); margin: 0; }
+@media (max-width: 480px) { .tracking-steps { --ts-kreis: 28px; } }
 
 /* Tagesgruppe und Abschnittskopf (mehrere Transportabschnitte) — Normalschrift,
    keine Versal-Eyebrow. */

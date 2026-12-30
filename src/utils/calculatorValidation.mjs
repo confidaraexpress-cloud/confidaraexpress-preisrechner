@@ -17,6 +17,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { validatePostalCode, postalCodeExample, describePostalFormat } from "./postalCode.mjs";
 import { countries } from "./countries.js";
+import { isCalendarDay } from "./businessDate.mjs";
 // Individuelle Mehrpaketsendungen (Canonical v2.79): weitere Paketzeilen, Zeilenbezug und Summengrenze.
 import {
   formPackageLines, packageLineFieldKey, packageLineErrorText, packageLinesTotalExceeded,
@@ -26,6 +27,7 @@ import {
 // Reihenfolge der Felder im Formular — bestimmt, welches Feld bei mehreren
 // Fehlern angesprungen wird (immer das oberste sichtbare).
 export const CALCULATOR_FIELD_ORDER = [
+  "shippingDate",   // im Kundenrechner über den Adressfeldern; der öffentliche Rechner setzt es selbst ans Ende
   "from_country", "from_zip", "from_city", "to_country", "to_zip", "to_city",
   // Zeile 1 mit den flachen Schlüsseln, danach jede weitere Paketzeile, zuletzt die Summe.
   ...PACKAGE_LINE_ERROR_ORDER,
@@ -52,7 +54,15 @@ export const CALCULATOR_FIELD_MAP = {
   width: "width",
   height: "height",
   packageCount: "packageCount",
+  shippingDate: "shippingDate",
 };
+
+/** Ein Versandtag ist zulässig, wenn es ihn gibt und er nicht vor `today` liegt. Kein Höchstdatum. Für den Kundenrechner,
+    „Neue Sendung“ und den öffentlichen Preisrechner; „heute“ reicht der Aufrufer herein. */
+export function shippingDateAllowed(iso, today) {
+  return isCalendarDay(iso) && iso >= today;
+}
+export const SHIPPING_DATE_PAST_TEXT = "Dieser Tag liegt in der Vergangenheit. Bitte wählen Sie ein neues Versanddatum.";
 
 export function countryName(code) {
   const cc = String(code || "").trim().toUpperCase();

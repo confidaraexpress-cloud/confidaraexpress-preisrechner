@@ -444,15 +444,8 @@ button.ov-kpi { width: 100%; border: 0; background: none; font: inherit; color: 
   width: auto;
   max-width: 72%;
   object-fit: contain;
-  transform: scale(var(--ov-logo-optik, 1));
 }
-/* Optisch gleiche Logogröße: die Dateien stehen in einem gemeinsamen 48 × 30-Rahmen mit unterschiedlichem
-   Innenrand (das UPS-Schild ist darin schmal, DHL füllt die Breite). Angeglichen wird nur hier — dieselben Dateien
-   stehen unverändert in Tarifkarten und Listen. */
-.ov-carrier-eintrag[data-carrier="ups"] { --ov-logo-optik: 1.3; }
-.ov-carrier-eintrag[data-carrier="dpd"] { --ov-logo-optik: 1.15; }
-.ov-carrier-eintrag[data-carrier="tnt"] { --ov-logo-optik: 1.25; }
-.ov-carrier-eintrag[data-carrier="trans-o-flex"] { --ov-logo-optik: 1.3; }
+/* Optisch gleiche Logogröße: kunde-arbeit.css, Abschnitt 7 — ein Faktor je Marke für Bühne und Listen. */
 .ov-carrier-name {
   max-width: 100%;
   color: var(--ce-pr-on-navy);
@@ -617,8 +610,8 @@ button.ov-kpi { width: 100%; border: 0; background: none; font: inherit; color: 
    geprüft“) nimmt höchstens 9rem und bricht an Wortgrenzen, statt dem Empfänger den Platz zu nehmen. Nummer, Datum und
    Betrag brechen nie im Wert; „Ohne Vorgangsnummer“ ist Text und darf umbrechen. Vorher: feste Spaltenbreiten und
    Fensterstufen — eine lange Vorgangsnummer lief in den Empfänger. Die Schwellen sind die gemessenen Mindestbreiten mit
-   langen Inhalten (zweizeilig 32.25rem, einzeilig 37.64rem); bei 16 px Grundschrift erscheinen die Formen in denselben
-   Fensterbreiten wie bisher (zweizeilig ab rund 1150 px neben „Offene Rechnungen“, einzeilig ab 1361 px). */
+   langen Inhalten (zweizeilig 32.25rem, einzeilig 37.64rem). Einzeilig erst ab 42rem: Mit Logo und Preis blieben dem
+   Empfänger bei 1440 px Fenster sonst rund 7rem, und fast jeder Name bräche um. */
 .ov-card--sendungen { container: ov-sendungen / inline-size; }
 
 /* Schmal: Nummer und Betrag, darunter der Empfänger, darunter Versand und Status. Fließend: Was nicht nebeneinander
@@ -653,8 +646,8 @@ button.ov-kpi { width: 100%; border: 0; background: none; font: inherit; color: 
   .ov-list--sendungen .ov-list-status { grid-area: status; margin-left: 0; }
   .ov-list--sendungen .ov-list-num { grid-area: betrag; align-self: center; }
 }
-/* Breit (ab 39.53rem — bei 16 px genau ab 1361 px Fenster wie bisher): eine Zeile je Sendung. */
-@container ov-sendungen (min-width: 39.53rem) {
+/* Breit (ab 42rem): eine Zeile je Sendung. */
+@container ov-sendungen (min-width: 42rem) {
   .ov-list--sendungen { grid-template-columns: [nr] auto [empf] minmax(6rem, 1fr) [carrier] auto [status] fit-content(9rem) [betrag] auto; }
   .ov-list--sendungen .ov-list-row { grid-template-areas: "nr empf carrier status betrag"; }
 }
@@ -675,7 +668,6 @@ button.ov-kpi { width: 100%; border: 0; background: none; font: inherit; color: 
   font-size: var(--ce-text-body-s-size);
   color: var(--ce-color-text-primary);
 }
-.ov-list-carrier-logo { flex: none; width: 32px; height: 20px; object-fit: contain; }
 
 /* ══════════ Responsive ══════════
    Ab 1200 px: vier Kennzahlzellen, darunter 2 : 1. Darunter stapeln die

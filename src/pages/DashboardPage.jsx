@@ -27,7 +27,12 @@ import { AppStatusNotice } from "../components/common/AppStatusNotice";
 import { updateNoticeSuppressed } from "../utils/appVersionCheck.mjs";
 import { useShippingFlow } from "../context/ShippingFlowContext";
 import { useCeBereich } from "../hooks/useCeBereich";
+import { useRechnungen } from "../hooks/useRechnungen";
+import { useEinzelneSendung } from "../hooks/useEinzelneSendung";
+import { isInvoiceFilter } from "../utils/customerInvoiceView.mjs";
+import { shipmentIdOf, SHIPMENT_FILTER_TEXT } from "../utils/shipmentIdFilter.mjs";
 import { KundenSuche } from "../components/layout/KundenSuche";
+import { KopfsucheKnopf } from "../components/layout/KopfsucheKnopf";
 import { sucheUebernehmen } from "../utils/kundenSuche.mjs";
 import { trackingQuickPick } from "../utils/trackingQuickPick.mjs";
 
@@ -95,11 +100,47 @@ function waehleStartKpi(location) {
   return st.page === "shipments" && isShipmentKpiKey(st.kpi) ? st.kpi : null;
 }
 
+/* Der Statusfilter der Rechnungen und die eine ausgewählte Sendung beim Start — derselbe Weg wie der Kennzahlfilter:
+   `?page=invoices&status=…` bzw. `?page=shipments&id=…`, sonst der History-State. Nur gültige Werte sind ein Filter. */
+function waehleStartliste(location) {
+  const params = new URLSearchParams(location.search);
+  const st = location.state || {};
+  const ausQuery = params.get("page");
+  const bereich = ausQuery || st.page;
+  const [status, sendung] = ausQuery ? [params.get("status"), params.get("id")] : [st.status, st.sendung];
+  return {
+    status: bereich === "invoices" && isInvoiceFilter(status) ? status : "",
+    sendung: bereich === "shipments" ? shipmentIdOf(sendung) : null,
+    rechnung: ausQuery === "invoices" ? shipmentIdOf(params.get("invoice")) : null,
+  };
+}
+
+/* Verschwindet der Knopf, der den Fokus hatte (Filter entfernt), geht der Fokus auf die Seitenüberschrift. */
+function fokusAufSeitentitel() {
+  window.requestAnimationFrame(() => {
+    const titel = document.querySelector(".main-content .ce-page-header-title");
+    if (titel) { titel.setAttribute("tabindex", "-1"); titel.focus(); }
+  });
+}
+
 /* Die geöffnete Auswahl der Seite „Mehrere Sendungen“ — nur im History-State (Neuladen, Browser-Vor), nie in der Adresse. */
 const waehleStartplan = (location) => {
   const st = location.state || {};
   return st.page === "shipmentplan" && /^[0-9a-f]{32}$/.test(st.plan || "") ? st.plan : null;
 };
+
+/* Startwerte einer Zielansicht: die Trackingnummer der Sendungsverfolgung (`?page=tracking&nummer=…` oder History-State) und
+   die Sendung, deren Dokumente geöffnet werden (nur History-State). Sie gelten, solange der Eintrag diesen Bereich zeigt. */
+function waehleStartansicht(location) {
+  const params = new URLSearchParams(location.search);
+  const st = location.state || {};
+  const bereich = params.get("page") || st.page;
+  const nummer = params.get("page") ? params.get("nummer") : st.nummer;
+  return {
+    nummer: bereich === "tracking" && typeof nummer === "string" && /^[A-Za-z0-9-]{4,64}$/.test(nummer) ? nummer : null,
+    dokumente: st.page === "shipments" && !params.get("page") && /^[1-9][0-9]{0,14}$/.test(st.dokumente || "") ? st.dokumente : null,
+  };
+}
 
 const NewShipmentPage  = React.lazy(() => import("./NewShipmentPage"));
 const ShipmentPlanPage = React.lazy(() => import("./ShipmentPlanPage"));
@@ -123,7 +164,7 @@ const PAGE_HEADERS = {
   new: {
     eyebrow: "Versand",
     title: "Neue Sendung",
-    subtitle: "Führen Sie neue Versandaufträge sicher und nachvollziehbar durch den Buchungsprozess.",
+    subtitle: "Adressen und Paket eingeben, Preise vergleichen, buchen.",
   },
   shipmentplan: {
     eyebrow: "Versand",
@@ -133,12 +174,12 @@ const PAGE_HEADERS = {
   shipments: {
     eyebrow: "Verwaltung",
     title: "Sendungen",
-    subtitle: "Alle Versandaufträge übersichtlich dokumentiert und jederzeit nachverfolgbar.",
+    subtitle: "Ihre Versandaufträge mit Stand, Dokumenten und Sendungsverfolgung.",
   },
   invoices: {
     eyebrow: "Verwaltung",
     title: "Rechnungen",
-    subtitle: "Verlässliche Kostenübersicht für Ihre gebuchten Versanddienstleistungen.",
+    subtitle: "Offene und bezahlte Rechnungen zu Ihren Sendungen.",
   },
   // „support" rendert seinen Seitenkopf seit dem Redesign (2026-10) selbst
   // (SupportRequestsView), damit „Neue Anfrage" im Kopf stehen kann.
@@ -186,8 +227,15 @@ export default function DashboardPage() {
   // reloadShipments). Wird von JEDEM Sendungsabruf hochgezählt, auch von fetchData.
   const shipmentsReq = useRef(0);
   const [shipments, setShipments] = useState([]);
-  const [invoices, setInvoices] = useState([]);
-  const [invoiceSummary, setInvoiceSummary] = useState(null);
+  // Statusfilter der Rechnungen und die eine ausgewählte Sendung; beide leben wie der Kennzahlfilter im History-State.
+  // `rechnungZiel` ist die Rechnung einer Benachrichtigung, die nach dem Laden hervorgehoben wird.
+  const [startliste] = useState(() => waehleStartliste(location));
+  const [invoicesFilter, setInvoicesFilter] = useState(startliste.status);
+  const [sendungId, setSendungId] = useState(startliste.sendung);
+  const [rechnungZiel, setRechnungZiel] = useState(startliste.rechnung);
+  const [rechnungHinweis, setRechnungHinweis] = useState("");
+  const rechnungen = useRechnungen(page === "invoices" ? invoicesFilter : "");
+  const einzelne = useEinzelneSendung(page === "shipments" ? sendungId : null);
   // Paket F: der Buchungsrahmen des Kontos (GET /kunde/credit) — null ohne Antwort.
   const [credit, setCredit] = useState(null);
   // G2 (2026-10-27): die aktuell angebotenen Versanddienstleister (GET /kunde/carriers) — null ohne Antwort; die
@@ -203,12 +251,8 @@ export default function DashboardPage() {
   // späterer Refetch fehl, bleiben die zuletzt gültigen Werte stehen.
   const [shipmentsLoaded, setShipmentsLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
-  // Getrennt vom allgemeinen loadError (Sendungen): ein fehlgeschlagener Rechnungsabruf
-  // betrifft nur den Rechnungsbereich und soll dort eigenständig mit Retry angezeigt
-  // werden, ohne die übrigen Dashboarddaten als fehlerhaft zu markieren.
-  const [invoicesError, setInvoicesError] = useState("");
   // ── Keyset-Pagination (Phase 1 Betriebsreife) ──────────────────────────────
-  // Beide Listen werden seitenweise geladen (limit=50). `…Cursor` ist der opake
+  // Beide Listen werden seitenweise geladen (limit=50), die Rechnungen in hooks/useRechnungen.js. `…Cursor` ist der opake
   // nextCursor des Backends (null = Ende — auch bei einem alten Backend ohne
   // Pagination: dessen Antwort trägt kein nextCursor, ?? null macht daraus
   // „alles geladen", exakt das bisherige Verhalten). `shipmentsStats` ist das
@@ -220,9 +264,6 @@ export default function DashboardPage() {
   const [shipmentsStats, setShipmentsStats] = useState(null);
   const [shipmentsMoreLoading, setShipmentsMoreLoading] = useState(false);
   const [shipmentsMoreError, setShipmentsMoreError] = useState("");
-  const [invoicesCursor, setInvoicesCursor] = useState(null);
-  const [invoicesMoreLoading, setInvoicesMoreLoading] = useState(false);
-  const [invoicesMoreError, setInvoicesMoreError] = useState("");
   const [bookingToast, setBookingToast] = useState(false);
   // Adressbuch → „Neue Sendung": reiner Werte-Patch (s_*/r_*-Formfelder), KEINE
   // dauerhafte addressId-Referenz. Wird einmalig beim Mount von NewShipmentPage
@@ -264,29 +305,29 @@ export default function DashboardPage() {
   const [kpiMehrLaedt, setKpiMehrLaedt] = useState(false);
   const [kpiMehrFehler, setKpiMehrFehler] = useState("");
 
+  // Rechnungen laden eigenständig: Ein langsamer oder fehlgeschlagener Rechnungsabruf hält die Sendungen nicht auf und
+  // hat seinen eigenen Lade- und Fehlerzustand (Übersicht und Rechnungsliste).
+  const ladeRechnungen = rechnungen.laden;
   const fetchData = useCallback(() => {
     setLoading(true);
     setLoadError("");
-    setInvoicesError("");
+    ladeRechnungen();
     // Auch der vollständige Ladevorgang nimmt an der Sequenz teil, damit sich ein
     // gezielter Sendungs-Refetch und dieser Aufruf nicht gegenseitig überholen.
     const seq = ++shipmentsReq.current;
     const toErr = (r) => { const e = new Error(); e.status = r.status; return e; };
-    // allSettled statt all: ein fehlgeschlagener Rechnungsabruf darf die bereits
-    // erfolgreich geladenen Sendungen nicht mit als „fehlgeschlagen" markieren (und
-    // umgekehrt) — jede Quelle bekommt ihren eigenen Fehlerzustand.
+    // allSettled statt all: jede Quelle bekommt ihren eigenen Fehlerzustand.
     Promise.allSettled([
       // limit=50: Erstladung als Seite statt Vollabruf (Phase 1). Ein altes Backend
       // ignoriert den Parameter und liefert die Vollliste ohne nextCursor/stats —
       // beides wird unten skew-tolerant auf null abgebildet.
       apiFetch(`/kunde/shipments?limit=50`, { auth: true }).then(r => { if (!r.ok) throw toErr(r); return r.json(); }),
-      apiFetch(`/kunde/invoices?limit=50`,  { auth: true }).then(r => { if (!r.ok) throw toErr(r); return r.json(); }),
       // Paket F: der Buchungsrahmen. Still bei jedem Fehler (altes Backend ohne die Route, Netz):
       // die Übersicht zeigt dann einfach keinen Rahmen — kein Fehlerbanner, keine Vermutung.
       apiFetch(`/kunde/credit`, { auth: true }).then(r => { if (!r.ok) throw toErr(r); return r.json(); }),
       // G2: die angebotenen Versanddienstleister — fetchCarrierPortfolio wirft nie, ohne Antwort null.
       fetchCarrierPortfolio(),
-    ]).then(([shipRes, invRes, creditRes, carrierRes]) => {
+    ]).then(([shipRes, creditRes, carrierRes]) => {
       setCredit(creditRes.status === "fulfilled" ? selectCredit(creditRes.value) : null);
       setCarrierPortfolio(carrierRes.status === "fulfilled" ? carrierRes.value : null);
       if (shipRes.status === "fulfilled") {
@@ -298,19 +339,11 @@ export default function DashboardPage() {
           setShipmentsLoaded(true);
         }
       } else if (!(shipRes.reason?.status === 401 || shipRes.reason?.status === 403)) {
-        setLoadError("Daten konnten nicht geladen werden. Bitte laden Sie die Seite neu.");
-      }
-      if (invRes.status === "fulfilled") {
-        setInvoices(invRes.value.invoices || []);
-        setInvoiceSummary(invRes.value.summary || null);
-        setInvoicesCursor(invRes.value.nextCursor ?? null);
-        setInvoicesMoreError("");
-      } else if (!(invRes.reason?.status === 401 || invRes.reason?.status === 403)) {
-        setInvoicesError("Die Rechnungen konnten nicht geladen werden.");
+        setLoadError("Die Sendungen konnten nicht geladen werden.");
       }
       setLoading(false);
     });
-  }, []);
+  }, [ladeRechnungen]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -468,30 +501,39 @@ export default function DashboardPage() {
     setKpiListe({ key: null, status: "idle", shipments: [], cursor: null, total: null });
     setKpiMehrFehler("");
     reloadShipments();
-    window.requestAnimationFrame(() => {
-      const titel = document.querySelector(".main-content .ce-page-header-title");
-      if (titel) { titel.setAttribute("tabindex", "-1"); titel.focus(); }
-    });
+    fokusAufSeitentitel();
   }, [reloadShipments]);
 
-  const loadMoreInvoices = useCallback(async () => {
-    if (!invoicesCursor || invoicesMoreLoading) return;
-    setInvoicesMoreLoading(true);
-    setInvoicesMoreError("");
-    try {
-      const r = await apiFetch(`/kunde/invoices?limit=50&cursor=${encodeURIComponent(invoicesCursor)}`, { auth: true });
-      if (!r.ok) throw new Error(String(r.status));
-      const d = await r.json();
-      setInvoices(prev => [...prev, ...(d.invoices || [])]);
-      setInvoicesCursor(d.nextCursor ?? null);
-      // summary ist die GESAMTaussage des Servers und wird ersetzt, nicht gemischt.
-      if (d.summary) setInvoiceSummary(d.summary);
-    } catch {
-      setInvoicesMoreError("Weitere Rechnungen konnten nicht geladen werden. Bitte versuchen Sie es erneut.");
-    } finally {
-      setInvoicesMoreLoading(false);
-    }
-  }, [invoicesCursor, invoicesMoreLoading]);
+  // Der Filter auf eine einzelne Sendung lässt sich ebenso entfernen: danach steht die frische Gesamtliste da.
+  const entferneEinzelne = useCallback(() => {
+    setSendungId(null);
+    reloadShipments();
+    fokusAufSeitentitel();
+  }, [reloadShipments]);
+
+  // Die Rechnung einer Benachrichtigung: Steht sie nicht in den geladenen Zeilen, wird sie gesucht und hervorgehoben
+  // in die Liste gestellt — auch, wenn sie inzwischen bezahlt ist oder auf einer Folgeseite steht.
+  const findeRechnung = useRef(rechnungen.finden);
+  findeRechnung.current = rechnungen.finden;
+  const rechnungenBereit = rechnungen.status !== "loading" && rechnungen.sicht.status !== "loading";
+  useEffect(() => {
+    if (page !== "invoices" || !rechnungZiel || !rechnungenBereit) return undefined;
+    let gilt = true;
+    findeRechnung.current(rechnungZiel).then(
+      (objekt) => {
+        if (!gilt) return;
+        setRechnungZiel(null);
+        if (objekt) setSucheFokus({ art: "rechnung", id: rechnungZiel, objekt });
+        else setRechnungHinweis("Die Rechnung aus der Benachrichtigung ist nicht in Ihrer Liste.");
+      },
+      () => {
+        if (!gilt) return;
+        setRechnungZiel(null);
+        setRechnungHinweis("Die Rechnung aus der Benachrichtigung konnte nicht geladen werden. Bitte öffnen Sie sie in der Liste.");
+      },
+    );
+    return () => { gilt = false; };
+  }, [page, rechnungZiel, rechnungenBereit]);
 
   // ── Rückkehr auf die Übersicht ─────────────────────────────────────────────
   // DashboardPage bleibt beim internen Seitenwechsel gemountet (page-State, keine
@@ -527,42 +569,9 @@ export default function DashboardPage() {
     return () => clearInterval(timer);
   }, [reloadShipments]);
 
-  // Gezielter Rechnungs-Refetch (nur /kunde/invoices) für die Dokumentstatus-
-  // Aktualisierung der Rechnungsliste (manueller Button + zurückhaltendes
-  // Auto-Refresh in InvoicesList) — lädt bewusst NICHT die Sendungen mit.
-  // Still bei Fehlern (bestehende Daten bleiben stehen); echte Session-Fehler
-  // behandelt apiFetch zentral. Der initiale Ladefehler (invoicesError) wird
-  // hierüber NICHT gesetzt — der explizite Retry-Button im Fehlerzustand ruft
-  // stattdessen fetchData() auf (siehe unten), damit ein fehlgeschlagener
-  // erster Ladeversuch sichtbar bleibt, bis er wirklich behoben ist.
-  // Manuell (Button) vs. automatisch (zurückhaltendes Auto-Refresh) verhalten
-  // sich bei Fehlern UNTERSCHIEDLICH: Der bewusste Klick bekam bisher keinerlei
-  // Rückmeldung — er konnte vollständig wortlos scheitern (Auditbefund #11).
-  // Jetzt meldet der manuelle Weg den Fehlschlag sichtbar (die vorhandenen
-  // Daten bleiben stehen), während der Hintergrundweg still bleibt, damit kein
-  // Meldungs-Takt entsteht. Ein späterer Erfolg räumt die Meldung wieder ab.
-  const [invoicesRefreshError, setInvoicesRefreshError] = useState(false);
-  const reloadInvoices = useCallback(async (opts) => {
-    const silent = !(opts && opts.silent === false);
-    try {
-      // Frische erste Seite (Phase 1): dieselbe Zurücksetzung wie fetchData. Der
-      // Dokumentstatus-Poll der Rechnungsliste betrifft praktisch immer frisch
-      // gebuchte Rechnungen — und die stehen auf Seite 1 (Sortierung created_at
-      // DESC). Eine zuvor nachgeladene Erweiterung klappt dabei bewusst auf die
-      // erste Seite zurück (seltener Fall, Button erscheint wieder) — das ist
-      // einfacher und vorhersagbarer als ein Seiten-Merge mit eigener Wahrheit.
-      const r = await apiFetch(`/kunde/invoices?limit=50`, { auth: true });
-      if (!r.ok) { if (!silent) setInvoicesRefreshError(true); return; }
-      let d = null;
-      try { d = await r.json(); } catch { d = null; }
-      if (!d) { if (!silent) setInvoicesRefreshError(true); return; }
-      setInvoices(d.invoices || []);
-      setInvoiceSummary(d.summary || null);
-      setInvoicesCursor(d.nextCursor ?? null);
-      setInvoicesMoreError("");
-      setInvoicesRefreshError(false);
-    } catch { if (!silent) setInvoicesRefreshError(true); }
-  }, []);
+  // Aktualisieren der Rechnungen ohne die Sendungen: Knopf und Auto-Aktualisierung der Rechnungsliste, dazu der Weg
+  // aus „Mehrere Sendungen“ zurück (hooks/useRechnungen.js).
+  const reloadInvoices = rechnungen.aktualisieren;
 
   // Aus „Mehrere Sendungen“ heraus wird im selben Dashboard gebucht: Beim Verlassen sind Sendungs- und Rechnungsliste
   // älter als die Buchung und werden einmal neu geholt (die Übersicht holt die Sendungen schon oben).
@@ -581,6 +590,7 @@ export default function DashboardPage() {
   // cancellation_status/cancellation_requested_at; keine rein lokale Wahrheit).
   // `shipmentId` ist der ConfidaraExpress-Sendungshandle (shipments.id) — derselbe
   // Wert, mit dem die Anfrage gestellt wurde.
+  const anpasseEinzelne = einzelne.anpassen;
   const handleCancellationRequested = useCallback((shipmentId, patch) => {
     if (patch && patch.status) {
       const anpassen = (s) => (s.id === shipmentId
@@ -588,11 +598,12 @@ export default function DashboardPage() {
         : s);
       setShipments((prev) => prev.map(anpassen));
       setKpiListe((l) => ({ ...l, shipments: l.shipments.map(anpassen) }));
+      anpasseEinzelne(anpassen);
     }
     fetchData();
     // Mit aktivem Kennzahlfilter auch dessen Liste mit dem Server abgleichen.
     if (shipmentsKpi) ladeKpiListe(shipmentsKpi);
-  }, [fetchData, shipmentsKpi, ladeKpiListe]);
+  }, [fetchData, shipmentsKpi, ladeKpiListe, anpasseEinzelne]);
 
   // Show success toast when returning from a completed booking
   useEffect(() => {
@@ -640,7 +651,7 @@ export default function DashboardPage() {
     // Verlässt der Kunde den Bereich, ist der Marker gegenstandslos und würde
     // sonst später fälschlich ein Replace statt eines Push auslösen.
     // Ebenso gehört `plan` nur zur Seite „Mehrere Sendungen“ (dort schreibt oeffneAuswahl ihn mit).
-    const { returnTarget, plan: _plan, ...rest } = aktuell || {};   // eslint-disable-line no-unused-vars
+    const { returnTarget, plan: _plan, nummer: _nummer, dokumente: _dokumente, ...rest } = aktuell || {};   // eslint-disable-line no-unused-vars
     const naechster = page === "new" && returnTarget ? { ...rest, returnTarget, page } : { ...rest, page };
     // Der Pfad aus dem Router (relativ zu dessen Basis), nicht aus window.location: unter einer Router-Basis
     // (die Kundenbereich-Demo läuft unter /demo) setzte navigate die Basis sonst ein zweites Mal davor.
@@ -659,8 +670,8 @@ export default function DashboardPage() {
     navigate(location.pathname, { replace: true, state: soll ? { ...rest, kpi: soll } : rest });
   }, [page, shipmentsKpi]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Browser-Zurück/-Vor INNERHALB von /dashboard gibt es nur über die Kennzahlkarten (eigener Eintrag,
-  // siehe oeffneKennzahl): der Eintrag bringt Bereich und Filter zurück. Die übrige interne Navigation
+  // Browser-Zurück/-Vor INNERHALB von /dashboard gibt es nur über Sprünge in eine gefilterte Liste (eigener Eintrag,
+  // siehe oeffneKennzahl und oeffneGefiltert): der Eintrag bringt Bereich und Filter zurück. Die übrige interne Navigation
   // legt weiterhin keine Einträge an.
   useEffect(() => {
     if (navigationType !== "POP") return;
@@ -668,8 +679,18 @@ export default function DashboardPage() {
     const st = location.state || {};
     if (DASHBOARD_PAGES.includes(st.page) && st.page !== page) setPage(st.page);
     setShipmentsKpi(st.page === "shipments" && isShipmentKpiKey(st.kpi) ? st.kpi : null);
+    const l = waehleStartliste(location);
+    setInvoicesFilter(l.status);
+    setSendungId(l.sendung);
     setPlanId(waehleStartplan(location));
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Startansicht des aktuellen Eintrags. Geschlossene Dokumente öffnen sich beim Neuladen nicht erneut.
+  const startansicht = waehleStartansicht(location);
+  const entferneStartDokumente = useCallback(() => {
+    const { dokumente: _dokumente, ...rest } = window.history.state?.usr || {};   // eslint-disable-line no-unused-vars
+    navigate("/dashboard", { replace: true, state: rest });
+  }, [navigate]);
 
   // Navigate from calculator route back into dashboard pages
   useEffect(() => {
@@ -697,10 +718,28 @@ export default function DashboardPage() {
       // Kennzahlfilter (E1–E4): nur mit ?page=shipments und nur einer der vier Schlüssel.
       const kpi = p === "shipments" && isShipmentKpiKey(params.get("kpi")) ? params.get("kpi") : null;
       setShipmentsKpi(kpi);
+      const l = waehleStartliste(location);
+      setInvoicesFilter(l.status);
+      setSendungId(l.sendung);
+      setRechnungZiel(l.rechnung);
       const { kpi: _altKpi, ...altState } = location.state || {};   // eslint-disable-line no-unused-vars
+      const { nummer } = waehleStartansicht(location);
+      if (nummer) altState.nummer = nummer;   // die Trackingnummer eines Links wandert mit in den Eintrag
       navigate("/dashboard", { replace: true, state: kpi ? { ...altState, page: p, kpi } : { ...altState, page: p } });
     }
   }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Statusfilter der Rechnungen und ausgewählte Sendung im selben History-Eintrag wie der Bereich: Neuladen und
+  // Zurück behalten sie, jeder andere Bereich löscht sie. Läuft nach dem ?page=-Effekt, der die Adresse bereinigt.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("page")) return;
+    const aktuell = (typeof window !== "undefined" && window.history.state?.usr) || {};
+    const status = page === "invoices" && invoicesFilter ? invoicesFilter : null;
+    const sendung = page === "shipments" && sendungId ? sendungId : null;
+    if ((aktuell.status ?? null) === status && (aktuell.sendung ?? null) === sendung) return;
+    const { status: _status, sendung: _sendung, ...rest } = aktuell;   // eslint-disable-line no-unused-vars
+    navigate(location.pathname, { replace: true, state: { ...rest, ...(status ? { status } : {}), ...(sendung ? { sendung } : {}) } });
+  }, [page, invoicesFilter, sendungId, location.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Versand-Prefill aus den Lager-DETAILseiten ────────────────────────────
   // Die beiden Detailseiten laufen als echte Routen im DashboardLayout und
@@ -732,6 +771,11 @@ export default function DashboardPage() {
     setSucheFokus(null);
     // Ein Kennzahlfilter gilt nur für den Weg über die Karte; jede andere Navigation zeigt alle Sendungen.
     setShipmentsKpi(null);
+    // Ebenso der Rechnungsfilter und die einzelne Sendung; oeffneGefiltert setzt sie über onCommit neu.
+    setInvoicesFilter("");
+    setSendungId(null);
+    setRechnungZiel(null);
+    setRechnungHinweis("");
     setPlanId(null);
     setPage(target.page);
     // Folgeaktion, die an GENAU dieses Ziel gebunden ist (App-Eintrag → Karte).
@@ -745,7 +789,23 @@ export default function DashboardPage() {
   // abgeleitet — es wird nie eine URL aus einem Serverpayload geöffnet.
   const navigateFromNotification = (target, extra = {}) => {
     if (target === "support") setSupportTicketId(extra.ticket || null);
+    if (target === "invoices") { oeffneGefiltert("invoices", { status: extra.status, rechnung: extra.invoice }); return; }
     navigateTo(target);
+  };
+
+  // Sprung in eine Liste mit festem Ausschnitt: offene Rechnungen aus der Übersicht, die Rechnung einer
+  // Benachrichtigung, genau eine Sendung. Derselbe Weg wie jede Navigation (Verlassen-Schutz), aber mit eigenem
+  // History-Eintrag, damit Browser-Zurück an den Ausgangspunkt führt.
+  const oeffneGefiltert = (ziel, { status = "", sendung = null, rechnung = null } = {}) => {
+    const filter = ziel === "invoices" && isInvoiceFilter(status) ? status : "";
+    const id = ziel === "shipments" ? shipmentIdOf(sendung) : null;
+    navigateTo(ziel, null, () => {
+      setInvoicesFilter(filter);
+      setSendungId(id);
+      setRechnungZiel(ziel === "invoices" ? shipmentIdOf(rechnung) : null);
+      const { kpi: _kpi, plan: _plan, status: _status, sendung: _sendung, ...rest } = (typeof window !== "undefined" && window.history.state?.usr) || {};   // eslint-disable-line no-unused-vars
+      navigate(location.pathname, { replace: page === ziel, state: { ...rest, page: ziel, ...(filter ? { status: filter } : {}), ...(id ? { sendung: id } : {}) } });
+    });
   };
 
   // Interne Seitennavigation. Verlässt der Nutzer „Neue Sendung" mit
@@ -854,7 +914,12 @@ export default function DashboardPage() {
     if (!fokus || !ziel) return;
     navigateTo(ziel, null, () => setSucheFokus(fokus));
   };
-  const kopfSuche = <KundenSuche nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} />;
+  const kopfSuche = (
+    <>
+      <KundenSuche nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} />
+      <KopfsucheKnopf nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} ort="kopf" />
+    </>
+  );
 
   const utilityCluster = (
     <UtilityCluster>
@@ -895,13 +960,14 @@ export default function DashboardPage() {
             <Icon n="menu" s={ICON_SIZE.lg} />
           </button>
           <BrandLogo variant="signet" tone="standard" className="topbar-brand" />
-          {/* Menü, Marke, Mitteilungen — mehr nicht. Unterhalb von 860 px ist die
+          {/* Menü, Marke, Suche, Mitteilungen. Unterhalb von 860 px ist die
               Topbar der EINE mobile Mount von „Mitteilungen" auf JEDER Seite, auch
               auf der Übersicht: seit dem Redesign (2026-10) läuft auch deren
               Utility-Zeile über den gemeinsamen Seitenkopf, der sich dort
               ausblendet. So ist in jeder Kombination aus Seite und Viewport genau
               EIN Einstieg sichtbar. */}
           <div className="topbar-right">
+            <KopfsucheKnopf nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} ort="leiste" />
             <NotificationBell variant="topbar" navigateTo={navigateFromNotification} />
           </div>
         </div>
@@ -914,12 +980,13 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* F5: Auf der Sendungsseite ohne Liste trägt der Fehlerzustand der Liste die Meldung samt „Erneut
-            versuchen“; das Band stünde sonst doppelt da. */}
-        {loadError && !(page === "shipments" && shipments.length === 0) && (
+        {/* F5: Ohne Liste trägt der Fehlerzustand der Liste (Sendungen) bzw. des Moduls (Übersicht) die Meldung samt
+            „Erneut versuchen“; das Band stünde sonst doppelt da. */}
+        {loadError && !(page === "shipments" && shipments.length === 0) && !(page === "overview" && shipments.length === 0) && (
           <div className="alert-wrapper">
-            <div className="alert alert-error">
-              {loadError}
+            <div className="alert alert-error" role="alert">
+              {loadError}{" "}
+              <button type="button" className="btn btn-link btn-sm" onClick={fetchData}>Erneut laden</button>
             </div>
           </div>
         )}
@@ -946,8 +1013,10 @@ export default function DashboardPage() {
           <Overview
             user={user}
             shipments={shipments}
-            invoices={invoices}
-            invoiceSummary={invoiceSummary}
+            invoices={rechnungen.alle}
+            invoiceSummary={rechnungen.summary}
+            invoicesStatus={rechnungen.status}
+            onInvoicesRetry={ladeRechnungen}
             credit={credit}
             serverStats={shipmentsStats}
             loading={loading}
@@ -956,7 +1025,11 @@ export default function DashboardPage() {
             onAllShipments={() => navigateTo("shipments")}
             onOpenKpi={oeffneKennzahl}
             onKpiStand={uebernehmeKennzahlStand}
+            shipmentsError={loadError}
+            onShipmentsRetry={fetchData}
             onAllInvoices={() => navigateTo("invoices")}
+            onOpenInvoices={(status) => oeffneGefiltert("invoices", { status })}
+            onOpenShipment={(id) => oeffneGefiltert("shipments", { sendung: id })}
             onLogout={requestLogout}
             onNotificationNav={navigateFromNotification}
             onNavigate={navigateTo}
@@ -999,6 +1072,8 @@ export default function DashboardPage() {
           <Suspense fallback={<div className="loading-center"><span className="spinner spinner-dark" /></div>}>
             <AddressBookPage
               utility={utilityCluster}
+              initialFilter={inventoryFilter?.page === "addressbook" ? inventoryFilter.filter : null}
+              onFilterApplied={() => setInventoryFilter(null)}
               onUseForNewShipment={(patch) => { setAddressPrefill(patch); navigateTo("new"); }}
               sucheFokus={sucheFokus?.art === "adresse" ? sucheFokus : null}
             />
@@ -1015,7 +1090,20 @@ export default function DashboardPage() {
           </Suspense>
         )}
 
-        {page === "shipments" && (
+        {page === "shipments" && sendungId && (
+          <ShipmentsList
+            key="einzelne"
+            shipments={einzelne.shipments}
+            loading={einzelne.status === "loading"}
+            loadError={einzelne.status === "error" ? SHIPMENT_FILTER_TEXT.fehler : ""}
+            onRetry={einzelne.laden}
+            onNewShipment={() => navigateTo("new")}
+            onCancellationRequested={handleCancellationRequested}
+            einzelFilter={{ id: sendungId, status: einzelne.status }}
+            onClearEinzel={entferneEinzelne}
+          />
+        )}
+        {page === "shipments" && !sendungId && (
           // Mit Kennzahlfilter zeigt dieselbe Liste die gefilterten Zeilen des Servers — Tracking,
           // Dokumente und Stornierung bleiben dieselben Funktionen (E1–E4).
           <ShipmentsList
@@ -1035,6 +1123,8 @@ export default function DashboardPage() {
             onClearKpi={entferneKennzahl}
             fokus={sucheFokus?.art === "sendung" ? sucheFokus : null}
             hinweis={shipmentsKpi ? null : <OpenPlansNotice onOpenPlan={oeffneAuswahl} />}
+            startDokumente={startansicht.dokumente}
+            onStartDokumenteZu={entferneStartDokumente}
           />
         )}
 
@@ -1049,23 +1139,26 @@ export default function DashboardPage() {
             öffentlichen, nicht authentifizierten Endpunkt auf. */}
         {page === "tracking" && (
           <Suspense fallback={<div className="loading-center"><span className="spinner spinner-dark" /></div>}>
-            <TrackingPage utility={utilityCluster} schnellwahl={trackingQuickPick(shipments)} />
+            <TrackingPage utility={utilityCluster} schnellwahl={trackingQuickPick(shipments)} startNummer={startansicht.nummer} />
           </Suspense>
         )}
 
         {page === "invoices"  && (
           <InvoicesList
-            invoices={invoices}
-            summary={invoiceSummary}
-            loading={loading}
-            error={invoicesError}
+            sicht={rechnungen.sicht}
+            alle={rechnungen.alle}
+            alleStatus={rechnungen.status}
+            summary={rechnungen.summary}
+            error={rechnungen.fehler}
+            filter={invoicesFilter}
+            onFilter={(status) => { setSucheFokus(null); setRechnungHinweis(""); setInvoicesFilter(status); }}
+            hinweis={rechnungHinweis}
             onReload={reloadInvoices}
-            refreshError={invoicesRefreshError}
-            onRetry={fetchData}
-            hasMore={!!invoicesCursor}
-            loadingMore={invoicesMoreLoading}
-            loadMoreError={invoicesMoreError}
-            onLoadMore={loadMoreInvoices}
+            refreshError={rechnungen.refreshError}
+            onRetry={rechnungen.wiederholen}
+            loadingMore={rechnungen.mehrLaedt}
+            loadMoreError={rechnungen.mehrFehler}
+            onLoadMore={rechnungen.mehrLaden}
             fokus={sucheFokus?.art === "rechnung" ? sucheFokus : null}
           />
         )}
@@ -1102,7 +1195,12 @@ export default function DashboardPage() {
         )}
         {page === "products" && (
           <Suspense fallback={<div className="loading-center"><span className="spinner spinner-dark" /></div>}>
-            <ProductsPage utility={utilityCluster} onShipProduct={applyInventoryPrefill} />
+            <ProductsPage
+              utility={utilityCluster}
+              onShipProduct={applyInventoryPrefill}
+              initialFilter={inventoryFilter?.page === "products" ? inventoryFilter.filter : null}
+              onFilterApplied={() => setInventoryFilter(null)}
+            />
           </Suspense>
         )}
         {page === "stock" && (
@@ -1135,6 +1233,8 @@ export default function DashboardPage() {
           <Suspense fallback={<div className="loading-center"><span className="spinner spinner-dark" /></div>}>
             <MovementsPage
               utility={utilityCluster}
+              onNavigate={navigateTo}
+              onOpenShipment={(id) => oeffneGefiltert("shipments", { sendung: id })}
               initialFilter={inventoryFilter?.page === "movements" ? inventoryFilter.filter : null}
               onFilterApplied={() => setInventoryFilter(null)}
             />

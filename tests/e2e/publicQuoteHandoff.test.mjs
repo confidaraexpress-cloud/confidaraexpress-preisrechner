@@ -183,8 +183,12 @@ for (const [breite, hoehe] of [[1440, 1000], [390, 844]]) {
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["ce_token"]);
     assert.ok(!p.pfade.some((x) => /\/book\b|\/booking/.test(x)), `gebucht: ${p.pfade.filter((x) => /book/.test(x))}`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Querscrollen in „Neue Sendung“");
-    // Die Anmeldung steht nicht mehr im Verlauf: Zurück führt nie auf das ausgefüllte Anmeldeformular.
-    assert.equal(await page.evaluate(() => window.history.length), 2);
+    // Zurück bleibt in der Anwendung, Vor zeigt dieselben Werte ohne zweite Übernahme.
+    await page.goBack();
+    await page.goForward();
+    await page.waitForSelector("#ns-weight", { timeout: 20000 });
+    assert.deepEqual([await wert("ns-s-zip"), await wert("ns-r-zip"), await wert("ns-weight")], ["70173", "10115", "2"]);
+    assert.equal(p.pruefungen.length, 1);
     assert.deepEqual(fehler, []);
     await page.close();
   });

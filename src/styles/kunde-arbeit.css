@@ -244,7 +244,12 @@
   :root[data-ce-bereich="kunde"] :is(.ov-inv-ziel, .ov-lager-ziel, .inv-summary-ziel):hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 @media (max-width: 860px), (pointer: coarse) {
-  :root[data-ce-bereich="kunde"] :is(.ov-inv-ziel, .ov-lager-ziel, .inv-summary-ziel, .ov-inv-ueberfaellig) { min-height: var(--ce-size-touch-target); }
+  :root[data-ce-bereich="kunde"] :is(.ov-inv-ziel, .ov-lager-ziel, .inv-summary-ziel) { min-height: var(--ce-size-touch-target); }
+  /* Eine einstellige Zahl ist 9 px breit: das Ziel wird so breit wie hoch, die Zahl bleibt an ihrer Kante. */
+  :root[data-ce-bereich="kunde"] .ov-lager-ziel { min-width: var(--ce-size-touch-target); text-align: inherit; justify-content: inherit; }
+  /* Die Marke behält ihre Höhe; berührbar sind 44 px. */
+  :root[data-ce-bereich="kunde"] .ov-inv-ueberfaellig { position: relative; }
+  :root[data-ce-bereich="kunde"] .ov-inv-ueberfaellig::after { content: ""; position: absolute; inset: -9px 0; }
 }
 
 /* Das Paket auf der Bühne: Es läuft die helle Linie entlang, drei Lichtpunkte ziehen ihm nach — unter den Namen

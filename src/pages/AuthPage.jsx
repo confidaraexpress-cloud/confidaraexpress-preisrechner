@@ -217,7 +217,7 @@ export default function AuthPage() {
       if (!ok) { setError(KUNDENBEREICH_NACH_LOGIN_FEHLER); setLoading(false); return; }
       // Öffentlicher Preisrechner: eine wartende Tarifwahl entscheidet die Übernahmeseite für JEDE Rolle
       // (Kundenkonto: Übernahme; Admin und Vertriebspartner: Hinweis und die eigene Startseite).
-      if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH, { replace: true }); setLoading(false); return; }
+      if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH); setLoading(false); return; }
       // Ein Vertriebspartner hat keinen Kundenbereich: sein Ziel ist immer das
       // Partnerportal — auf Wunsch der zuletzt geöffnete Bereich (UX-Paket 6),
       // nie ein (für ihn gesperrtes) Kunden-Rücksprungziel.

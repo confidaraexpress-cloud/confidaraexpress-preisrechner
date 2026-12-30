@@ -59,7 +59,7 @@ test("(4) Anmeldeseite: Hinweisband, Übernahmeseite für jede Rolle, nach der R
   assert.match(src, /id="auth-handoff-pending">\s*\{tab === "register" \? HANDOFF_AUTH_TEXT\.pendingRegister : HANDOFF_AUTH_TEXT\.pending\}/);
   assert.match(src, /id="auth-handoff-dropped">\{HANDOFF_AUTH_TEXT\.droppedAfterRegistration\}/);
   // Vor der unveränderten Rollenweiche: eine wartende Übernahme entscheidet die Übernahmeseite.
-  const umleitung = src.indexOf("if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH, { replace: true });");
+  const umleitung = src.indexOf("if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH);");
   const weiche = src.indexOf("if (isSalesPartner(ok)) navigate(partnerReturnTarget(returnTarget) || landingPathFor(ok));");
   assert.ok(umleitung > 0 && weiche > umleitung);
   // Nach dem Antrag im selben Tab gibt es keine Auswahl mehr: die erste Anmeldung beginnt mit der Übersicht. Ohne

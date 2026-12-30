@@ -419,6 +419,27 @@ test("Z7 — fünf Breiten: kein Querscrollen, einzeilige Leiste, freies Seitene
         assert.ok(m.hoehe <= 56, `${ort}: Leiste ${m.hoehe}px hoch`);
         assert.ok(m.ziele.length === 2 && (breite >= 600 || m.ziele.every((z) => z >= 43.5)), `${ort}: Ziele der Leiste ${m.ziele}`);
         assert.ok(m.fuss <= m.oben + 1, `${ort}: Seitenfuß (${m.fuss}) unter der Leiste (${m.oben})`);
+        // Tastaturweg von oben: Kein Ziel bleibt unter der Leiste liegen (WCAG 2.4.11).
+        if (kennung === "tarifvergleich" && (breite === 1440 || breite === 390)) {
+          await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo({ top: 0, behavior: "instant" }); });
+          for (let i = 0; i < 40; i += 1) {
+            await page.keyboard.press("Tab");
+            const f = await page.evaluate(async () => {
+              const e = document.activeElement;
+              if (!e || e === document.body || e.closest(".demo-leiste")) return null;
+              // Die Seite scrollt weich: erst messen, wenn das Ziel sechs Bilder lang steht.
+              for (let alt = NaN, ruhig = 0, n = 0; ruhig < 6 && n < 240; n += 1) {
+                await new Promise(requestAnimationFrame);
+                const jetzt = e.getBoundingClientRect().top;
+                ruhig = jetzt === alt ? ruhig + 1 : 0;
+                alt = jetzt;
+              }
+              const r = e.getBoundingClientRect();
+              return { name: (e.getAttribute("aria-label") || e.textContent || e.id).trim().slice(0, 60), oben: r.top, leiste: document.querySelector(".demo-leiste").getBoundingClientRect().top };
+            });
+            assert.ok(!f || f.oben < f.leiste - 1, `${ort}: „${f?.name}“ hat den Fokus unter der Leiste (${f?.oben} ≥ ${f?.leiste})`);
+          }
+        }
       }
       assert.deepEqual(b.nachDraussen, []);
     } finally { await b.ctx.close(); }

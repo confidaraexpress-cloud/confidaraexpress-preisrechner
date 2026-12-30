@@ -11,6 +11,8 @@
 /* Finger: 44 px hohe Ziele samt Innenabstand und Kante. */
 @media (pointer: coarse) { [data-ce-demo] { --demo-leiste-hoehe: 3.375rem; } }
 [data-ce-demo] body { padding-bottom: calc(var(--demo-leiste-hoehe) + env(safe-area-inset-bottom, 0px)); }
+/* Tastaturfokus und Sprungziele rücken über die Leiste, nie darunter (WCAG 2.4.11). */
+[data-ce-demo] { scroll-padding-bottom: calc(var(--demo-leiste-hoehe) + env(safe-area-inset-bottom, 0px) + var(--ce-space-3)); }
 
 [data-ce-demo] .demo-leiste {
   position: fixed;

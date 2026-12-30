@@ -175,7 +175,7 @@ test("4 — Seitengerüst: Kopf, Hero, Ergebnisse, Kundenbereich mit Vorschau, A
     'class="pc-skip"', 'class="pc-header"', 'id="pc-hero-title"', 'id="pc-calculator-card"', 'id="pc-calculator"',
     // 2026-12-30: Die Karte steht nach dem Rechner — schmal liegt die erste Eingabe damit im ersten Bild.
     'class="pc-hero-map"', 'id="pc-hero-map-canvas"', 'id="pc-bewegung"',
-    'id="pc-results"', 'id="pc-platform-title"', 'class="pc-vorschau"', 'id="pc-vorschau-hinweis"', 'id="pc-gruppe-versand"',
+    'id="pc-results"', 'id="pc-platform-title"', 'class="pc-vorschau"', 'class="pc-vorschau-hinweis"', 'id="pc-gruppe-versand"',
     'id="pc-gruppe-logistik"', 'id="pc-steps-title"', 'id="pc-faq-title"', 'id="pc-service-title"', 'class="pc-footer"',
   ];
   let letzte = -1;
@@ -351,12 +351,12 @@ test("8 — Kundenbereich-Vorschau: ein Link auf die Demo mit den Zahlen der Dem
   const ende = HTML_OHNE.indexOf("</figure>", start);
   assert.ok(start > 0 && ende > start, "Vorschau fehlt");
   const figur = HTML_OHNE.slice(start, ende);
-  // Genau ein Link, auf die bestehende Demo der Hauptdomain — keine zweite Demo. Sein Name ist der sichtbare Text der
-  // Aktion (WCAG 2.5.3), der Hinweis auf erfundene Daten beschreibt ihn.
+  // Genau ein Link, auf die bestehende Demo der Hauptdomain — keine zweite Demo. Sein Name ist sein ganzer sichtbarer
+  // Text (WCAG 2.5.3): der Hinweis auf erfundene Daten und die Aktion.
   assert.deepEqual([...figur.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ["https://confidaraexpress.de/demo"]);
-  assert.match(figur, /<a class="pc-vorschau" href="https:\/\/confidaraexpress\.de\/demo" aria-labelledby="pc-vorschau-name" aria-describedby="pc-vorschau-hinweis">\s*<span class="pcv" aria-hidden="true">/);
-  assert.match(figur, /<span class="pc-vorschau-hinweis" id="pc-vorschau-hinweis">Beispielansicht mit erfundenen Daten\. Ohne Anmeldung, es wird nichts gebucht\.<\/span>/);
-  assert.match(figur, /<span class="pc-vorschau-oeffnen" id="pc-vorschau-name">Dashboard testen<\/span>/);
+  assert.match(figur, /<a class="pc-vorschau" href="https:\/\/confidaraexpress\.de\/demo">\s*<span class="pcv" aria-hidden="true">/);
+  assert.match(figur, /<span class="pc-vorschau-hinweis">Beispielansicht mit erfundenen Daten\. Ohne Anmeldung, es wird nichts gebucht\.<\/span>/);
+  assert.match(figur, /<span class="pc-vorschau-oeffnen">Dashboard testen<\/span>/);
   // Ein Ziel, ein Name: Kopf, Vorschau und Dialog sagen „Dashboard testen“ — keine zweite Bezeichnung.
   assert.doesNotMatch(HTML_OHNE, /Demo ansehen|Demo öffnen|Kundenbereich ausprobieren|pc-demo-cta/);
   assert.match(HTML_OHNE, /<a class="pc-header-demo" href="https:\/\/confidaraexpress\.de\/demo">Dashboard testen<\/a>/);

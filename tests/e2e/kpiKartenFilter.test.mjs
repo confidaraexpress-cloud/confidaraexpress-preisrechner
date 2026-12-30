@@ -329,7 +329,9 @@ test("7 — 390 px: Karten 2 × 2 und antippbar, „Alle anzeigen“ im Sheet, F
     await setupRoutes(page);
     await uebersicht(page);
     // Lage per offsetTop/offsetLeft — nicht während der Einstiegsanimation über getBoundingClientRect.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+    // Nur endliche Animationen: Das Unterwegs-Symbol fährt dauerhaft, sein `finished` käme nie.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+      .map((a) => a.finished.catch(() => null))));
     const raster = await page.$$eval(".ov-kpi", (as) => as.map((a) => [a.offsetLeft, a.offsetTop, a.offsetWidth, a.offsetHeight]));
     assert.equal(new Set(raster.map((r) => r[1])).size, 2, "zwei Reihen");
     assert.ok(raster.every((r) => r[2] >= 44 && r[3] >= 44), "Ziel kleiner als 44 × 44 px");

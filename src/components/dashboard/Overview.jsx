@@ -8,7 +8,6 @@ import { hasOperationalData } from "../../utils/overviewModules.mjs";
 import { notificationTarget } from "../../utils/notificationsView.mjs";
 import { RecentShipments, OpenInvoices, OverviewNotifications, InventorySnapshot, CarrierPortfolio, QuickAccess } from "./OverviewModules";
 import { RaumSymbol } from "../ui/RaumSymbol";
-import { useLebendig } from "../../hooks/useLebendig";
 import { paket, versandweg, buchung, klaerung } from "../ui/raumsymbole.mjs";
 import { PageHeader, UtilityCluster } from "../ui/PageHeader";
 import { UserChip } from "../ui/UserChip";
@@ -88,7 +87,6 @@ const FUNKTIONEN = [
 const KENNZAHL_MOTIV = { active: paket, in_transit: versandweg, delivered_this_month: buchung, delayed: klaerung };
 
 function KennzahlKarte({ kpi, wert, kontext, note, offen, fensterId, karteRef, onUmschalten, lebt = false }) {
-  const lebendig = useLebendig();
   return (
     <button
       type="button"
@@ -101,7 +99,7 @@ function KennzahlKarte({ kpi, wert, kontext, note, offen, fensterId, karteRef, o
       onClick={() => onUmschalten(kpi.key)}
     >
       <span className="ov-kpi-label">
-        <RaumSymbol m={KENNZAHL_MOTIV[kpi.key]} s={36} lebt={lebt} innenRef={lebt ? lebendig : undefined} className="ov-kpi-motiv" />
+        <RaumSymbol m={KENNZAHL_MOTIV[kpi.key]} s={36} lebt={lebt} className="ov-kpi-motiv" />
         <span className="ov-kpi-label-text">{kpi.label}</span>
         <span className="ov-kpi-pfeil"><Icon n="arrowRight" s={16} /></span>
       </span>

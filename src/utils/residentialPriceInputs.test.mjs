@@ -374,7 +374,7 @@ test("R14 — ausgewähltes Angebot: vorher „Vorläufiger Preis“, nachher �
   assert.equal(surchargeSummaryNote(vorher), null);
   const nachher = buildBookingPriceView({ tariff: PRIVAT, insuranceType: "none" });
   assert.deepEqual(priceInfo(nachher), { confirmed: true, changed: false, label: "Gesamt", gross: 18.47, net: 15.52 });
-  assert.equal(nbsp(surchargeSummaryNote(nachher)), "inkl. Zuschlag Privatadresse 3,79 €");
+  assert.equal(nbsp(surchargeSummaryNote(nachher)), "inkl. Zuschlag Privatadresse 3,79 € brutto");
 });
 
 test("R15 — die Angebotsliste trägt nach der Bindung genau dieses Angebot mit Serverwerten", () => {

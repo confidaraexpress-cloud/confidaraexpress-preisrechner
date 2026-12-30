@@ -137,7 +137,7 @@ function waehleStartansicht(location) {
   const bereich = params.get("page") || st.page;
   const nummer = params.get("page") ? params.get("nummer") : st.nummer;
   return {
-    nummer: bereich === "tracking" && typeof nummer === "string" && /^[A-Za-z0-9-]{4,64}$/.test(nummer) ? nummer : null,
+    nummer: bereich === "tracking" && typeof nummer === "string" && /^[A-Za-z0-9][A-Za-z0-9._/-]{3,63}$/.test(nummer) ? nummer : null,
     dokumente: st.page === "shipments" && !params.get("page") && /^[1-9][0-9]{0,14}$/.test(st.dokumente || "") ? st.dokumente : null,
   };
 }

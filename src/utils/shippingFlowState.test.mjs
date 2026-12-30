@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { buchungsFlaeche } from "../testing/quelltext.mjs";
 
 import {
@@ -21,7 +22,7 @@ import {
   serializeFlow, parseFlow, flowFingerprint, pickRestoreSource, RESTORE_PRIORITY,
 } from "./shippingFlowState.mjs";
 
-const ROOT = new URL("../..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
 const T0 = 1_700_000_000_000;   // fester Zeitpunkt — kein Date.now() im Test

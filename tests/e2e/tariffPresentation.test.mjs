@@ -19,6 +19,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { bewegungZuEnde } from "./helpers/ruhe.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -140,8 +141,7 @@ const oeffneLieferzeit = (page) =>
   page.locator(".offers-filter-chip", { hasText: "Lieferung" }).click()
     .then(() => page.waitForSelector(".offers-delivery-dropdown", { timeout: 10000 }));
 async function waehleUhrzeit(page, text) {
-  await page.evaluate(() => Promise.all(
-    (document.querySelector(".offers-delivery-dropdown")?.getAnimations() || []).map((a) => a.finished.catch(() => {}))));
+  await bewegungZuEnde(page, { in: ".offers-delivery-dropdown" });
   await scrollBeruhigt(page);
   await page.locator(".offers-time-trigger").click();
   await page.waitForSelector(".offers-time-list", { timeout: 10000 });

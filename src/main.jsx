@@ -58,8 +58,9 @@ registerServiceWorker();
    /partner-registrieren?ref=… wird HIER gelesen — vor dem ersten Rendern, damit
    ihn weder der Router noch eine Weiterleitung (etwa der zentrale 401-Handler
    bei abgelaufenem Token) verliert. Der Parameter verschwindet sofort aus der
-   Adresse; gespeichert wird erst nach ausdrücklicher Freigabe durch die
-   öffentliche Konfiguration (utils/referralCapture.mjs). */
+   Adresse; gespeichert wird erst nach Freigabe durch die öffentliche
+   Konfiguration und nach Einwilligung auf der Registrierungsseite
+   (utils/referralCapture.mjs). */
 // Admin-/Partner-App (FE-2): Partnerregistrierung und Preisrechner-Übernahme gibt es nur im Kundenbereich — auf den
 // App-Hosts wird dafür nichts gelesen und nichts gespeichert.
 const IM_KUNDENBEREICH = aktuelleApp() === APP_KUNDE;

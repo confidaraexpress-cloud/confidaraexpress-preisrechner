@@ -260,7 +260,7 @@ test("C — Live privat: „+ 6,50 € netto“, gebunden mit Zuschlagszeile, /b
   await waehleLieferadresse(page, true);
   assert.equal(p.lz.bindCalls[0].expectedShippingGross, 45.52);
   await warteAufText(page, ".blsum-price-gross", "45,52");
-  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 7,74 €");
+  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 7,74 € brutto");
   await keinZuschlagsfehler(page, "Schritt 1");
 
   await zuSchritt2(page);

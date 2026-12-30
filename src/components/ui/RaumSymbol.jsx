@@ -1,15 +1,18 @@
 import React from "react";
+import { useLebendig } from "../../hooks/useLebendig";
 import { gruppen, stufeFuer, STUFEN_NAME } from "./raumsymbole.mjs";
 
 /* 3D-Symbol der gemeinsamen Familie (raumsymbole.mjs). `m` ist das Motiv, `s` die Kantenlänge in Pixeln; daraus folgt
    die Detailstufe. Farben und Bewegung stehen in styles/symbole.css. Ohne `title` dekorativ, der Text daneben trägt den
-   Namen. `lebt` lässt das Symbol ruhig wiederkehrend bewegen, `licht` legt einen Lichtlauf über seine Teile. */
-export function RaumSymbol({ m, s = 24, title, lebt = false, licht = false, className = "", innenRef }) {
+   Namen. `lebt` lässt das Symbol ruhig wiederkehrend bewegen, `licht` legt einen Lichtlauf über seine Teile. Ein lebendes
+   Symbol meldet sich selbst beim Beobachter an: Es ruht außerhalb des Sichtfelds und im Hintergrundtab. */
+export function RaumSymbol({ m, s = 24, title, lebt = false, licht = false, className = "" }) {
+  const lebendig = useLebendig();
   const stufe = stufeFuer(s);
   const teile = gruppen(m, stufe);
   return (
     <svg
-      ref={innenRef}
+      ref={lebt ? lebendig : undefined}
       className={`rs rs--${m.name}${className ? ` ${className}` : ""}`}
       data-stufe={STUFEN_NAME[stufe]}
       data-lebt={lebt ? "" : undefined}

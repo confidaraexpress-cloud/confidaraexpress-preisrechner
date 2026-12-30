@@ -1,12 +1,12 @@
-# Herkunft der Porträts
+# Porträts der Ansprechpartner
 
 Porträts der beiden Ansprechpartner auf der Startseite des öffentlichen Preisrechners (`preisrechner/index.html`):
-vom Betreiber bereitgestellte und zur Veröffentlichung freigegebene Porträts, 192 × 192 Pixel, WebP.
+vom Betreiber bereitgestellt und zur Veröffentlichung freigegeben, 288 × 288 Pixel, WebP, nur Bilddaten.
 
 | Datei | Person | Bytes | SHA-256 |
 |---|---|---|---|
-| `miguel.webp` | Miguel Vance | 5 998 | `a9e5f27c281fcd30c2b7d2489166d167cb8eb1d2314fba176c81e2cdc391f0ac` |
-| `patrick.webp` | Patrick Werner | 5 172 | `f9f2e8726f1336c038dea17ae2990fef17eff18ac36ca29c51a709f61ec279f0` |
+| `miguel.webp` | Miguel Vance | 10 792 | `ec165b8adcb63372f15018ae5341d3e1fade2c61a39685c0aa5a25e239dbf704` |
+| `patrick.webp` | Patrick Werner | 8 026 | `f2f3d6da025d95bd0217697a535ee09b88094eda79aa5d99038a2a92ee2a99a8` |
 
-Die Dateien werden unverändert ausgeliefert, einschließlich des eingebetteten Herkunftsvermerks. Wer ein Porträt
-austauscht, ergänzt hier Herkunft und Prüfsumme; `src/public-calculator/publicCalculatorKontakte.test.mjs` prüft beides.
+Die Dateien werden unverändert ausgeliefert. Wer ein Porträt austauscht, ergänzt hier Größe und Prüfsumme;
+`src/public-calculator/publicCalculatorKontakte.test.mjs` prüft beides und dass die Dateien keine Begleitdaten tragen.

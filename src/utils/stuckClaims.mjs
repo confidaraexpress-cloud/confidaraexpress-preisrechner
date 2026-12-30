@@ -10,6 +10,9 @@ import { formatCountdown } from "./adminReconciliation.mjs";
 const ganzzahl = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);
 const text = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 
+/** Anker des Abschnitts in der Buchungsklärung; die Diagnose der Übersicht verlinkt hierher (adminOperations.mjs). */
+export const STUCK_CLAIMS_SECTION_ID = "adm-stuck-claims";
+
 export const STUCK_CLAIMS_TEXT = Object.freeze({
   title: "Gesperrte Sendungen",
   sub: "Die Buchung brach ab, bevor beim Anbieter bestellt wurde. Der Kunde kann diese Sendungen erst nach der Freigabe erneut buchen.",

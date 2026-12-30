@@ -62,7 +62,8 @@ test("4 — PartnerRoute: nur sales_partner; andere Angemeldete → /dashboard, 
   const route = ohneKommentare(read("routes/PartnerRoute.jsx"));
   assert.match(route, /if \(loadingUser\) return <LoadingScreen \/>;/);
   assert.match(route, /if \(sessionCheckFailed\) \{/, "sessionCheckFailed muss berücksichtigt sein");
-  assert.match(route, /if \(!authed\) return <Navigate to=\{PARTNER_LOGIN_PATH\} replace state=\{\{ from: `\$\{location\.pathname\}\$\{location\.search\}` \}\} \/>;/);
+  // Bewusste Ankeränderung (2026-12-30): Suchtext geht nicht in den Rücksprungwunsch (utils/suchSpeicher.mjs).
+  assert.match(route, /if \(!authed\) return <Navigate to=\{PARTNER_LOGIN_PATH\} replace state=\{\{ from: `\$\{location\.pathname\}\$\{ohneSuchtext\(location\.search\)\}` \}\} \/>;/);
   assert.match(route, /import \{ PARTNER_LOGIN_PATH \} from "\.\.\/utils\/partnerAnmeldung\.mjs";/);
   assert.match(route, /if \(!isSalesPartner\(user\)\) return <Navigate to=\{CUSTOMER_HOME\} replace \/>;/);
 });

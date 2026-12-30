@@ -55,6 +55,20 @@ export function ShippingFlowProvider({ children }) {
   // unverändert bleiben — er ist dauerhaft null.
   const [droppedReason, setDroppedReason] = useState(null);
 
+  // Sendungen, deren Angebote durch geänderte Angaben verworfen sind. Der Verlauf des Browsers behält zu einer
+  // Buchungsseite ihr Angebot; ohne diesen Vermerk stünde es nach „Vorwärts“ wieder da. Nur Kennungen dieses Tabs;
+  // `clearFlow` lässt sie stehen, denn verworfen bleibt verworfen.
+  const [discardedShipments, setDiscardedShipments] = useState(() => new Set());
+  const markShipmentDiscarded = useCallback((id, discarded) => {
+    if (id === null || id === undefined) return;
+    setDiscardedShipments((prev) => {
+      if (prev.has(String(id)) === discarded) return prev;
+      const naechste = new Set(prev);
+      if (discarded) naechste.add(String(id)); else naechste.delete(String(id));
+      return naechste;
+    });
+  }, []);
+
   // Einmalig einen Restwert aus einem älteren Bundle abräumen. Gehashte
   // Bundles gehen mit `immutable` hinaus: ein zum Deploymentzeitpunkt offener
   // Tab kann den Schlüssel noch geschrieben haben, und er lebt sonst bis zum
@@ -129,13 +143,15 @@ export function ShippingFlowProvider({ children }) {
     booking: flow.booking,
     step: flow.step,
     droppedReason,
+    discardedShipments,
     setScope,
     setBooking,
     setStep,
     clearFlow,
     clearScope,
     consumeDroppedReason,
-  }), [flow, droppedReason, setScope, setBooking, setStep, clearFlow, clearScope, consumeDroppedReason]);
+    markShipmentDiscarded,
+  }), [flow, droppedReason, discardedShipments, setScope, setBooking, setStep, clearFlow, clearScope, consumeDroppedReason, markShipmentDiscarded]);
 
   return <ShippingFlowContext.Provider value={wert}>{children}</ShippingFlowContext.Provider>;
 }
@@ -146,7 +162,7 @@ export function ShippingFlowProvider({ children }) {
 // nicht verfügbar ist.
 const NEUTRAL = Object.freeze({
   flow: null, shipment: null, calculator: null, booking: null, step: "form",
-  droppedReason: null,
+  droppedReason: null, discardedShipments: new Set(), markShipmentDiscarded: () => {},
   setScope: () => {}, setBooking: () => {}, setStep: () => {},
   clearFlow: () => {}, clearScope: () => {}, consumeDroppedReason: () => {},
 });

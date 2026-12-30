@@ -140,8 +140,10 @@ test("6 — offene Rechnungen nutzen die bestehenden Rechnungswerte und das glob
   assert.match(modules, /overviewInvoiceFacts\(invoices, summary, status\)/);
   assert.match(modules, /className="badge badge--overdue"/, "Überfälligkeit ohne globales Statussystem");
   // Kein Nachrechnen im Modul: Betrag und Fälligkeit kommen aus der Summary.
-  assert.match(modules, /money\(facts\.openAmount\)/);
-  assert.match(modules, /dateDE\(facts\.nextDueDate\)/);
+  // Je Währung eine eigene Serversumme, nie eine gemeinsame.
+  assert.match(modules, /formatInvoiceAmount\(stand\.openAmount, stand\.currency\)/);
+  assert.match(modules, /dateDE\(stand\.nextDueDate\)/);
+  assert.match(modules, /facts\.byCurrency\.map\(/);
   assert.ok(!/reduce\(|\+ inv\.|gross_amount/.test(modules), "das Modul summiert selbst");
   // Und die Summary selbst kommt unverändert aus dem bestehenden View-Model.
   assert.match(overviewLogic, /import \{ customerInvoiceSummary, isOverdueInvoice \} from "\.\/customerInvoiceView\.mjs"/);

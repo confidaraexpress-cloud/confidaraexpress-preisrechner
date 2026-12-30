@@ -1,7 +1,7 @@
 import React from "react";
 import { ShipmentStatus } from "../ui/ShipmentStatus";
 import { EmptyState, ErrorState } from "../ui/StateView";
-import { money, moneyOderOffen, betragKlasse, dateDE } from "../../utils/formatters";
+import { moneyOderOffen, betragKlasse, dateDE } from "../../utils/formatters";
 import { resolveCarrier, resolvePublicCarrier } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
 import { customerShipmentNumbers, NO_ORDER_CONFIRMATION_TEXT } from "../../utils/businessNumbers.mjs";
@@ -17,7 +17,8 @@ import { RaumSymbol } from "../ui/RaumSymbol";
 import { paket, adressbuch, auftraege, dokumente, rechnung, sendungsverfolgung, team } from "../ui/raumsymbole.mjs";
 import { sendungsdatum } from "../../utils/shipmentDateView.mjs";
 import { useLebendig } from "../../hooks/useLebendig";
-import { LOADING_TEXT, LOAD_ERROR_TEXT, SUMMARY_UNKNOWN_TEXT } from "../../utils/customerInvoiceView.mjs";
+import { invoiceFilterValue, LOADING_TEXT, LOAD_ERROR_TEXT, SUMMARY_UNKNOWN_TEXT } from "../../utils/customerInvoiceView.mjs";
+import { formatInvoiceAmount } from "../../utils/invoiceView.mjs";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    OPERATIVE ÜBERSICHTSMODULE (Paket D, Redesign 2026-10)
@@ -173,10 +174,36 @@ const RECHNUNGSSTAND_TEXT = {
   unknown: SUMMARY_UNKNOWN_TEXT,
 };
 
+function OffeneWaehrung({ stand, nurDiese, overdueCount, onOpen }) {
+  const offen = `${stand.openCount} ${stand.openCount === 1 ? "offene Rechnung" : "offene Rechnungen"}`;
+  const weg = (status) => onOpen(invoiceFilterValue(status, nurDiese ? stand.currency : null));
+  return (
+    <div className="ov-inv-waehrung" data-waehrung={stand.currency}>
+      <div className="ov-inv-amount">{formatInvoiceAmount(stand.openAmount, stand.currency)}</div>
+      <div className="ov-inv-meta">
+        {onOpen
+          ? <button type="button" className="btn-link ov-inv-ziel" onClick={() => weg("open")}>{offen}{nurDiese && <span className="sr-only"> in {stand.currency}</span>}</button>
+          : <span>{offen}</span>}
+        {stand.nextDueDate && <span>Nächste Fälligkeit: {dateDE(stand.nextDueDate)}</span>}
+      </div>
+      {overdueCount > 0 && (
+        <p className="ov-inv-overdue">
+          {onOpen ? (
+            <button type="button" className="badge badge--overdue ov-inv-ueberfaellig" onClick={() => weg("overdue")}>
+              {overdueCount} überfällig<span className="sr-only">, Rechnungen anzeigen</span>
+            </button>
+          ) : (
+            <span className="badge badge--overdue">{overdueCount} überfällig</span>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function OpenInvoices({ invoices, summary, status = "ready", onAll, onOpen = null, onRetry = null, credit = null }) {
   const facts = overviewInvoiceFacts(invoices, summary, status);
   const wiederholen = (facts.state === "error" || facts.state === "unknown") && onRetry;
-  const offen = `${facts.openCount} ${facts.openCount === 1 ? "offene Rechnung" : "offene Rechnungen"}`;
   return (
     <section className="ov-mod" aria-labelledby="ov-inv-title">
       <ModuleHead
@@ -193,24 +220,11 @@ export function OpenInvoices({ invoices, summary, status = "ready", onAll, onOpe
           </>
         ) : (
           <>
-            <div className="ov-inv-amount">{money(facts.openAmount)}</div>
-            <div className="ov-inv-meta">
-              {onOpen
-                ? <button type="button" className="btn-link ov-inv-ziel" onClick={() => onOpen("open")}>{offen}</button>
-                : <span>{offen}</span>}
-              {facts.nextDueDate && <span>Nächste Fälligkeit: {dateDE(facts.nextDueDate)}</span>}
-            </div>
-            {facts.overdueCount > 0 && (
-              <p className="ov-inv-overdue">
-                {onOpen ? (
-                  <button type="button" className="badge badge--overdue ov-inv-ueberfaellig" onClick={() => onOpen("overdue")}>
-                    {facts.overdueCount} überfällig<span className="sr-only">, Rechnungen anzeigen</span>
-                  </button>
-                ) : (
-                  <span className="badge badge--overdue">{facts.overdueCount} überfällig</span>
-                )}
-              </p>
-            )}
+            {/* Je Währung ein eigener Betrag, nie eine gemeinsame Summe; der Weg führt in genau ihre Rechnungen. */}
+            {facts.byCurrency.map((w) => (
+              <OffeneWaehrung key={w.currency} stand={w} nurDiese={facts.byCurrency.length > 1} onOpen={onOpen}
+                overdueCount={facts.byCurrency.length > 1 ? w.overdueCount : facts.overdueCount} />
+            ))}
             {facts.mixedCurrency && (
               <p className="ov-quiet ov-inv-note">
                 Es liegen zusätzlich Rechnungen in einer anderen Währung vor, die hier nicht mitgerechnet sind.

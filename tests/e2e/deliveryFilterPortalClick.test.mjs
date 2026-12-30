@@ -36,6 +36,7 @@ import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fuelleVersandformular, STANDARD_EMPFAENGER, STANDARD_PAKET } from "./helpers/newShipmentForm.mjs";
+import { bewegungZuEnde } from "./helpers/ruhe.mjs";
 import { VERSANDZEITPUNKT, LIEFERFRIST_TAG } from "../../src/utils/offersFilterFixture.mjs";
 
 const PORT = 5575, BASE = `http://127.0.0.1:${PORT}`;
@@ -150,12 +151,9 @@ async function zumRechner(page) {
   await page.waitForSelector(".offer-card", { timeout: 20000 });
 }
 
-/* Wartet, bis keine Scrollfahrt mehr läuft und die Wirtsflächen ihre Öffnungsanimation beendet haben (nur endliche
-   Animationen — eine endlose, etwa ein Ladeindikator, hätte nie ein `finished`). */
+/* Wartet, bis keine Scrollfahrt mehr läuft und die Wirtsflächen ihre Öffnungsanimation beendet haben. */
 async function ruhe(page) {
-  await page.evaluate(() => Promise.all(document.getAnimations()
-    .filter((a) => { const t = a.effect && a.effect.getComputedTiming(); return t && Number.isFinite(t.endTime); })
-    .map((a) => a.finished.catch(() => {}))));
+  await bewegungZuEnde(page);
   await page.evaluate(() => new Promise((fertig) => {
     let letzte = window.scrollY, ruhig = 0, n = 0;
     const tick = () => {
@@ -168,20 +166,21 @@ async function ruhe(page) {
   }));
 }
 
-/* Klick bzw. Tipp auf die Mitte eines Elements — nach Ruhe der Seite und mit Treffertest. */
+/* Klick bzw. Tipp auf die Mitte eines Elements — nach Ruhe der Seite und mit Treffertest. Kurze Fristen: Verschwindet
+   das Ziel zwischendurch, nennt der Fehler sofort die Stelle, statt 30 s auf das Element zu warten. */
 async function betaetige(page, locator, touch = false) {
   await locator.waitFor({ state: "visible", timeout: 10000 });
   await locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({ block: "center", behavior: "instant" });
-  });
+  }, null, { timeout: 5000 });
   await ruhe(page);
   const p = await locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const t = document.elementFromPoint(x, y);
     return { x, y, ok: !!t && (t === el || el.contains(t)) };
-  });
+  }, null, { timeout: 5000 });
   assert.ok(p.ok, "das Ziel liegt an der Klickstelle nicht oben");
   if (touch) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);

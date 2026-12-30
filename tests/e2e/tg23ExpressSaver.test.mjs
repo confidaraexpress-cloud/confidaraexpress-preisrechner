@@ -604,7 +604,7 @@ test("C — Art der Lieferadresse: vorläufiger Preis, Serverbeträge, Sperre oh
   }]);
   await warteAufText(page, ".blsum-price-gross", "35,33");
   assert.equal(await inhalt(page.locator(".blsum-price-label")), "Gesamt");
-  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 4,09 €");
+  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 4,09 € brutto");
   // G6/M9 (2026-10-27): Preis und Zuschlagshinweis stehen einmal, im Beleg.
   assert.equal(await page.locator("#offer-summary-surcharge-note").count(), 0);
   assert.equal(await inhalt(page.locator(".blsum-price-gross")), "35,33 € brutto");
@@ -649,7 +649,7 @@ test("D — Abholung am selben Tag: Zuschlag, wirksamer Abholschluss, frische un
   assert.match(await inhalt(privatKarte), /\+ 4,10 € brutto/);
   assert.match(await inhalt(privatKarte), /3,45 € netto/);
   await schliesseLieferadresse(page);
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,89 €");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,89 € brutto");
   assert.equal(await inhalt(page.locator("#offer-summary-sameday-until")), "Abholung heute bei Buchung bis 16:45 Uhr");
   assert.match(await inhalt(page.locator(".blsum-handover")), /bereit ab 11:30 Uhr/);
 
@@ -657,7 +657,7 @@ test("D — Abholung am selben Tag: Zuschlag, wirksamer Abholschluss, frische un
   await warteAufText(page, ".blsum-price-gross", "35,13");
   // Die Bindung nennt die „bereit ab"-Zeit, die JETZT gälte.
   await warteAufText(page, ".blsum-handover", "bereit ab 11:45 Uhr");
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,89 €");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,89 € brutto");
   for (const sel of [".booking-livesum", ".offsum-meta", "#residential-price-inputs"]) {
     assert.doesNotMatch(await inhalt(page.locator(sel)), /17:00/, `${sel}: der Abholschluss des Anbieters ist sichtbar`);
   }
@@ -701,8 +701,8 @@ test("E — Privatadresse + Abholung heute: beide Bestandteile in Serverreihenfo
   await waehleLieferadresse(page, true);
   await warteAufText(page, ".blsum-price-gross", "39,23");
   assert.equal(await inhalt(page.locator(".blsum-price-label")), "Gesamt");
-  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 4,10 €");
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,89 €");
+  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 4,10 € brutto");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,89 € brutto");
 
   await zuSchritt2(page);
   const box = page.locator(".booking-confirm-box");

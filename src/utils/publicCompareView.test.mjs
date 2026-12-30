@@ -61,6 +61,13 @@ test("5 — „einzeln“ reist als Absicht: nichts wird ausgewählt, der Preis 
   assert.match(calculatorIntentNotice({ resolution: r }), /Vergleich finden Sie über der Angebotsliste\. Ausgewählt ist noch nichts\./);
   assert.match(calculatorIntentNotice({ resolution: r, comparison: "idle" }), /liegt kein Vergleich vor\. Ausgewählt ist noch nichts\.$/);
   assert.doesNotMatch(calculatorIntentNotice({ resolution: r, selected: { offerId: "x" } }), /noch nichts/);
+  // „Einzeln mit Daily Pickup“ vorgemerkt: Fehlt der Weg im fertigen Vergleich, sagt der Hinweis es. Vorher und ohne Angabe nicht.
+  const mitDaily = { ...r, handover: "own_daily_pickup" };
+  assert.match(calculatorIntentNotice({ resolution: mitDaily, separateOwnPickup: false }), /mit Daily Pickup\. Daily Pickup steht dafür .* nicht zur Verfügung\. Bitte wählen Sie/);
+  for (const x of [{ separateOwnPickup: true }, {}, { separateOwnPickup: false, comparison: "loading" }]) {
+    assert.match(calculatorIntentNotice({ resolution: mitDaily, ...x }), /mit Daily Pickup\. Den neu berechneten Vergleich finden Sie/, JSON.stringify(x));
+  }
+  assert.doesNotMatch(calculatorIntentNotice({ resolution: r, separateOwnPickup: false }), /nicht zur Verfügung/);
   assert.equal("shipAs" in normalizeCalculatorIntent({ source: "public_calculator", productKey: PK, label: "x", shipAs: "alles" }), false);
 });
 

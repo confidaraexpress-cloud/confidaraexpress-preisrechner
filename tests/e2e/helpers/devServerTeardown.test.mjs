@@ -56,9 +56,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
-import { DEV_SERVER_SPAWN, stopDevServer, isStillRunning } from "./devServer.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import { DEV_SERVER_SPAWN, stopDevServer, isStillRunning, portsAus, portsFrei } from "./devServer.mjs";
 
 const E2E = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -219,4 +222,39 @@ test("6 — Windows: taskkill nur fuer den eigenen, noch laufenden Prozess (kein
   assert.ok(vorTaskkill.slice(vorTaskkill.lastIndexOf("if (WINDOWS)")).includes("if (isStillRunning(server))"),
     "taskkill muss hinter der Laufpruefung stehen");
   assert.ok(!/taskkill[^\n]*\/IM|Stop-Process|pkill|killall/.test(helfer), "kein Beenden nach Prozessname");
+});
+
+test("7 — belegter Port: die Suite bricht vor dem ersten Test ab, statt einen fremden Server zu pruefen", async () => {
+  assert.deepEqual(portsAus('const PORT = 5591, BASE = 1;\nconst PORT_RECHNER = 5592;'), [5591, 5592]);
+  // Der „fremde“ Server haelt den Port; eine Suite im Ordner e2e darf damit keinen einzigen Test ausfuehren.
+  const fremd = net.createServer((s) => s.destroy());
+  await new Promise((r) => fremd.listen(0, "127.0.0.1", r));
+  const { port } = fremd.address();
+  const ordner = mkdtempSync(path.join(os.tmpdir(), "ce-port-"));
+  try {
+    mkdirSync(path.join(ordner, "e2e"));
+    const suite = path.join(ordner, "e2e", "probe.test.mjs");
+    const helfer = pathToFileURL(path.join(E2E, "helpers", "devServer.mjs")).href;
+    writeFileSync(suite, `import { test } from "node:test";\nimport ${JSON.stringify(helfer)};\nconst PORT = ${port};\ntest("Zusage", () => console.log("GELAUFEN", PORT));\n`);
+    const lauf = () => new Promise((fertig) => {
+      const p = spawn(process.execPath, [suite], { ...DEV_SERVER_SPAWN, stdio: ["ignore", "pipe", "pipe"] });
+      let text = "";
+      p.stdout.on("data", (d) => { text += d; });
+      p.stderr.on("data", (d) => { text += d; });
+      p.on("close", (code) => fertig({ code, text }));
+    });
+    const belegt = await lauf();
+    assert.notEqual(belegt.code, 0);
+    assert.match(belegt.text, new RegExp(`Port ${port} ist belegt`));
+    assert.doesNotMatch(belegt.text, /GELAUFEN/);
+    // Haengt der Vorgaenger nur nach, wartet die Suite und laeuft dann.
+    setTimeout(() => fremd.close(), 600);
+    await portsFrei([port], 5000);
+    const frei = await lauf();
+    assert.equal(frei.code, 0, frei.text);
+    assert.match(frei.text, /GELAUFEN/);
+  } finally {
+    fremd.close();
+    rmSync(ordner, { recursive: true, force: true });
+  }
 });

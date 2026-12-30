@@ -1785,6 +1785,26 @@
   background: var(--ce-color-surface);
   color: var(--ce-color-text-primary);
 }
+/* Empfehlungshinweis: zwei gleichrangige Wahlen, keine hervorgehoben. */
+[data-ce-bereich="auth"] .auth-referral p { margin: 0; }
+[data-ce-bereich="auth"] .auth-referral p + p { margin-top: 8px; }
+[data-ce-bereich="auth"] .auth-referral:focus { outline: none; }
+[data-ce-bereich="auth"] .auth-referral:focus-visible { outline: 2px solid var(--ce-pr-signal); outline-offset: 2px; }
+[data-ce-bereich="auth"] .auth-referral-aktionen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+[data-ce-bereich="auth"] .auth-referral-btn {
+  flex: 0 1 auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ce-color-border-interactive);
+  border-radius: var(--ce-pr-radius-control);
+  background: var(--ce-color-surface);
+  color: var(--ce-color-text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-ce-bereich="auth"] .auth-referral-btn:hover { border-color: var(--ce-color-border-strong); background: var(--ce-color-surface-muted); }
+[data-ce-bereich="auth"] .auth-referral-btn:focus-visible { outline: 2px solid var(--ce-pr-signal); outline-offset: 2px; }
 [data-ce-bereich="auth"] .auth-card .auth-declaration a,
 [data-ce-bereich="auth"] .auth-card .auth-form-legal a { color: var(--ce-pr-signal-ink); }
 [data-ce-bereich="auth"] .auth-card .auth-form-legal { font-size: 0.875rem; }

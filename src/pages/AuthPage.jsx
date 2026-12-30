@@ -17,6 +17,7 @@ import { useCeBereich } from "../hooks/useCeBereich";
 // Kundenlinks wird bei der Kundenregistrierung mitgesendet (nur Art „customer").
 import { isSalesPartner, landingPathFor } from "../utils/roleLanding.mjs";
 import { clearReferral, referralCandidatesFor, referralCodeFor } from "../utils/referralCapture.mjs";
+import { ReferralNotice } from "../components/auth/ReferralNotice";
 import { HANDOFF_PATH, clearPendingHandoff, hasPendingHandoff } from "../utils/publicQuoteHandoffStore.mjs";
 import { HANDOFF_AUTH_TEXT, PUBLIC_CALCULATOR_URL } from "../utils/publicQuoteHandoffView.mjs";
 // Die öffentliche Demo läuft als eigene Seitenladung (main.jsx erkennt den Pfad vor dem ersten Rendern) — deshalb ein
@@ -527,6 +528,7 @@ export default function AuthPage() {
               {uebernahmeVerworfen && (
                 <div className="auth-alert auth-alert-info" role="status" id="auth-handoff-dropped">{HANDOFF_AUTH_TEXT.droppedAfterRegistration}</div>
               )}
+              {tab === "register" && <ReferralNotice kind="customer" />}
 
               {tab === "login" ? (
                 <LoginForm

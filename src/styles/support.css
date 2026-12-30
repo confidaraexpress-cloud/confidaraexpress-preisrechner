@@ -142,7 +142,7 @@ a.adm-sup-cust-name:hover { text-decoration: underline; }
 .adm-sup-hint { font-size: var(--ce-text-caption-size); color: var(--ce-color-text-muted); line-height: var(--ce-text-caption-line); }
 
 /* Supportspalte im Kundenprofil — kompakte Liste, kein zweiter Tabellenrahmen. */
-.adm-sup-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.adm-sup-mini { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .adm-sup-mini-item {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
   padding: 10px 12px; border: 1px solid var(--ce-color-border-subtle); border-radius: var(--ce-radius-sm);

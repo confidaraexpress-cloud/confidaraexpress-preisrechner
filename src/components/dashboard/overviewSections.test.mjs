@@ -465,9 +465,12 @@ test("6 — Status und Betrag stehen als ganze Einheiten (kein Umbruch im Wort)"
 test("7 — Offene Rechnungen kommen unverändert aus der Serversummary", () => {
   const block = modules.slice(modules.indexOf("export function OpenInvoices"), modules.indexOf("export function OverviewNotifications"));
   assert.match(block, /overviewInvoiceFacts\(invoices, summary, status\)/, "die Rechnungsquelle wurde verändert");
-  assert.match(block, /onOpen\("open"\)[\s\S]*onOpen\("overdue"\)/, "die Zahlen führen nicht in ihre gefilterte Liste");
+  // Je Währung ein eigener Block: beide Zahlen führen in ihre Liste, bei mehreren Währungen in die der eigenen Währung.
+  const waehrung = modules.slice(modules.indexOf("function OffeneWaehrung"), modules.indexOf("export function OpenInvoices"));
+  assert.match(waehrung, /onOpen\(invoiceFilterValue\(status, nurDiese \? stand\.currency : null\)\)/, "der Weg verliert die Währung");
+  assert.match(waehrung, /weg\("open"\)[\s\S]*weg\("overdue"\)/, "die Zahlen führen nicht in ihre gefilterte Liste");
   assert.match(block, /actionLabel="Alle Rechnungen"/, "„Alle Rechnungen“ fehlt");
-  assert.match(block, /className="badge badge--overdue"/, "Überfälligkeit ist nicht mehr als Status erkennbar");
+  assert.match(waehrung, /className="badge badge--overdue"/, "Überfälligkeit ist nicht mehr als Status erkennbar");
 });
 
 test("8 — Meldungen: höchstens drei, ungelesen als Wort „Neu“, kein Punkt, keine Symbole", () => {

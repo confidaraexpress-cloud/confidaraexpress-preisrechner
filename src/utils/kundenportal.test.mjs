@@ -103,6 +103,7 @@ test("9 — Rechnungen: Jede Antwort gehört zu einem Lauf, eine überholte wird
   assert.match(hook, /const invoicesReq = useRef\(0\);/);
   assert.ok((hook.match(/seq !== (invoicesReq|filterReq|zaehler)\.current/g) || []).length >= 5, "ein Abrufweg prüft seinen Lauf nicht");
   assert.match(hook, /const seite = confirmedInvoicePage\(d, key\);/);
-  assert.match(hook, /if \(d\?\.filter\?\.status !== filter\) throw/, "eine Folgeseite ohne Bestätigung würde angehängt");
+  // Folgeseiten prüft dieselbe Regel wie die erste Seite: Status, Währung und Trefferzahl müssen bestätigt sein.
+  assert.match(hook, /const seite = confirmedInvoicePage\(d, filter\);\s*if \(!seite\) throw/, "eine Folgeseite ohne Bestätigung würde angehängt");
   assert.match(hook, /\/kunde\/invoices\?\$\{query\}/);
 });

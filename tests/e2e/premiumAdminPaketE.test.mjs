@@ -157,8 +157,8 @@ test("1b — die Navigation: Hauptbereiche oben, zwei Gruppen, jedes Ziel genau 
   await page.close();
 });
 
-test("1c — keine versteckte Navigation: alle Einträge ohne inneres Scrollen sichtbar (1440 × 900, 1366 × 768)", async () => {
-  for (const [breite, hoehe] of [[1440, 900], [1366, 768]]) {
+test("1c — keine versteckte Navigation: alle Einträge ohne inneres Scrollen sichtbar und ungekürzt (1440 × 900, 1366 × 768, 1280 × 720)", async () => {
+  for (const [breite, hoehe] of [[1440, 900], [1366, 768], [1280, 720]]) {
     const page = await browser.newPage({ viewport: { width: breite, height: hoehe } });
     await setupRoutes(page);
     await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
@@ -171,6 +171,12 @@ test("1c — keine versteckte Navigation: alle Einträge ohne inneres Scrollen s
     assert.ok(m.scroll <= m.client, `${breite}×${hoehe}: die Navigation scrollt (${m.scroll} > ${m.client})`);
     assert.equal(m.text, "Protokoll");
     assert.ok(m.unten <= m.navUnten, `${breite}×${hoehe}: „Protokoll“ ist abgeschnitten`);
+    // Kein Name läuft rechts aus seinem Eintrag („Sammelrechnungsanträge“ ist der längste).
+    const gekuerzt = await page.locator(".adm-nitem").evaluateAll((els) => els.filter((e) => {
+      const bereich = document.createRange(); bereich.selectNodeContents(e.lastElementChild);
+      return bereich.getBoundingClientRect().right > e.getBoundingClientRect().right - 4;
+    }).map((e) => e.textContent.trim()));
+    assert.deepEqual(gekuerzt, [], `${breite}×${hoehe}: abgeschnittene Einträge`);
     await page.close();
   }
 });
@@ -381,7 +387,7 @@ test("8 — die Kundensuche filtert nur die geladene Seite und sagt das", async 
   assert.equal(anfragen, vorher, "die Suche löst eine Serveranfrage aus");
 
   const hinweis = await page.locator("#u-search-hint").textContent();
-  assert.match(hinweis, /nur die aktuell angezeigte Seite/);
+  assert.match(hinweis, /wirken nur auf die angezeigte Seite\..*Alle Kunden finden Sie über die Suche/);
   const label = await page.locator('label[for="u-search"]').textContent();
   assert.match(label, /Diese Seite durchsuchen/);
   await page.close();

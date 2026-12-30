@@ -42,7 +42,9 @@ import {
   supportStatusMeta,
   supportStatusOptions,
   toSupportApiFilters,
+  SUPPORT_NEEDS_ACTION,
 } from "./adminSupportView.mjs";
+import { adresseDerListe, leererFilter, listeAusAdresse } from "./adminListenAdresse.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const listPage = read("../pages/admin/AdminSupportRequestsPage.jsx");
@@ -86,7 +88,10 @@ test("4 — Kategorielabels als Fallback, wenn der Server keines liefert", () =>
 test("5 — Filteroptionen beginnen mit „Alle“ und enthalten alle vier Status", () => {
   assert.equal(SUPPORT_STATUS_FILTER_OPTIONS[0].value, "");
   assert.equal(SUPPORT_STATUS_FILTER_OPTIONS[0].label, "Alle");
-  assert.equal(SUPPORT_STATUS_FILTER_OPTIONS.length, 5);
+  // Danach „Handlungsbedarf“ (die Menge der Aufgabe „Support“) und die vier Status.
+  assert.equal(SUPPORT_STATUS_FILTER_OPTIONS[1].value, SUPPORT_NEEDS_ACTION);
+  assert.equal(SUPPORT_STATUS_FILTER_OPTIONS.length, 6);
+  assert.deepEqual(toSupportApiFilters({ status: SUPPORT_NEEDS_ACTION }), { status: "needs_action", sort: "queue" });
 });
 
 /* ── Übergänge ───────────────────────────────────────────────────────────── */
@@ -202,7 +207,8 @@ test("15 — Kundendarstellung: Firma primär, nie die user_id", () => {
 test("16 — Leerzustand unterscheidet „nichts vorhanden“ von „Filter leer“", () => {
   assert.equal(supportEmptyState({ count: 1 }).show, false);
   assert.match(supportEmptyState({ count: 0 }).title, /Noch keine Supportanfragen/);
-  assert.match(supportEmptyState({ count: 0, status: "closed" }).title, /Für diesen Status/);
+  assert.equal(supportEmptyState({ count: 0, status: "closed" }).title, "Für diese Filter wurden keine Supportanfragen gefunden.");
+  assert.equal(supportEmptyState({ count: 0, status: SUPPORT_NEEDS_ACTION }).title, "Keine Supportanfrage braucht eine Antwort.");
 });
 
 test("17 — nur belegte Filterparameter werden gesendet; sort immer explizit", () => {
@@ -367,7 +373,7 @@ test("29 — die drei Adminendpunkte laufen über das zentrale apiFetch", () => 
 
 test("30 — Navigation und Routen sind vollständig verdrahtet", () => {
   // Admin-Vereinfachung (2026-11-10): Symbol der eigenen Icon-Komponente vor dem Text.
-  assert.match(adminSidebar, /\{ to: "\/admin\/support-requests", label: "Supportanfragen", icon: "headset" \}/,
+  assert.match(adminSidebar, /\{ to: "\/admin\/support-requests", label: "Supportanfragen", icon: "support" \}/,
     "Menüeintrag fehlt oder weicht ab");
   // Lazy-Loading beibehalten (Performance-Regel des Projekts).
   assert.match(appJsx, /React\.lazy\(\(\) => import\("\.\/pages\/admin\/AdminSupportRequestsPage"\)\)/, "Liste nicht lazy");
@@ -493,32 +499,34 @@ test("31i — die Liste bietet Status-, Kategorie- und Suchfilter mit Default qu
 test("31j — die Suche wird NICHT bei jedem Tastendruck gesendet", () => {
   // Getrennter Entwurfs-/Anwendungszustand: onChange schreibt nur den Entwurf, gesendet
   // wird erst beim Absenden des Filterformulars.
-  assert.match(listPage, /const \[draftQuery, setDraftQuery\] = useState\(""\)/, "kein Entwurfszustand");
-  assert.match(listPage, /const \[appliedQuery, setAppliedQuery\] = useState\(""\)/, "kein Anwendungszustand");
+  assert.match(listPage, /const \[draftQuery, setDraftQuery\] = useState\(filter\.q\)/, "kein Entwurfszustand");
   assert.match(listPage, /onChange=\{\(e\) => setDraftQuery\(e\.target\.value\)\}/, "onChange schreibt nicht den Entwurf");
-  assert.ok(!/onChange=\{\(e\) => setAppliedQuery/.test(listPage), "onChange sendet direkt");
-  // Der Ladeeffekt hängt nur am ANGEWENDETEN Zustand.
-  assert.match(listPage, /\}, \[appliedStatus, appliedCategory, appliedQuery, page, userId\]\);/,
-    "der Ladeeffekt hängt am Entwurfszustand");
+  assert.ok(!/onChange=\{\(e\) => setzen\(\{ q:/.test(listPage), "onChange sendet direkt");
+  assert.match(listPage, /const applySearch = \(e\) => \{ e\.preventDefault\(\); setzen\(\{ q: normalizeSupportQuery\(draftQuery\) \}\); \};/);
+  // Geladen wird nur der ANGEWENDETE Zustand aus der Adresse.
+  assert.match(listPage, /schluessel: JSON\.stringify\(\[filter, seite\]\)/, "das Laden hängt am Entwurfszustand");
+  assert.doesNotMatch(listPage.slice(listPage.indexOf("useAdminListe({"), listPage.indexOf("const { rows } = liste;")), /draftQuery/);
 });
 
 test("31k — Filter bleiben bei Pagination erhalten und werden beim Reset entfernt", () => {
-  // Blättern ändert NUR die Seite (page ist eine eigene Abhängigkeit) …
-  assert.match(listPage, /const goNext = \(\) => \{ if \(hasMore\) setPage\(\(p\) => p \+ 1\); \};/,
-    "Blättern setzt Filter zurück");
-  assert.match(listPage, /const goPrev = \(\) => \{ if \(page > 1\) setPage\(\(p\) => p - 1\); \};/,
-    "Blättern setzt Filter zurück");
-  // … und der Reset leert Entwurf UND Anwendung für alle drei Filter.
-  for (const setter of ["setDraftStatus", "setAppliedStatus", "setDraftCategory", "setAppliedCategory", "setDraftQuery", "setAppliedQuery"]) {
-    assert.match(listPage, new RegExp(`resetFilter[\\s\\S]{0,400}${setter}\\(""\\)`), `Reset leert ${setter} nicht`);
-  }
+  // Blättern ändert NUR die Seite …
+  const suche = "?status=open&kategorie=invoice&q=CE-SUP26&userId=7";
+  const seite2 = adresseDerListe("support", suche, {}, 2);
+  assert.deepEqual(listeAusAdresse("support", seite2), { filter: listeAusAdresse("support", suche).filter, seite: 2 });
+  assert.match(listPage, /onSeite=\{blaettern\}/, "Blättern setzt Filter zurück");
+  // … und der Reset leert alle Filter samt Seite; das Suchfeld folgt der Adresse.
+  assert.equal(adresseDerListe("support", seite2, leererFilter("support")), "");
+  assert.match(listPage, /useEffect\(\(\) => \{ setDraftQuery\(filter\.q\); \}, \[filter\.q\]\);/);
 });
 
 test("32 — die Liste übernimmt den Kundenfilter aus der URL, aber nur valide IDs", () => {
-  assert.match(listPage, /function parseUserIdParam\(raw\)/, "URL-Filter fehlt");
-  assert.match(listPage, /\.\.\.\(userId != null \? \{ userId \} : \{\}\)/, "Filter wird nicht gesendet");
+  assert.match(listPage, /useListenAdresse\("support"\)/, "URL-Filter fehlt");
+  assert.match(listPage, /\.\.\.\(filter\.userId \? \{ userId: Number\(filter\.userId\) \} : \{\}\)/, "Filter wird nicht gesendet");
   // Ein ungültiger Wert darf nicht durchgereicht werden (Server würde 400 liefern).
-  assert.match(listPage, /\/\^\[0-9\]\+\$\/\.test\(s\)/, "IDs werden nicht validiert");
+  assert.equal(listeAusAdresse("support", "?userId=45").filter.userId, "45");
+  for (const falsch of ["abc", "4x", "-1", "1.5", ""]) {
+    assert.equal(listeAusAdresse("support", `?userId=${falsch}`).filter.userId, "", `„${falsch}“ gilt als Konto`);
+  }
 });
 
 test("33 — der volle Nachrichtentext erscheint nur im Detail, nie in einer Liste", () => {

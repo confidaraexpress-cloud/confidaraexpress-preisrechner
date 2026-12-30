@@ -154,7 +154,7 @@ test("1 — geänderter Serverzustand: kein Laufzeitfehler, Abgleich läuft, Zei
     "die Liste wurde nach dem Abgleich nicht neu geladen");
 
   // Die Oberfläche bleibt bedienbar.
-  await page.getByRole("button", { name: "Tracking", exact: true }).first().waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Verfolgen", exact: true }).first().waitFor({ timeout: 5000 });
   assert.ok((await weitereAktionenEintraege(page, { timeout: 5000 })).includes("Dokumente"), "„Dokumente“ fehlt im Menü „Weitere Aktionen“");
   await page.close();
 });

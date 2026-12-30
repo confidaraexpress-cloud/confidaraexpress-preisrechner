@@ -56,8 +56,14 @@ export const supportStatusMeta = (status) => STATUS_META[status] || statusFallba
 // Stabile Anzeige-Reihenfolge (Liste/Filter/Select).
 export const SUPPORT_STATUS_ORDER = Object.freeze(["open", "in_progress", "resolved", "closed"]);
 
+// Listenfilter „Handlungsbedarf“ (kein Status): offene Anfragen und Anfragen in Bearbeitung, auf deren letzte
+// Kundennachricht noch niemand geantwortet hat. Kennt der Server den Wert nicht (400), gilt wie früher „Offen“.
+export const SUPPORT_NEEDS_ACTION = "needs_action";
+export const SUPPORT_NEEDS_ACTION_ERSATZ = "open";
+
 export const SUPPORT_STATUS_FILTER_OPTIONS = Object.freeze([
   { value: "", label: "Alle" },
+  { value: SUPPORT_NEEDS_ACTION, label: "Handlungsbedarf" },
   ...SUPPORT_STATUS_ORDER.map((s) => ({ value: s, label: supportStatusMeta(s)[1] })),
 ]);
 
@@ -363,11 +369,19 @@ export const SUPPORT_SAVE_ERROR = "Die Änderung konnte nicht gespeichert werden
 
 export function supportEmptyState({ count = 0, status = "" } = {}) {
   if (count > 0) return { show: false, title: "", text: "" };
+  // Der Weg aus der Übersicht: alles beantwortet ist ein Ergebnis, kein Suchfehler.
+  if (status === SUPPORT_NEEDS_ACTION) {
+    return {
+      show: true,
+      title: "Keine Supportanfrage braucht eine Antwort.",
+      text: "Ohne den Filter sehen Sie alle Anfragen, auch die beantworteten.",
+    };
+  }
   if (status) {
     return {
       show: true,
-      title: "Für diesen Status wurden keine Supportanfragen gefunden.",
-      text: "Wählen Sie einen anderen Status — oder setzen Sie den Filter zurück.",
+      title: "Für diese Filter wurden keine Supportanfragen gefunden.",
+      text: "Wählen Sie einen anderen Filter oder setzen Sie die Filter zurück.",
     };
   }
   return {
@@ -396,7 +410,7 @@ export function normalizeSupportQuery(value) {
 export function toSupportApiFilters({ status, category, q, sort } = {}) {
   const out = {};
   const s = typeof status === "string" ? status.trim() : "";
-  if (s && SUPPORT_STATUS_ORDER.includes(s)) out.status = s;
+  if (s && (s === SUPPORT_NEEDS_ACTION || SUPPORT_STATUS_ORDER.includes(s))) out.status = s;
   const c = typeof category === "string" ? category.trim() : "";
   if (c && SUPPORT_CATEGORY_ORDER.includes(c)) out.category = c;
   const term = normalizeSupportQuery(q);

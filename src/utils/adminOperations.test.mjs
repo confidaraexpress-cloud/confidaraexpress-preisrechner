@@ -11,6 +11,9 @@ import {
   OPERATIONS_UNAVAILABLE,
   OPERATIONS_START_UNKNOWN,
   operationsTargetPath,
+  operationsCasesPath,
+  operationsCasesView,
+  operationsDefinition,
   operationsQueueView,
   operationsViews,
   oldestDescription,
@@ -120,4 +123,28 @@ test("INTERNAL-01: `label_missing` behauptet keinen Mangel beim Anbieter — es 
   assert.match(q.hint, /Abruf gescheitert/);
   // Weder die Überschrift noch der Hinweis sagen „fehlt“: CE hat es nur noch nicht.
   assert.doesNotMatch(`${q.label} ${q.hint}`, /fehlt/i);
+});
+
+test("Fallliste: jeder Fall mit auflösbarem Ziel und Belegnummer, ohne Beginn kein erfundenes Alter", () => {
+  const antwort = { key: "awb_missing", target: "shipment", startUnknown: false, total: 3, limit: 25, offset: 0, cases: [
+    { targetId: 77, since: "2026-10-01T08:00:00Z", number: "CE-2026-000077" },
+    { targetId: 78, since: null, number: null },
+    { targetId: "x", since: "2026-10-02T08:00:00Z", number: "CE-2026-000079" },
+  ] };
+  const v = operationsCasesView("awb_missing", antwort);
+  assert.equal(v.total, 3);
+  assert.deepEqual(v.faelle, [
+    { id: 77, to: "/admin/shipments/77", title: "Sendung CE-2026-000077", detail: null, since: "2026-10-01T08:00:00Z" },
+    { id: 78, to: "/admin/shipments/78", title: "Sendung 78", detail: null, since: null },
+  ]);
+  // Ein Buchungsvorgang nennt die Sendung und seine eigene Kennung; der Beginn ist ausdrücklich unbekannt.
+  const versuch = operationsCasesView("superseded_unresolved", { target: "attempt", startUnknown: true, total: 1,
+    cases: [{ targetId: 5, since: "2026-10-01T08:00:00Z", number: "CE-2026-000005" }] });
+  assert.deepEqual(versuch.faelle[0], { id: 5, to: "/admin/reconciliation/5", title: "Sendung CE-2026-000005",
+    detail: "Buchungsvorgang 5", since: null });
+  assert.equal(versuch.startUnknown, true);
+  // Eine unbrauchbare Antwort ist leer und ohne Zähler — nie 0.
+  assert.deepEqual(operationsCasesView("awb_missing", null), { total: null, startUnknown: false, faelle: [] });
+  assert.equal(operationsDefinition("erfunden"), null);
+  assert.equal(operationsCasesPath("awb_missing"), "/admin/aufgaben/awb_missing");
 });

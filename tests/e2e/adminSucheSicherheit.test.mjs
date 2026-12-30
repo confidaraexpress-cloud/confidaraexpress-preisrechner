@@ -198,16 +198,28 @@ test("3 — 390 px: untere Leiste mit vier Bereichen und „Mehr“, Suche oben,
   }
   assert.equal(eintraege[0].aktuell, "page");
 
+  // Titel und Suche stehen genau einmal: oben die Marke, solange die Überschrift zu sehen ist, danach der Titel.
+  const titel = () => page.locator(".adm-topbar-title");
+  await page.locator("main.adm-main h1").waitFor({ state: "visible" });
+  assert.equal(await titel().count(), 0, "„Übersicht“ steht doppelt");
+  assert.equal(await page.locator("#adm-suche-start").isVisible(), false, "die Suche steht doppelt");
+  assert.equal(await page.locator(".adm-topbar a.adm-topbar-suche").isVisible(), true, "keine Suche");
+  await page.locator("#adm-diag").evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+  await titel().waitFor({ state: "visible" });
+  assert.equal((await titel().innerText()).trim(), "Übersicht");
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await titel().waitFor({ state: "detached" });
+
   await leiste.locator(".adm-tab", { hasText: "Kunden" }).click();
   await page.waitForURL(`${BASE}/admin/users`);
   await leiste.locator('.adm-tab[aria-current="page"]', { hasText: "Kunden" }).waitFor();
-  assert.equal((await page.locator(".adm-topbar-title").innerText()).trim(), "Kunden");
 
   await page.locator(".adm-topbar a.adm-topbar-suche").click();
   await page.waitForURL(`${BASE}/admin/suche`);
   // React Router 7 wechselt in einer Transition: die Adresse steht vor dem Inhalt — erst die Suchseite abwarten.
   await page.locator(".adm-suche .adm-suche-form").waitFor({ state: "visible" });
   assert.equal(await leiste.locator('.adm-tab[aria-current="page"]').count(), 0, "die Suche ist kein Bereich der Leiste");
+  assert.equal(await page.locator(".adm-topbar a.adm-topbar-suche").count(), 0, "auf der Suchseite steht die Suche doppelt");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, "die Seite scrollt seitlich");
   // Das Suchfeld ist am Telefon mindestens 16 px groß (kein Zoom beim Fokus).
   const schrift = await page.locator(".adm-suche-input").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -241,17 +253,25 @@ test("4 — Sicherheit: Hinweis ohne Passkey, Geräte nur mit erfassten Angaben,
   assert.equal(await page.getByRole("button", { name: "Auf allen Geräten abmelden" }).count(), 1);
   await page.close();
 
-  // 1366 × 768: ohne Identitätszeile steht „Sicherheit“ neben „Abmelden“ — gleiche Zeile, keine zusätzliche Höhe.
+  // 1366 × 768: ohne Identitätszeile steht „Sicherheit“ neben „Zum Kundenbereich“, „Abmelden“ neben der Bewegung —
+  // zwei Zeilen wie zuvor, keine zusätzliche Höhe, nichts über den Rand.
   const niedrig = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   await setup(niedrig, { security: MIT_PASSKEY });
   await niedrig.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
   const kurz = niedrig.locator("a.adm-foot-sicherheit");
   await kurz.waitFor({ state: "visible" });
   assert.equal(await niedrig.locator("a.adm-identity-link").isVisible(), false);
-  const [sicherheitOben, abmeldenOben] = await niedrig.evaluate(() => [
-    document.querySelector("a.adm-foot-sicherheit").getBoundingClientRect().top,
-    [...document.querySelectorAll(".adm-side-foot button")].find((b) => b.innerText.trim() === "Abmelden").getBoundingClientRect().top]);
-  assert.ok(Math.abs(sicherheitOben - abmeldenOben) < 1, "„Sicherheit“ und „Abmelden“ stehen nicht in einer Zeile");
+  const fuss = await niedrig.evaluate(() => {
+    const seite = document.querySelector(".adm-side").getBoundingClientRect();
+    return [...document.querySelectorAll(".adm-side-foot > *")].filter((e) => e.offsetParent !== null).map((e) => {
+      const r = e.getBoundingClientRect();
+      return { text: e.innerText.trim(), zeile: Math.round(r.top + r.height / 2), drin: r.left >= seite.left && r.right <= seite.right };
+    });
+  });
+  assert.deepEqual(fuss.map((f) => f.text), ["Zum Kundenbereich", "Sicherheit", "Abmelden", "Bewegung anhalten"]);
+  assert.ok(fuss.every((f) => f.drin), "ein Fußeintrag ragt aus der Leiste");
+  assert.equal(new Set(fuss.map((f) => f.zeile)).size, 2, `der Fuß hat nicht genau zwei Zeilen: ${JSON.stringify(fuss)}`);
+  assert.equal(fuss[0].zeile, fuss[1].zeile, "„Sicherheit“ steht nicht neben „Zum Kundenbereich“");
   assert.equal(await niedrig.evaluate(() => { const n = document.querySelector(".adm-nav"); return n.scrollHeight > n.clientHeight + 1; }), false,
     "die Navigation scrollt im niedrigen Fenster");
   // Mit Passkey erscheint kein Hinweis.

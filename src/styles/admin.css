@@ -198,11 +198,9 @@
   .adm-brand { margin-bottom: var(--ce-space-3); }
   .adm-identity { display: none; }
   .adm-side-foot { margin-top: var(--ce-space-3); padding-top: var(--ce-space-3); }
-  /* Statt der Identitätszeile: „Sicherheit“ und „Abmelden“ teilen sich eine Zeile (Admin-App 2026-11-22) — die
-     Fußhöhe bleibt dieselbe, die Sicherheit des eigenen Kontos bleibt sichtbar erreichbar. Mit .adm-side davor, weil
-     die Grundregeln des Fußes weiter unten in dieser Datei stehen und bei gleicher Spezifität gewinnen würden. */
-  .adm-side .adm-side-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .adm-side .adm-foot-btn-switch { grid-column: 1 / -1; }
+  /* Statt der Identitätszeile steht „Sicherheit“ im Fuß (Anordnung: admin-arbeit.css) — die Fußhöhe bleibt dieselbe,
+     die Sicherheit des eigenen Kontos bleibt sichtbar erreichbar. Mit .adm-side davor, weil die Grundregeln des Fußes
+     weiter unten in dieser Datei stehen und bei gleicher Spezifität gewinnen würden. */
   .adm-side .adm-foot-sicherheit { display: flex; }
   .adm-foot-btn { min-height: var(--ce-size-control-sm); padding-top: 6px; padding-bottom: 6px; }
   /* 30 px je Eintrag (Zeigerbedienung, deutlich über dem 24-px-Mindestziel): alle zwölf Bereiche
@@ -1241,8 +1239,8 @@ a.adm-cust-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2
    unterschreitet die berechnete Spaltenbreite den tatsächlichen Inhalt, sobald
    die Tabelle schmaler wird — `.table-card` hat `overflow: hidden`, ein
    starrer Inhalt würde dann ABGESCHNITTEN.
-     • Status — längstes Label „Label bereit" + Polster, Marker dürfen
-                separat umbrechen → 140px
+     • Status — „Gebucht“ und Marker, die separat umbrechen dürfen → 140px
+                (ab 1280px breiter, siehe admin-arbeit.css)
      • Preis  — längster erwarteter Betrag „12.345,67 €" + Polster → 120px
      • Aktion — „Details" + „Löschen" (Entwürfe; seit dem Redesign eine rote
                 TEXTaktion statt eines Iconknopfs) rund 155px + 2 × 16px
@@ -1529,7 +1527,6 @@ a.adm-recon-no:hover { text-decoration: underline; }
 .adm-ops-count { font-family: var(--ce-font-numeric); font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; color: var(--ce-color-text-primary); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 /* „Zu erledigen“ (Admin Premium Finish 3.0): die Anzahl in der Zahlenrolle der Kennzahlen, daneben die Einheit
    („3 offene Fälle“) auf der Grundlinie; Name der Aufgabe in Fließtextgröße. */
-.adm-todo .adm-ops-item { gap: var(--ce-space-2); padding: var(--ce-space-5); }
 .adm-todo .adm-ops-row { align-items: baseline; column-gap: var(--ce-space-2); }
 .adm-todo .adm-ops-label { font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); }
 .adm-todo .adm-ops-count {
@@ -1540,15 +1537,7 @@ a.adm-recon-no:hover { text-decoration: underline; }
 .adm-todo .adm-ops-hint { font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); }
 .adm-ops-hint,
 .adm-ops-oldest { font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line); color: var(--ce-color-text-muted); }
-.adm-ops-links { display: flex; flex-wrap: wrap; gap: 6px var(--ce-space-3); margin-top: auto; padding-top: var(--ce-space-1); font-size: var(--ce-text-body-s-size); font-weight: 600; }
-.adm-ops-links a { color: var(--ce-color-brand-ink); text-decoration: none; }
-.adm-ops-links a:hover { text-decoration: underline; }
-.adm-ops-links a:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px; border-radius: var(--ce-radius-sm); }
-/* Unter „Zu erledigen" sind diese Links die Hauptaktion einer Karte (UX-Paket 2):
-   unterhalb der Drawer-Schwelle bekommen sie ein 44-px-Ziel (WCAG 2.5.5). */
-@media (max-width: 900px) {
-  .adm-ops-links a { display: inline-flex; align-items: center; min-height: var(--ce-size-touch-target); }
-}
+
 .adm-ops-item--diagnostic { background: var(--ce-color-surface-subtle); }
 .adm-ops-sub { margin: var(--ce-space-6) 0 var(--ce-space-3); font-size: var(--ce-text-body-size); font-weight: 600; color: var(--ce-color-text-secondary); }
 .adm-ops-error { align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: var(--ce-space-3); }
@@ -1666,7 +1655,13 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 
 /* Provisionen: Monatsfilter und Summen, Zeilen mit Rücknahme/Korrektur. */
 .adm-sp-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ce-space-3) var(--ce-space-5); margin-bottom: var(--ce-space-4); }
-.adm-sp-totals { grid-template-columns: repeat(2, minmax(140px, auto)); }
+.adm-sp-totals { display: flex; flex-wrap: wrap; gap: var(--ce-space-3) var(--ce-space-6); }
+.adm-sp-toolbar + .spp-stufen { margin-bottom: var(--ce-space-5); }
+/* „Abgerechnet“ violett wie im Portal: neben dem Blau von „Bereit zur Abrechnung“ bleiben die Anteile unterscheidbar. */
+.adm-sp-toolbar + .spp-stufen [data-stufe="settled"] { --spp-stufe: var(--adm-violett-hell, var(--ce-color-status-progress-fg)); }
+@media (min-width: 901px) {
+  .adm-sp-toolbar + .spp-stufen .spp-stufen-liste { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .adm-sp-row-actions { display: flex; flex-wrap: wrap; gap: var(--ce-space-2); }
 .adm-sp-row-correction td { background: var(--ce-color-surface-subtle); }
 .adm-sp-decision-row td { background: var(--ce-color-surface-subtle); }
@@ -1677,6 +1672,37 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 .adm-sp-missing { font-weight: 600; color: var(--ce-color-status-warning-fg); }
 .adm-sp-note { margin-top: var(--ce-space-3); }
 .adm-sp-cn-number { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* „Zu klären“: je Grund ein Abschnitt, jeder Fall eine Zeile, die als Ganzes zur Sendung führt. */
+.adm-sp-faelle > h3 { margin: 0; font-size: var(--ce-text-label-size); font-weight: 600; line-height: var(--ce-text-label-line); color: var(--ce-color-text-primary); }
+.adm-sp-faelle > p { margin: 2px 0 var(--ce-space-2); max-width: 72ch; font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-muted); }
+.adm-sp-faelle > ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--ce-color-border-subtle); border-radius: var(--ce-radius-md); overflow: hidden; }
+.adm-sp-faelle > ul > li + li { border-top: 1px solid var(--ce-color-border-subtle); }
+.adm-sp-fall {
+  display: grid;
+  grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--ce-space-4);
+  min-height: var(--ce-size-touch-target);
+  padding: var(--ce-space-2) var(--ce-space-4);
+  color: var(--ce-color-text-primary);
+  text-decoration: none;
+}
+a.adm-sp-fall:hover { background: var(--ce-color-surface-hover); }
+a.adm-sp-fall:focus-visible { outline: var(--ce-focus-ring); outline-offset: -2px; }
+.adm-sp-fall-nr { font-size: var(--ce-text-body-s-size); font-weight: 600; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.adm-sp-fall-text { display: flex; flex-direction: column; min-width: 0; font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); overflow-wrap: break-word; }
+.adm-sp-fall-korrektur { font-weight: 600; color: var(--ce-color-status-warning-fg); }
+@media (max-width: 640px) {
+  .adm-sp-fall { grid-template-columns: minmax(0, 1fr) auto; }
+  .adm-sp-fall-text { grid-area: 2 / 1; }
+  .adm-sp-fall > svg { grid-area: 1 / 2 / span 2; }
+}
+.adm-sp-ende,
+.adm-sp-zustimmung { flex-direction: column; align-items: flex-start; }
+.adm-sp-ende > dl { display: flex; flex-wrap: wrap; gap: var(--ce-space-2) var(--ce-space-5); margin: var(--ce-space-1) 0 0; }
+.adm-sp-ende dt { font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line); }
+.adm-sp-ende dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
 /* ── Partnerdetail nach Aufgaben (UX-Paket 4) ────────────────────────────────
    Gruppen mit Zwischenüberschrift (Abrechnung, Konditionen, Kunden und Team,
@@ -1711,7 +1737,8 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 }
 .adm-sp-folds { display: flex; flex-direction: column; gap: var(--ce-space-2); margin-top: var(--ce-space-4); }
 /* „Antrag prüfen": die Angaben des Antrags, darunter abgesetzt Status und Login. */
-.adm-sp-facts + .adm-kv {
+.adm-sp-facts + .adm-kv,
+.adm-sp-zustimmung + .adm-kv {
   margin-top: var(--ce-space-4);
   padding-top: var(--ce-space-4);
   border-top: 1px solid var(--ce-color-border-subtle);
@@ -2798,7 +2825,7 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 }
 .adm-topbar-suche:hover { background: var(--ce-color-surface-hover); }
 .adm-topbar-suche:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
-.adm-topbar-suche[aria-current="page"] { color: var(--ce-color-brand-ink); background: var(--ce-color-brand-soft); }
+
 
 .adm-tabs { display: none; }
 .adm-tab {
@@ -2876,14 +2903,11 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 .adm-aktualisieren { gap: var(--ce-space-2); }
 
 /* Telefon: Startseite gezielt vereinfacht (Auftrag D4; Konzept Variante A, BERICHT Schritt 3).
-   - Suchfeld und „Aktualisieren“ in einer Zeile; „Aktualisieren“ als Symbol, der Name bleibt für Screenreader.
-   - „Zu erledigen“ als kompakte Zeilen statt großer Karten: Name und Hinweis links, die Zahl rechts, alle Wege der
-     Karte darunter (nichts entfällt).
+   - Gesucht wird über die Lupe der oberen Leiste; „Aktualisieren“ als Symbol, der Name bleibt für Screenreader.
+   - „Zu erledigen“ als kompakte Zeilen statt großer Karten (admin-arbeit.css).
    - Keine Bereiche-Kacheln: dieselben Ziele stehen in der unteren Leiste und unter „Mehr“. */
 @media (max-width: 600px) {
-  .adm-ov-aktionen { flex: 1 1 100%; }
-  .adm-ov-aktionen .adm-suchfeld-link { flex: 1 1 auto; width: auto; min-width: 0; min-height: var(--ce-size-touch-target); }
-  .adm-ov-aktionen .adm-aktualisieren {
+  .ce-page-header-actions .adm-aktualisieren {
     flex: none; justify-content: center;
     width: var(--ce-size-touch-target); min-height: var(--ce-size-touch-target); padding: 0;
   }
@@ -2894,27 +2918,7 @@ a.adm-sp-name:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px
 }
 @media (max-width: 900px) {
   .adm-todo { grid-template-columns: minmax(0, 1fr); gap: var(--ce-space-2); }
-  .adm-todo .adm-ops-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "name zahl" "hinweis zahl" "aeltester aeltester" "wege wege";
-    gap: 2px var(--ce-space-4);
-    padding: var(--ce-space-3) var(--ce-space-4) var(--ce-space-1);
-  }
-  .adm-todo .adm-ops-label { grid-area: name; }
-  .adm-todo .adm-ops-row { grid-area: zahl; flex-direction: column; align-items: flex-end; justify-content: center; gap: 0; }
-  .adm-todo .adm-ops-count { font-size: var(--ce-text-title-page-size); line-height: 1.15; }
-  .adm-todo .adm-ops-unit { font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line); }
-  .adm-todo .adm-ops-hint { grid-area: hinweis; }
-  .adm-todo .adm-ops-oldest { grid-area: aeltester; }
-  .adm-todo .adm-ops-links { grid-area: wege; margin-top: 0; padding-top: 0; }
   .adm-bereiche { display: none; }
-}
-/* Sehr schmale Telefone: das Suchfeld neben „Aktualisieren“ je einen Rasterschritt enger und eine Schriftstufe kleiner,
-   damit sein Text ganz im Feld steht (gemessen bei 320 px). Nach den Grundregeln, weil sie gleich spezifisch sind. */
-@media (max-width: 359px) {
-  .adm-ov-aktionen { gap: var(--ce-space-1); }
-  .adm-ov-aktionen .adm-suchfeld-link { gap: var(--ce-space-1); padding: 0 var(--ce-space-2); font-size: 13px; }
 }
 
 /* Suche */

@@ -165,6 +165,13 @@ async function setupRoutes(page, initial = {}) {
       state.calls.queues += 1;
       return state.queuesStatus === 200 ? json(state.queues || {}) : json({ error: "Fehler" }, state.queuesStatus);
     }
+    const faelle = p.match(/\/admin\/operations\/queues\/([a-z_]+)\/cases$/);
+    if (faelle) {
+      const alle = state.cases?.[faelle[1]];
+      if (!alle) return json({ error: "Nicht gefunden" }, 404);
+      const [limit, offset] = [Number(url.searchParams.get("limit")), Number(url.searchParams.get("offset"))];
+      return json({ key: faelle[1], target: "shipment", startUnknown: false, total: alle.length, limit, offset, cases: alle.slice(offset, offset + limit) });
+    }
     if (/\/admin\/shipments\/\d+$/.test(p)) {
       state.calls.shipment += 1;
       return json(state.shipment);
@@ -578,21 +585,25 @@ console.log("\nÜbersicht — Betriebs-Queues als echte Serverzähler (unter „
 // gleichnamige Queue. Die Kennzahlen sind nur noch der Bestand (Kunden, offene
 // Rechnungen); Fehler aller Abrufe stehen in EINER Zeile.
 for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
-  test(`${breite}px: die Queues zeigen die Serverzähler, verlinken den ältesten Fall — Diagnosen eingeklappt`, async () => {
+  test(`${breite}px: die Queues zeigen die Serverzähler, jede Karte ist ein Link zu ihren Fällen — Diagnosen eingeklappt`, async () => {
     const page = await browser.newPage({ viewport: { width: breite, height: hoehe } });
     const state = await setupRoutes(page);
     await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
     const offen = page.locator('#adm-todo .adm-ops-item[data-queue="reconciliation_open"]');
     await offen.locator(".adm-ops-count").filter({ hasText: "3" }).waitFor({ state: "visible" });
-    assert.equal(await offen.getByRole("link", { name: "Ältesten Fall öffnen" }).getAttribute("href"), "/admin/reconciliation/41");
-    assert.equal((await page.locator('#adm-todo .adm-ops-item[data-queue="awb_missing"] .adm-ops-count').textContent()).trim(), "4");
+    // Eine Karte, ein Ziel: die Liste mit allen Fällen, nicht nur der älteste (Aufgabenkarten als Link, 2026-12-29).
+    assert.equal(await offen.locator("a").count(), 1);
+    assert.equal(await offen.locator("a").getAttribute("href"), "/admin/reconciliation");
+    assert.match(await offen.textContent(), /Ältester Fall:/);
+    const awb = page.locator('#adm-todo .adm-ops-item[data-queue="awb_missing"]');
+    assert.equal((await awb.locator(".adm-ops-count").textContent()).trim(), "4");
+    assert.equal(await awb.locator("a").getAttribute("href"), "/admin/aufgaben/awb_missing");
     // Stornierungen genau einmal: als Listenzähler, nicht doppelt als Queue.
     assert.equal((await page.locator('#adm-todo [data-task="cancellations"] .adm-ops-count').textContent()).trim(), "5");
     assert.equal(await page.locator('[data-queue="cancellations_open"]').count(), 0, "Stornierungen stehen doppelt da");
-    // Der Weg zum ältesten Fall bleibt — aus der Queue derselben Menge.
+    // Der Zeitpunkt des ältesten Falls bleibt — aus der Queue derselben Menge; das Ziel trägt den gezählten Filter.
     const storno = page.locator('#adm-todo [data-task="cancellations"]');
-    assert.equal(await storno.getByRole("link", { name: "Ältesten Fall öffnen" }).getAttribute("href"), "/admin/cancellation-requests/12");
-    assert.equal(await storno.getByRole("link", { name: "Anfragen öffnen" }).getAttribute("href"), "/admin/cancellation-requests");
+    assert.equal(await storno.locator("a").getAttribute("href"), "/admin/cancellation-requests?status=open");
     assert.match(await storno.textContent(), /Ältester Fall:/);
     // Queues mit 0 sind keine Karte, sondern stehen in „Keine offenen Fälle".
     assert.equal(await page.locator('#adm-todo [data-queue="label_missing"]').count(), 0);
@@ -600,7 +611,9 @@ for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
     // Diagnosen: eingeklappt, aber mit Kurzfassung — und weiterhin ohne behaupteten Beginn.
     const diag = page.locator("#adm-diag");
     assert.equal(await diag.evaluate((el) => el.open), false, "die Diagnosen sind nicht eingeklappt");
-    assert.match(await diag.locator("summary").textContent(), /Technische Hinweise · 5 Fälle/);
+    // Arten statt einer Summe: dieselben Sendungen können in mehreren Diagnosen stehen.
+    assert.match(await diag.locator("summary").textContent(), /Technische Hinweise · \d+ Hinweisart(?:en)? mit Fällen/);
+    assert.match(await page.locator(".adm-todo-zahl").textContent(), /^(?:mindestens )?\d+ Aufgabenarten? offen$/);
     const ohneVersuch = page.locator('#adm-diag .adm-ops-item[data-queue="booking_without_open_attempt"]');
     assert.match(await ohneVersuch.textContent(), /Beginn unbekannt/);
     assert.doesNotMatch(await ohneVersuch.textContent(), /Ältester Fall:/);
@@ -611,25 +624,34 @@ for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
     assert.equal(state.calls.queues, 1);
     await keinUeberlauf(page, `Übersicht ${breite}px`);
 
-    await offen.getByRole("link", { name: "Zur Liste" }).click();
+    await offen.locator("a").click();
     await page.waitForURL(`${BASE}/admin/reconciliation`);
     await page.close();
   });
 }
 
-test("Rückweg (UX-Paket 2): „Ältesten Fall öffnen“ → Detail → „Zurück zur Übersicht“; direkt geöffnet → zur Liste", async () => {
+test("Rückweg: Aufgabe → gefilterte Liste → Detail → Liste mit Filter → Übersicht; direkt geöffnet → zur Liste", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await setupRoutes(page);
   await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
-  const offen = page.locator('#adm-todo .adm-ops-item[data-queue="reconciliation_open"]');
-  await offen.getByRole("link", { name: "Ältesten Fall öffnen" }).click();
-  await page.waitForURL(`${BASE}/admin/reconciliation/41`);
+  await page.locator('#adm-todo .adm-ops-item[data-queue="reconciliation_open"] a').click();
+  await page.waitForURL(`${BASE}/admin/reconciliation`);
+  const nurUeberfaellig = page.locator("#f-recon-overdue");
+  await nurUeberfaellig.waitFor({ state: "visible" });
+  await nurUeberfaellig.click();
+  await page.waitForURL(`${BASE}/admin/reconciliation?overdue=true`);
+  await page.locator('.adm-chip[data-filter="overdue"]').waitFor({ state: "visible" });
+  await page.locator('a[href="/admin/reconciliation/501"]:visible').first().click();
+  await page.waitForURL(`${BASE}/admin/reconciliation/501`);
+  // Auch auf dem Detail bleibt die Rubrik markiert.
+  assert.equal(await page.locator('.adm-nitem[aria-current="page"]').getAttribute("href"), "/admin/reconciliation");
   const zurueck = page.locator(".adm-back");
   await zurueck.waitFor({ state: "visible" });
-  assert.equal((await zurueck.innerText()).trim(), "Zurück zur Übersicht");
-  assert.equal(await zurueck.getAttribute("href"), "/admin");
+  assert.equal((await zurueck.innerText()).trim(), "Zurück zur Buchungsklärung");
+  assert.equal(await zurueck.getAttribute("href"), "/admin/reconciliation?overdue=true", "der Rückweg verliert den Filter");
   await zurueck.click();
-  await page.waitForURL(`${BASE}/admin`);
+  await page.waitForURL(`${BASE}/admin/reconciliation?overdue=true`);
+  await page.locator('.adm-chip[data-filter="overdue"]').waitFor({ state: "visible" });
 
   // Ohne Herkunft (Lesezeichen, neuer Tab) gilt der feste Rückweg — eindeutig benannt.
   await page.goto(`${BASE}/admin/reconciliation/41`, { waitUntil: "networkidle" });
@@ -769,7 +791,47 @@ test("390px: ein gescheiterter Abruf nennt Zeitpunkt und kurzen Code — die Que
   const qText = await queue.textContent();
   assert.match(qText, /Versandlabel noch nicht gespeichert/);
   assert.doesNotMatch(qText, /fehlt/);
-  assert.equal(await queue.getByRole("link", { name: "Ältesten Fall öffnen" }).getAttribute("href"), "/admin/shipments/77");
+  assert.equal(await queue.locator("a").getAttribute("href"), "/admin/aufgaben/label_missing");
   await keinUeberlauf(page, "Übersicht 390px Label");
+  await page.close();
+});
+
+test("Fallliste einer Aufgabe: alle Fälle statt nur des ältesten, Seite in der Adresse, Rückweg über Detail und Liste", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const state = await setupRoutes(page);
+  state.cases = { awb_missing: Array.from({ length: 27 }, (_, i) => ({ targetId: 90 + i, since: "2026-09-10T09:00:00Z", number: `CE-BS26-000${90 + i}` })) };
+  await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
+  await page.locator('#adm-todo .adm-ops-item[data-queue="awb_missing"] a').click();
+  await page.waitForURL(`${BASE}/admin/aufgaben/awb_missing`);
+  const zeilen = page.locator(".adm-faelle > li");
+  await zeilen.first().waitFor({ state: "visible" });
+  assert.equal(await zeilen.count(), 25);
+  assert.match(await zeilen.first().textContent(), /CE-BS26-00090/);
+  assert.equal(await page.locator('.adm-nitem[aria-current="page"]').getAttribute("href"), "/admin", "die Fallliste gehört zur Übersicht");
+  await page.locator(".adm-pagination").getByRole("button", { name: /Weiter/ }).click();
+  await page.waitForURL(`${BASE}/admin/aufgaben/awb_missing?seite=2`);
+  await page.waitForFunction(() => document.querySelectorAll(".adm-faelle > li").length === 2);
+  await zeilen.first().locator("a").click();
+  await page.waitForURL(`${BASE}/admin/shipments/115`);
+  // Die Adresse steht vor dem Inhalt (Transition): gewartet wird auf den Rückweg des Details.
+  const zurueck = page.locator('.adm-back[href="/admin/aufgaben/awb_missing?seite=2"]');
+  await zurueck.waitFor({ state: "visible" });
+  await zurueck.click();
+  await page.waitForURL(`${BASE}/admin/aufgaben/awb_missing?seite=2`);
+  await zeilen.first().waitFor({ state: "visible" });
+  await page.locator('.adm-back[href="/admin"]').click();
+  await page.waitForURL(`${BASE}/admin`);
+  await page.close();
+});
+
+test("Fallliste an einem Backend ohne Fallabruf: der älteste Fall mit Hinweis, nie „nichts mehr offen“", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await setupRoutes(page);
+  await page.goto(`${BASE}/admin/aufgaben/awb_missing`, { waitUntil: "networkidle" });
+  await page.locator(".adm-faelle > li").first().waitFor({ state: "visible" });
+  assert.equal(await page.locator(".adm-faelle > li a").getAttribute("href"), "/admin/shipments/90");
+  assert.match(await page.locator("main").innerText(), /Sie sehen den ältesten von 4 Fällen\./);
+  assert.doesNotMatch(await page.locator("main").innerText(), /nichts mehr offen/);
+  await keinUeberlauf(page, "Fallliste 390px");
   await page.close();
 });

@@ -70,7 +70,7 @@ export function RuntimePanel() {
 
   return (
     <details className="adm-section adm-diag" id="adm-runtime" onToggle={beimUmschalten}>
-      <summary className="adm-diag-summary">
+      <summary className="adm-todo-rest-summary adm-diag-summary">
         {RUNTIME_TEXTS.title} <span className="adm-diag-count">· {runtimeSummary(zustand, data)}</span>
       </summary>
       <p className="adm-diag-note">{RUNTIME_TEXTS.note}</p>

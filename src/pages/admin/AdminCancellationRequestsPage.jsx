@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
-import { Link } from "react-router-dom";
-import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
+import { AdminAktualisieren } from "../../components/admin/AdminAktualisieren";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
+import { AktiveFilter, ListenRahmen } from "../../components/admin/AdminListe";
+import { useAdminListe } from "../../components/admin/useAdminListe";
+import { useListenAdresse } from "../../components/admin/useListenAdresse";
 import { listAdminCancellationRequests } from "../../api/adminApi";
 import { resolveCarrierName } from "../../utils/carrierMap";
-import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
 import {
   CANCELLATION_LIST_ERROR,
   CANCELLATION_STATUS_FILTER_OPTIONS,
@@ -26,9 +28,6 @@ const ERROR_MESSAGES = {
 
 // ── Response-Container defensiv lesen. Die Feld-Normalisierung der einzelnen
 // Zeilen übernimmt zentral normalizeCancellationRequest. ─────────────────────
-// selectTotal/selectHasMore lagen bis Paket E in jeder Adminliste als eigene,
-// fast wortgleiche Kopie. Sie stehen jetzt einmal in utils/adminOverview.mjs —
-// gleiches Verhalten, eine Quelle.
 function selectRows(d) {
   if (Array.isArray(d)) return d;
   if (d && typeof d === "object") {
@@ -50,7 +49,7 @@ function fmtDateTime(v) {
   // ohnehin um. Ohne das nbsp landet „Uhr" allein in der zweiten Zeile; so
   // bricht jede Zeile identisch nach dem Datum.
   const t = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  return `${d.toLocaleDateString("de-DE")}, ${t}\u00A0Uhr`;
+  return `${d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}, ${t}\u00A0Uhr`;
 }
 
 const detailPath = (id) => `/admin/cancellation-requests/${encodeURIComponent(id)}`;
@@ -62,7 +61,7 @@ function RequestCell({ row }) {
   return (
     <div className="adm-canc-req">
       {row.id != null
-        ? <Link className="adm-canc-no" to={detailPath(row.id)}>{cancellationLabel(row)}</Link>
+        ? <AdminDetailLink className="adm-canc-no" to={detailPath(row.id)}>{cancellationLabel(row)}</AdminDetailLink>
         : <span className="adm-canc-no">{cancellationLabel(row)}</span>}
     </div>
   );
@@ -75,7 +74,7 @@ function CustomerCell({ row }) {
   return (
     <div className="adm-canc-cust">
       {uid != null && c.known
-        ? <Link className="adm-canc-cust-name" to={`/admin/users/${encodeURIComponent(uid)}`}>{c.primary}</Link>
+        ? <AdminDetailLink className="adm-canc-cust-name" to={`/admin/users/${encodeURIComponent(uid)}`}>{c.primary}</AdminDetailLink>
         : <span className={`adm-canc-cust-name${c.known ? "" : " adm-muted"}`}>{c.primary}</span>}
       {c.secondary && <span className="adm-canc-sub">{c.secondary}</span>}
     </div>
@@ -93,7 +92,7 @@ function ShipmentCell({ row }) {
   return (
     <div className="adm-canc-ship">
       {s.id != null
-        ? <Link className={`adm-canc-ship-no${s.known ? "" : " adm-canc-ship-no-muted"}`} to={`/admin/shipments/${encodeURIComponent(s.id)}`}>{s.primary}</Link>
+        ? <AdminDetailLink className={`adm-canc-ship-no${s.known ? "" : " adm-canc-ship-no-muted"}`} to={`/admin/shipments/${encodeURIComponent(s.id)}`}>{s.primary}</AdminDetailLink>
         : <span className={`adm-canc-ship-no${s.known ? "" : " adm-canc-ship-no-muted"}`}>{s.primary}</span>}
       {secondary && <span className="adm-canc-sub">{secondary}</span>}
     </div>
@@ -114,64 +113,28 @@ function StatusBadge({ status }) {
   return <span className={`badge ${cls}`}>{label}</span>;
 }
 
+// Statusfilter und Seite stehen in der Adresse (utils/adminListenAdresse.mjs); die Übersicht verlinkt die offenen
+// Anfragen (?status=open: offen oder in Prüfung). Der Filter wirkt sofort.
 export default function AdminCancellationRequestsPage() {
-  const [draftStatus, setDraftStatus] = useState("");
-  const [appliedStatus, setAppliedStatus] = useState("");
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [hasMore, setHasMore] = useState(false);
+  const { filter, seite, setzen, blaettern, zuruecksetzen } = useListenAdresse("stornos");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      // Der Retry nutzt exakt denselben aktuell angewendeten Filter. „Alle" sendet
-      // keinen Status — ein ungültiger Wert würde serverseitig 400 auslösen.
-      const r = await listAdminCancellationRequests({
-        page, pageSize: PAGE_SIZE, ...toCancellationApiFilters(appliedStatus),
-      });
-      if (!r.ok) {
-        // 401/403 → zentraler Logout/Redirect via apiFetch; hier nichts anzeigen.
-        if (r.status !== 401 && r.status !== 403) {
-          setError(ERROR_MESSAGES[r.status] || CANCELLATION_LIST_ERROR);
-        }
-        setRows([]);
-        setTotal(null);
-        setHasMore(false);
-        return;
-      }
-      let d = {};
-      try { d = await r.json(); } catch { d = {}; }
-      const list = selectRows(d).map(normalizeCancellationRequest).filter(Boolean);
-      const t = selectListTotal(d);
-      setRows(list);
-      setTotal(t);
-      setHasMore(selectListHasMore(d, list.length, page, PAGE_SIZE, t));
-    } catch {
-      setError(CANCELLATION_LIST_ERROR);
-      setRows([]);
-      setTotal(null);
-      setHasMore(false);
-    } finally {
-      setLoading(false);
-    }
-  }, [appliedStatus, page]);
+  const liste = useAdminListe({
+    schluessel: JSON.stringify([filter, seite]),
+    seite,
+    proSeite: PAGE_SIZE,
+    // „Alle" sendet keinen Status — ein ungültiger Wert würde serverseitig 400 auslösen.
+    abfrage: () => listAdminCancellationRequests({
+      page: seite, pageSize: PAGE_SIZE, ...toCancellationApiFilters(filter.status),
+    }),
+    zeilen: (d) => selectRows(d).map(normalizeCancellationRequest).filter(Boolean),
+    fehlerText: (status) => ERROR_MESSAGES[status] || CANCELLATION_LIST_ERROR,
+  });
+  const { rows } = liste;
 
-  useEffect(() => { load(); }, [load]);
-
-  const applyFilter = () => { setPage(1); setAppliedStatus(draftStatus); };
-  const resetFilter = () => { setPage(1); setDraftStatus(""); setAppliedStatus(""); };
-  const goPrev = () => { if (page > 1) setPage((p) => p - 1); };
-  const goNext = () => { if (hasMore) setPage((p) => p + 1); };
-
-  const showPagination = !error && (rows.length > 0 || page > 1);
-  const emptyState = cancellationEmptyState({ count: rows.length, status: appliedStatus });
-  const activeLabel = appliedStatus
-    ? (CANCELLATION_STATUS_FILTER_OPTIONS.find((o) => o.value === appliedStatus) || {}).label
+  const activeLabel = filter.status
+    ? (CANCELLATION_STATUS_FILTER_OPTIONS.find((o) => o.value === filter.status) || {}).label
     : "";
+  const chips = activeLabel ? [{ key: "status", label: `Status: ${activeLabel}` }] : [];
 
   return (
     <div className="adm-page">
@@ -181,70 +144,34 @@ export default function AdminCancellationRequestsPage() {
         subtitle={<>Stornowünsche prüfen und entscheiden. Das Bearbeiten löst keine Stornierung beim
             Versanddienstleister oder Anbieter und keine Erstattung aus.</>}
         actions={(
-          <><button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading}>
-          Aktualisieren
-        </button></>
+          <AdminAktualisieren onClick={liste.neuLaden} disabled={liste.laedt} />
         )}
       />
 
-      <form className="adm-filters" onSubmit={(e) => { e.preventDefault(); applyFilter(); }}>
+      <div className="adm-filters">
         <div className="adm-filter-field">
           <label htmlFor="f-canc-status">Status</label>
-          <select
-            id="f-canc-status" value={draftStatus} disabled={loading}
-            onChange={(e) => setDraftStatus(e.target.value)}
-          >
+          <select id="f-canc-status" value={filter.status} onChange={(e) => setzen({ status: e.target.value })}>
             {CANCELLATION_STATUS_FILTER_OPTIONS.map((o) => (
               <option key={o.value || "all"} value={o.value}>{o.label}</option>
             ))}
           </select>
         </div>
-        <div className="adm-filter-actions">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
-            Anwenden
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter} disabled={loading}>
-            Zurücksetzen
-          </button>
-        </div>
-      </form>
+      </div>
 
-      {activeLabel && (
-        <div className="adm-filter-chips">
-          <span className="adm-chip">Status: {activeLabel}</span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter} disabled={loading}>
-            Filter zurücksetzen
-          </button>
-        </div>
-      )}
+      <AktiveFilter chips={chips} onZuruecksetzen={zuruecksetzen} onEntfernen={() => setzen({ status: "" })} />
 
-      {loading ? (
-        <div className="table-card">
-          <ListSkeleton rows={6} label="Stornierungsanfragen werden geladen …" />
-        </div>
-      ) : error ? (
-        // Ein Fehler ist KEIN Leerzustand: eigene Meldung plus echte Wiederholung.
-        <div className="ce-card">
-          <ErrorState
-            title={error}
-            action={(
-              <button type="button" className="btn btn-primary btn-sm" onClick={load}>
-                Erneut versuchen
-              </button>
-            )}
-          />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="table-card">
-          <div className="empty">
-            <div className="empty-title">{emptyState.title}</div>
-            <p className="empty-text">{emptyState.text}</p>
-            {appliedStatus && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter}>Filter zurücksetzen</button>
-            )}
-          </div>
-        </div>
-      ) : (
+      <ListenRahmen
+        liste={liste}
+        ladeText="Stornierungsanfragen werden geladen …"
+        einheit={["Anfrage", "Anfragen"]}
+        leer={cancellationEmptyState({ count: rows.length, status: filter.status })}
+        gefiltert={chips.length > 0}
+        onZuruecksetzen={zuruecksetzen}
+        seite={seite}
+        proSeite={PAGE_SIZE}
+        onSeite={blaettern}
+      >
         <>
           {/* Desktop: sieben Spalten mit relativen Breiten — kein horizontales Scrollen. */}
           <div className="table-card adm-canc-table">
@@ -260,7 +187,7 @@ export default function AdminCancellationRequestsPage() {
                   <th scope="col">Grund</th>
                   <th scope="col">Status</th>
                   <th scope="col">Eingegangen</th>
-                  <th scope="col">Aktion</th>
+                  <th scope="col" className="adm-col-action">Aktion</th>
                 </tr>
               </thead>
               <tbody>
@@ -272,9 +199,9 @@ export default function AdminCancellationRequestsPage() {
                     <td><ReasonCell row={row} /></td>
                     <td><StatusBadge status={row.status} /></td>
                     <td className="adm-canc-time">{fmtDateTime(row.createdAt)}</td>
-                    <td>
+                    <td className="adm-col-action">
                       {row.id != null
-                        ? <Link className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</Link>
+                        ? <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</AdminDetailLink>
                         : <span className="adm-muted">—</span>}
                     </td>
                   </tr>
@@ -299,28 +226,14 @@ export default function AdminCancellationRequestsPage() {
                 </dl>
                 {row.id != null && (
                   <div className="adm-scard-actions">
-                    <Link className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</Link>
+                    <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</AdminDetailLink>
                   </div>
                 )}
               </li>
             ))}
           </ul>
         </>
-      )}
-
-      {showPagination && (
-        <div className="adm-pagination">
-          <button type="button" className="btn btn-outline btn-sm" onClick={goPrev} disabled={loading || page <= 1}>
-            Zurück
-          </button>
-          <span className="adm-page-ind">
-            Seite {page}{Number.isFinite(total) ? ` · ${total} gesamt` : ""}
-          </span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={goNext} disabled={loading || !hasMore}>
-            Weiter
-          </button>
-        </div>
-      )}
+      </ListenRahmen>
     </div>
   );
 }

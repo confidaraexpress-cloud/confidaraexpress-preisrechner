@@ -31,7 +31,7 @@ const MAX_ROWS = 5;
 function fmtDate(v) {
   if (!v) return "—";
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE");
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function selectRows(d) {

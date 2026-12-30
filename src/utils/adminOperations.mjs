@@ -18,25 +18,25 @@ export const OPERATIONS_QUEUES = Object.freeze([
     listTo: "/admin/reconciliation", tone: "warning" },
   { key: "booking_overdue", label: "Buchungsklärung überfällig", icon: "clockDelay",
     hint: "Offener Versuch älter als 10 Minuten", target: "attempt",
-    listTo: "/admin/reconciliation", tone: "warning" },
+    listTo: "/admin/reconciliation?overdue=true", tone: "warning" },
   { key: "booking_without_open_attempt", label: "Gesperrt ohne offenen Versuch", icon: "info",
     hint: "Buchung vor der Bestellung abgebrochen — Freigabe in der Buchungsklärung prüfen",
     target: "shipment", listTo: "/admin/reconciliation", tone: "diagnostic" },
   { key: "invoice_drift_unreviewed", label: "Ungeprüfte Rechnungsabweichungen", icon: "euro",
     hint: "Anbieterrechnung weicht vom erwarteten Einkauf ab", target: "attempt", listTo: null, tone: "warning" },
   { key: "awb_missing", label: "Trackingnummer fehlt", icon: "mapPin",
-    hint: "Gebucht, ohne Trackingreferenz nach der Betriebsfrist", target: "shipment", listTo: null, tone: "warning" },
+    hint: "Gebucht, nach der Betriebsfrist noch ohne Trackingnummer", target: "shipment", listTo: null, tone: "warning" },
   // INTERNAL-01: der Schlüssel bleibt `label_missing`; gezählt wird „kein Versandlabel in CE" (noch
   // nicht abgerufen, beim Anbieter noch nicht bereit, Abruf gescheitert) — nie „fehlt beim Anbieter".
   { key: "label_missing", label: "Versandlabel noch nicht gespeichert", icon: "invoice",
-    hint: "Gebucht, nach der Betriebsfrist noch kein Label gespeichert — nicht abgerufen, nicht bereit oder Abruf gescheitert",
+    hint: "Gebucht, aber nach der Betriebsfrist noch kein Label: nicht abgerufen, nicht bereit oder Abruf gescheitert",
     target: "shipment", listTo: null, tone: "warning" },
   { key: "cancellations_open", label: "Offene Stornierungen", icon: "ban",
-    hint: "Offen oder in Prüfung", target: "cancellation", listTo: "/admin/cancellation-requests", tone: "warning" },
+    hint: "Offen oder in Prüfung", target: "cancellation", listTo: "/admin/cancellation-requests?status=open", tone: "warning" },
   { key: "additional_emails_failed", label: "Zusatzmails fehlgeschlagen", icon: "mail",
-    hint: "Tracking-, Label- und Hinweismails", target: "shipment", listTo: null, tone: "warning" },
+    hint: "Mails zu Sendungsverfolgung, Label und Hinweisen", target: "shipment", listTo: null, tone: "warning" },
   { key: "invoice_mail_failed", label: "Rechnungsmails fehlgeschlagen", icon: "invoice",
-    hint: "Versand der Rechnung gescheitert", target: "invoice", listTo: "/admin/invoices", tone: "warning" },
+    hint: "Versand der Rechnung gescheitert", target: "invoice", listTo: null, tone: "warning" },
   { key: "order_confirmation_mail_failed", label: "Auftragsbestätigungen fehlgeschlagen", icon: "mail",
     hint: "Versand der Auftragsbestätigung gescheitert", target: "shipment", listTo: null, tone: "warning" },
   // JOB-1/JOB-2: Nacharbeiten einer Buchung, die liegen geblieben sind. „Unklar" heißt: der Versand
@@ -74,12 +74,24 @@ export const OPERATIONS_DIAGNOSTICS = Object.freeze([
   { key: "contradictory_evidence", label: "Widersprüchliche Belege", icon: "info",
     hint: "Anbieterausgang und Entscheidung passen nicht zusammen", target: "attempt", listTo: null, tone: "diagnostic" },
   { key: "booking_without_attempt", label: "Gesperrt ohne jeden Versuch", icon: "info",
-    hint: "Altbestand — Beginn des Provider-Calls unbekannt", target: "shipment", listTo: null, tone: "diagnostic" },
+    hint: "Altbestand, Beginn der Buchung beim Anbieter unbekannt", target: "shipment", listTo: null, tone: "diagnostic" },
 ]);
 
 export const OPERATIONS_UNAVAILABLE = "Anzahl nicht verfügbar";
 export const OPERATIONS_START_UNKNOWN = "Beginn unbekannt";
 export const OPERATIONS_LOAD_ERROR = "Die Betriebs-Queues konnten nicht geladen werden.";
+
+const DEFINITIONEN = new Map([...OPERATIONS_QUEUES, ...OPERATIONS_DIAGNOSTICS].map((d) => [d.key, d]));
+
+/** Definition einer Aufgabe oder Diagnose; unbekannter Schlüssel: null. */
+export function operationsDefinition(key) {
+  return DEFINITIONEN.get(typeof key === "string" ? key : "") || null;
+}
+
+/** Fallliste einer Aufgabe ohne eigene Listenseite (GET /admin/operations/queues/:key/cases). */
+export function operationsCasesPath(key) {
+  return `/admin/aufgaben/${encodeURIComponent(key)}`;
+}
 
 /** Pfad zum Datensatz hinter `oldestId` — oder `null`, wenn er nicht eindeutig ist. */
 export function operationsTargetPath(target, id) {
@@ -143,6 +155,63 @@ export function operationsViews(response) {
     generatedAt: typeof r.generatedAt === "string" ? r.generatedAt : null,
     queues: OPERATIONS_QUEUES.map((def) => operationsQueueView(def, q[def.key])),
     diagnostics: OPERATIONS_DIAGNOSTICS.map((def) => operationsQueueView(def, d[def.key])),
+  };
+}
+
+// Was sich hinter einem Fall öffnet. Die Belegnummer (Sendung, Rechnung, Kunde) macht den Fall wiedererkennbar; ohne sie
+// steht die interne Kennung des Datensatzes.
+const FALL = Object.freeze({
+  attempt: { einzeln: "Buchungsvorgang", nummer: "Sendung" },
+  shipment: { einzeln: "Sendung", nummer: "Sendung" },
+  cancellation: { einzeln: "Stornierungsanfrage", nummer: "Sendung" },
+  invoice: { einzeln: "Rechnung", nummer: "Rechnung" },
+  user: { einzeln: "Kunde", nummer: "Kunde" },
+});
+
+/**
+ * Anzeigemodell der Fallliste. Nur Fälle mit auflösbarem Ziel erscheinen; `total` ist der Serverzähler oder null.
+ */
+export function operationsCasesView(key, response) {
+  const def = operationsDefinition(key);
+  const r = response && typeof response === "object" && !Array.isArray(response) ? response : {};
+  const target = typeof r.target === "string" ? r.target : def?.target;
+  const art = FALL[target] || FALL.attempt;
+  const total = Number(r.total);
+  const faelle = (Array.isArray(r.cases) ? r.cases : []).map((c) => {
+    const to = operationsTargetPath(target, c?.targetId);
+    if (!to) return null;
+    const nummer = typeof c.number === "string" && c.number.trim() ? c.number.trim() : null;
+    return {
+      id: Number(c.targetId),
+      to,
+      title: nummer ? `${art.nummer} ${nummer}` : `${art.einzeln} ${Number(c.targetId)}`,
+      detail: nummer && art.nummer !== art.einzeln ? `${art.einzeln} ${Number(c.targetId)}` : null,
+      since: r.startUnknown === true || typeof c.since !== "string" || c.since === "" ? null : c.since,
+    };
+  }).filter(Boolean);
+  return {
+    total: Number.isSafeInteger(total) && total >= 0 ? total : null,
+    startUnknown: r.startUnknown === true,
+    faelle,
+  };
+}
+
+/**
+ * Ersatz für die Fallliste aus GET /admin/operations/queues: nur der älteste Fall samt Zähler. Ohne verwertbaren Zähler
+ * null — ein unbekannter Stand ist kein leerer.
+ */
+export function operationsOldestCase(key, response) {
+  const def = operationsDefinition(key);
+  const r = response && typeof response === "object" && !Array.isArray(response) ? response : {};
+  const v = def ? operationsQueueView(def, r.queues?.[key] ?? r.diagnostics?.[key]) : null;
+  if (!v || v.state !== "ready") return null;
+  const art = FALL[def.target] || FALL.attempt;
+  const id = v.oldestTo ? v.oldestTo.split("/").pop() : null;
+  return {
+    total: v.count,
+    startUnknown: v.startUnknown,
+    faelle: id ? [{ id: Number(id), to: v.oldestTo, title: `${art.einzeln} ${id}`, detail: null,
+      since: v.startUnknown ? null : v.oldestAt }] : [],
   };
 }
 

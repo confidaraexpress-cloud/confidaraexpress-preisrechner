@@ -1,0 +1,282 @@
+/* Arbeitsebene des Adminpanels (Betreiberauftrag 2026-12-29): ganze Karten als Weg, einheitliche Listen, Fallliste,
+   Stand der Stornierung, Aktivierungsmail und der Fuß der Seitenleiste. Nur eigene adm-Klassen und vorhandene Tokens;
+   das Licht der dunklen Ebene bleibt in admin-nacht.css, die danach geladen wird. */
+
+/* ═══════════ 1 · AUFGABENKARTEN ════════════════════════════════════════════
+   Jede Karte hat genau ein Ziel, deshalb ist die ganze Karte der Link. */
+.adm-ops-item--karte,
+.adm-todo .adm-ops-item--karte { display: block; padding: 0; }
+.adm-ops-karte {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "zeichen name" "zahl zahl" "hinweis hinweis" "aeltester aeltester" "stand stand" "ziel ziel";
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
+  align-items: center;
+  height: 100%;
+  padding: var(--ce-space-4);
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+.adm-todo .adm-ops-karte { padding: var(--ce-space-5); }
+.adm-ops-karte > .adm-ops-zeichen { grid-area: zeichen; display: inline-flex; margin-right: var(--ce-space-3); }
+.adm-ops-karte > .adm-ops-label { grid-area: name; }
+.adm-ops-karte > .adm-ops-label:first-child { grid-column: 1 / -1; }
+.adm-ops-karte > .adm-ops-row { grid-area: zahl; margin-top: var(--ce-space-2); }
+.adm-ops-karte > .adm-ops-hint { grid-area: hinweis; margin-top: var(--ce-space-1); }
+.adm-ops-karte > .adm-ops-oldest { grid-area: aeltester; margin-top: var(--ce-space-1); }
+.adm-ops-karte > .adm-ops-stand { grid-area: stand; margin-top: var(--ce-space-1); }
+.adm-ops-karte > .adm-ops-ziel { grid-area: ziel; align-self: end; margin-top: var(--ce-space-3); }
+.adm-ops-stand {
+  font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line);
+  color: var(--ce-color-status-warning-fg); font-variant-numeric: tabular-nums; font-feature-settings: "tnum";
+}
+.adm-ops-ziel {
+  display: inline-flex; align-items: center; gap: var(--ce-space-1);
+  font-size: var(--ce-text-body-s-size); font-weight: 600; line-height: var(--ce-text-body-s-line);
+  color: var(--ce-color-brand-ink);
+}
+.adm-ops-ziel > svg { flex: none; }
+.adm-ops-link:focus-visible { outline: var(--ce-focus-ring); outline-offset: -2px; }
+.adm-ops-link:hover .adm-ops-ziel-text { text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .adm-ops-ziel > svg { transition: transform var(--ce-motion-fast) var(--ce-motion-ease-standard); }
+  .adm-ops-link:hover .adm-ops-ziel > svg { transform: translateX(3px); }
+}
+
+/* Kopf „Zu erledigen“: das Symbol trägt den Blick, der Stand steht rechts. */
+.adm-todo-zeichen { flex: none; }
+.adm-todo-stand {
+  margin-left: auto;
+  font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line);
+  color: var(--ce-color-text-muted); font-variant-numeric: tabular-nums; font-feature-settings: "tnum";
+}
+
+/* Bereiche: Symbol links, Name und Beschreibung daneben. */
+.adm-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; column-gap: var(--ce-space-4); }
+.adm-tile-zeichen { grid-row: 1 / span 2; display: inline-flex; }
+/* Neben dem Symbol braucht „Sammelrechnungsanträge“ mehr Breite als ohne. */
+.adm-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 282px), 1fr)); }
+/* Technische Hinweise und Betriebssicht klappen wie die ruhige Zeile unter den Aufgaben. */
+.adm-todo-rest-summary.adm-diag-summary { display: block; position: relative; padding: 10px var(--ce-space-7) 10px var(--ce-space-4); font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); }
+.adm-diag-summary::after { position: absolute; top: calc(50% - 4px); right: var(--ce-space-4); }
+.adm-diag[open] > .adm-diag-summary { margin-bottom: var(--ce-space-3); }
+.adm-diag[open] > .adm-diag-summary::after { transform: translateY(2px) rotate(225deg); }
+.adm-diag + .adm-diag { margin-top: var(--ce-space-3); }
+/* Fehlerzeile über geladenen Zahlen: Text und Knopf auf einer Linie. */
+.adm-note.adm-inline-error { align-items: center; margin-bottom: var(--ce-space-5); }
+/* Zahlen einer Reihe stehen auf einer Linie, auch neben zweizeiligen Namen. */
+@media (min-width: 901px) {
+  .adm-todo .adm-ops-karte > .adm-ops-label { display: flex; align-items: center; min-height: calc(2em * var(--ce-text-body-line)); }
+}
+
+/* Telefon: jede Aufgabe eine Zeile — Symbol, Name mit Hinweis, Zahl, Pfeil. */
+@media (max-width: 900px) {
+  .adm-todo .adm-ops-karte {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "zeichen name zahl ziel" "zeichen hinweis zahl ziel" "zeichen aeltester zahl ziel" "zeichen stand zahl ziel";
+    grid-template-rows: none;
+    min-height: 72px;
+    padding: var(--ce-space-3) var(--ce-space-3) var(--ce-space-3) var(--ce-space-4);
+  }
+  .adm-todo .adm-ops-karte > .adm-ops-label:first-child { grid-column: 1 / 3; }
+  .adm-todo .adm-ops-karte > .adm-ops-zeichen { align-self: start; padding-top: 2px; }
+  .adm-todo .adm-ops-karte > .adm-ops-row {
+    flex-direction: column; align-items: flex-end; justify-content: center; gap: 0;
+    margin: 0 0 0 var(--ce-space-3);
+  }
+  .adm-todo .adm-ops-karte > .adm-ops-hint,
+  .adm-todo .adm-ops-karte > .adm-ops-oldest,
+  .adm-todo .adm-ops-karte > .adm-ops-stand { margin-top: 0; }
+  .adm-todo .adm-ops-count { font-size: var(--ce-text-title-page-size); line-height: 1.15; }
+  .adm-todo .adm-ops-unit { font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line); }
+  .adm-todo .adm-ops-karte > .adm-ops-ziel { align-self: center; margin: 0 0 0 var(--ce-space-2); }
+  .adm-todo .adm-ops-ziel-text {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+/* Schmalste Telefone: die Zahl steht unter dem Namen, der Hinweis bekommt die ganze Breite. */
+@media (max-width: 359px) {
+  .adm-todo .adm-ops-karte {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "zeichen name ziel" "zeichen zahl ziel" "zeichen hinweis ziel" "zeichen aeltester ziel" "zeichen stand ziel";
+  }
+  .adm-todo .adm-ops-karte > .adm-ops-row { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: var(--ce-space-2); margin-left: 0; }
+}
+
+/* ═══════════ 2 · LISTEN ═══════════════════════════════════════════════════
+   Filterzeile, aktive Filter, Trefferzahl und Seiten sind in jeder Adminliste gleich. */
+.adm-filter-suche { display: flex; gap: var(--ce-space-2); }
+.adm-filter-suche > input { flex: 1; min-width: 0; }
+.adm-filter-suche > .btn { flex: none; min-height: var(--ce-size-control-admin); }
+.adm-filter-field--kurz > input { width: 164px; }
+/* Das Hilfesymbol macht die Beschriftung nicht höher als ihre Nachbarn. */
+.adm-filter-field .adm-tip { margin-block: -4px; }
+@media (max-width: 560px) {
+  /* Telefon: zwei Felder je Zeile, wo ihre Werte ganz hineinpassen, sonst eines über die volle Breite. */
+  .adm-filters > .adm-filter-field { flex: 1 1 calc(50% - var(--ce-space-4)); }
+  .adm-filters > .adm-filter-field > :is(select, input) { min-width: 100%; }
+  .adm-filters > .adm-filter-field--kurz { flex-basis: 100%; }
+}
+/* „Versandlabel bereit“ und „Trackingnummer“ stehen in einer Zeile; darunter geben die Marker ihr Polster ab. */
+@media (min-width: 1280px) {
+  .adm-ships-table :is(th, td):nth-child(4) { width: 176px; }
+}
+@media (max-width: 1279px) {
+  .adm-ships-table .adm-ship-marker { padding: 0; background: none; }
+}
+/* Ein Status bleibt in der Tabelle ein Wortpaar; den Platz gibt der Betreff her. */
+.adm-sup-table td .badge { white-space: nowrap; }
+.adm-chip--weg {
+  min-height: var(--ce-size-control-sm);
+  padding: 2px 6px 2px 10px;
+  font-family: inherit;
+  color: var(--ce-color-text-primary);
+  cursor: pointer;
+}
+.adm-chip--weg > span:first-child { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
+.adm-chip--weg > svg { flex: none; color: var(--ce-color-text-muted); }
+.adm-chip--weg:hover { border-color: var(--ce-color-border-interactive-hover); background: var(--ce-color-surface-hover); }
+.adm-chip--weg:hover > svg { color: inherit; }
+.adm-chip--weg:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
+
+.adm-liste-kopf {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: var(--ce-space-1) var(--ce-space-4);
+  margin: 0 0 var(--ce-space-2); padding: 0 var(--ce-space-1);
+  font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line);
+  color: var(--ce-color-text-secondary);
+}
+.adm-liste-zahl { margin: 0; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.adm-liste-zahl > strong { font-weight: 600; color: var(--ce-color-text-primary); }
+.adm-liste-zusatz { color: var(--ce-color-text-muted); }
+:is(.adm-liste-zahl, .adm-liste .empty-title):focus { outline: none; }
+:is(.adm-liste-zahl, .adm-liste .empty-title):focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); border-radius: var(--ce-radius-sm); }
+@media (max-width: 900px) {
+  .adm-chip--weg { min-height: var(--ce-size-touch-target); padding-inline: var(--ce-space-3) 10px; max-width: 100%; }
+}
+
+/* ═══════════ 3 · FALLLISTE EINER AUFGABE ══════════════════════════════════ */
+.adm-faelle { margin: 0; padding: 0; list-style: none; }
+.adm-faelle > li + li { border-top: 1px solid var(--ce-color-border-subtle); }
+.adm-fall {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "text seit pfeil";
+  align-items: center; column-gap: var(--ce-space-4);
+  min-height: 60px; padding: var(--ce-space-3) var(--ce-space-5);
+  color: inherit; text-decoration: none;
+}
+.adm-fall-text { grid-area: text; display: grid; min-width: 0; }
+.adm-fall-titel { font-weight: 600; color: var(--ce-color-text-primary); overflow-wrap: break-word; }
+.adm-fall-neben { font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-muted); }
+.adm-fall-seit { grid-area: seit; font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-secondary); text-align: right; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.adm-fall > svg { grid-area: pfeil; color: var(--ce-color-text-muted); }
+.adm-fall:hover { background: var(--ce-color-surface-hover); }
+.adm-fall:hover > svg { color: var(--ce-color-text-primary); }
+.adm-fall:focus-visible { outline: var(--ce-focus-ring); outline-offset: -2px; }
+@media (max-width: 560px) {
+  .adm-fall { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "text pfeil" "seit pfeil"; padding-inline: var(--ce-space-4); }
+  .adm-fall-seit { text-align: left; }
+}
+
+/* ═══════════ 4 · SEITENLEISTE UND OBERE LEISTE ════════════════════════════
+   Marke, Einträge und Fuß teilen dieselbe linke Kante; der längste Eintrag („Sammelrechnungsanträge“) steht auch als
+   aktiver Eintrag ganz in der Spalte. */
+@media (min-width: 901px) {
+  .adm-side { padding-inline: var(--ce-space-2); }
+  .adm-side :is(.adm-brand, .adm-nitem, .adm-nsec, .adm-foot-btn, .adm-identity) { padding-inline: var(--ce-space-2); }
+}
+.adm-side .adm-side-foot { display: flex; flex-flow: row wrap; column-gap: 0; }
+.adm-side-foot > .adm-identity,
+.adm-side-foot > .adm-foot-btn-switch { flex: 1 0 100%; }
+.adm-side-foot > .adm-foot-btn { flex: 1 0 auto; justify-content: flex-start; white-space: nowrap; }
+.adm-side-foot > .adm-foot-bewegung { flex-grow: 0; gap: 6px; }
+.adm-foot-bewegung:hover { text-decoration: none; }
+@media (min-width: 901px) {
+  .adm-side-foot > .adm-foot-btn:not(.adm-foot-btn-switch) { font-size: var(--ce-text-badge-size); }
+}
+/* Niedrige Fenster: zwei Paare statt drei Zeilen — Bereichswechsel und Sicherheit, Abmelden und Bewegung. */
+@media (min-width: 901px) and (max-height: 860px) {
+  .adm-side-foot > .adm-foot-btn-switch { flex: 1 0 auto; font-size: var(--ce-text-badge-size); }
+  .adm-side .adm-side-foot > :is(.adm-foot-sicherheit, .adm-foot-bewegung) { flex-grow: 0; margin-left: auto; padding-right: 0; }
+}
+
+/* Telefon: solange die Überschrift der Seite im Bild ist, trägt die Leiste die Marke statt eines zweiten Titels. */
+.adm-topbar-marke { display: inline-flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+.adm-topbar-marke .ce-brandmark-img { display: block; width: auto; height: 24px; }
+.adm-topbar-bereich { font-size: var(--ce-text-body-s-size); font-weight: 600; line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-secondary); }
+@media (max-width: 900px) {
+  /* Die Lupe der oberen Leiste ist der eine Weg zur Suche. */
+  .adm-ov-aktionen .adm-suchfeld-link { display: none; }
+}
+@media (max-width: 860px) {
+  /* Titel und „Aktualisieren“ in einer Zeile; nur wenn das längste Wort nicht mehr passt, rückt der Knopf darunter. */
+  .ce-page-header-main:has(.adm-aktualisieren:only-child, .adm-ov-aktionen) { align-items: flex-start; }
+  .ce-page-header-main:has(.adm-ov-aktionen) { align-items: center; }
+  .ce-page-header-main:has(.adm-aktualisieren:only-child, .adm-ov-aktionen) > .ce-page-header-text { flex: 1 1 0; min-width: min-content; }
+  .ce-page-header-main:has(.adm-aktualisieren:only-child, .adm-ov-aktionen) > .ce-page-header-actions { flex: none; width: auto; }
+}
+@media (max-width: 600px) {
+  .adm-todo-kopf {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "zeichen titel zahl" "zeichen stand zahl"; gap: 0 var(--ce-space-3);
+  }
+  .adm-todo-zeichen { grid-area: zeichen; }
+  .adm-todo-kopf > .adm-section-title { grid-area: titel; align-self: end; }
+  .adm-todo-kopf > .adm-todo-zahl { grid-area: zahl; }
+  .adm-todo-kopf > .adm-todo-stand { grid-area: stand; margin: 0; }
+}
+@media (max-width: 359px) {
+  .adm-todo-kopf { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "zeichen titel" "zeichen stand" "zahl zahl"; }
+  .adm-todo-kopf > .adm-todo-zahl { justify-self: start; margin-top: var(--ce-space-2); }
+}
+
+/* ═══════════ 5 · STAND DER STORNIERUNG ════════════════════════════════════
+   Fünf getrennte Stufen. Belegt: gefüllter Punkt; offen: Bernsteinring; nicht erfasst oder ohne Vorgang: leerer,
+   gestrichelter Ring. Das Wort im Kennzeichen sagt dasselbe — nie allein die Farbe. */
+.adm-folge { margin: 0; padding: 0; list-style: none; display: grid; }
+.adm-folge-stufe {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 15rem) auto minmax(0, 1fr);
+  grid-template-areas: "name marke zeit" "name text text" "name weg weg";
+  align-items: center; justify-items: start;
+  column-gap: var(--ce-space-4);
+  padding: 0 0 var(--ce-space-5) 30px;
+}
+.adm-folge-stufe:last-child { padding-bottom: 0; }
+.adm-folge-stufe::before {
+  content: ""; position: absolute; left: 0; top: 4px; box-sizing: border-box;
+  width: 16px; height: 16px; border-radius: var(--ce-radius-full);
+  border: 2px dashed var(--ce-color-text-muted);
+}
+.adm-folge-stufe:not(:last-child)::after {
+  content: ""; position: absolute; left: 7px; top: 24px; bottom: 0; width: 2px;
+  background: var(--ce-color-border-default);
+}
+.adm-folge-stufe--belegt::before {
+  border: 0;
+  background: radial-gradient(circle, var(--ce-color-surface) 0 3px, var(--ce-color-status-success-fg) 3.5px);
+}
+.adm-folge-stufe--offen::before { border: 3px solid var(--ce-color-status-warning-fg); }
+.adm-folge-name { grid-area: name; align-self: start; font-weight: 600; line-height: 24px; color: var(--ce-color-text-primary); }
+.adm-folge-stufe > .badge { grid-area: marke; }
+.adm-folge-zeit { grid-area: zeit; font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-secondary); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.adm-folge-text { grid-area: text; margin-top: var(--ce-space-1); font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-secondary); }
+.adm-folge-weg { grid-area: weg; margin-top: var(--ce-space-1); font-size: var(--ce-text-body-s-size); font-weight: 600; color: var(--ce-color-brand-ink); text-decoration: none; }
+.adm-folge-weg:hover { text-decoration: underline; }
+.adm-folge-weg:focus-visible { outline: var(--ce-focus-ring); outline-offset: 2px; border-radius: var(--ce-radius-sm); }
+@media (max-width: 700px) {
+  /* Das Datum steht neben dem Kennzeichen oder als Ganzes darunter, nie zerteilt. */
+  .adm-folge-stufe { display: flex; flex-wrap: wrap; gap: 2px var(--ce-space-3); }
+  .adm-folge-stufe > :is(.adm-folge-name, .adm-folge-text) { flex: 1 0 100%; }
+  .adm-folge-text { max-width: 100%; }
+  .adm-folge-weg { display: inline-flex; align-items: center; min-height: var(--ce-size-touch-target); }
+}
+
+/* ═══════════ 6 · AKTIVIERUNGSMAIL ═════════════════════════════════════════
+   Mailstand neben dem Kontostand: gleiche Kartenform, Kennzeichen und Zeitpunkt in einer Zeile. */
+/* Lange Beschriftungen teilen sich am Telefon keine Zeile. */
+.adm-aktivmail .adm-danger-item-action > .btn { flex: 1 1 auto; }
+.adm-aktivmail-stand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ce-space-1) var(--ce-space-3); margin: 0 0 var(--ce-space-2); }
+.adm-aktivmail-zeit { font-size: var(--ce-text-body-s-size); color: var(--ce-color-text-secondary); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }

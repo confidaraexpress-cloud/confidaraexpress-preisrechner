@@ -204,7 +204,7 @@ export const saveErrorOf = (status, body) => ((status === 400 || status === 409)
 
 // ── Betriebssicht: zu welcher Aufteilung gehört eine Sendung? ─────────────────────────────────────────────────────
 const TEILSTATUS = Object.freeze({
-  open: "Offen", rejected: "Nicht gebucht", running: "Wird gebucht", unclear: "Ungeklärt", booked: "Gebucht", label_ready: "Label bereit", missing: "Fehlt",
+  open: "Offen", rejected: "Nicht gebucht", running: "Wird gebucht", unclear: "Ungeklärt", booked: "Gebucht", label_ready: "Versandlabel bereit", missing: "Fehlt",
 });
 const PLANSTATUS = Object.freeze({ prepared: "Vorbereitet", confirmed: "Bestätigt", completed: "Abgeschlossen", cancelled: "Beendet" });
 const betragOder = (n) => (n === null ? "unbekannt" : centsText(n));

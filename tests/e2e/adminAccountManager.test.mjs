@@ -9,6 +9,8 @@
 //   E  Ladefehler: Meldung und „Erneut laden“, die übrige Seite bleibt bedienbar
 //   F  Kundenliste: „Betreuung: …“ nur bei Kundenkonten
 //   G  390 px: die Karte ohne Querüberlauf
+//   H  Aktivierungsmail: eigener Stand neben dem Kontostand, genau EIN POST auch bei Doppelklick, neuer Stand vom Server
+//   I  Aktivierungsmail: ohne Backendfeld keine Karte; unklarer Ausgang wird nie als „nicht gesendet“ gemeldet
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -35,15 +37,21 @@ const KONTEN = {
 
 let server, browser;
 
-async function setup(page, { start = "miguel", konflikt = false, ladefehler = false } = {}) {
-  const state = { key: start, assignedAt: start ? "2026-10-30T09:00:00.000Z" : null, puts: [], gets: 0 };
+async function setup(page, { start = "miguel", konflikt = false, ladefehler = false, mail, mailAntwort } = {}) {
+  const state = { key: start, assignedAt: start ? "2026-10-30T09:00:00.000Z" : null, puts: [], gets: 0, mail, posts: [] };
   await page.route("**/api.confidaraexpress.de/**", async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
     const json = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
     if (p.endsWith("/kundenbereich")) return json({ user: ADMIN });
     const m = /\/admin\/users\/(\d+)(\/account-manager)?$/.exec(p);
-    if (m && !m[2]) return json({ user: KONTEN[m[1]], summary: {} });
+    if (m && !m[2]) return json({ user: KONTEN[m[1]], summary: {}, ...(state.mail ? { activationEmail: state.mail } : {}) });
+    if (/\/admin\/users\/\d+\/activation-email$/.test(p) && req.method() === "POST") {
+      state.posts.push(req.postDataJSON());
+      await new Promise((r) => setTimeout(r, 300));
+      const [status, body] = mailAntwort(state);
+      return json(body, status);
+    }
     if (m && m[2] && req.method() === "GET") {
       state.gets += 1;
       if (ladefehler) return json({ error: "Fehler" }, 500);
@@ -212,5 +220,56 @@ test("G — 390 px: die Betreuungskarte ohne Querüberlauf", async () => {
     return { karte: k.scrollWidth - k.clientWidth, seite: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   }, KARTE);
   assert.deepEqual([m.karte <= 0, m.seite <= 0], [true, true], JSON.stringify(m));
+  await page.close();
+});
+
+const MAIL = { status: "sent", revision: 4, attempts: 1, lastAttemptAt: "2026-12-28T10:00:00Z", handedOverAt: "2026-12-28T10:00:00Z",
+  errorCode: null, resendAllowed: true, confirmationRequired: true, confirmationReason: "already_sent" };
+const MAILKARTE = "#adm-user-activation-email";
+
+test("H — Aktivierungsmail: Übergabe ist keine Zustellung; Bestätigung, ein POST bei Doppelklick, neuer Stand vom Server", async () => {
+  const page = await browser.newPage({ ...ORT, viewport: { width: 1440, height: 1000 } });
+  const state = await setup(page, { mail: MAIL, mailAntwort: (s) => {
+    s.mail = { ...MAIL, revision: 5, attempts: 2, handedOverAt: "2026-12-29T13:06:00Z", lastAttemptAt: "2026-12-29T13:06:00Z" };
+    return [200, { outcome: "sent", activationEmail: s.mail }];
+  } });
+  await oeffne(page);
+  const karte = page.locator(MAILKARTE);
+  await karte.waitFor({ timeout: 30000 });
+  assert.match(norm(await karte.innerText()), /An den Maildienst übergeben am 28\.12\.2026, 11:00 Uhr/);
+  assert.match(norm(await karte.innerText()), /im Postfach des Kunden angekommen ist, ist damit nicht bestätigt/);
+
+  await page.locator("#adm-aktivmail-senden").click();
+  const dialog = page.locator("[role=dialog]");
+  await dialog.waitFor({ state: "visible" });
+  assert.match(norm(await dialog.innerText()), /zweites Mal/);
+  assert.equal(state.posts.length, 0, "der Knopf sendet ohne Bestätigung");
+  await dialog.getByRole("button", { name: "Noch einmal senden" }).dblclick();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(state.posts, [{ revision: 4, confirm: true }], "Doppelklick oder fehlende Fassung");
+  await karte.getByRole("status").filter({ hasText: "an den Maildienst übergeben" }).waitFor();
+  assert.match(norm(await karte.innerText()), /29\.12\.2026, 14:06 Uhr/);
+  await page.close();
+});
+
+test("I — Aktivierungsmail: ohne Backendfeld keine Karte; ein Serverfehler heißt „Ausgang unklar“", async () => {
+  const ohne = await browser.newPage({ ...ORT, viewport: { width: 1440, height: 1000 } });
+  await setup(ohne);
+  await oeffne(ohne);
+  await ohne.locator(KARTE).waitFor({ timeout: 30000 });
+  assert.equal(await ohne.locator(MAILKARTE).count(), 0);
+  await ohne.close();
+
+  const page = await browser.newPage({ ...ORT, viewport: { width: 390, height: 844 } });
+  const state = await setup(page, { mail: { ...MAIL, status: "failed", handedOverAt: null, confirmationRequired: false, confirmationReason: null },
+    mailAntwort: () => [500, { error: "Interner Fehler" }] });
+  await oeffne(page);
+  await page.locator("#adm-aktivmail-senden").click();
+  await page.locator("[role=dialog]").getByRole("button", { name: "Jetzt senden" }).click();
+  const karte = page.locator(MAILKARTE);
+  await karte.getByText("Der Ausgang ist unklar.").waitFor();
+  assert.deepEqual(state.posts, [{ revision: 4 }], "`confirm` geht ungefragt mit");
+  assert.doesNotMatch(await karte.innerText(), /Interner Fehler/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, "die Seite scrollt seitlich");
   await page.close();
 });

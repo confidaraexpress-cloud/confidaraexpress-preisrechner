@@ -256,6 +256,20 @@ export function setAdminUserStatus(userId, status) {
   });
 }
 
+// POST /admin/users/:id/activation-email — die Aktivierungsmail erneut an den Maildienst übergeben. `revision` ist der
+// Stand, den der Admin sieht (Sperre gegen zwei gleichzeitige Auslöser), `confirm` die ausdrückliche Bestätigung nach
+// einem übergebenen oder unklaren Versand. Kein Empfänger und kein Text aus der Anfrage, kein automatischer Retry.
+// Die Frist liegt über der Versandfrist des Servers: bräche der Browser zuerst ab, bliebe der Ausgang unbekannt.
+export const ACTIVATION_EMAIL_TIMEOUT_MS = 45000;
+export function resendAdminActivationEmail(userId, { revision, confirm = false } = {}) {
+  return apiFetch(`/admin/users/${encodeURIComponent(userId)}/activation-email`, {
+    method: "POST",
+    auth: true,
+    timeoutMs: ACTIVATION_EMAIL_TIMEOUT_MS,
+    body: JSON.stringify({ revision, ...(confirm === true ? { confirm: true } : {}) }),
+  });
+}
+
 // GET /admin/users/:id — read-only Kundendetail (User + Aggregat-Summary).
 // Keine Query-Parameter, kein Cache, kein Logging von Response-Daten. Rohe
 // Response zurück; der Aufrufer selektiert defensiv nur erlaubte Felder (nie
@@ -600,8 +614,9 @@ export function updateAdminCancellationRequest(id, payload = {}) {
 // sie halten nur fest, was ein Mensch beim Anbieter festgestellt hat.
 //
 // Erlaubte Query-Parameter laut Backendvertrag: provider (transglobal|jumingo),
+// overdue (nur "true": dieselbe Menge wie die Aufgabe „Buchungsklärung überfällig“),
 // limit, offset. Ein anderer Anbieterwert wäre serverseitig ein 400.
-const RECONCILIATION_PARAMS = ["provider", "limit", "offset"];
+const RECONCILIATION_PARAMS = ["provider", "overdue", "limit", "offset"];
 
 // GET /admin/reconciliation/attempts — die offenen Fälle, paginiert.
 export function listAdminReconciliationAttempts(params = {}) {
@@ -670,6 +685,16 @@ export function reviewAdminInvoiceDrift(attemptId) {
 // oldestId }) aus EINEM lesenden Schnappschuss. Keine Handlung folgt daraus.
 export function getAdminOperationsQueues() {
   return apiFetch("/admin/operations/queues", { auth: true });
+}
+
+// GET /admin/operations/queues/:key/cases — die Fälle EINER Aufgabe, älteste zuerst, seitenweise. Dieselbe Menge wie
+// ihr Zähler; Kennung, Zeitpunkt und eigene Belegnummer, keine Personendaten. Unbekannter Schlüssel: 404.
+const QUEUE_CASE_PARAMS = ["limit", "offset"];
+export function getAdminOperationsQueueCases(key, { page = 1, pageSize = 25 } = {}) {
+  const size = Number(pageSize) > 0 ? Math.floor(Number(pageSize)) : 25;
+  const p = Number(page) >= 1 ? Math.floor(Number(page)) : 1;
+  const query = buildQuery({ limit: size, offset: (p - 1) * size }, QUEUE_CASE_PARAMS);
+  return apiFetch(`/admin/operations/queues/${encodeURIComponent(key)}/cases${query}`, { auth: true });
 }
 
 // GET /admin/operations/runtime — Betriebssicht der API: Messzeilen je Minute, offene Auffälligkeiten und der Stand
@@ -922,6 +947,12 @@ export const createAdminSalesPartnerLevelRules = (id, body) => jsonPost(`${partn
 export function listAdminSalesPartnerCommissions(id, month) {
   const query = typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? { month } : {};
   return apiFetch(`${partnerPath(id)}/commissions${buildQuery(query, SALES_PARTNER_COMMISSION_PARAMS)}`, { auth: true });
+}
+
+// GET /admin/sales-partners/:id/review?limit=&offset= — die offenen Fälle eines Partners („Zu klären"), rein lesend.
+const SALES_PARTNER_REVIEW_PARAMS = ["limit", "offset"];
+export function getAdminSalesPartnerReview(id, { limit = 50, offset = 0 } = {}) {
+  return apiFetch(`${partnerPath(id)}/review${buildQuery({ limit, offset }, SALES_PARTNER_REVIEW_PARAMS)}`, { auth: true });
 }
 
 // Globale Level-Regeln (samt Startwerten des Servers) und Obergrenzen (je

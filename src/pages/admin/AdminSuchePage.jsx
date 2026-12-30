@@ -1,12 +1,13 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
 import { searchAdmin } from "../../api/adminApi";
 import { money, dateDE } from "../../utils/formatters";
 import { userStatusMeta } from "../../utils/adminUsers";
 import { shipmentStatusMeta } from "../../utils/adminShipments";
-import { invoiceStatusMeta } from "../../utils/adminInvoices.mjs";
+
 import {
   SUCH_BEREICHE, SUCHE_TEXT, sucheAusAdresse, adresseAusSuche, begriffPruefen, typesFuerBereich,
   trefferAusAntwort, suchFehler,
@@ -137,11 +138,11 @@ export default function AdminSuchePage() {
                     const [badge, label] = userStatusMeta(k.status);
                     return (
                       <li key={`k-${k.id}`}>
-                        <Link className="adm-suche-treffer" to={`/admin/users/${encodeURIComponent(k.id)}`}>
+                        <AdminDetailLink className="adm-suche-treffer" to={`/admin/users/${encodeURIComponent(k.id)}`}>
                           <span className="adm-suche-haupt">{k.firma || k.name || k.email || `Kunde ${k.id}`}</span>
                           <span className="adm-suche-neben">{[k.kundennummer, k.firma ? k.name : null, k.email].filter(Boolean).join(" · ")}</span>
                           <span className={`badge ${badge} adm-suche-marke`}>{label}</span>
-                        </Link>
+                        </AdminDetailLink>
                       </li>
                     );
                   })}
@@ -156,7 +157,7 @@ export default function AdminSuchePage() {
                     const [badge, label] = shipmentStatusMeta(s.status);
                     return (
                       <li key={`s-${s.id}`}>
-                        <Link className="adm-suche-treffer" to={`/admin/shipments/${encodeURIComponent(s.id)}`}>
+                        <AdminDetailLink className="adm-suche-treffer" to={`/admin/shipments/${encodeURIComponent(s.id)}`}>
                           <span className="adm-suche-haupt">{s.auftrag || `Sendung #${s.id}`}</span>
                           <span className="adm-suche-neben">
                             {[s.firma, s.kundennummer, s.carrier, s.von && s.nach ? `${s.von} → ${s.nach}` : null, s.tracking, s.erstellt ? dateDE(s.erstellt) : null].filter(Boolean).join(" · ")}
@@ -166,7 +167,7 @@ export default function AdminSuchePage() {
                             <span className={`badge ${badge} adm-suche-marke`}>{label}</span>
                             {s.test && <span className="badge badge-yellow adm-suche-marke">{SUCHE_TEXT.testbuchung}</span>}
                           </span>
-                        </Link>
+                        </AdminDetailLink>
                       </li>
                     );
                   })}
@@ -178,19 +179,18 @@ export default function AdminSuchePage() {
                 <h2 className="adm-suche-gruppe-titel" id={`${uid}-rechnungen`}>{SUCHE_TEXT.rechnungen} <span className="adm-suche-zahl">{treffer.rechnungen.length}</span></h2>
                 <ul className="adm-suche-liste">
                   {treffer.rechnungen.map((i) => {
-                    const [badge, label] = invoiceStatusMeta(i.status);
+                    const { cls: badge, label } = i.beleg;
                     return (
                       <li key={`r-${i.id}`}>
-                        <Link className="adm-suche-treffer" to={`/admin/invoices/${encodeURIComponent(i.id)}`}>
+                        <AdminDetailLink className="adm-suche-treffer" to={`/admin/invoices/${encodeURIComponent(i.id)}`}>
                           <span className="adm-suche-haupt">{i.nummer || `Beleg #${i.id}`}</span>
                           <span className="adm-suche-neben">
                             {[i.firma, i.kundennummer, i.betrag !== null ? money(i.betrag) : null, i.erstellt ? dateDE(i.erstellt) : null].filter(Boolean).join(" · ")}
                           </span>
                           <span className="adm-suche-marken">
                             <span className={`badge ${badge} adm-suche-marke`}>{label}</span>
-                            {i.test && <span className="badge badge-yellow adm-suche-marke">{SUCHE_TEXT.testrechnung}</span>}
                           </span>
-                        </Link>
+                        </AdminDetailLink>
                       </li>
                     );
                   })}

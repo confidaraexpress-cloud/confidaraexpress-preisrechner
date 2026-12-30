@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useState } from "react";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { PageHeader } from "../../components/ui/PageHeader";
-import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
+import { AdminAktualisieren } from "../../components/admin/AdminAktualisieren";
+import { AktiveFilter, ListenRahmen } from "../../components/admin/AdminListe";
+import { useAdminListe } from "../../components/admin/useAdminListe";
+import { useListenAdresse } from "../../components/admin/useListenAdresse";
 import { listAdminReconciliationAttempts } from "../../api/adminApi";
 import { StuckClaimsSection } from "../../components/admin/StuckClaimsSection";
 import { ProviderInvoiceSection } from "../../components/admin/ProviderInvoiceSection";
 import { OwnPickupExposureSection } from "../../components/admin/OwnPickupExposureSection";
 import { resolveCarrierName } from "../../utils/carrierMap";
-import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
 import {
   RECONCILIATION_LIST_ERROR,
   RECONCILIATION_PROVIDER_FILTER_OPTIONS,
@@ -39,13 +41,13 @@ function fmtDateTime(v) {
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return String(v);
   const t = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  return `${d.toLocaleDateString("de-DE")}, ${t} Uhr`;
+  return `${d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}, ${t} Uhr`;
 }
 
 const detailPath = (id) => `/admin/reconciliation/${encodeURIComponent(id)}`;
 
 function AttemptCell({ row }) {
-  return <Link className="adm-recon-no" to={detailPath(row.id)}>{attemptLabel(row)}</Link>;
+  return <AdminDetailLink className="adm-recon-no" to={detailPath(row.id)}>{attemptLabel(row)}</AdminDetailLink>;
 }
 
 // Die interne Sendungskennung verlinkt ins Sendungsdetail; eine gelöschte Sendung
@@ -54,7 +56,7 @@ function ShipmentCell({ row }) {
   if (row.shipmentId == null) return <span className="adm-muted">Sendung nicht mehr vorhanden</span>;
   return (
     <div className="adm-recon-ship">
-      <Link to={`/admin/shipments/${encodeURIComponent(row.shipmentId)}`}>Sendung #{row.shipmentId}</Link>
+      <AdminDetailLink to={`/admin/shipments/${encodeURIComponent(row.shipmentId)}`}>Sendung #{row.shipmentId}</AdminDetailLink>
       {row.shipmentCarrier && <span className="adm-recon-sub">{resolveCarrierName(row.shipmentCarrier)}</span>}
     </div>
   );
@@ -76,63 +78,29 @@ function DecisionCell({ row }) {
   return <span className="badge badge-gray">Nicht entscheidbar</span>;
 }
 
+// Filter und Seite stehen in der Adresse (utils/adminListenAdresse.mjs); ?overdue=true ist dieselbe Menge wie die Aufgabe
+// „Buchungsklärung überfällig“ der Übersicht. Die Filter wirken sofort.
 export default function AdminReconciliationPage() {
-  const [draftProvider, setDraftProvider] = useState("");
-  const [appliedProvider, setAppliedProvider] = useState("");
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [hasMore, setHasMore] = useState(false);
+  const { filter, seite, setzen, blaettern, zuruecksetzen } = useListenAdresse("klaerung");
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const r = await listAdminReconciliationAttempts({
-        page, pageSize: PAGE_SIZE, ...toReconciliationApiFilters(appliedProvider),
-      });
-      if (!r.ok) {
-        // 401/403 → zentraler Logout/Redirect via apiFetch; hier nichts anzeigen.
-        if (r.status !== 401 && r.status !== 403) {
-          setError(ERROR_MESSAGES[r.status] || RECONCILIATION_LIST_ERROR);
-        }
-        setRows([]);
-        setTotal(null);
-        setHasMore(false);
-        return;
-      }
-      let d = {};
-      try { d = await r.json(); } catch { d = {}; }
-      const list = selectReconciliationRows(d);
-      const t = selectListTotal(d);
-      setRows(list);
-      setTotal(t);
-      setHasMore(selectListHasMore(d, list.length, page, PAGE_SIZE, t));
-    } catch {
-      setError(RECONCILIATION_LIST_ERROR);
-      setRows([]);
-      setTotal(null);
-      setHasMore(false);
-    } finally {
-      setLoading(false);
-    }
-  }, [appliedProvider, page]);
+  const liste = useAdminListe({
+    schluessel: JSON.stringify([filter, seite]),
+    seite,
+    proSeite: PAGE_SIZE,
+    abfrage: () => listAdminReconciliationAttempts({
+      page: seite, pageSize: PAGE_SIZE, ...toReconciliationApiFilters(filter.provider, filter.overdue),
+    }),
+    zeilen: selectReconciliationRows,
+    fehlerText: (status) => ERROR_MESSAGES[status] || RECONCILIATION_LIST_ERROR,
+  });
+  const { rows } = liste;
 
-  useEffect(() => { load(); }, [load]);
-
-  const applyFilter = () => { setPage(1); setAppliedProvider(draftProvider); };
-  const resetFilter = () => { setPage(1); setDraftProvider(""); setAppliedProvider(""); };
-  const goPrev = () => { if (page > 1) setPage((p) => p - 1); };
-  const goNext = () => { if (hasMore) setPage((p) => p + 1); };
-
-  const showPagination = !error && (rows.length > 0 || page > 1);
-  const emptyState = reconciliationEmptyState({ count: rows.length, provider: appliedProvider });
-  const activeLabel = appliedProvider
-    ? (RECONCILIATION_PROVIDER_FILTER_OPTIONS.find((o) => o.value === appliedProvider) || {}).label
-    : "";
+  const chips = [
+    filter.overdue && { key: "overdue", label: "Nur überfällige Vorgänge" },
+    filter.provider && { key: "provider",
+      label: `Anbieter: ${(RECONCILIATION_PROVIDER_FILTER_OPTIONS.find((o) => o.value === filter.provider) || {}).label}` },
+  ].filter(Boolean);
 
   return (
     <div className="adm-page">
@@ -142,71 +110,40 @@ export default function AdminReconciliationPage() {
         subtitle={<>Buchungen mit unklarem Ergebnis beim Anbieter. Sie halten fest, was Sie dort festgestellt haben –
             es wird kein Anbieter kontaktiert und nichts storniert.</>}
         actions={(
-          <button type="button" className="btn btn-outline btn-sm" disabled={loading}
-            onClick={() => { load(); setRefreshKey((k) => k + 1); }}>
-            Aktualisieren
-          </button>
+          <AdminAktualisieren onClick={() => { liste.neuLaden(); setRefreshKey((k) => k + 1); }} disabled={liste.laedt} />
         )}
       />
 
-      <form className="adm-filters" onSubmit={(e) => { e.preventDefault(); applyFilter(); }}>
+      <div className="adm-filters">
         <div className="adm-filter-field">
           <label htmlFor="f-recon-provider">Anbieter</label>
-          <select
-            id="f-recon-provider" value={draftProvider} disabled={loading}
-            onChange={(e) => setDraftProvider(e.target.value)}
-          >
+          <select id="f-recon-provider" value={filter.provider} onChange={(e) => setzen({ provider: e.target.value })}>
             {RECONCILIATION_PROVIDER_FILTER_OPTIONS.map((o) => (
               <option key={o.value || "all"} value={o.value}>{o.label}</option>
             ))}
           </select>
         </div>
-        <div className="adm-filter-actions">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
-            Anwenden
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter} disabled={loading}>
-            Zurücksetzen
-          </button>
+        <div className="adm-filter-check">
+          <input id="f-recon-overdue" type="checkbox" checked={filter.overdue}
+            onChange={(e) => setzen({ overdue: e.target.checked })} />
+          <label htmlFor="f-recon-overdue">Nur überfällige Vorgänge (älter als 10 Minuten)</label>
         </div>
-      </form>
+      </div>
 
-      {activeLabel && (
-        <div className="adm-filter-chips">
-          <span className="adm-chip">Anbieter: {activeLabel}</span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter} disabled={loading}>
-            Filter zurücksetzen
-          </button>
-        </div>
-      )}
+      <AktiveFilter chips={chips} onZuruecksetzen={zuruecksetzen}
+        onEntfernen={(key) => setzen({ [key]: key === "overdue" ? false : "" })} />
 
-      {loading ? (
-        <div className="table-card">
-          <ListSkeleton rows={6} label="Buchungsklärungen werden geladen …" />
-        </div>
-      ) : error ? (
-        // Ein Fehler ist KEIN Leerzustand: eigene Meldung plus echte Wiederholung.
-        <div className="ce-card">
-          <ErrorState
-            title={error}
-            action={(
-              <button type="button" className="btn btn-primary btn-sm" onClick={load}>
-                Erneut versuchen
-              </button>
-            )}
-          />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="table-card">
-          <div className="empty">
-            <div className="empty-title">{emptyState.title}</div>
-            <p className="empty-text">{emptyState.text}</p>
-            {appliedProvider && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter}>Filter zurücksetzen</button>
-            )}
-          </div>
-        </div>
-      ) : (
+      <ListenRahmen
+        liste={liste}
+        ladeText="Buchungsklärungen werden geladen …"
+        einheit={["Vorgang", "Vorgänge"]}
+        leer={reconciliationEmptyState({ count: rows.length, provider: filter.provider, overdue: filter.overdue })}
+        gefiltert={chips.length > 0}
+        onZuruecksetzen={zuruecksetzen}
+        seite={seite}
+        proSeite={PAGE_SIZE}
+        onSeite={blaettern}
+      >
         <>
           <div className="table-card adm-recon-table">
             <table>
@@ -221,7 +158,7 @@ export default function AdminReconciliationPage() {
                   <th scope="col">Anbieterausgang</th>
                   <th scope="col">Begonnen</th>
                   <th scope="col">Entscheidung</th>
-                  <th scope="col">Aktion</th>
+                  <th scope="col" className="adm-col-action">Aktion</th>
                 </tr>
               </thead>
               <tbody>
@@ -233,7 +170,7 @@ export default function AdminReconciliationPage() {
                     <td><StateBadge state={row.state} /></td>
                     <td className="adm-recon-time">{fmtDateTime(row.createdAt)}</td>
                     <td><DecisionCell row={row} /></td>
-                    <td><Link className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</Link></td>
+                    <td className="adm-col-action"><AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</AdminDetailLink></td>
                   </tr>
                 ))}
               </tbody>
@@ -254,27 +191,13 @@ export default function AdminReconciliationPage() {
                   <div><dt>Entscheidung</dt><dd><DecisionCell row={row} /></dd></div>
                 </dl>
                 <div className="adm-scard-actions">
-                  <Link className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</Link>
+                  <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</AdminDetailLink>
                 </div>
               </li>
             ))}
           </ul>
         </>
-      )}
-
-      {showPagination && (
-        <div className="adm-pagination">
-          <button type="button" className="btn btn-outline btn-sm" onClick={goPrev} disabled={loading || page <= 1}>
-            Zurück
-          </button>
-          <span className="adm-page-ind">
-            Seite {page}{Number.isFinite(total) ? ` · ${total} gesamt` : ""}
-          </span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={goNext} disabled={loading || !hasMore}>
-            Weiter
-          </button>
-        </div>
-      )}
+      </ListenRahmen>
 
       <StuckClaimsSection refreshKey={refreshKey} />
       <ProviderInvoiceSection onRecorded={() => setRefreshKey((k) => k + 1)} />

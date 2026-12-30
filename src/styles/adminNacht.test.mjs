@@ -8,8 +8,8 @@
 //     Laufweiten bleiben die der Familie, die Größen folgen der Adminskala (Admin Premium Finish 3.0, 2026-11-18:
 //     ganze Pixel auf Stufen der Plattformskala, Zielbereiche des Betreiberauftrags); Schriften nur über die beiden Rollen;
 //   • Tiefe, Glas und Licht nur über Token; Glas nie auf Schleier oder Dialog;
-//   • Bewegung nur ohne Wunsch nach reduzierter Bewegung, nur Deckkraft und Transformation; lebendig ist allein die
-//     Seitenleiste (zwölf eigene Symbolbewegungen bei Zeigen und Fokus) neben dem Öffnen der Dialoge;
+//   • Bewegung nur ohne Wunsch nach reduzierter Bewegung, nur Deckkraft und Transformation; lebendig sind die
+//     Seitenleiste und das Aufgabensymbol der Übersicht (symbole.css) neben dem Öffnen der Dialoge;
 //   • Lesbarkeit: Text- und Konturkontraste nach WCAG 2.2 AA, dazu Antworten auf erhöhten Kontrast und erzwungene Farben;
 //   • keine fremde Quelle, kein @import, keine fremde Marke; nur das Hauptbündel lädt die Ebene, als letzte.
 //
@@ -343,6 +343,25 @@ test("N7 — keine fremde Quelle, kein @import, keine fremde Marke; nur das Haup
   for (const f of readdirSync(new URL("./", import.meta.url)).filter((f) => f.endsWith(".css") && f !== "index.css")) {
     assert.doesNotMatch(ohneKommentare(read(`./${f}`)), /@import\s+['"]\.\/admin-nacht/, `${f} importiert die Adminebene`);
   }
+});
+
+test("N7b — Arbeitsebene admin-arbeit.css: nur Adminklassen, nur Token, keine Dauerbewegung, vor den Nachtebenen", () => {
+  const ARBEIT = ohneKommentare(read("./admin-arbeit.css"));
+  const alle = regeln(ARBEIT).filter((r) => !/^@/.test(r.selektor));
+  assert.ok(alle.length > 40, "die Arbeitsebene wird nicht gelesen");
+  // Jeder Selektor trägt eine Adminklasse: Die Ebene kann weder Kundenbereich noch Partnerportal berühren.
+  for (const r of alle) for (const t of teile(r.selektor)) assert.match(t, /\.adm-/, `${t}: Regel ohne Adminklasse`);
+  // Farben, Schatten und Schriften kommen aus Token; Licht und Tiefe setzt admin-nacht.css.
+  assert.doesNotMatch(ARBEIT, /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i, "freie Farbe");
+  assert.doesNotMatch(ARBEIT, /box-shadow|backdrop-filter|!important|font-family:(?!\s*inherit)|z-index/, "Tiefe, Vorrang oder Schrift gehören nicht hierher");
+  assert.doesNotMatch(ARBEIT, /@import|url\(|@keyframes|\banimation\b/, "Quelle oder Dauerbewegung");
+  for (const r of alle.filter((x) => /transition/.test(x.rumpf))) {
+    assert.ok(r.kontext.some((k) => /prefers-reduced-motion:\s*no-preference/.test(k)), `${r.selektor}: Übergang ohne Bewegungswunsch`);
+  }
+  const importe = [...read("./index.css").matchAll(/@import '\.\/([\w-]+\.css)';/g)].map((m) => m[1]);
+  assert.equal(importe.filter((i) => i === "admin-arbeit.css").length, 1);
+  assert.ok(importe.indexOf("admin-arbeit.css") < importe.indexOf("admin-nacht.css"));
+  assert.doesNotMatch(ohneKommentare(read("./public-calculator.css")), /admin-arbeit\.css/);
 });
 
 test("N8 — Seitenleiste: zwölf 3D-Symbole, Bewegung nur aus der gemeinsamen Symboldatei, Schein ohne Lageänderung", () => {

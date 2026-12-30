@@ -19,7 +19,7 @@ const ZIELE = ["/admin", "/admin/users", "/admin/partners", "/admin/shipments", 
   "/admin/billing-mode-requests", "/admin/public-calculator",
   "/admin/invoices/backfill", "/admin/audit-logs"];
 
-test("1 — Sidebar: Hauptbereiche oben, zwei benannte Gruppen, jedes Ziel genau einmal, `end`-Regeln unverändert", () => {
+test("1 — Sidebar: Hauptbereiche oben, zwei benannte Gruppen, jedes Ziel genau einmal, aktive Rubrik auch auf Details", () => {
   const src = ohneKommentare(read("../components/layout/AdminSidebar.jsx"));
   const gruppen = [...src.matchAll(/label: "([^"]+)",\s*\n\s*items:/g)].map((m) => m[1]);
   assert.deepEqual(gruppen, ["Zu erledigen", "Vertrieb und Verwaltung"]);
@@ -27,8 +27,13 @@ test("1 — Sidebar: Hauptbereiche oben, zwei benannte Gruppen, jedes Ziel genau
   assert.deepEqual([...ziele].sort(), [...ZIELE].sort(), "ein Ziel fehlt oder ist doppelt");
   // Kunden, Sendungen und Rechnungen (Priorität des Betreibers) direkt unter der Übersicht.
   assert.deepEqual(ziele.slice(0, 4), ["/admin", "/admin/users", "/admin/shipments", "/admin/invoices"]);
-  assert.match(src, /\{ to: "\/admin", label: "Übersicht", icon: "uebersicht", end: true \}/);
-  assert.match(src, /\{ to: "\/admin\/invoices", label: "Rechnungen", icon: "rechnung", end: true \}/);
+  assert.match(src, /\{ to: "\/admin", label: "Übersicht", icon: "uebersicht" \}/);
+  assert.match(src, /\{ to: "\/admin\/invoices", label: "Rechnungen", icon: "rechnung" \}/);
+  // Die aktive Rubrik kommt aus der einen Seitentabelle (adminMobilNavigation.test.mjs): Details markieren ihre Liste,
+  // „Vorschau-PDFs“ und „Rechnungen“ nie zugleich.
+  assert.match(src, /const aktiv = aktiverAdminBereich\(useLocation\(\)\.pathname\);/);
+  assert.match(src, /aria-current=\{aktiv === item\.to \? "page" : undefined\}/);
+  assert.doesNotMatch(src, /end: true/);
   // Klare Namen statt Technik; derselbe Eintrag wie im Supporttest.
   assert.match(src, /\{ to: "\/admin\/invoices\/backfill", label: "Vorschau-PDFs", icon: "drucken" \}/);
   assert.match(src, /\{ to: "\/admin\/audit-logs", label: "Protokoll", icon: "protokoll" \}/);
@@ -122,12 +127,14 @@ test("5 — Detailseiten: Zurück zur Herkunft, sonst eindeutig zur Liste", () =
   }
   const komponente = ohneKommentare(read("../components/admin/AdminBackLink.jsx"));
   assert.match(komponente, /resolveAdminBack\(state, \{ to, label \}\)/);
-  assert.match(komponente, /className="adm-back"/);
+  assert.match(komponente, /className = "adm-back"/);
+  // Der Rückweg gibt die davor liegende Herkunft weiter: Liste → Kunde → Rechnung → Kunde → Liste samt Filter.
+  assert.match(komponente, /to=\{ziel\.to\} state=\{ziel\.state\}/);
 });
 
 test("6 — Links in Detailseiten merken sich die Herkunft (nur Router-State, kein neuer Parameter)", () => {
   const STELLEN = [
-    ["../pages/admin/AdminOverviewPage.jsx", /<Link to=\{view\.oldestTo\} state=\{VON_HIER\}>Ältesten Fall öffnen<\/Link>/],
+    ["../pages/admin/AdminOverviewPage.jsx", /<Link className="adm-ops-karte adm-ops-link" to=\{view\.to\} state=\{VON_HIER\}>/],
     ["../pages/admin/AdminSalesPartnersPage.jsx", /to=\{detailPath\(row\.id\)\} state=\{from\}/],
     ["../pages/admin/AdminSalesPartnerCreditNotesPage.jsx", /to=\{partnerPath\(row\.partnerUserId\)\} state=\{from\}/],
     ["../pages/admin/AdminDispatchEvidencePage.jsx", /to=\{shipmentPath\(item\.shipmentId\)\} state=\{from\}/],

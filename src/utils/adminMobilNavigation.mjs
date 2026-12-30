@@ -12,40 +12,45 @@ export const ADMIN_TABS = Object.freeze([
   Object.freeze({ id: "rechnungen", to: "/admin/invoices", label: "Rechnungen", icon: "rechnung" }),
 ]);
 
-const unter = (pfad, basis) => pfad === basis || pfad.startsWith(`${basis}/`);
+// Welcher Bereich der Navigation zu einer Seite gehört, samt Titel der oberen Leiste. Längere Pfade stehen vor kürzeren:
+// die Vorschau-PDFs liegen unter /admin/invoices, sind aber ein eigener Bereich. Rechtstexte öffnen sich von dort, die
+// Falllisten der Aufgaben gehören zur Übersicht. Suche und Sicherheit sind kein Bereich der Navigation.
+const SEITEN = Object.freeze([
+  [ADMIN_SUCHE_PFAD, null, "Suche"],
+  [ADMIN_SICHERHEIT_PFAD, null, "Sicherheit"],
+  ["/admin/aufgaben", "/admin", "Übersicht"],
+  ["/admin/invoices/backfill", "/admin/invoices/backfill", "Vorschau-PDFs"],
+  ["/admin/legal-drafts", "/admin/invoices/backfill", "Vorschau-PDFs"],
+  ["/admin/shipments", "/admin/shipments", "Sendungen"],
+  ["/admin/users", "/admin/users", "Kunden"],
+  ["/admin/invoices", "/admin/invoices", "Rechnungen"],
+  ["/admin/support-requests", "/admin/support-requests", "Supportanfragen"],
+  ["/admin/cancellation-requests", "/admin/cancellation-requests", "Stornierungsanfragen"],
+  ["/admin/reconciliation", "/admin/reconciliation", "Buchungsklärung"],
+  ["/admin/billing-mode-requests", "/admin/billing-mode-requests", "Sammelrechnungsanträge"],
+  ["/admin/partners", "/admin/partners", "Vertriebspartner"],
+  ["/admin/public-calculator", "/admin/public-calculator", "Preisrechner"],
+  ["/admin/audit-logs", "/admin/audit-logs", "Protokoll"],
+]);
 
-/** Aktiver Eintrag der Leiste: einer der vier Bereiche, „mehr“ für alle übrigen Adminseiten, null für die Suche. */
-export function aktiverAdminTab(pathname) {
-  const pfad = String(pathname || "").replace(/\/+$/, "") || "/";
-  if (pfad === "/admin") return "uebersicht";
-  if (unter(pfad, "/admin/shipments")) return "sendungen";
-  if (unter(pfad, "/admin/users")) return "kunden";
-  // Vorschau-PDFs (/admin/invoices/backfill) stehen in der Navigation unter „Vertrieb und Verwaltung“ — also „Mehr“.
-  if (unter(pfad, "/admin/invoices") && !unter(pfad, "/admin/invoices/backfill")) return "rechnungen";
-  if (unter(pfad, ADMIN_SUCHE_PFAD)) return null;
-  return unter(pfad, "/admin") ? "mehr" : null;
+const sauber = (pathname) => String(pathname || "").replace(/\/+$/, "") || "/";
+const unter = (pfad, basis) => pfad === basis || pfad.startsWith(`${basis}/`);
+const seite = (pfad) => (pfad === "/admin" ? ["/admin", "/admin", "Übersicht"] : SEITEN.find(([basis]) => unter(pfad, basis)));
+
+/** Ziel des aktiven Navigationseintrags — auch auf Detailseiten; null, wenn die Seite zu keinem Bereich gehört. */
+export function aktiverAdminBereich(pathname) {
+  return seite(sauber(pathname))?.[1] ?? null;
 }
 
-const TITEL = Object.freeze([
-  ["/admin/suche", "Suche"],
-  ["/admin/sicherheit", "Sicherheit"],
-  ["/admin/invoices/backfill", "Vorschau-PDFs"],
-  ["/admin/shipments", "Sendungen"],
-  ["/admin/users", "Kunden"],
-  ["/admin/invoices", "Rechnungen"],
-  ["/admin/support-requests", "Supportanfragen"],
-  ["/admin/cancellation-requests", "Stornierungsanfragen"],
-  ["/admin/reconciliation", "Buchungsklärung"],
-  ["/admin/billing-mode-requests", "Sammelrechnungsanträge"],
-  ["/admin/partners", "Vertriebspartner"],
-  ["/admin/public-calculator", "Preisrechner"],
-  ["/admin/audit-logs", "Protokoll"],
-]);
+/** Aktiver Eintrag der unteren Leiste: einer der vier Bereiche, „mehr“ für alle übrigen Adminseiten, null für die Suche. */
+export function aktiverAdminTab(pathname) {
+  const pfad = sauber(pathname);
+  if (!unter(pfad, "/admin") || unter(pfad, ADMIN_SUCHE_PFAD)) return null;
+  const bereich = aktiverAdminBereich(pfad);
+  return ADMIN_TABS.find((t) => t.to === bereich)?.id ?? "mehr";
+}
 
 /** Titel der oberen Leiste am Telefon: der Bereich der aktuellen Seite, sonst „Adminbereich“. */
 export function adminLeistenTitel(pathname) {
-  const pfad = String(pathname || "").replace(/\/+$/, "") || "/";
-  if (pfad === "/admin") return "Übersicht";
-  const treffer = TITEL.find(([basis]) => unter(pfad, basis));
-  return treffer ? treffer[1] : "Adminbereich";
+  return seite(sauber(pathname))?.[2] ?? "Adminbereich";
 }

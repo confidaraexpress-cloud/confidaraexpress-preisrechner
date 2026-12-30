@@ -1,34 +1,34 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDialog } from "../../hooks/useDialog";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { AdminAktualisieren } from "../../components/admin/AdminAktualisieren";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
+import { AktiveFilter, ListenRahmen } from "../../components/admin/AdminListe";
+import { useAdminListe } from "../../components/admin/useAdminListe";
+import { useListenAdresse } from "../../components/admin/useListenAdresse";
+import { returnState } from "../../utils/adminBackLink.mjs";
 import { listAdminUsers, setAdminUserStatus, getAdminCustomerPriceMarkup } from "../../api/adminApi";
 import { useAuth } from "../../context/AuthContext";
 import { userStatusMeta, userRoleMeta } from "../../utils/adminUsers";
 import { missingB2BAccountFields } from "../../utils/b2bAccount.mjs";
 import { CustomerRowActions } from "../../components/admin/CustomerRowActions";
-import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
 // Paket F: Buchungsrahmen je Zeile (Kurzform) und der Filter „ausgeschöpft / verfügbar".
 import { CREDIT_FILTER_OPTIONS, creditRowText } from "../../utils/creditLimitView.mjs";
 // v2.90: der zugeordnete ConfidaraExpress-Ansprechpartner als leise Zeile unter dem Kunden.
 import { listLine as betreuungsZeile } from "../../utils/adminAccountManagerView.mjs";
 import {
   BLOCK_DIALOG,
-  DEFAULT_FILTERS,
   STATUS_FILTER_OPTIONS,
   activeFilterChips,
   customerDisplayName,
   customerFields,
   filterCustomerRows,
-  hasActiveFilters,
   isAdminAccount,
   listEmptyState,
   statusActionNote,
   statusChangeWasNoOp,
   statusSuccessMessage,
-  statusAusSuche,
-  sucheMitStatus,
 } from "../../utils/adminCustomerView.mjs";
 import {
   CODE_CONFIRMATION_REQUIRED,
@@ -42,7 +42,7 @@ import {
 const PAGE_SIZE = 25;
 
 const ERROR_MESSAGES = {
-  400: "Ungültige Anfrage.",
+  400: "Der gewählte Filter ist ungültig. Bitte setzen Sie die Filter zurück.",
   404: "Kundenliste ist derzeit nicht verfügbar.",
   429: "Zu viele Anfragen. Bitte versuchen Sie es in Kürze erneut.",
   500: "Die Kundenliste konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
@@ -62,9 +62,6 @@ const STATUS_CHANGE_ERRORS = {
   default: "Der Status wurde nicht geändert. Es wurden keine Änderungen gespeichert.",
 };
 
-// selectTotal/selectHasMore lagen bis Paket E in jeder Adminliste als eigene,
-// fast wortgleiche Kopie. Sie stehen jetzt einmal in utils/adminOverview.mjs —
-// gleiches Verhalten, eine Quelle.
 // ── Response defensiv lesen ──────────────────────────────────────────────────
 function selectRows(d) {
   if (Array.isArray(d)) return d;
@@ -81,7 +78,7 @@ const rowKeyOf = (u, i) => customerFields(u).id ?? `row-${i}`;
 function fmtDate(v) {
   if (!v) return "";
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("de-DE");
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function StatusBadge({ status }) {
@@ -101,9 +98,9 @@ function CustomerCell({ user }) {
   return (
     <div className="adm-cust">
       {f.id != null ? (
-        <Link className="adm-cust-name" to={detailPath(f.id)}>
+        <AdminDetailLink className="adm-cust-name" to={detailPath(f.id)}>
           {f.company || <span className="adm-b2b-missing">Firmenname fehlt</span>}
-        </Link>
+        </AdminDetailLink>
       ) : (
         <span className="adm-cust-name">{f.company || <span className="adm-b2b-missing">Firmenname fehlt</span>}</span>
       )}
@@ -135,15 +132,33 @@ export default function AdminUsersPage() {
   const { user: authUser } = useAuth();
   const currentAdminId = authUser?.id ?? null;
 
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [hasMore, setHasMore] = useState(false);
-  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, status: statusAusSuche(location.search) }));
-  // Der Status filtert serverseitig über alle Kunden (GET /admin/users?status=); „Alle“ sendet keinen Filter.
-  const serverStatus = filters.status !== "all" ? filters.status : undefined;
+  // Filter, Suche und Seite stehen in der Adresse (utils/adminListenAdresse.mjs): Zurück und Neuladen behalten sie, und
+  // die Übersicht verlinkt direkt auf die offenen Freischaltungen (?status=pending). Der Status filtert serverseitig
+  // über alle Kunden; Suche und Buchungsrahmen wirken nur auf die geladene Seite und lassen sie deshalb stehen.
+  const { filter, seite, setzen, blaettern, zuruecksetzen } = useListenAdresse("kunden");
+  const [query, setQuery] = useState(filter.query);
+  const geschrieben = useRef(filter.query);
+  useEffect(() => {
+    if (filter.query !== geschrieben.current) { geschrieben.current = filter.query; setQuery(filter.query); }
+  }, [filter.query]);
+  // Die Suche wirkt sofort; in die Adresse kommt sie nach einer kurzen Tipppause.
+  useEffect(() => {
+    if (query.trim() === geschrieben.current) return undefined;
+    const t = window.setTimeout(() => { geschrieben.current = query.trim(); setzen({ query }, { seiteBleibt: true }); }, 250);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+  const filters = useMemo(() => ({ ...filter, query }), [filter, query]);
+  const serverStatus = filter.status !== "all" ? filter.status : undefined;
+  const liste = useAdminListe({
+    schluessel: JSON.stringify([serverStatus, seite]),
+    seite,
+    proSeite: PAGE_SIZE,
+    abfrage: () => listAdminUsers({ page: seite, pageSize: PAGE_SIZE, status: serverStatus }),
+    zeilen: selectRows,
+    fehlerText: (status) => ERROR_MESSAGES[status] || GENERIC_ERROR,
+  });
+  const { rows } = liste;
   const [confirm, setConfirm] = useState(null);        // { id, target, kind, name, status }
   const [actionBusy, setActionBusy] = useState(false); // Statusänderung läuft
   const [actionMsg, setActionMsg] = useState(null);    // { type, text }
@@ -151,49 +166,6 @@ export default function AdminUsersPage() {
   // Freischaltungsdialog, gezielt für genau diesen Kunden geladen. Die
   // Kundenliste selbst löst dafür keine Abfragen aus.
   const [confirmPricing, setConfirmPricing] = useState({ loading: false, error: false, data: null });
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const r = await listAdminUsers({ page, pageSize: PAGE_SIZE, status: serverStatus });
-      if (!r.ok) {
-        // 401/403 → zentraler Logout/Redirect via apiFetch; hier nichts anzeigen.
-        if (r.status !== 401 && r.status !== 403) setError(ERROR_MESSAGES[r.status] || GENERIC_ERROR);
-        setRows([]);
-        setTotal(null);
-        setHasMore(false);
-        return;
-      }
-      let d = {};
-      try { d = await r.json(); } catch { d = {}; }
-      const list = selectRows(d);
-      const t = selectListTotal(d);
-      setRows(list);
-      setTotal(t);
-      setHasMore(selectListHasMore(d, list.length, page, PAGE_SIZE, t));
-    } catch {
-      setError(GENERIC_ERROR);
-      setRows([]);
-      setTotal(null);
-      setHasMore(false);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, serverStatus]);
-
-  useEffect(() => { load(); }, [load]);
-
-  // Statusfilter ↔ Adresse: Zurück/Vorwärts stellen den Filter wieder her (der Status filtert serverseitig).
-  useEffect(() => {
-    const ausAdresse = statusAusSuche(location.search);
-    setFilters((f) => (f.status === ausAdresse ? f : { ...f, status: ausAdresse }));
-  }, [location.search]);
-  const statusWaehlen = (status) => {
-    setFilters((f) => ({ ...f, status }));
-    setPage(1);
-    navigate({ pathname: location.pathname, search: sucheMitStatus(location.search, status) }, { replace: true });
-  };
 
   // Flash nach Redirect (z. B. „Kunde gelöscht" aus dem Detail). Genau einmal
   // anzeigen, dann den Router-State löschen. Kein Storage — reiner In-Memory-State.
@@ -205,9 +177,6 @@ export default function AdminUsersPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
-
-  const goPrev = () => { if (page > 1) setPage((p) => p - 1); };
-  const goNext = () => { if (hasMore) setPage((p) => p + 1); };
 
   // Aufschlag für genau einen Kunden laden (Freischaltungsdialog). Solange das
   // läuft bzw. fehlschlägt, gilt der Bestätigungsstatus als unbekannt und die
@@ -306,7 +275,7 @@ export default function AdminUsersPage() {
         type: "success",
         text: noOp ? "Status war bereits gesetzt." : statusSuccessMessage(target, status),
       });
-      load(); // Backend-Realität neu laden (kein optimistisches Raten)
+      liste.neuLaden(); // Backend-Realität neu laden (kein optimistisches Raten)
     } catch {
       setActionMsg({ type: "error", text: STATUS_CHANGE_ERRORS.default });
     } finally {
@@ -319,8 +288,11 @@ export default function AdminUsersPage() {
   const filtered = useMemo(() => filterCustomerRows(rows, filters), [rows, filters]);
   const chips = activeFilterChips(filters);
   const emptyState = listEmptyState({ loadedCount: rows.length, filteredCount: filtered.length, filters });
-  const showPagination = !error && !loading && (rows.length > 0 || page > 1);
-  const resetFilters = () => { statusWaehlen("all"); setFilters(DEFAULT_FILTERS); };
+  const filterEntfernen = (key) => {
+    if (key === "query") { geschrieben.current = ""; setQuery(""); }
+    setzen({ [key]: key === "query" ? "" : "all" }, { seiteBleibt: key !== "status" });
+  };
+  const resetFilters = () => { geschrieben.current = ""; setQuery(""); zuruecksetzen(); };
 
   return (
     <div className="adm-page">
@@ -329,9 +301,7 @@ export default function AdminUsersPage() {
         title={<>Kunden</>}
         subtitle={<>Geschäftskunden suchen, prüfen und freischalten.</>}
         actions={(
-          <><button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading}>
-          Aktualisieren
-        </button></>
+          <AdminAktualisieren onClick={liste.neuLaden} disabled={liste.laedt} />
         )}
       />
 
@@ -343,8 +313,9 @@ export default function AdminUsersPage() {
             id="u-search"
             type="search"
             placeholder="Firma, Name, E-Mail oder USt-ID"
-            value={filters.query}
-            onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
+            value={query}
+            maxLength={100}
+            onChange={(e) => setQuery(e.target.value)}
             aria-describedby="u-search-hint"
           />
         </div>
@@ -352,8 +323,8 @@ export default function AdminUsersPage() {
           <label htmlFor="u-status">Status</label>
           <select
             id="u-status"
-            value={filters.status}
-            onChange={(e) => statusWaehlen(e.target.value)}
+            value={filter.status}
+            onChange={(e) => setzen({ status: e.target.value })}
           >
             {STATUS_FILTER_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
@@ -364,8 +335,8 @@ export default function AdminUsersPage() {
           <label htmlFor="u-credit">Buchungsrahmen</label>
           <select
             id="u-credit"
-            value={filters.frame ?? "all"}
-            onChange={(e) => setFilters((f) => ({ ...f, frame: e.target.value }))}
+            value={filter.frame}
+            onChange={(e) => setzen({ frame: e.target.value }, { seiteBleibt: true })}
           >
             {CREDIT_FILTER_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
@@ -373,21 +344,12 @@ export default function AdminUsersPage() {
           </select>
         </div>
         <p id="u-search-hint" className="adm-support-hint adm-filter-hint">
-          Durchsucht nur die aktuell angezeigte Seite ({rows.length} {rows.length === 1 ? "Eintrag" : "Einträge"}).
+          Suche und Buchungsrahmen wirken nur auf die angezeigte Seite. Alle Kunden finden Sie über die{" "}
+          <Link to={query.trim() ? `/admin/suche?q=${encodeURIComponent(query.trim())}` : "/admin/suche"}>Suche</Link>.
         </p>
       </form>
 
-      {chips.length > 0 && (
-        <div className="adm-filter-chips">
-          <span className="adm-filter-chips-label">Aktive Filter:</span>
-          {chips.map((c) => (
-            <span key={c.key} className="adm-chip">{c.label}</span>
-          ))}
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters}>
-            Filter zurücksetzen
-          </button>
-        </div>
-      )}
+      <AktiveFilter chips={chips} onZuruecksetzen={resetFilters} onEntfernen={filterEntfernen} />
 
       {actionMsg && (
         <div
@@ -399,40 +361,25 @@ export default function AdminUsersPage() {
         </div>
       )}
 
-      {loading ? (
-        <div className="table-card">
-          <ListSkeleton rows={6} label="Kunden werden geladen …" />
-        </div>
-      ) : error ? (
-        <div className="ce-card">
-          <ErrorState
-            title={error}
-            action={(
-              <button type="button" className="btn btn-outline btn-sm" onClick={load}>
-                Erneut laden
-              </button>
-            )}
-          />
-        </div>
-      ) : emptyState.show ? (
-        <div className="table-card">
-          <div className="empty">
-            <div className="empty-title">{emptyState.title}</div>
-            <p className="empty-text">{emptyState.text}</p>
-            {hasActiveFilters(filters) && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters}>
-                Filter zurücksetzen
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
+      <ListenRahmen
+        liste={liste}
+        ladeText="Kunden werden geladen …"
+        einheit={["Kunde", "Kunden"]}
+        zusatz={filtered.length !== rows.length ? `${filtered.length} von ${rows.length} auf dieser Seite passen` : null}
+        leer={emptyState}
+        anzahl={filtered.length}
+        gefiltert={chips.length > 0}
+        onZuruecksetzen={resetFilters}
+        seite={seite}
+        proSeite={PAGE_SIZE}
+        onSeite={blaettern}
+      >
         <>
           {/* Desktop: kompakte Tabelle mit fünf Spalten — kein horizontales Scrollen. */}
           <div className="table-card adm-users-table">
             <table>
               <caption className="sr-only">
-                Kundenliste, Seite {page}. Spalten: Kunde, Kontakt, Kundennummer, Status, Aktion.
+                Kundenliste, Seite {seite}. Spalten: Kunde, Kontakt, Kundennummer, Status, Aktion.
               </caption>
               <thead>
                 <tr>
@@ -462,9 +409,9 @@ export default function AdminUsersPage() {
                       <td className="adm-col-action">
                         <div className="adm-row-actions-cell">
                           {f.id != null && (
-                            <Link className="btn btn-outline btn-sm" to={detailPath(f.id)}>
+                            <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(f.id)}>
                               Details
-                            </Link>
+                            </AdminDetailLink>
                           )}
                           <CustomerRowActions
                             user={u}
@@ -499,7 +446,7 @@ export default function AdminUsersPage() {
                   </dl>
                   <div className="adm-ucard-actions">
                     {f.id != null && (
-                      <Link className="btn btn-outline btn-sm" to={detailPath(f.id)}>Details</Link>
+                      <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(f.id)}>Details</AdminDetailLink>
                     )}
                     <CustomerRowActions
                       user={u}
@@ -513,21 +460,7 @@ export default function AdminUsersPage() {
             })}
           </ul>
         </>
-      )}
-
-      {showPagination && (
-        <div className="adm-pagination">
-          <button type="button" className="btn btn-outline btn-sm" onClick={goPrev} disabled={loading || page <= 1}>
-            Zurück
-          </button>
-          <span className="adm-page-ind">
-            Seite {page}{Number.isFinite(total) ? ` · ${total} gesamt` : ""}
-          </span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={goNext} disabled={loading || !hasMore}>
-            Weiter
-          </button>
-        </div>
-      )}
+      </ListenRahmen>
 
       {confirm && (() => {
         const danger = confirm.kind === "block";
@@ -548,7 +481,7 @@ export default function AdminUsersPage() {
         const markupLine = confirm.target === "approved" ? confirmedMarkupLine(confirmPricing.data) : null;
         const jumpToMarkup = () => {
           setConfirm(null);
-          navigate(detailPath(confirm.id), { state: { focusPricing: true } });
+          navigate(detailPath(confirm.id), { state: { ...returnState(location), focusPricing: true } });
         };
         return (
           <StatusConfirmDialog

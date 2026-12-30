@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDialog } from "../../hooks/useDialog";
-import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { AdminBackLink } from "../../components/admin/AdminBackLink";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { AdminFacts } from "../../components/admin/AdminFacts";
 import { AdminDisclosureCard } from "../../components/admin/AdminDisclosureCard";
 import { billingModeFact, creditFact, markupFact, openAmountFact } from "../../utils/adminFactsView.mjs";
@@ -62,7 +63,7 @@ import { selectCredit, CREDIT_ADMIN_TEXT } from "../../utils/creditLimitView.mjs
 import { PreliveTestBadge } from "../../components/admin/PreliveTestBadge";
 import { setAdminUserBillingMode, setAdminUserCreditLimit } from "../../api/adminApi";
 import { billingMode as readBillingMode } from "../../utils/billingModeView.mjs";
-import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
+import { ActivationEmailCard } from "../../components/admin/ActivationEmailCard";
 import {
   APPROVAL_ERRORS,
   MARKUP_SAVE_ERRORS,
@@ -116,7 +117,7 @@ const dash = (v) => (v != null && String(v).trim() !== "" ? String(v) : "—");
 function fmtDate(v) {
   if (!v) return "—";
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE");
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 function fmtDateTime(v) {
   if (!v) return "—";
@@ -126,7 +127,7 @@ function fmtDateTime(v) {
   // Rohwert-Fallback für unparsbare Werte bleibt unverändert.
   return Number.isNaN(d.getTime())
     ? String(v)
-    : d.toLocaleString("de-DE", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("de-DE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 function KV({ items }) {
@@ -243,6 +244,18 @@ export default function AdminUserDetailPage() {
       setClError(CREDIT_ADMIN_TEXT.failed);
     }
     setClBusy(false);
+  };
+
+  // Mailstand der Aktivierung: nur dieses eine Feld der Detailantwort, damit offene Eingaben der Seite stehen bleiben.
+  const setzeMailstand = (activationEmail) => setDetailPayload((prev) => (prev ? { ...prev, activationEmail } : prev));
+  const ladeMailstand = async () => {
+    try {
+      const r = await getAdminUser(id);
+      const d = r.ok ? await r.json() : null;
+      if (!d || !Object.hasOwn(d, "activationEmail")) return false;
+      setzeMailstand(d.activationEmail);
+      return true;
+    } catch { return false; }
   };
 
   const markupInputRef = useRef(null);
@@ -700,14 +713,14 @@ export default function AdminUserDetailPage() {
           Listen über den bestehenden Serverfilter `user_id`). */}
       {roleOf(u) !== "sales_partner" && idOf(u) != null && (
         <div className="adm-actionbar" id="adm-user-actions">
-          <Link className="btn btn-outline btn-sm" id="adm-user-shipments-link"
+          <AdminDetailLink className="btn btn-outline btn-sm" id="adm-user-shipments-link"
             to={`/admin/shipments?kunde=${encodeURIComponent(idOf(u))}`} state={{ kundeName: companyOf(u) || nameOf(u) || null }}>
             Sendungen ansehen
-          </Link>
-          <Link className="btn btn-outline btn-sm" id="adm-user-invoices-link"
+          </AdminDetailLink>
+          <AdminDetailLink className="btn btn-outline btn-sm" id="adm-user-invoices-link"
             to={`/admin/invoices?kunde=${encodeURIComponent(idOf(u))}`} state={{ kundeName: companyOf(u) || nameOf(u) || null }}>
             Rechnungen ansehen
-          </Link>
+          </AdminDetailLink>
         </div>
       )}
 
@@ -734,6 +747,13 @@ export default function AdminUserDetailPage() {
           onBlock={() => { setApproveMsg(null); setBlockOpen(true); }}
           creditLimit={selectCredit(detailPayload)?.limit ?? null}
         />
+        )}
+
+        {/* Mailstand der Aktivierung, getrennt vom Kontostand darüber. Ohne das Feld in der Antwort erscheint nichts. */}
+        {!adminKonto && roleOf(u) !== "sales_partner" && (
+          <ActivationEmailCard key={`aktivmail-${idOf(u)}`} userId={idOf(u)} antwort={detailPayload}
+            freigeschaltet={statusOf(u) === "approved"} empfaenger={emailOf(u)}
+            onStand={setzeMailstand} onNeuLaden={ladeMailstand} />
         )}
 
         {/* 2) Unternehmen und Kontakt */}

@@ -4,6 +4,8 @@
 // Trackingnummern kommen nur maskiert, Pre-Live-Daten gar nicht; Testbuchungen und nicht produktive Rechnungen tragen
 // eine Marke (isTestBooking, isProductive) — hier wird nichts davon erfunden oder umgedeutet.
 
+import { belegStatus } from "./adminInvoiceView.mjs";
+
 export const SUCHE_PFAD = "/admin/suche";
 export const BEGRIFF_MIN = 2;
 export const BEGRIFF_MAX = 100;
@@ -34,7 +36,6 @@ export const SUCHE_TEXT = Object.freeze({
   sendungen: "Sendungen",
   rechnungen: "Rechnungen",
   testbuchung: "Testbuchung",
-  testrechnung: "Testbeleg",
 });
 
 // Woran eine Sendung gefunden wurde (matchedBy des Backends) — nur die Werte, die der Server liefert.
@@ -94,7 +95,7 @@ export function trefferAusAntwort(body) {
   const rechnungen = liste(b.invoices).map((i) => ({
     id: i.id, nummer: i.invoiceNumber || null, status: i.status || null, art: i.documentType || null,
     betrag: i.grossAmount ?? null, waehrung: i.currency || "EUR", erstellt: i.createdAt || null,
-    test: i.isProductive === false, firma: i.customerCompany || null, kundennummer: i.customerNumber || null,
+    test: i.isProductive === false, beleg: belegStatus(i), firma: i.customerCompany || null, kundennummer: i.customerNumber || null,
   }));
   return { kunden, sendungen, rechnungen, anzahl: kunden.length + sendungen.length + rechnungen.length };
 }

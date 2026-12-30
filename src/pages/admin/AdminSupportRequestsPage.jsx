@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
-import { Link, useSearchParams } from "react-router-dom";
-import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
+import { AdminAktualisieren } from "../../components/admin/AdminAktualisieren";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
+import { AktiveFilter, ListenRahmen } from "../../components/admin/AdminListe";
+import { useAdminListe } from "../../components/admin/useAdminListe";
+import { useListenAdresse } from "../../components/admin/useListenAdresse";
 import { listAdminSupportRequests } from "../../api/adminApi";
-import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
 import {
   supportReplyStateMeta,
   SUPPORT_CATEGORY_FILTER_OPTIONS,
   SUPPORT_LIST_ERROR,
+  SUPPORT_NEEDS_ACTION,
+  SUPPORT_NEEDS_ACTION_ERSATZ,
   SUPPORT_SEARCH_MAX,
   SUPPORT_SORT_DEFAULT,
   SUPPORT_STATUS_FILTER_OPTIONS,
@@ -30,9 +34,6 @@ const ERROR_MESSAGES = {
 
 // ── Response-Container defensiv lesen. Die Feld-Normalisierung der einzelnen
 // Zeilen übernimmt zentral normalizeSupportRequest. ─────────────────────────
-// selectTotal/selectHasMore lagen bis Paket E in jeder Adminliste als eigene,
-// fast wortgleiche Kopie. Sie stehen jetzt einmal in utils/adminOverview.mjs —
-// gleiches Verhalten, eine Quelle.
 function selectRows(d) {
   if (Array.isArray(d)) return d;
   if (d && typeof d === "object") {
@@ -50,7 +51,7 @@ function fmtDateTime(v) {
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return String(v);
   const t = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  return `${d.toLocaleDateString("de-DE")}, ${t} Uhr`;
+  return `${d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}, ${t} Uhr`;
 }
 
 const detailPath = (id) => `/admin/support-requests/${encodeURIComponent(id)}`;
@@ -62,7 +63,7 @@ function TicketCell({ row }) {
   return (
     <div>
       {row.id != null
-        ? <Link className="adm-sup-ticket" to={detailPath(row.id)}>{supportLabel(row)}</Link>
+        ? <AdminDetailLink className="adm-sup-ticket" to={detailPath(row.id)}>{supportLabel(row)}</AdminDetailLink>
         : <span className="adm-sup-ticket">{supportLabel(row)}</span>}
       {row.categoryLabel && <span className="adm-sup-sub">{row.categoryLabel}</span>}
     </div>
@@ -76,7 +77,7 @@ function CustomerCell({ row }) {
   return (
     <div className="adm-sup-cust">
       {uid != null && c.known
-        ? <Link className="adm-sup-cust-name" to={`/admin/users/${encodeURIComponent(uid)}`}>{c.primary}</Link>
+        ? <AdminDetailLink className="adm-sup-cust-name" to={`/admin/users/${encodeURIComponent(uid)}`}>{c.primary}</AdminDetailLink>
         : <span className={`adm-sup-cust-name${c.known ? "" : " adm-muted"}`}>{c.primary}</span>}
       {c.secondary && <span className="adm-sup-sub">{c.secondary}</span>}
     </div>
@@ -117,110 +118,53 @@ function MailProblemCell({ row }) {
   );
 }
 
-// Kundenfilter aus der URL (?userId=…) — so verlinkt das Kundenprofil auf „alle
-// Anfragen dieses Kunden", ohne einen zweiten Endpunkt oder eine zweite Seite. Nur
-// eine positive Ganzzahl wird übernommen; alles andere wird ignoriert (der Server
-// würde einen ungültigen Wert ohnehin mit 400 abweisen).
-function parseUserIdParam(raw) {
-  const s = typeof raw === "string" ? raw.trim() : "";
-  if (!/^[0-9]+$/.test(s)) return null;
-  const n = Number(s);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
-}
-
+// Status, Kategorie, Suche, Kunde (?userId=…, verlinkt aus dem Kundenprofil) und Seite stehen in der Adresse
+// (utils/adminListenAdresse.mjs). Auswahlfelder wirken sofort; die Suche wird bewusst NICHT bei jedem Tastendruck
+// gesendet, sondern erst beim Absenden.
 export default function AdminSupportRequestsPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const userId = parseUserIdParam(searchParams.get("userId"));
+  const { filter, seite, setzen, blaettern, zuruecksetzen } = useListenAdresse("support");
+  const [draftQuery, setDraftQuery] = useState(filter.q);
+  // Ändert sich die Adresse von außen, folgt das Suchfeld ihr.
+  useEffect(() => { setDraftQuery(filter.q); }, [filter.q]);
 
-  // Entwurfszustand (im Formular) vs. angewendeter Zustand (an die API gesendet).
-  // Die Suche wird bewusst NICHT bei jedem Tastendruck gesendet, sondern erst beim
-  // Absenden des Filterformulars — dasselbe Muster wie die übrigen Adminlisten.
-  const [draftStatus, setDraftStatus] = useState("");
-  const [appliedStatus, setAppliedStatus] = useState("");
-  const [draftCategory, setDraftCategory] = useState("");
-  const [appliedCategory, setAppliedCategory] = useState("");
-  const [draftQuery, setDraftQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [hasMore, setHasMore] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
+  const liste = useAdminListe({
+    schluessel: JSON.stringify([filter, seite]),
+    seite,
+    proSeite: PAGE_SIZE,
+    abfrage: async () => {
       const r = await listAdminSupportRequests({
-        page, pageSize: PAGE_SIZE,
+        page: seite, pageSize: PAGE_SIZE,
         // sort ist bei der zentralen Liste immer 'queue' (Arbeitsreihenfolge des Supports).
         // 'recent' nutzt ausschließlich der Abschnitt im Kundenprofil.
-        ...toSupportApiFilters({
-          status: appliedStatus, category: appliedCategory, q: appliedQuery, sort: SUPPORT_SORT_DEFAULT,
-        }),
-        ...(userId != null ? { userId } : {}),
+        ...toSupportApiFilters({ ...filter, sort: SUPPORT_SORT_DEFAULT }),
+        ...(filter.userId ? { userId: Number(filter.userId) } : {}),
       });
-      if (!r.ok) {
-        // 401/403 → zentraler Logout/Redirect via apiFetch; hier nichts anzeigen.
-        if (r.status !== 401 && r.status !== 403) setError(ERROR_MESSAGES[r.status] || SUPPORT_LIST_ERROR);
-        setRows([]); setTotal(null); setHasMore(false);
-        return;
+      // Ein Server ohne „Handlungsbedarf“ antwortet 400: dann gilt sichtbar der bisherige Filter „Offen“.
+      if (r.status === 400 && filter.status === SUPPORT_NEEDS_ACTION) {
+        setzen({ status: SUPPORT_NEEDS_ACTION_ERSATZ });
+        return null;
       }
-      let d = {};
-      try { d = await r.json(); } catch { d = {}; }
-      const list = selectRows(d).map(normalizeSupportRequest).filter(Boolean);
-      const t = selectListTotal(d);
-      setRows(list);
-      setTotal(t);
-      setHasMore(selectListHasMore(d, list.length, page, PAGE_SIZE, t));
-    } catch {
-      setError(SUPPORT_LIST_ERROR);
-      setRows([]); setTotal(null); setHasMore(false);
-    } finally {
-      setLoading(false);
-    }
-  }, [appliedStatus, appliedCategory, appliedQuery, page, userId]);
+      return r;
+    },
+    zeilen: (d) => selectRows(d).map(normalizeSupportRequest).filter(Boolean),
+    fehlerText: (status) => ERROR_MESSAGES[status] || SUPPORT_LIST_ERROR,
+  });
+  const { rows } = liste;
 
-  useEffect(() => { load(); }, [load]);
-  // Wechselt der Kundenfilter (Navigation aus einem anderen Kundenprofil), beginnt
-  // die Liste wieder auf Seite 1 — sonst zeigte sie eine leere Folgeseite.
-  useEffect(() => { setPage(1); }, [userId]);
+  const applySearch = (e) => { e.preventDefault(); setzen({ q: normalizeSupportQuery(draftQuery) }); };
 
-  const clearUserFilter = () => {
-    const next = new URLSearchParams(searchParams);
-    next.delete("userId");
-    setSearchParams(next, { replace: true });
-  };
-
-  // Alle drei Filter werden GEMEINSAM angewendet — sonst zeigt die Liste einen Zustand,
-  // der nicht dem entspricht, was im Formular steht.
-  const applyFilter = () => {
-    setPage(1);
-    setAppliedStatus(draftStatus);
-    setAppliedCategory(draftCategory);
-    setAppliedQuery(normalizeSupportQuery(draftQuery));
-  };
-  const resetFilter = () => {
-    setPage(1);
-    setDraftStatus(""); setAppliedStatus("");
-    setDraftCategory(""); setAppliedCategory("");
-    setDraftQuery(""); setAppliedQuery("");
-  };
-  const goPrev = () => { if (page > 1) setPage((p) => p - 1); };
-  const goNext = () => { if (hasMore) setPage((p) => p + 1); };
-
-  const showPagination = !error && (rows.length > 0 || page > 1);
-  // Der Leerzustand unterscheidet „nichts vorhanden" von „Filter liefert nichts" —
-  // maßgeblich ist, ob IRGENDEIN Filter aktiv ist, nicht nur der Status.
-  const activeLabel = appliedStatus
-    ? (SUPPORT_STATUS_FILTER_OPTIONS.find((o) => o.value === appliedStatus) || {}).label
-    : "";
-  const activeCategoryLabel = appliedCategory
-    ? (SUPPORT_CATEGORY_FILTER_OPTIONS.find((o) => o.value === appliedCategory) || {}).label
-    : "";
-  const hasAnyFilter = !!(appliedStatus || appliedCategory || appliedQuery);
-  const emptyState = supportEmptyState({ count: rows.length, status: hasAnyFilter ? "aktiv" : "" });
+  // Der Name steht in den Anfragen dieses Kunden; ohne Anfragen bleibt die Kennung.
+  const ersterKunde = filter.userId && rows.length > 0 ? supportCustomerCell(rows[0]) : null;
+  const optionLabel = (optionen, wert) => (optionen.find((o) => o.value === wert) || {}).label;
+  const chips = [
+    filter.status && { key: "status", label: `Status: ${optionLabel(SUPPORT_STATUS_FILTER_OPTIONS, filter.status)}` },
+    filter.category && { key: "category", label: `Kategorie: ${optionLabel(SUPPORT_CATEGORY_FILTER_OPTIONS, filter.category)}` },
+    filter.q && { key: "q", label: `Suche: ${filter.q}` },
+    filter.userId && { key: "userId", label: `Kunde: ${ersterKunde?.known ? ersterKunde.primary : `#${filter.userId}`}` },
+  ].filter(Boolean);
+  // Der Leerzustand unterscheidet „nichts vorhanden" von „Filter liefert nichts" — irgendein Filter genügt.
+  const emptyState = supportEmptyState({ count: rows.length,
+    status: chips.length === 1 && filter.status ? filter.status : chips.length > 0 ? "aktiv" : "" });
 
   return (
     <div className="adm-page">
@@ -230,19 +174,14 @@ export default function AdminSupportRequestsPage() {
         subtitle={<>Anfragen aus dem Kundenbereich. Antworten schreiben Sie in der Anfrage; Status oder Vermerk zu
             ändern verschickt keine Nachricht an den Kunden.</>}
         actions={(
-          <><button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading}>
-          Aktualisieren
-        </button></>
+          <AdminAktualisieren onClick={liste.neuLaden} disabled={liste.laedt} />
         )}
       />
 
-      <form className="adm-filters" onSubmit={(e) => { e.preventDefault(); applyFilter(); }}>
+      <form className="adm-filters" onSubmit={applySearch} role="search">
         <div className="adm-filter-field">
           <label htmlFor="f-sup-status">Status</label>
-          <select
-            id="f-sup-status" value={draftStatus} disabled={loading}
-            onChange={(e) => setDraftStatus(e.target.value)}
-          >
+          <select id="f-sup-status" value={filter.status} onChange={(e) => setzen({ status: e.target.value })}>
             {SUPPORT_STATUS_FILTER_OPTIONS.map((o) => (
               <option key={o.value || "all"} value={o.value}>{o.label}</option>
             ))}
@@ -251,83 +190,42 @@ export default function AdminSupportRequestsPage() {
         <div className="adm-filter-field">
           <label htmlFor="f-sup-category">Kategorie</label>
           <select
-            id="f-sup-category" value={draftCategory} disabled={loading}
-            onChange={(e) => setDraftCategory(e.target.value)}
+            id="f-sup-category" value={filter.category}
+            onChange={(e) => setzen({ category: e.target.value })}
           >
             {SUPPORT_CATEGORY_FILTER_OPTIONS.map((o) => (
               <option key={o.value || "all"} value={o.value}>{o.label}</option>
             ))}
           </select>
         </div>
-        {/* Die Suche wird erst beim Absenden gesendet (type="search" im Formular löst
-            Enter ohnehin aus) — kein Request je Tastendruck. */}
-        <div className="adm-filter-field">
+        {/* Die Suche wird erst beim Absenden gesendet (Enter genügt) — kein Request je Tastendruck. */}
+        <div className="adm-filter-field adm-filter-search">
           <label htmlFor="f-sup-q">Ticketnummer oder Betreff</label>
-          <input
-            id="f-sup-q" type="search" value={draftQuery} disabled={loading}
-            maxLength={SUPPORT_SEARCH_MAX}
-            placeholder="z. B. CE-SUP26-00001"
-            onChange={(e) => setDraftQuery(e.target.value)}
-          />
-        </div>
-        <div className="adm-filter-actions">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
-            Anwenden
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter} disabled={loading}>
-            Zurücksetzen
-          </button>
+          <div className="adm-filter-suche">
+            <input
+              id="f-sup-q" type="search" value={draftQuery}
+              maxLength={SUPPORT_SEARCH_MAX}
+              placeholder="z. B. CE-SUP26-00001"
+              onChange={(e) => setDraftQuery(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm">Suchen</button>
+          </div>
         </div>
       </form>
 
-      {(hasAnyFilter || userId != null) && (
-        <div className="adm-filter-chips">
-          {activeLabel && <span className="adm-chip">Status: {activeLabel}</span>}
-          {activeCategoryLabel && <span className="adm-chip">Kategorie: {activeCategoryLabel}</span>}
-          {appliedQuery && <span className="adm-chip">Suche: {appliedQuery}</span>}
-          {userId != null && (
-            <>
-              <span className="adm-chip">Kunde: #{userId}</span>
-              <button type="button" className="btn btn-outline btn-sm" onClick={clearUserFilter} disabled={loading}>
-                Kundenfilter aufheben
-              </button>
-            </>
-          )}
-          {hasAnyFilter && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter} disabled={loading}>
-              Filter zurücksetzen
-            </button>
-          )}
-        </div>
-      )}
+      <AktiveFilter chips={chips} onZuruecksetzen={zuruecksetzen} onEntfernen={(key) => setzen({ [key]: "" })} />
 
-      {loading ? (
-        <div className="table-card">
-          <ListSkeleton rows={6} label="Supportanfragen werden geladen …" />
-        </div>
-      ) : error ? (
-        // Ein Fehler ist KEIN Leerzustand: eigene Meldung plus echte Wiederholung.
-        <div className="ce-card">
-          <ErrorState
-            title={error}
-            action={(
-              <button type="button" className="btn btn-primary btn-sm" onClick={load}>
-                Erneut versuchen
-              </button>
-            )}
-          />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="table-card">
-          <div className="empty">
-            <div className="empty-title">{emptyState.title}</div>
-            <p className="empty-text">{emptyState.text}</p>
-            {hasAnyFilter && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={resetFilter}>Filter zurücksetzen</button>
-            )}
-          </div>
-        </div>
-      ) : (
+      <ListenRahmen
+        liste={liste}
+        ladeText="Supportanfragen werden geladen …"
+        einheit={["Anfrage", "Anfragen"]}
+        leer={emptyState}
+        gefiltert={chips.length > 0}
+        onZuruecksetzen={zuruecksetzen}
+        seite={seite}
+        proSeite={PAGE_SIZE}
+        onSeite={blaettern}
+      >
         <>
           {/* Desktop: sechs Spalten mit relativen Breiten — kein horizontales Scrollen. */}
           <div className="table-card adm-sup-table">
@@ -342,7 +240,7 @@ export default function AdminSupportRequestsPage() {
                   <th scope="col">Betreff</th>
                   <th scope="col">Status</th>
                   <th scope="col">Eingegangen</th>
-                  <th scope="col">Aktion</th>
+                  <th scope="col" className="adm-col-action">Aktion</th>
                 </tr>
               </thead>
               <tbody>
@@ -353,9 +251,9 @@ export default function AdminSupportRequestsPage() {
                     <td><SubjectCell row={row} /></td>
                     <td><StatusBadge row={row} /><ReplyStateBadge row={row} /><MailProblemCell row={row} /></td>
                     <td className="adm-sup-time">{fmtDateTime(row.createdAt)}</td>
-                    <td>
+                    <td className="adm-col-action">
                       {row.id != null
-                        ? <Link className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</Link>
+                        ? <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</AdminDetailLink>
                         : <span className="adm-muted">—</span>}
                     </td>
                   </tr>
@@ -379,28 +277,14 @@ export default function AdminSupportRequestsPage() {
                 </dl>
                 {row.id != null && (
                   <div className="adm-scard-actions">
-                    <Link className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</Link>
+                    <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(row.id)}>Details</AdminDetailLink>
                   </div>
                 )}
               </li>
             ))}
           </ul>
         </>
-      )}
-
-      {showPagination && (
-        <div className="adm-pagination">
-          <button type="button" className="btn btn-outline btn-sm" onClick={goPrev} disabled={loading || page <= 1}>
-            Zurück
-          </button>
-          <span className="adm-page-ind">
-            Seite {page}{Number.isFinite(total) ? ` · ${total} gesamt` : ""}
-          </span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={goNext} disabled={loading || !hasMore}>
-            Weiter
-          </button>
-        </div>
-      )}
+      </ListenRahmen>
     </div>
   );
 }

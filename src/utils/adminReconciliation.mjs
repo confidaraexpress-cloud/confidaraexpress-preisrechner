@@ -39,9 +39,12 @@ export function providerLabel(provider) {
 }
 
 /** Nur ein bekannter, kanonischer Anbieter wird gesendet — der Server lehnt alles andere mit 400 ab. */
-export function toReconciliationApiFilters(provider) {
+export function toReconciliationApiFilters(provider, overdue = false) {
   const p = typeof provider === "string" ? provider.trim() : "";
-  return Object.prototype.hasOwnProperty.call(RECONCILIATION_PROVIDERS, p) ? { provider: p } : {};
+  return {
+    ...(Object.prototype.hasOwnProperty.call(RECONCILIATION_PROVIDERS, p) ? { provider: p } : {}),
+    ...(overdue === true ? { overdue: "true" } : {}),
+  };
 }
 
 // ── Anzeige-Meta: [badge-Klasse, Label] ─────────────────────────────────────
@@ -454,8 +457,12 @@ export function reconciliationActionSuccess(body) {
 // ── Liste ────────────────────────────────────────────────────────────────────
 export const RECONCILIATION_LIST_ERROR = "Die Buchungsklärungen konnten nicht geladen werden.";
 
-export function reconciliationEmptyState({ count = 0, provider = "" } = {}) {
+export function reconciliationEmptyState({ count = 0, provider = "", overdue = false } = {}) {
   if (count > 0) return { show: false, title: "", text: "" };
+  if (overdue) {
+    return { show: true, title: "Keine Buchungsklärung ist überfällig.",
+      text: "Überfällig ist ein offener Vorgang nach zehn Minuten. Ohne diesen Filter sehen Sie alle offenen Vorgänge." };
+  }
   if (provider) {
     return { show: true, title: "Für diesen Anbieter gibt es keine offenen Buchungsklärungen.",
       text: "Wählen Sie einen anderen Anbieter — oder setzen Sie den Filter zurück." };

@@ -20,7 +20,7 @@ const PAGE_SIZE = 25;
 const firstDefined = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== "");
 const dash = (v) => (v != null && String(v).trim() !== "" ? String(v) : "—");
 
-const GENERIC_ERROR = "Die Backfill-Vorschau konnte nicht geladen werden. Bitte versuchen Sie es erneut.";
+const GENERIC_ERROR = "Die Vorschau-PDFs konnten nicht geladen werden. Bitte versuchen Sie es erneut.";
 const LIST_ERRORS = {
   400: "Ungültige Filter. Bitte prüfen Sie Ihre Eingaben.",
   429: "Zu viele Anfragen. Bitte versuchen Sie es in Kürze erneut.",
@@ -134,8 +134,8 @@ function ReadinessCard({ readiness, loading, error, onReload }) {
               <div className="adm-kv-item"><dt>E-Mail-Versand bereit</dt><dd>{yesNo(readiness.emailProviderReady)}</dd></div>
               <div className="adm-kv-item"><dt>RESEND konfiguriert</dt><dd>{yesNo(readiness.resendConfigured)}</dd></div>
               <div className="adm-kv-item"><dt>Datenbank/Schema bereit</dt><dd>{yesNo(readiness.databaseReady)}</dd></div>
-              <div className="adm-kv-item"><dt>PDF-Backfill: erzeugbar</dt><dd>{num(readiness.backfillCandidateCount)}</dd></div>
-              <div className="adm-kv-item"><dt>PDF-Backfill: unvollständig</dt><dd>{num(readiness.blockedCount)}</dd></div>
+              <div className="adm-kv-item"><dt>PDF erzeugbar</dt><dd>{num(readiness.backfillCandidateCount)}</dd></div>
+              <div className="adm-kv-item"><dt>PDF nicht erzeugbar, Angaben fehlen</dt><dd>{num(readiness.blockedCount)}</dd></div>
               <div className="adm-kv-item"><dt>Rechnungen ohne PDF gesamt</dt><dd>{num(readiness.legacyInvoiceCount)}</dd></div>
             </dl>
             {erzeugung && !erzeugung.ready && (erzeugung.missing.length > 0 || erzeugung.placeholders.length > 0) && (
@@ -374,7 +374,7 @@ export default function AdminBackfillPage() {
       </form>
 
       {loading ? (
-        <div className="table-card"><ListSkeleton rows={5} label="Backfill-Vorschau wird geladen …" /></div>
+        <div className="table-card"><ListSkeleton rows={5} label="Vorschau-PDFs werden geladen …" /></div>
       ) : error ? (
         <div className="ce-card">
           <ErrorState
@@ -390,7 +390,7 @@ export default function AdminBackfillPage() {
         <div className="ce-card">
           <EmptyState
             title="Keine Rechnungen gefunden"
-            text="Für die gewählten Filter gibt es keine Kandidaten für einen PDF-Backfill."
+            text="Für die gewählten Filter gibt es keine Rechnung ohne PDF. Setzen Sie die Filter zurück, um alle zu sehen."
           />
         </div>
       ) : (

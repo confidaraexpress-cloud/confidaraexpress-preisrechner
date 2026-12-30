@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { AdminAnmeldungSeite } from "../../pages/authSeite";
 import { accountInitials, accountDisplayName } from "../../utils/accountIdentity.mjs";
@@ -7,23 +7,25 @@ import { BrandLogo } from "../ui/BrandLogo";
 import { ICON_SIZE } from "../ui/Icon";
 import { NavSymbol } from "./NavSymbol";
 import { useNavigationDrawer } from "../../hooks/useNavigationDrawer";
+import { BewegungSchalter } from "../common/BewegungSchalter";
 import { kundenportalZiel } from "../../utils/appHost.mjs";
+import { aktiverAdminBereich } from "../../utils/adminMobilNavigation.mjs";
 
 // Kennung der Adminsidebar — Ziel von aria-controls am Menüknopf der mobilen Topbar
 // (AdminLayout). Darunter ist sie ein Drawer (admin.css, `@media (max-width: 900px)`).
 export const ADMIN_NAV_ID = "ce-adminnavigation";
 const DRAWER_BIS_PX = 900;
 
-// Aktive Adminnavigation (URL-basiert). NavLink liefert den Active-Zustand über
-// die URL — bewusst KEINE Vermischung mit dem State-basierten Kunden-Dashboard.
+// Aktive Adminnavigation (URL-basiert): der Bereich der aktuellen Seite, auch auf
+// Detailseiten (aktiverAdminBereich) — bewusst KEINE Vermischung mit dem
+// State-basierten Kunden-Dashboard.
 //
 // Admin-Vereinfachung (Betreiberauftrag 2026-11-10): die drei Hauptbereiche
 // Kunden, Sendungen und Rechnungen stehen direkt unter der Übersicht, darunter
 // zwei benannte Gruppen. Jede Adminseite ist jetzt über die Navigation
 // erreichbar — auch Sammelrechnungsanträge und Preisrechner, die vorher nur über
 // Kacheln der Übersicht zu finden waren. Je Eintrag ein dekoratives Symbol vor dem
-// Text (wie die Hauptpunkte der Kunden-Sidebar, E7); der Name bleibt Text. Ziele und
-// `end`-Regeln unverändert, keine Route neu.
+// Text (wie die Hauptpunkte der Kunden-Sidebar, E7); der Name bleibt Text.
 //
 // Die Symbole sind Motive der gemeinsamen 3D-Familie (NavSymbol, raumsymbole.mjs);
 // ihre Bewegung beim Zeigen und im Fokus steht in styles/symbole.css.
@@ -31,10 +33,10 @@ const NAV_GROUPS = [
   {
     label: null,
     items: [
-      { to: "/admin", label: "Übersicht", icon: "uebersicht", end: true },
+      { to: "/admin", label: "Übersicht", icon: "uebersicht" },
       { to: "/admin/users", label: "Kunden", icon: "kunden" },
       { to: "/admin/shipments", label: "Sendungen", icon: "paket" },
-      { to: "/admin/invoices", label: "Rechnungen", icon: "rechnung", end: true },
+      { to: "/admin/invoices", label: "Rechnungen", icon: "rechnung" },
     ],
   },
   {
@@ -66,6 +68,7 @@ const SOON_NAV = [];
 export function AdminSidebar({ open, onClose }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const aktiv = aktiverAdminBereich(useLocation().pathname);
 
   // Abmelden aus dem Adminpanel führt auf die Admin-Anmeldung (Canonical v2.130); die Sitzung beendet logout()
   // auch serverseitig. Die Seite ist vorgeladen, damit kein Ladebildschirm dazwischen steht.
@@ -115,16 +118,16 @@ export function AdminSidebar({ open, onClose }) {
         <nav className="adm-nav" aria-label="Adminnavigation">
           {NAV_GROUPS.map((group, i) => {
             const eintraege = group.items.map((item) => (
-              <NavLink
+              <Link
                 key={item.to}
                 to={item.to}
-                end={item.end}
                 onClick={onClose}
-                className={({ isActive }) => `adm-nitem${isActive ? " adm-nitem-on" : ""}`}
+                aria-current={aktiv === item.to ? "page" : undefined}
+                className={`adm-nitem${aktiv === item.to ? " adm-nitem-on" : ""}`}
               >
                 <span className={`adm-nitem-icon adm-nitem-icon--${item.icon}`} aria-hidden="true"><NavSymbol n={item.icon} s={ICON_SIZE.lg} /></span>
                 <span>{item.label}</span>
-              </NavLink>
+              </Link>
             ));
             if (!group.label) return <React.Fragment key="start">{eintraege}</React.Fragment>;
             // Gruppenüberschrift als Text; die Gruppe ist für Screenreader benannt.
@@ -193,6 +196,8 @@ export function AdminSidebar({ open, onClose }) {
           <button type="button" className="adm-foot-btn" onClick={handleLogout}>
             <span>Abmelden</span>
           </button>
+          {/* Hält die wiederkehrende Bewegung der Symbole an — neben „Abmelden“, ohne eigene Zeile im Höhenbudget. */}
+          <BewegungSchalter className="adm-foot-btn adm-foot-bewegung" />
         </div>
       </aside>
     </>

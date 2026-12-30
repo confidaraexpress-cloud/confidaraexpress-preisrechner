@@ -39,7 +39,7 @@ test("2 — „Protokoll“ statt „Admin-Audit“ in allen Adminseiten", () =>
     assert.doesNotMatch(ohneKommentare(read(datei)), /Admin-Audit/, `${datei}: „Admin-Audit“ statt „Protokoll“`);
   }
   // Die Navigation nennt die Seite so.
-  assert.match(read("components/layout/AdminSidebar.jsx"), /\{ to: "\/admin\/audit-logs", label: "Protokoll", icon: "clock" \}/);
+  assert.match(read("components/layout/AdminSidebar.jsx"), /\{ to: "\/admin\/audit-logs", label: "Protokoll", icon: "protokoll" \}/);
 });
 
 test("3 — Rückwege in Fehlerzuständen nennen ihre Liste, „Übersicht“ meint nur /admin", () => {
@@ -50,9 +50,24 @@ test("3 — Rückwege in Fehlerzuständen nennen ihre Liste, „Übersicht“ me
     }
   }
   assert.match(read("pages/admin/AdminCancellationRequestDetailPage.jsx"),
-    /to="\/admin\/cancellation-requests">Zurück zu den Stornierungsanfragen<\/Link>/);
-  assert.match(read("pages/admin/AdminSupportRequestDetailPage.jsx"), /to="\/admin\/support-requests">Zurück zu den Supportanfragen<\/Link>/);
-  assert.match(read("pages/admin/AdminReconciliationDetailPage.jsx"), /to="\/admin\/reconciliation">Zurück zur Buchungsklärung<\/Link>/);
+    /to="\/admin\/cancellation-requests" label="Zurück zu den Stornierungsanfragen" \/>/);
+  assert.match(read("pages/admin/AdminSupportRequestDetailPage.jsx"), /to="\/admin\/support-requests" label="Zurück zu den Supportanfragen" \/>/);
+  assert.match(read("pages/admin/AdminReconciliationDetailPage.jsx"), /to="\/admin\/reconciliation" label="Zurück zur Buchungsklärung" \/>/);
+  for (const datei of adminDateien()) {
+    for (const m of ohneKommentare(read(datei)).matchAll(/<AdminBackLink[^>]*to="([^"]+)"[^>]*label="([^"]+)"/g)) {
+      if (/Zurück zur Übersicht/.test(m[2])) assert.equal(m[1], "/admin", `${datei}: „${m[2]}“ führt nach ${m[1]}`);
+    }
+  }
+});
+
+test("3b — keine Fachsprache der Schnittstelle: Vorschau-PDFs, Sendungsverfolgung, Versanddienstleister, Maildienst", () => {
+  for (const datei of adminDateien().filter((d) => !/SalesPartner|DispatchEvidence/.test(d))) {
+    const src = ohneKommentare(read(datei));
+    // Sichtbarer Text: Zeichenketten und Textknoten, nicht Bezeichner.
+    assert.doesNotMatch(src, /["'`>][^"'`<>{}\n]*\b(?:Backfill-Vorschau|PDF-Backfill|Provider-Message-ID|Live-Tracking)\b/, datei);
+    assert.doesNotMatch(src, /\["Carrier"|<dt>Carrier<\/dt>|"Carrier: /, `${datei}: „Carrier“ statt „Versanddienstleister“`);
+    assert.doesNotMatch(src, /Revision vom Server/, datei);
+  }
 });
 
 test("4 — Kundendetail: „Konto“ und Sie-Form; Bestätigungswörter unverändert", () => {

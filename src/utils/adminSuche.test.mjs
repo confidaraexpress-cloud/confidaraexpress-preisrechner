@@ -39,6 +39,11 @@ test("3 — Treffer defensiv; Testmarken und Fundstelle nur aus der Antwort", ()
   assert.equal(t.sendungen[0].test, true);
   assert.equal(t.sendungen[0].tracking, "1Z99…784");
   assert.equal(t.rechnungen[0].test, true);
+  assert.equal(t.rechnungen[0].beleg.label, "Testbeleg");
+  const beleg = (felder) => trefferAusAntwort({ invoices: [{ id: 1, isProductive: true, ...felder }] }).rechnungen[0].beleg.label;
+  assert.equal(beleg({ status: "unpaid", isCancelled: true, isOverdue: false, isPayable: false }), "Storniert");
+  assert.equal(beleg({ status: "unpaid", isCancelled: false, isOverdue: true, isPayable: true }), "Überfällig");
+  assert.equal(beleg({ status: "unpaid" }), "Offen", "ohne die neuen Felder wie bisher");
   assert.equal(trefferAusAntwort({ invoices: [{ id: 1, isProductive: true }] }).rechnungen[0].test, false);
   assert.equal(trefferAusAntwort({ invoices: [{ id: 1 }] }).rechnungen[0].test, false, "fehlende Marke ist keine Testmarke");
   assert.deepEqual(trefferAusAntwort(null), { kunden: [], sendungen: [], rechnungen: [], anzahl: 0 });
@@ -59,7 +64,9 @@ test("5 — die Seite lädt nur über searchAdmin, hält den Zustand in der Adre
   assert.equal((seite.match(/searchAdmin\(/g) || []).length, 1, "genau ein Suchaufruf");
   assert.match(seite, /navigate\(\{ search: adresseAusSuche\(/, "der Zustand geht in die Adresse");
   assert.match(seite, /SUCHE_TEXT\.testbuchung/);
-  assert.match(seite, /SUCHE_TEXT\.testrechnung/);
+  // Der Belegstatus kommt aus der einen Regel der Rechnungsseiten; „Testbeleg“ ist einer seiner Werte.
+  assert.match(seite, /const \{ cls: badge, label \} = i\.beleg;/);
+  assert.doesNotMatch(seite, /invoiceStatusMeta/, "der gespeicherte Status verdeckt Storno und Überfälligkeit");
   // Eingabe ≥ 16 px am Telefon (kein Zoom beim Antippen) und eine echte Suchrolle.
   assert.match(seite, /role="search"/);
   assert.match(seite, /type="search"/);

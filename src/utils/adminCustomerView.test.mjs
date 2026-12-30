@@ -25,8 +25,6 @@ import {
   SEARCHABLE_FIELDS,
   SELF_ACTION_REASON,
   STATUS_FILTER_OPTIONS,
-  statusAusSuche,
-  sucheMitStatus,
   SUCCESS_MESSAGES,
   accountStatusCopy,
   activeFilterChips,
@@ -48,6 +46,7 @@ import {
   statusActionNote,
   statusSuccessMessage,
 } from "./adminCustomerView.mjs";
+import { adresseDerListe, listeAusAdresse } from "./adminListenAdresse.mjs";
 import { userStatusMeta } from "./adminUsers.js";
 import { canSaveMarkup, legacyApprovedNotice, selectPriceMarkup } from "./customerMarkup.mjs";
 
@@ -95,8 +94,8 @@ test("2 — technische ID, USt-ID, Zahlungsziel und Kundenrolle sind aus der Tab
 });
 
 test("3 — der Firmenname verlinkt in die Detailansicht, „Details“ ist die sichtbare Aktion", () => {
-  assert.match(listSrc, /<Link className="adm-cust-name" to=\{detailPath\(f\.id\)\}>/);
-  assert.match(listSrc, /<Link className="btn btn-outline btn-sm" to=\{detailPath\(f\.id\)\}>\s*Details\s*<\/Link>/);
+  assert.match(listSrc, /<AdminDetailLink className="adm-cust-name" to=\{detailPath\(f\.id\)\}>/);
+  assert.match(listSrc, /<AdminDetailLink className="btn btn-outline btn-sm" to=\{detailPath\(f\.id\)\}>\s*Details\s*<\/AdminDetailLink>/);
   assert.match(listSrc, /const detailPath = \(id\) => `\/admin\/users\/\$\{encodeURIComponent\(id\)\}`;/);
   // Fehlt die Firma, steht dort ein klarer Hinweis statt einer leeren Zelle.
   assert.match(listSrc, /<span className="adm-b2b-missing">Firmenname fehlt<\/span>/);
@@ -141,19 +140,25 @@ test("5 — das Aktionsmodell folgt dem Status", () => {
 test("6 — Suche wirkt lokal auf der geladenen Seite und ist als solche beschriftet", () => {
   assert.match(listSrc, /<label htmlFor="u-search">Diese Seite durchsuchen<\/label>/);
   assert.match(listSrc, /placeholder="Firma, Name, E-Mail oder USt-ID"/);
-  assert.match(listSrc, /Durchsucht nur die aktuell angezeigte Seite/);
+  assert.match(listSrc, /Suche und Buchungsrahmen wirken nur auf die angezeigte Seite\./);
+  // Der Weg zu allen Kunden steht daneben und nimmt den getippten Begriff mit.
+  assert.match(listSrc, /<Link to=\{query\.trim\(\) \? `\/admin\/suche\?q=\$\{encodeURIComponent\(query\.trim\(\)\)\}` : "\/admin\/suche"\}>Suche<\/Link>/);
   // Bewusste Ankeränderung (Admin-/Partner-Apps, 2026-11-22): der Status ist ein echter Serverfilter
   // (GET /admin/users?status=, Backend BE-1) — die Freitextsuche bleibt lokal, kein erfundener Suchparameter.
-  assert.match(listSrc, /listAdminUsers\(\{ page, pageSize: PAGE_SIZE, status: serverStatus \}\)/);
+  assert.match(listSrc, /listAdminUsers\(\{ page: seite, pageSize: PAGE_SIZE, status: serverStatus \}\)/);
   assert.equal(/listAdminUsers\([^)]*(query|search)/.test(listSrc), false, "kein erfundener Server-Suchparameter");
   const apiSrc = readFileSync(new URL("../api/adminApi.js", import.meta.url), "utf8");
   assert.match(apiSrc, /const USER_PARAMS = \["limit", "offset", "status"\];/);
   assert.match(apiSrc, /ADMIN_USER_STATUS_FILTER = Object\.freeze\(\["pending", "approved", "blocked", "anonymized"\]\)/);
-  // Der Filter steht in der Adresse (Zurück, Neuladen, Verweis aus der Übersicht).
-  assert.equal(statusAusSuche("?status=pending"), "pending");
-  assert.equal(statusAusSuche("?status=erfunden"), "all");
-  assert.equal(sucheMitStatus("?page=2", "blocked"), "?page=2&status=blocked");
-  assert.equal(sucheMitStatus("?status=blocked", "all"), "");
+  // Filter, Suche und Seite stehen in der Adresse (Zurück, Neuladen, Verweis aus der Übersicht).
+  assert.equal(listeAusAdresse("kunden", "?status=pending").filter.status, "pending");
+  assert.equal(listeAusAdresse("kunden", "?status=erfunden").filter.status, "all");
+  assert.equal(adresseDerListe("kunden", "?seite=2", { status: "blocked" }), "?status=blocked", "ein neuer Filter beginnt auf Seite 1");
+  assert.equal(adresseDerListe("kunden", "?status=blocked", { status: "all" }), "");
+  // Der Serverfilter lädt neu; Suche und Buchungsrahmen lassen die Seite stehen, auf die sie wirken.
+  assert.match(listSrc, /schluessel: JSON\.stringify\(\[serverStatus, seite\]\)/);
+  assert.match(listSrc, /setzen\(\{ query \}, \{ seiteBleibt: true \}\)/);
+  assert.match(listSrc, /setzen\(\{ frame: e\.target\.value \}, \{ seiteBleibt: true \}\)/);
   // Und die tatsächlich durchsuchten Felder entsprechen dem Platzhalter.
   assert.deepEqual([...SEARCHABLE_FIELDS], ["company", "name", "email", "vatId", "customerNumber"]);
   assert.equal(matchesQuery(ACME, "acme"), true);
@@ -189,9 +194,9 @@ test("8 — aktive Filter sind sichtbar und zurücksetzbar", () => {
   const chips = activeFilterChips({ query: "acme", status: "blocked" });
   assert.deepEqual(chips.map((c) => c.key), ["query", "status"]);
   assert.equal(chips[1].label, "Status: Blockiert");
-  assert.match(listSrc, /Filter zurücksetzen/);
-  // Zurücksetzen räumt auch den Statusfilter der Adresse (2026-11-22: der Status filtert serverseitig).
-  assert.match(listSrc, /const resetFilters = \(\) => \{ statusWaehlen\("all"\); setFilters\(DEFAULT_FILTERS\); \};/);
+  // Jeder Filter einzeln entfernbar (components/admin/adminListe.test.mjs); Zurücksetzen räumt Adresse und Suchfeld.
+  assert.match(listSrc, /<AktiveFilter chips=\{chips\} onZuruecksetzen=\{resetFilters\} onEntfernen=\{filterEntfernen\} \/>/);
+  assert.match(listSrc, /const resetFilters = \(\) => \{ geschrieben\.current = ""; setQuery\(""\); zuruecksetzen\(\); \};/);
 });
 
 test("9 — Leerzustände unterscheiden „keine Kunden“ von „keine Treffer“", () => {
@@ -202,21 +207,17 @@ test("9 — Leerzustände unterscheiden „keine Kunden“ von „keine Treffer�
   assert.equal(noHit.show, true);
   assert.equal(noHit.title, "Für diese Suche und die gewählten Filter wurden keine Kunden gefunden.");
   assert.equal(listEmptyState({ loadedCount: 25, filteredCount: 3, filters: DEFAULT_FILTERS }).show, false);
-  assert.match(listSrc, /\{emptyState\.title\}/);
-  assert.match(listSrc, /\{emptyState\.text\}/);
+  assert.match(listSrc, /leer=\{emptyState\}\s+anzahl=\{filtered\.length\}\s+gefiltert=\{chips\.length > 0\}/);
 });
 
 test("10 — Lade- und Fehlerzustand sind eindeutig und wiederholbar", () => {
-  // Der Ladezustand läuft seit Paket E über das gemeinsame Listen-Skeleton
-  // (StateView.ListSkeleton) statt über einen eigenen Spinner-Block; die
-  // Beschriftung wandert in dessen label-Attribut und bleibt vorlesbar.
-  assert.match(listSrc, /<ListSkeleton rows=\{6\} label="Kunden werden geladen …" \/>/);
+  // Laden, Fehler mit Wiederholung und Leerzustand kommen aus dem gemeinsamen Rahmen (components/admin/adminListe.test.mjs).
+  assert.match(listSrc, /ladeText="Kunden werden geladen …"/);
   assert.match(read("components/ui/StateView.jsx"), /role="status"/, "das Skeleton meldet sich nicht als Status");
   // Der Fehlertext sagt, was fehlgeschlagen ist, und bietet eine Wiederholung.
   assert.match(listSrc, /Die Kundenliste konnte nicht geladen werden\. Bitte versuchen Sie es erneut\./);
-  assert.match(listSrc, /<button type="button" className="btn btn-outline btn-sm" onClick=\{load\}>/);
-  // Während des Ladens werden weder Daten noch Aktionen gezeigt (if/else-Kette).
-  assert.match(listSrc, /\{loading \? \([\s\S]{0,400}\) : error \? \(/);
+  assert.match(listSrc, /fehlerText: \(status\) => ERROR_MESSAGES\[status\] \|\| GENERIC_ERROR/);
+  assert.match(listSrc, /<AdminAktualisieren onClick=\{liste\.neuLaden\} disabled=\{liste\.laedt\} \/>/);
   // Keine rohen Backendobjekte / Stacktraces.
   assert.equal(/JSON\.stringify\(\s*(err|error|body|d)\b/.test(listSrc), false);
 });
@@ -450,10 +451,12 @@ test("24 — Statusaktionen laufen genau einmal und melden Erfolg erst nach dem 
   }
   assert.match(listSrc, /if \(actionBusy\) return;/);
   // Erfolgsmeldung steht IMMER hinter der erfolgreichen Antwort (nach !r.ok-Return).
-  for (const src of [detailSrc, listSrc]) {
-    const successPos = src.indexOf('type: "success"');
-    const okGuard = src.lastIndexOf("if (!r.ok)", successPos);
-    assert.ok(okGuard !== -1 && okGuard < successPos, "Erfolgsmeldung erst nach erfolgreicher Antwort");
+  // Ausnahme: die nach dem Löschen aus dem Kundendetail mitgegebene Meldung — dort stand die Antwort schon fest.
+  for (const quelle of [detailSrc, listSrc]) {
+    const src = quelle.replace('type: "success", text: String(flash)', "");
+    const stellen = [...src.matchAll(/type: "success"/g)].map((m) => m.index);
+    assert.ok(stellen.length > 0, "keine Erfolgsmeldung gefunden");
+    for (const pos of stellen) assert.notEqual(src.lastIndexOf("if (!r.ok)", pos), -1, "Erfolgsmeldung erst nach erfolgreicher Antwort");
   }
   assert.equal(statusSuccessMessage("approved", "pending"), SUCCESS_MESSAGES.approved);
   assert.equal(statusSuccessMessage("approved", "blocked"), SUCCESS_MESSAGES.reactivated);

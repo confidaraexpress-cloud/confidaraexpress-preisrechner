@@ -241,7 +241,7 @@ export default function AdminDispatchEvidencePage() {
               <thead>
                 <tr>
                   <th scope="col">Sendung</th>
-                  <th scope="col">Anbieter · Carrier</th>
+                  <th scope="col">Anbieter · Versanddienstleister</th>
                   <th scope="col">Gebucht</th>
                   <th scope="col" className="adm-num">Pakete</th>
                   <th scope="col">Letzter Trackingstand</th>
@@ -280,7 +280,7 @@ export default function AdminDispatchEvidencePage() {
                   <Badge meta={evidenceStatusMeta(item.evidenceStatus)} />
                 </div>
                 <dl className="adm-scard-kv">
-                  <div><dt>Anbieter · Carrier</dt><dd>{anbieterText(item)}</dd></div>
+                  <div><dt>Anbieter · Versanddienstleister</dt><dd>{anbieterText(item)}</dd></div>
                   <div><dt>Gebucht</dt><dd>{formatTimestamp(item.bookedAt, { withTime: true })}</dd></div>
                   <div><dt>Pakete</dt><dd>{formatCount(item.packageCount)}</dd></div>
                   <div><dt>Letzter Trackingstand</dt><dd><TrackingCell item={item} /></dd></div>
@@ -320,7 +320,7 @@ export default function AdminDispatchEvidencePage() {
           <section className="adm-ev-section" aria-labelledby="adm-sp-evidence-shipment-title">
             <h3 className="adm-ev-title" id="adm-sp-evidence-shipment-title">Sendung</h3>
             <dl className="adm-kv adm-ev-kv" id="adm-sp-evidence-shipment">
-              <div className="adm-kv-item"><dt>Anbieter · Carrier</dt><dd>{anbieterText(dialog.item)}</dd></div>
+              <div className="adm-kv-item"><dt>Anbieter · Versanddienstleister</dt><dd>{anbieterText(dialog.item)}</dd></div>
               <div className="adm-kv-item"><dt>Gebucht</dt><dd>{formatTimestamp(dialog.item.bookedAt, { withTime: true })}</dd></div>
               <div className="adm-kv-item"><dt>Pakete</dt><dd>{formatCount(dialog.item.packageCount)}</dd></div>
               {dialog.item.trackingReferences.length > 0 && (

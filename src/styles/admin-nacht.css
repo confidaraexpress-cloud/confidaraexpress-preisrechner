@@ -17,8 +17,9 @@
      Überschriften. Die Größen folgen seit „Admin Premium Finish 3.0“ (Betreiberauftrag 2026-11-18) einer eigenen,
      lesbareren Adminskala auf Stufen der Plattformskala (Tokenblock);
    • Tiefe, Glas und Unschärfe nur über Token, Weichzeichnung nie auf einem Schleier; jede Animation nur ohne Wunsch nach
-     reduzierter Bewegung — lebendig ist allein die Seitenleiste (zwölf Symbole in Bewegung, Abschnitt 4), die Übersicht
-     trägt mehr Licht, Tabellen und Formulare bleiben ruhig; Antworten auf höheren Kontrast;
+     reduzierter Bewegung und nur ohne den Schalter „Bewegung anhalten“ — lebendig sind die Seitenleiste (Abschnitt 4)
+     und das Aufgabensymbol der Übersicht (symbole.css), solange Aufgaben offen sind; Tabellen und Formulare bleiben
+     ruhig; Antworten auf höheren Kontrast;
    • keine externe Quelle, kein @import.
    Neue Werte tragen den Namensraum --adm-* (nur Adminbereich). Bereichsweiche: hooks/useCeBereich.js.
    ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
@@ -498,7 +499,7 @@
 }
 :root[data-ce-bereich="admin"] .adm-topbar-suche { color: var(--adm-tinte); }
 :root[data-ce-bereich="admin"] .adm-topbar-suche:hover { background: var(--adm-seite-zeigen); }
-:root[data-ce-bereich="admin"] .adm-topbar-suche[aria-current="page"] { color: var(--adm-signal-tinte); background: var(--adm-signal-ton); }
+
 /* Untere Leiste (Admin-App 2026-11-22): dasselbe Glas wie die Kopfleiste; ihre Kinder sind nicht fest positioniert. */
 :root[data-ce-bereich="admin"] .adm-tabs {
   background: var(--adm-glas);
@@ -515,7 +516,7 @@
 /* ═══════════ 6 · SEITENKOPF ════════════════════════════════════════════════════════════════════════════════════════
    Titel in Host Grotesk aus Licht (Titelmaterial im Tokenblock), Untertitel in kräftigem Nebentext. Unter dem Kopf
    eine Haarlinie, an deren Anfang ein kurzes Lichtband — Eisblau, das in Violett ausläuft: die eine Signatur der Ebene. */
-:root[data-ce-bereich="admin"] .ce-page-header-main { position: relative; border-bottom: 1px solid var(--adm-linie); }
+:root[data-ce-bereich="admin"] .ce-page-header-main { position: relative; padding-bottom: var(--ce-space-3); border-bottom: 1px solid var(--adm-linie); }
 :root[data-ce-bereich="admin"] .ce-page-header-main::after {
   content: "";
   position: absolute; left: 0; bottom: -1px; top: auto; right: auto;
@@ -741,7 +742,7 @@
 /* Übersicht als Leitstand (Admin Premium Finish 3.0): mehr Licht als jede andere Seite, aber nur dort, wo es eine Rolle
    hat. Offene Aufgaben tragen Bernsteinlicht an der Oberkante und einen kräftigen Reflex; die Zahl leuchtet leise, die
    Einheit („offene Fälle“) steht daneben. Die Zeile darunter ist ruhig (grüner Punkt), unbekannte Zahlen bleiben als
-   Bernsteinhinweis sichtbar. Die Karten selbst sind keine Links — nur ihre Aktionen reagieren. */
+   Bernsteinhinweis sichtbar. Jede Karte ist ein Link (admin-arbeit.css) und antwortet wie die Bereichskarten. */
 :root[data-ce-bereich="admin"] .adm-todo .adm-ops-item {
   background-color: var(--adm-flaeche-1);
   background-image: var(--adm-offen-licht), var(--adm-reflex-stark), var(--adm-flaechenverlauf);
@@ -753,8 +754,10 @@
 :root[data-ce-bereich="admin"] .adm-todo .adm-ops-count { color: #ffffff; text-shadow: var(--adm-zahl-schein); }
 :root[data-ce-bereich="admin"] .adm-ops-unit { color: var(--adm-tinte-2); }
 :root[data-ce-bereich="admin"] .adm-todo .adm-ops-hint { color: var(--adm-tinte-2); }
-:root[data-ce-bereich="admin"] .adm-todo .adm-ops-links a { color: var(--adm-signal-tinte); transition: color var(--adm-dauer) var(--adm-kurve); }
-:root[data-ce-bereich="admin"] .adm-todo .adm-ops-links a:hover { color: var(--adm-signal-tinte-zeigen); }
+:root[data-ce-bereich="admin"] .adm-ops-item--karte:has(> .adm-ops-link) { transition: border-color var(--adm-dauer) var(--adm-kurve), box-shadow var(--adm-dauer) var(--adm-kurve); }
+:root[data-ce-bereich="admin"] .adm-ops-item--karte:has(> .adm-ops-link:hover) { border-color: var(--adm-signal-kante); box-shadow: var(--adm-karte-zeigen); }
+:root[data-ce-bereich="admin"] .adm-ops-ziel { color: var(--adm-signal-tinte); transition: color var(--adm-dauer) var(--adm-kurve); }
+:root[data-ce-bereich="admin"] .adm-ops-link:hover .adm-ops-ziel { color: var(--adm-signal-tinte-zeigen); }
 :root[data-ce-bereich="admin"] .adm-todo-zahl {
   background: var(--adm-bernstein-ton);
   color: var(--adm-bernstein);
@@ -823,7 +826,7 @@
   :root[data-ce-bereich="admin"] :is(.ce-dialog-overlay, .adm-modal-overlay) { animation: ce-adm-schleier-auf var(--adm-dauer) linear both; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-ce-bereich="admin"] :is(.btn, .adm-nitem, .adm-nitem-icon, .adm-foot-btn, .adm-side-close, .ce-tab, tbody tr, tbody td, .adm-metric, .adm-tile, .adm-tile-title, .adm-todo-rest-summary, .adm-ops-links a),
+  :root[data-ce-bereich="admin"] :is(.btn, .adm-nitem, .adm-nitem-icon, .adm-foot-btn, .adm-side-close, .ce-tab, tbody tr, tbody td, .adm-metric, .adm-tile, .adm-tile-title, .adm-todo-rest-summary, .adm-ops-item--karte, .adm-ops-ziel),
   :root[data-ce-bereich="admin"] .adm-nitem-icon::before { transition: none; }
 }
 @media (prefers-contrast: more) {

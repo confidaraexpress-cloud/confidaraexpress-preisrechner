@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { AdminBackLink } from "../../components/admin/AdminBackLink";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { AdminFacts } from "../../components/admin/AdminFacts";
 import {
@@ -11,7 +12,7 @@ import {
 import { money } from "../../utils/formatters";
 import { resolveCarrierName } from "../../utils/carrierMap";
 import { maskTail, shipmentStatusMeta } from "../../utils/adminShipments";
-import { invoiceStatusMeta } from "../../utils/adminInvoices";
+import { belegStatus } from "../../utils/adminInvoiceView.mjs";
 import { orderConfirmationNumberOf, NUMBER_LABELS } from "../../utils/businessNumbers.mjs";
 // Block D: der beim Buchen eingefrorene Leistungsname — dieselbe Quelle und Beschriftung wie im
 // Kundenkonto (applied_tariff_display_name), wie Auftragsbestätigung und Rechnung.
@@ -29,7 +30,6 @@ import {
   shipmentInsuranceView,
   shipmentVoucherView,
   shippingModeLabel,
-  trackingLinkOrNull,
   trackingView,
 } from "../../utils/adminShipmentView.mjs";
 import {
@@ -80,8 +80,8 @@ const LABEL_ERRORS = {
 const TRACK_ERRORS = {
   404: "Sendung wurde nicht gefunden.",
   409: "Für diese Sendung ist keine Live-Abfrage beim Versanddienstleister möglich.",
-  502: "Der Trackingdienst ist momentan nicht erreichbar.",
-  default: "Die Live-Trackingdaten konnten nicht geladen werden.",
+  502: "Die Sendungsverfolgung ist gerade nicht erreichbar. Bitte versuchen Sie es später erneut.",
+  default: "Die Sendungsverfolgung konnte nicht abgefragt werden. Bitte versuchen Sie es erneut.",
 };
 
 // Fehlertexte des erneuten Zustellversuchs. Der 409 ist der fachlich wichtige
@@ -237,7 +237,7 @@ export default function AdminShipmentDetailPage() {
             <p className="empty-text">
               Möglicherweise wurde sie entfernt oder die Adresse ist nicht mehr gültig.
             </p>
-            <Link className="btn btn-outline btn-sm" to="/admin/shipments">Zurück zur Sendungsliste</Link>
+            <AdminBackLink className="btn btn-outline btn-sm" to="/admin/shipments" label="Zurück zur Sendungsliste" />
           </div>
         </div>
       </div>
@@ -256,7 +256,7 @@ export default function AdminShipmentDetailPage() {
             <button type="button" className="btn btn-primary btn-sm" onClick={load} disabled={loading}>
               Erneut versuchen
             </button>
-            <Link className="btn btn-outline btn-sm" to="/admin/shipments">Zurück zur Sendungsliste</Link>
+            <AdminBackLink className="btn btn-outline btn-sm" to="/admin/shipments" label="Zurück zur Sendungsliste" />
           </div>
         </div>
       </div>
@@ -404,7 +404,7 @@ export default function AdminShipmentDetailPage() {
           <div key={n.kind} className={`adm-note ${n.tone === "info" ? "adm-note--info" : "adm-note--warning"} adm-opnote`} role="note">
             <span>
               {n.text}
-              {n.to && <> <Link to={n.to}>Zur Buchungsklärung</Link></>}
+              {n.to && <> <AdminDetailLink to={n.to}>Zur Buchungsklärung</AdminDetailLink></>}
             </span>
           </div>
         ))}
@@ -454,9 +454,9 @@ export default function AdminShipmentDetailPage() {
             ? <span className={`badge ${ops.orderConfirmation.emailMeta[0]}`}>{ops.orderConfirmation.emailMeta[1]}</span> : "—"],
           ["Stornierungsanfrage", ops.cancellation
             ? (
-              <Link to={ops.cancellation.to} id="adm-ship-ops-cancellation">
+              <AdminDetailLink to={ops.cancellation.to} id="adm-ship-ops-cancellation">
                 Anfrage #{ops.cancellation.id} · {ops.cancellation.statusMeta[1]}
-              </Link>
+              </AdminDetailLink>
             )
             : "Keine"],
         ]} />
@@ -490,7 +490,7 @@ export default function AdminShipmentDetailPage() {
                 <li className="adm-opattempt" key={t.position}>
                   <div className="adm-opattempt-main">
                     {t.shipmentId !== null && !t.isThis
-                      ? <Link className="adm-opattempt-title" to={`/admin/shipments/${t.shipmentId}`}>Sendung {t.position}</Link>
+                      ? <AdminDetailLink className="adm-opattempt-title" to={`/admin/shipments/${t.shipmentId}`}>Sendung {t.position}</AdminDetailLink>
                       : <span className="adm-opattempt-title">Sendung {t.position}{t.isThis ? " (diese)" : ""}</span>}
                     <span className="adm-opattempt-meta">{t.parcels === 1 ? "1 Paket" : `${t.parcels} Pakete`}, Kunde netto {t.netText}, Einkauf netto {t.purchaseText}, verbleibend {t.remainingText}</span>
                   </div>
@@ -514,9 +514,9 @@ export default function AdminShipmentDetailPage() {
             {ops.attempts.map((v) => (
               <li className="adm-opattempt" key={v.id}>
                 <div className="adm-opattempt-main">
-                  <Link className="adm-opattempt-title" to={`/admin/reconciliation/${encodeURIComponent(v.id)}`}>
+                  <AdminDetailLink className="adm-opattempt-title" to={`/admin/reconciliation/${encodeURIComponent(v.id)}`}>
                     {attemptLabel(v)}
-                  </Link>
+                  </AdminDetailLink>
                   <span className="adm-opattempt-meta">
                     {v.providerText} · begonnen {fmtDateTime(v.createdAt)}
                     {v.providerBookingReference ? ` · Referenz ${v.providerBookingReference}` : ""}
@@ -609,7 +609,7 @@ export default function AdminShipmentDetailPage() {
           invoice ? {
             label: "Rechnung",
             value: dash(firstDefined(invoice.invoice_number, invoice.number)),
-            hint: invoiceStatusMeta(firstDefined(invoice.status))[1],
+            hint: belegStatus(invoice).label,
           } : null,
         ]}
       />
@@ -648,7 +648,7 @@ export default function AdminShipmentDetailPage() {
                 aria-describedby={track.lookup.possible ? undefined : "adm-track-lookup-hint"}
               >
                 {trackBusy
-                  ? <><span className="spinner spinner-dark" /> Lade Live-Tracking…</>
+                  ? <><span className="spinner spinner-dark" /> Wird abgefragt…</>
                   : <>{TRACKING_LABELS.lookupAction}</>}
               </button>
             </div>
@@ -656,7 +656,7 @@ export default function AdminShipmentDetailPage() {
             {!track.lookup.possible && (
               <p className="adm-support-hint" id="adm-track-lookup-hint">{track.lookup.hint}</p>
             )}
-            <p className="adm-support-hint">Label- und Trackingabrufe werden protokolliert.</p>
+            <p className="adm-support-hint">Abrufe von Label und Sendungsverfolgung werden protokolliert.</p>
 
             {trackError && (
               <div className="alert alert-error" style={{ marginTop: 12 }}>
@@ -692,7 +692,7 @@ export default function AdminShipmentDetailPage() {
                     </dd>
                   </div>
                   <div className="adm-kv-item">
-                    <dt>Carrier</dt>
+                    <dt>Versanddienstleister</dt>
                     <dd>{track.live.carrier ? resolveCarrierName(track.live.carrier) : "—"}</dd>
                   </div>
                   <div className="adm-kv-item"><dt>Quelle</dt><dd>{dash(track.live.source)}</dd></div>
@@ -721,7 +721,7 @@ export default function AdminShipmentDetailPage() {
                         <span className={`badge ${legKlasse}`}>{legText}</span>
                       </div>
                       <dl className="adm-kv">
-                        <div className="adm-kv-item"><dt>Carrier</dt><dd>{carrierName || "—"}</dd></div>
+                        <div className="adm-kv-item"><dt>Versanddienstleister</dt><dd>{carrierName || "—"}</dd></div>
                         <div className="adm-kv-item">
                           <dt>{TRACKING_LABELS.liveNumber}</dt>
                           <dd className="adm-mask">{maskTail(leg.trackingReference) || "Nicht geliefert"}</dd>
@@ -768,9 +768,9 @@ export default function AdminShipmentDetailPage() {
               ]} />
               {userIdOf(s) != null && (
                 <div className="adm-track-link">
-                  <Link className="btn btn-outline btn-sm" to={`/admin/users/${encodeURIComponent(userIdOf(s))}`}>
+                  <AdminDetailLink className="btn btn-outline btn-sm" to={`/admin/users/${encodeURIComponent(userIdOf(s))}`}>
                     Kundendetail öffnen
-                  </Link>
+                  </AdminDetailLink>
                 </div>
               )}
             </div>
@@ -870,7 +870,7 @@ export default function AdminShipmentDetailPage() {
                 ["Rechnungs-ID", dash(firstDefined(invoice.id, invoice.invoice_id))],
                 ["Nummer", dash(firstDefined(invoice.invoice_number, invoice.number))],
                 ["Betrag", firstDefined(invoice.amount, invoice.total) != null ? money(firstDefined(invoice.amount, invoice.total)) : "—"],
-                ["Status", (() => { const [c, l] = invoiceStatusMeta(firstDefined(invoice.status)); return <span className={`badge ${c}`}>{l}</span>; })()],
+                ["Status", <span key="status" className={`badge ${belegStatus(invoice).cls}`}>{belegStatus(invoice).label}</span>],
                 ["Fällig", fmtDate(firstDefined(invoice.due_date, invoice.dueDate))],
                 ["Bezahlt am", fmtDate(firstDefined(invoice.paid_at, invoice.paidAt))],
               ]} />

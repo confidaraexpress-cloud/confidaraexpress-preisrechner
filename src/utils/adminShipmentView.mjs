@@ -187,7 +187,7 @@ export function shipmentMarkers(row) {
   const out = [];
   // Paritätsaudit B4: die Testbuchung zuerst und als Badge — sie ändert, wie die Zeile zu lesen ist.
   if (f.isTestBooking) out.push({ key: "test", label: "Testbuchung", badge: "badge-yellow" });
-  if (f.hasTracking) out.push({ key: "tracking", label: "Tracking" });
+  if (f.hasTracking) out.push({ key: "tracking", label: "Trackingnummer" });
   if (f.labelAvailable) out.push({ key: "label", label: "Label" });
   return out;
 }
@@ -226,13 +226,13 @@ export const SHIPMENT_STATUS_FILTER_OPTIONS = Object.freeze([
   Object.freeze({ value: "draft", label: "Entwurf" }),
   Object.freeze({ value: "booking", label: "In Buchung" }),
   Object.freeze({ value: "booked", label: "Gebucht" }),
-  Object.freeze({ value: "label_ready", label: "Label bereit" }),
+  Object.freeze({ value: "label_ready", label: "Versandlabel bereit" }),
 ]);
 
 export const HAS_TRACKING_OPTIONS = Object.freeze([
   Object.freeze({ value: "all", label: "Alle" }),
-  Object.freeze({ value: "yes", label: "Mit Tracking" }),
-  Object.freeze({ value: "no", label: "Ohne Tracking" }),
+  Object.freeze({ value: "yes", label: "Mit Trackingnummer" }),
+  Object.freeze({ value: "no", label: "Ohne Trackingnummer" }),
 ]);
 
 // Filter-State → allowlisted API-Parameter. „all"/leer wird NICHT gesendet.
@@ -279,11 +279,11 @@ export function activeShipmentFilterChips(f) {
     const o = SHIPMENT_STATUS_FILTER_OPTIONS.find((x) => x.value === s.status);
     chips.push({ key: "status", label: `Status: ${o ? o.label : s.status}` });
   }
-  if (str(s.carrier)) chips.push({ key: "carrier", label: `Carrier: ${str(s.carrier)}` });
+  if (str(s.carrier)) chips.push({ key: "carrier", label: `Versanddienstleister: ${str(s.carrier)}` });
   if (str(s.created_from)) chips.push({ key: "created_from", label: `Ab ${str(s.created_from)}` });
   if (str(s.created_to)) chips.push({ key: "created_to", label: `Bis ${str(s.created_to)}` });
-  if (s.has_tracking === "yes") chips.push({ key: "has_tracking", label: "Mit Tracking" });
-  else if (s.has_tracking === "no") chips.push({ key: "has_tracking", label: "Ohne Tracking" });
+  if (s.has_tracking === "yes") chips.push({ key: "has_tracking", label: "Mit Trackingnummer" });
+  else if (s.has_tracking === "no") chips.push({ key: "has_tracking", label: "Ohne Trackingnummer" });
   return chips;
 }
 
@@ -326,11 +326,11 @@ export function shipmentEmptyState({ count = 0, filters = EMPTY_SHIPMENT_FILTERS
 export const TRACKING_LABELS = Object.freeze({
   storedBadge: "Trackingnummer vorhanden",
   storedNumber: "Trackingnummer (gespeichert)",
-  liveTitle: "Live-Trackingdaten",
-  liveNumber: "Trackingnummer (Carrier)",
+  liveTitle: "Aktuelle Sendungsverfolgung",
+  liveNumber: "Trackingnummer (Versanddienstleister)",
   liveStatus: "Trackingstatus",
-  carrierLink: "Carrier-Link",
-  lookupAction: "Live-Tracking abfragen",
+  carrierLink: "Sendungsverfolgung",
+  lookupAction: "Sendungsverfolgung abfragen",
   // Transportabschnitte der Live-Antwort (providerneutral). Keine Paketnummern.
   legTitle: "Transportabschnitt",
   legErrors: "Hinweise des Versanddienstleisters",
@@ -351,9 +351,9 @@ export const TRACKING_HINTS = Object.freeze({
   lookupUnavailable:
     "Für diese Sendung ist keine Live-Abfrage möglich — es fehlt die dafür nötige Buchungsreferenz.",
   noLiveData:
-    "Der Versanddienstleister liefert zu dieser Sendung noch keine Live-Trackingdaten. Eine gespeicherte Trackingnummer bleibt davon unberührt.",
+    "Der Versanddienstleister liefert zu dieser Sendung noch keine Verfolgungsdaten. Eine gespeicherte Trackingnummer bleibt davon unberührt.",
   noLink:
-    "Das Backend hat keinen Carrier-Link geliefert. Es wird bewusst keine Tracking-URL selbst zusammengesetzt.",
+    "Für diese Sendung liegt kein Link zur Sendungsverfolgung vor.",
   // Kurzwert, kein Satz: er steht in einer schmalen .adm-kv-Zelle (min. 210 px),
   // in der ein langer Text mit `word-break: break-word` mitten im Wort bräche.
   noStoredNumber: "Nicht gespeichert",

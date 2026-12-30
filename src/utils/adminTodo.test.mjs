@@ -6,9 +6,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ADMIN_COUNTS, ADMIN_DIAGNOSTICS, ADMIN_FIGURES, ADMIN_TODO, ADMIN_TODO_EXCLUDED_QUEUES, PARTNER_TASK_COUNTS,
-  TODO_TEXTS, adminDiagnosticViews, adminFigureViews, adminTodoViews, diagnosticsSummary, doneTasksText, groupAdminTodo,
-  openCasesUnit, openTasksText, overviewWithoutValues, todoRestIsCalm,
+  ADMIN_COUNTS, ADMIN_DIAGNOSTICS, ADMIN_FIGURES, ADMIN_TODO, ADMIN_TODO_EXCLUDED_QUEUES, CUSTOMER_TASK_COUNTS,
+  PARTNER_TASK_COUNTS, TODO_TEXTS, adminDiagnosticViews, adminFigureViews, adminTodoViews, diagnosticsSummary,
+  doneTasksText, groupAdminTodo, openCasesUnit, openTasksText, overviewWithoutValues, refreshErrorText, staleSince,
+  todoRestIsCalm,
 } from "./adminTodo.mjs";
 import { ADMIN_METRICS } from "./adminOverview.mjs";
 import { OPERATIONS_DIAGNOSTICS, OPERATIONS_QUEUES } from "./adminOperations.mjs";
@@ -19,7 +20,7 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/
 const bereit = (total) => ({ total, loading: false });
 const ENTRIES = {
   customers: bereit(11), invoicesOpen: bereit(6), invoicesOverdue: bereit(2), cancellations: bereit(0),
-  support: bereit(5), partnerApplications: bereit(3), dispatchEvidence: bereit(0),
+  support: bereit(5), accountsPending: bereit(0), partnerApplications: bereit(3), dispatchEvidence: bereit(0),
 };
 const OPS = {
   queues: {
@@ -62,6 +63,10 @@ test("2 — jeder Listenzähler ist Aufgabe oder Kennzahl, genau einmal; die Par
     [["partnerApplications", { status: "pending" }], ["dispatchEvidence", {}]]);
   assert.equal(PARTNER_TASK_COUNTS[0].to, "/admin/partners?status=pending");
   assert.equal(PARTNER_TASK_COUNTS[1].to, "/admin/partners/dispatch-evidence");
+  // Freischaltungen: neue Kundenkonten mit Status „ausstehend“, Ziel ist genau diese gefilterte Liste.
+  assert.deepEqual(CUSTOMER_TASK_COUNTS.map((c) => [c.key, c.label, c.params, c.to]),
+    [["accountsPending", "Freischaltungen", { status: "pending" }, "/admin/users?status=pending"]]);
+  assert.ok(ADMIN_TODO.some((t) => t.key === "accountsPending" && t.source === "count"));
 });
 
 test("3 — Reihenfolge nach Dringlichkeit, Werte nur aus der jeweiligen Quelle", () => {
@@ -71,22 +76,30 @@ test("3 — Reihenfolge nach Dringlichkeit, Werte nur aus der jeweiligen Quelle"
   assert.equal(nach.reconciliation_open.count, 1);
   assert.equal(nach.reconciliation_open.oldestTo, "/admin/reconciliation/41");
   assert.equal(nach.reconciliation_open.to, "/admin/reconciliation");
+  assert.equal(nach.booking_overdue.to, "/admin/reconciliation?overdue=true", "die Liste trägt den Filter der Aufgabe");
   assert.equal(nach.awb_missing.count, 4);
-  assert.equal(nach.awb_missing.to, "/admin/shipments/77", "ohne Liste führt der Weg zum ältesten Fall");
+  assert.equal(nach.awb_missing.to, "/admin/aufgaben/awb_missing", "mehrere Fälle ohne eigene Liste öffnen die Fallliste");
+  const einer = { ...OPS, queues: { ...OPS.queues, awb_missing: { count: 1, oldestAt: "2026-10-01T08:00:00Z", oldestId: 77 },
+    label_missing: { count: 1, oldestId: null } } };
+  const mitEinem = Object.fromEntries(adminTodoViews({ entries: ENTRIES, ops: einer }).map((v) => [v.key, v]));
+  assert.equal(mitEinem.awb_missing.to, "/admin/shipments/77", "der einzige Fall öffnet sich direkt");
+  assert.equal(mitEinem.label_missing.to, "/admin/aufgaben/label_missing", "ohne auflösbaren Fall die Fallliste, nie ein geratenes Ziel");
+  assert.equal(nach.label_missing.to, null, "ohne Fälle und ohne Liste kein Ziel");
   assert.equal(nach.partnerApplications.count, 3);
   assert.equal(nach.partnerApplications.label, "Partneranträge");
   assert.equal(nach.support.label, "Supportanfragen");
   assert.equal(nach.cancellations.count, 0, "die Kennzahl, nicht die gleichnamige Queue (5)");
-  // Der Weg zum ältesten Fall bleibt erhalten — aus der Queue derselben Menge.
-  assert.equal(nach.cancellations.oldestTo, "/admin/cancellation-requests/3");
-  assert.equal(nach.cancellations.to, "/admin/cancellation-requests");
-  // Ohne Queuewert (oder bei 0) kein Link zum ältesten Fall.
-  const ohne = Object.fromEntries(adminTodoViews({ entries: ENTRIES, ops: null }).map((v) => [v.key, v]));
-  assert.equal(ohne.cancellations.oldestTo, null);
-  const null0 = { ...OPS, queues: { ...OPS.queues, cancellations_open: { count: 0, oldestId: null } } };
-  assert.equal(Object.fromEntries(adminTodoViews({ entries: ENTRIES, ops: null0 }).map((v) => [v.key, v])).cancellations.oldestTo, null);
+  // Jede Karte hat genau EIN Ziel: die gefilterte Liste. Der Zeitpunkt des ältesten Falls kommt aus der Queue derselben
+  // Menge und steht als Text — ohne Queuewert (oder bei 0) fehlt er, ein eigenes zweites Ziel gibt es nicht.
+  assert.equal(nach.cancellations.to, "/admin/cancellation-requests?status=open");
+  const mitZeit = { ...OPS, queues: { ...OPS.queues, cancellations_open: { count: 5, oldestAt: "2026-10-03T08:00:00Z", oldestId: 3 } } };
+  const stornos = (ops) => Object.fromEntries(adminTodoViews({ entries: ENTRIES, ops }).map((v) => [v.key, v])).cancellations;
+  assert.equal(stornos(mitZeit).oldestAt, "2026-10-03T08:00:00Z");
+  assert.equal(stornos(null).oldestAt, null);
+  assert.equal(stornos({ ...OPS, queues: { ...OPS.queues, cancellations_open: { count: 0, oldestAt: "2026-10-03T08:00:00Z" } } }).oldestAt, null);
   assert.equal(nach.invoicesOverdue.count, 2);
-  assert.equal(nach.invoicesOverdue.oldestTo, null, "nur die Stornierungen tragen einen ältesten Fall");
+  assert.equal(nach.invoicesOverdue.to, "/admin/invoices?overdue=true");
+  assert.equal(nach.invoicesOverdue.oldestAt, null, "nur die Stornierungen tragen einen ältesten Fall");
   // P5: Sammelrechnungsanträge führen zur Liste; der älteste Fall ist das Konto, auf dem entschieden wird.
   assert.equal(nach.billing_mode_requests_pending.count, 2);
   assert.equal(nach.billing_mode_requests_pending.label, "Sammelrechnungsanträge");
@@ -121,7 +134,37 @@ test("4 — Gruppen: offen > 0, erledigt = 0, unbekannt nie als 0", () => {
   assert.equal(laedt.unavailable.some((x) => x.key === "reconciliation_open"), false);
 });
 
-test("4b — Nacharbeiten (JOB-1/JOB-2): je Belegart unklar vor gescheitert vor nie versucht, jeweils zum ältesten Fall", () => {
+test("4a — gescheiterte Aktualisierung: alte Zahlen bleiben mit ihrem Stand, eine alte 0 ist nie „erledigt“", () => {
+  const stand = Date.parse("2026-10-07T12:05:00Z"); // 14:05 Uhr in Berlin
+  const alt = (total) => ({ total, loading: false, veraltet: true, stand });
+  const entries = { ...ENTRIES, support: alt(5), cancellations: alt(0) };
+  const views = adminTodoViews({ entries, ops: OPS });
+  const g = groupAdminTodo(views);
+  assert.ok(g.open.some((v) => v.key === "support" && v.count === 5 && v.veraltetSeit === stand), "die alte Zahl verschwindet");
+  assert.ok(g.stale.some((v) => v.key === "cancellations"));
+  assert.equal(g.done.some((v) => v.key === "cancellations"), false, "eine alte 0 gilt als erledigt");
+  assert.equal(todoRestIsCalm(g), false, "„Keine weiteren offenen Aufgaben“ trotz alter Zahlen");
+  assert.equal(staleSince(views), stand);
+  assert.equal(staleSince(adminTodoViews({ entries: ENTRIES, ops: OPS })), null);
+
+  // Scheitern die Betriebszahlen, tragen alle ihre Aufgaben den Zeitpunkt des letzten Standes.
+  const opsAlt = groupAdminTodo(adminTodoViews({ entries: ENTRIES, ops: OPS, opsVeraltetSeit: stand }));
+  assert.ok(opsAlt.open.some((v) => v.key === "awb_missing" && v.veraltetSeit === stand));
+  assert.ok(opsAlt.stale.some((v) => v.key === "label_missing"));
+  assert.equal(opsAlt.done.every((v) => v.source === "count"), true);
+
+  // Der Hinweis nennt den Stand; ohne jede alte Zahl bleibt der bisherige Satz.
+  const jetzt = Date.parse("2026-10-07T12:30:00Z");
+  assert.equal(refreshErrorText(views, jetzt), "Die Aktualisierung ist fehlgeschlagen. Ältere Zahlen haben den Stand 14:05 Uhr.");
+  const gemischt = adminTodoViews({ entries: { ...entries, partnerApplications: { total: null, loading: false } }, ops: OPS });
+  assert.equal(refreshErrorText(gemischt, jetzt), "Einige Zahlen konnten nicht geladen werden. Ältere Zahlen haben den Stand 14:05 Uhr.");
+  assert.equal(refreshErrorText(adminTodoViews({ entries: { ...ENTRIES, support: { total: null, loading: false } }, ops: OPS }), jetzt),
+    "Einige Zahlen konnten nicht geladen werden.");
+  assert.equal(refreshErrorText(views, Date.parse("2026-10-08T06:00:00Z")),
+    "Die Aktualisierung ist fehlgeschlagen. Ältere Zahlen haben den Stand 07.10., 14:05 Uhr.", "an einem anderen Tag mit Datum");
+});
+
+test("4b — Nacharbeiten (JOB-1/JOB-2): je Belegart unklar vor gescheitert vor nie versucht, jeweils mit ihrem Weg", () => {
   const reihenfolge = ADMIN_TODO.map((t) => t.key);
   const nachLabel = reihenfolge.indexOf("label_missing");
   assert.deepEqual(reihenfolge.slice(nachLabel + 1), [
@@ -138,7 +181,8 @@ test("4b — Nacharbeiten (JOB-1/JOB-2): je Belegart unklar vor gescheitert vor 
   } };
   const nach = Object.fromEntries(adminTodoViews({ entries: ENTRIES, ops }).map((v) => [v.key, v]));
   assert.deepEqual([nach.invoice_mail_unclear.count, nach.invoice_mail_unclear.to], [1, "/admin/invoices/31"]);
-  assert.deepEqual([nach.order_confirmation_mail_open.count, nach.order_confirmation_mail_open.to], [2, "/admin/shipments/64"]);
+  assert.deepEqual([nach.order_confirmation_mail_open.count, nach.order_confirmation_mail_open.to],
+    [2, "/admin/aufgaben/order_confirmation_mail_open"]);
   assert.deepEqual([nach.additional_emails_unclear.count, nach.additional_emails_unclear.to], [1, "/admin/shipments/90"]);
   assert.match(nach.additional_emails_unclear.hint, /Zusatzmails fehlgeschlagen/);
   for (const key of ["invoice_mail_unclear", "order_confirmation_mail_unclear", "additional_emails_unclear"]) {
@@ -158,12 +202,13 @@ test("5 — Kennzahlen und Diagnosen: nur Bestand bzw. nie aktionsfähig", () =>
   const diag = adminDiagnosticViews({ ops: OPS });
   assert.deepEqual(diag.map((d) => d.key), ADMIN_DIAGNOSTICS);
   assert.equal(diag.some((d) => d.actionable), false, "eine Diagnose ist nie eine Handlungsaufforderung");
-  assert.equal(diagnosticsSummary(diag), "3 Fälle");
+  // Zwei Hinweisarten mit zusammen drei gezählten Fällen: dieselbe Sendung kann unter beiden stehen — keine Fallsumme.
+  assert.equal(diagnosticsSummary(diag), "2 Hinweisarten mit Fällen");
   assert.equal(diagnosticsSummary(adminDiagnosticViews({ ops: null })), "Anzahl nicht verfügbar");
   assert.equal(diagnosticsSummary(adminDiagnosticViews({ ops: null, opsLoading: true })), "wird geladen");
   assert.equal(diagnosticsSummary(adminDiagnosticViews({ ops: { queues: {}, diagnostics: {} } })), "Anzahl nicht verfügbar");
   const einer = { queues: { booking_without_open_attempt: { count: 0 } }, diagnostics: { superseded_unresolved: { count: 1 } } };
-  assert.equal(diagnosticsSummary(adminDiagnosticViews({ ops: einer })), "1 Fall (teilweise nicht verfügbar)");
+  assert.equal(diagnosticsSummary(adminDiagnosticViews({ ops: einer })), "1 Hinweisart mit Fällen (teilweise nicht verfügbar)");
 });
 
 test("6 — ohne jeden Wert ersetzt die Fehlerkarte die Liste; ein einzelner Wert genügt dagegen", () => {
@@ -193,21 +238,21 @@ test("8 — Admin Premium Finish 3.0: Einheit und Zahlen der Aufgaben, „Keine 
   assert.equal(openCasesUnit(1), "offener Fall");
   assert.equal(openCasesUnit(3), "offene Fälle");
   assert.equal(openCasesUnit(12), "offene Fälle");
-  // Gezählt werden Aufgaben (Karten), keine Fälle über Aufgaben hinweg.
-  assert.equal(openTasksText(1), "1 offene Aufgabe");
-  assert.equal(openTasksText(6), "6 offene Aufgaben");
+  // Gezählt werden Aufgabenarten (Karten), keine Fälle über Aufgaben hinweg — und der Text sagt das auch.
+  assert.equal(openTasksText(1), "1 Aufgabenart offen");
+  assert.equal(openTasksText(6), "6 Aufgabenarten offen");
   // Mit unbekannter oder ladender Zahl ist die Zahl der Karten nur eine Untergrenze — nie eine vollständige Angabe.
-  assert.equal(openTasksText(1, true), "mindestens 1 offene Aufgabe");
-  assert.equal(openTasksText(6, true), "mindestens 6 offene Aufgaben");
-  assert.equal(openTasksText(6, false), "6 offene Aufgaben");
-  assert.equal(doneTasksText(1), "1 Aufgabe ohne offene Fälle");
-  assert.equal(doneTasksText(15), "15 Aufgaben ohne offene Fälle");
+  assert.equal(openTasksText(1, true), "mindestens 1 Aufgabenart offen");
+  assert.equal(openTasksText(6, true), "mindestens 6 Aufgabenarten offen");
+  assert.equal(openTasksText(6, false), "6 Aufgabenarten offen");
+  assert.equal(doneTasksText(1), "1 Aufgabenart ohne offene Fälle");
+  assert.equal(doneTasksText(15), "15 Aufgabenarten ohne offene Fälle");
   assert.equal(TODO_TEXTS.calm, "Keine weiteren offenen Aufgaben");
 
   // Mit allen Zahlen und offenen Aufgaben: ruhig. Die Zahl der Karten ist die Länge der offenen Gruppe — keine Summe.
   const alle = groupAdminTodo(adminTodoViews({ entries: ENTRIES, ops: OPS }));
   assert.equal(todoRestIsCalm(alle), true);
-  assert.equal(openTasksText(alle.open.length), "6 offene Aufgaben");
+  assert.equal(openTasksText(alle.open.length), "6 Aufgabenarten offen");
   assert.equal(alle.open.length + alle.done.length, ADMIN_TODO.length, "jede Aufgabe ist offen oder erledigt");
   // Eine unbekannte Zahl: nie „keine weiteren“ — sie könnte offen sein.
   const unbekannt = groupAdminTodo(adminTodoViews({ entries: { ...ENTRIES, support: { total: null, loading: false } }, ops: OPS }));

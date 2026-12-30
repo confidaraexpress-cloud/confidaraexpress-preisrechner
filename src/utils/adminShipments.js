@@ -19,7 +19,7 @@ const STATUS_META = {
   draft: ["badge-gray", "Entwurf"],
   booking: ["badge-yellow", "In Buchung"],
   booked: ["badge-blue", "Gebucht"],
-  label_ready: ["badge-blue", "Label bereit"],
+  label_ready: ["badge-blue", "Versandlabel bereit"],
 };
 export const shipmentStatusMeta = (status) => STATUS_META[status] || statusFallback(status);
 export const SHIPMENT_STATUS_OPTIONS = Object.keys(STATUS_META);

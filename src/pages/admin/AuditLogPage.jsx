@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { statusFallback } from "../../utils/statusFallback.mjs";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { AdminAktualisieren } from "../../components/admin/AdminAktualisieren";
 import { EmptyState, ErrorState, ListSkeleton } from "../../components/ui/StateView";
 import { DateField, DATE_FORMAT_HINT } from "../../components/admin/DateField";
 import { selectListTotal, selectListHasMore, selectListRows } from "../../utils/adminOverview.mjs";
@@ -25,7 +26,7 @@ const ACTION_LABELS = {
   "admin.password_link": "Einrichtungslink erzeugt",
   "admin.shipment.view": "Sendungsdetail eingesehen",
   "admin.shipment.label_download": "Label heruntergeladen",
-  "admin.shipment.tracking_view": "Tracking eingesehen",
+  "admin.shipment.tracking_view": "Sendungsverfolgung eingesehen",
   // Package C: Buchungsklärung und Rechnungsabweichung.
   "admin.shipment.reconcile_view": "Buchungsklärung eingesehen",
   "admin.shipment.reconcile_booked": "Buchung als gebucht bestätigt",
@@ -184,7 +185,7 @@ function fmtTime(v) {
   // Rohwert-Fallback für unparsbare Werte bleibt unverändert.
   return Number.isNaN(d.getTime())
     ? String(v)
-    : d.toLocaleString("de-DE", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("de-DE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 // ── Metadata-Sanitizer (Datenschutz) ─────────────────────────────────────────
@@ -341,9 +342,7 @@ export default function AuditLogPage() {
         title={<>Protokoll</>}
         subtitle={<>Alle protokollierten Adminvorgänge – nur zum Nachsehen.</>}
         actions={(
-          <><button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading}>
-          Aktualisieren
-        </button></>
+          <AdminAktualisieren onClick={load} disabled={loading} />
         )}
       />
 

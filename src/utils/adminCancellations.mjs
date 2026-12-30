@@ -106,6 +106,7 @@ function normalizeShipment(raw, root) {
     orderNumber: firstOf(s, "orderNumber", "order_number"),
     // Package C, adminintern: der gebuchte Anbieter und seine Buchungsreferenz — nur
     // im Admindetail angezeigt, nie in einer Liste und nie in einer Kundensicht.
+    trackingStatus: firstOf(s, "trackingStatus", "tracking_status"),
     provider: firstOf(s, "provider"),
     providerBookingReference: firstOf(s, "providerBookingReference", "provider_booking_reference"),
     price: firstOf(s, "price_final", "price_gross", "priceGross", "price"),
@@ -256,12 +257,12 @@ export function applyConflictState(current) {
 }
 
 // ── Bestätigungstexte für terminale Entscheidungen ───────────────────────────
-// Beide benennen ausdrücklich, dass KEINE Carrier-/JUMiNGO-Stornierung ausgelöst
-// wird — die Anfrage ist ein reiner Verwaltungsvorgang.
+// Beide benennen ausdrücklich, dass beim Versanddienstleister und beim Anbieter
+// NICHTS storniert wird — die Anfrage ist ein reiner Verwaltungsvorgang.
 export const CANCELLATION_DECISION_DIALOG = Object.freeze({
   accepted: Object.freeze({
     title: "Stornierungsanfrage annehmen?",
-    text: "Der Verwaltungsstatus wird auf „Angenommen“ gesetzt. Dadurch wird keine automatische Carrier- oder JUMiNGO-Stornierung ausgelöst.",
+    text: "Der Verwaltungsstatus wird auf „Angenommen“ gesetzt. Beim Versanddienstleister oder Anbieter wird dadurch nichts storniert.",
     confirm: "Anfrage annehmen",
   }),
   rejected: Object.freeze({
@@ -285,6 +286,54 @@ export function cancellationResolutionView(req) {
   const p = r.resolvedBy && typeof r.resolvedBy === "object" ? r.resolvedBy : null;
   const by = p ? (p.name || (p.id != null ? `Admin #${p.id}` : null)) : null;
   return { decided: true, recorded: true, at: r.resolvedAt, by };
+}
+
+// ── Stand der Stornierung ────────────────────────────────────────────────────
+// Anfrage, interne Entscheidung, Anbieterstatus, Belegkorrektur und Erstattung sind fünf verschiedene Dinge: Eine
+// angenommene Anfrage belegt weder eine Stornierung beim Anbieter noch eine Gutschrift oder Rückzahlung. Jede Stufe
+// steht für sich und nennt nur, was die Antwort belegt — sonst „nicht erfasst“.
+// → [{ key, title, stand: "belegt"|"offen"|"nicht_erfasst"|"entfaellt", badge, label, at, by, text }]
+const ANBIETER_STORNIERT = new Set(["cancelled", "canceled"]);
+const klein = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
+
+export function cancellationStandView(req) {
+  const r = req && typeof req === "object" ? req : {};
+  const entscheidung = cancellationResolutionView(r);
+  const [badge, label] = cancellationStatusMeta(r.status);
+  const ship = r.shipment || {};
+  const anbieterStorniert = ANBIETER_STORNIERT.has(klein(ship.status)) || ANBIETER_STORNIERT.has(klein(ship.trackingStatus));
+  const inv = r.invoice && typeof r.invoice === "object" ? r.invoice : null;
+  const belegStorniert = inv !== null && firstOf(inv, "isCancelled", "is_cancelled") === true;
+  const nummer = inv ? firstOf(inv, "invoiceNumber", "invoice_number") : null;
+  const rechnung = nummer ? `Rechnung ${nummer}` : "Die Rechnung";
+  const bezahlt = inv !== null && klein(inv.status) === "paid";
+  const fehlt = { stand: "nicht_erfasst", badge: "badge-gray", label: "Nicht erfasst", at: null, by: null };
+
+  return [
+    { key: "anfrage", title: "Anfrage des Kunden", stand: "belegt", badge: "badge-blue", label: "Eingegangen",
+      at: r.createdAt ?? null, by: null, text: null },
+    { key: "entscheidung", title: "Interne Entscheidung", stand: entscheidung.decided ? "belegt" : "offen", badge, label,
+      at: entscheidung.at, by: entscheidung.by,
+      text: entscheidung.decided
+        ? (entscheidung.recorded ? null : `Zeitpunkt und Bearbeiter ${CANCELLATION_RESOLUTION_NOT_RECORDED}`)
+        : "Wartet auf Ihre Entscheidung." },
+    anbieterStorniert
+      ? { key: "anbieter", title: "Bestätigter Anbieterstatus", stand: "belegt", badge: "badge-green", label: "Storniert",
+        at: null, by: null, text: "Die Sendung ist als storniert gemeldet." }
+      : { key: "anbieter", title: "Bestätigter Anbieterstatus", ...fehlt,
+        text: "Eine Stornierung beim Anbieter ist nicht belegt. Bitte prüfen Sie den Stand direkt beim Anbieter." },
+    inv === null
+      ? { key: "beleg", title: "Belegkorrektur", stand: "entfaellt", badge: "badge-gray", label: "Keine Rechnung",
+        at: null, by: null, text: "Zu dieser Sendung liegt keine Rechnung vor." }
+      : belegStorniert
+        ? { key: "beleg", title: "Belegkorrektur", stand: "belegt", badge: "badge-green", label: "Rechnung storniert",
+          at: null, by: null, text: `${rechnung} ist storniert.` }
+        : { key: "beleg", title: "Belegkorrektur", ...fehlt, text: `Zu ${nummer ? rechnung : "der Rechnung"} ist hier keine Korrektur vermerkt.` },
+    { key: "erstattung", title: "Tatsächliche Erstattung", ...fehlt,
+      text: bezahlt
+        ? `${rechnung} ist bezahlt. Ob Geld zurückgezahlt wurde, zeigt nur das Bankkonto.`
+        : inv !== null ? `${rechnung} ist nicht als bezahlt vermerkt.` : null },
+  ];
 }
 
 export const CANCELLATION_NO_ORDER_NUMBER = "Ohne Vorgangsnummer";
@@ -331,6 +380,10 @@ export const CANCELLATION_LIST_ERROR = "Die Stornierungsanfragen konnten nicht g
 
 export function cancellationEmptyState({ count = 0, status = "" } = {}) {
   if (count > 0) return { show: false, title: "", text: "" };
+  if (status === CANCELLATION_OPEN_FILTER) {
+    return { show: true, title: "Keine Stornierungsanfrage ist offen.",
+      text: "Ohne den Filter sehen Sie auch die entschiedenen Anfragen." };
+  }
   if (status) {
     return { show: true, title: "Für diesen Status wurden keine Stornierungsanfragen gefunden.",
       text: "Wählen Sie einen anderen Status — oder setzen Sie den Filter zurück." };

@@ -99,11 +99,12 @@ const ADMIN_TRACKING = {
 
 let server, browser;
 
-async function setupRoutes(page, { protokoll, admin = false } = {}) {
+async function setupRoutes(page, { protokoll, admin = false, weitere = null } = {}) {
   await page.route("**/api.confidaraexpress.de/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     const json = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
     if (protokoll) protokoll.push(p);
+    if (weitere && await weitere(p, json)) return;
     if (p === `/api/shipments/${ID}/tracking`) return json(LIVE);
     if (p === `/api/tracking/public/${A}`) return json(OEFFENTLICH);
     if (p.startsWith("/api/tracking/public/")) return json({ error: "Sendung nicht gefunden" }, 404);
@@ -151,7 +152,7 @@ test("1 — angemeldet: Stand, alle Ereignisse, Abschnitte mit Carrier und Numme
   await page.waitForSelector("table tbody tr", { timeout: 20000 });
 
   const zeile = page.locator("table tbody tr", { hasText: "CE-AB-2026-000100" }).first();
-  await zeile.getByRole("button", { name: "Tracking", exact: true }).click();
+  await zeile.getByRole("button", { name: "Verfolgen", exact: true }).click();
   await page.waitForSelector(".shipment-track-detail .track-event", { timeout: 15000 });
   assert.ok(protokoll.includes(`/api/shipments/${ID}/tracking`), "die Live-Ansicht kommt nicht vom Server");
 
@@ -224,7 +225,7 @@ test("4 — Admin-Detail: Abfrage ohne Sendungs-ID möglich; je Abschnitt Carrie
   await setupRoutes(page, { protokoll, admin: true });
   await page.goto(`${BASE}/admin/shipments/${ID}`, { waitUntil: "domcontentloaded" });
 
-  const knopf = page.getByRole("button", { name: "Live-Tracking abfragen" });
+  const knopf = page.getByRole("button", { name: "Sendungsverfolgung abfragen" });
   await knopf.waitFor({ timeout: 20000 });
   assert.equal(await knopf.isEnabled(), true, "die Live-Abfrage ist trotz Backendfreigabe gesperrt");
   await knopf.click();
@@ -252,5 +253,74 @@ test("4 — Admin-Detail: Abfrage ohne Sendungs-ID möglich; je Abschnitt Carrie
   assert.ok(!block.includes(A) && !block.includes(B), "eine Trackingnummer steht unmaskiert im Trackingblock");
   assert.equal(await legs.locator("a").count(), 0, "ein Abschnitt verlinkt nach aussen");
   assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+test("5 — Admin-Detail: Wechsel zur Schwestersendung während der Abfrage — die späte Antwort der alten Sendung erscheint nicht", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const fehler = [];
+  page.on("pageerror", (e) => fehler.push(String(e)));
+  await page.addInitScript(() => localStorage.setItem("ce_token", "e2e-token"));
+  const ZWEITE = ID + 1;
+  const teil = (position, shipmentId, hier) => ({ position, shipmentId, isThisShipment: shipmentId === hier, status: "booked", parcels: 1, netCents: 1000, purchaseNetCents: 800, remainingNetCents: 200 });
+  const detail = (hier) => ({ ...ADMIN_DETAIL, id: hier, tracking_number: hier === ID ? A : B, operations: {
+    shipmentPlan: { planId: "plan-e2e", state: "completed", totals: {}, parts: [teil(1, ID, hier), teil(2, ZWEITE, hier)] } } });
+  let abfragen = 0, freigeben = null;
+  await setupRoutes(page, { admin: true, weitere: async (p, json) => {
+    if (p.endsWith(`/admin/shipments/${ID}/tracking`)) {
+      abfragen += 1;
+      await new Promise((r) => { freigeben = r; });
+      await json(ADMIN_TRACKING).catch(() => {});
+      return true;
+    }
+    if (p.endsWith(`/admin/shipments/${ID}`)) { await json(detail(ID)); return true; }
+    if (p.endsWith(`/admin/shipments/${ZWEITE}`)) { await json(detail(ZWEITE)); return true; }
+    return false;
+  } });
+  await page.goto(`${BASE}/admin/shipments/${ID}`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Sendungsverfolgung abfragen" }).click({ timeout: 20000 });
+  await page.waitForFunction(() => /Wird abgefragt/.test(document.body.innerText), null, { timeout: 5000 });
+  await page.locator("#adm-ship-plan a").first().click();
+  await page.waitForURL(new RegExp(`/admin/shipments/${ZWEITE}$`), { timeout: 15000 });
+  const knopf = page.getByRole("button", { name: "Sendungsverfolgung abfragen" });
+  await knopf.waitFor({ timeout: 15000 });
+  assert.equal(await knopf.isEnabled(), true, "die laufende Abfrage der alten Sendung sperrt die neue");
+  freigeben();
+  await page.waitForTimeout(500);
+  assert.equal(abfragen, 1);
+  assert.equal(await page.locator(".adm-track").count(), 0, "der Transportstand der alten Sendung steht bei der neuen");
+  assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+test("6 — „Verfolgen“ meldet einen neueren Stand: genau diese Zeile kommt frisch vom Server", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const abrufe = [];
+  await page.addInitScript(() => localStorage.setItem("ce_token", "e2e-token"));
+  await setupRoutes(page);
+  let stand = "in_transit", zeile = "delivered";
+  await page.route("**/kunde/shipments**", async (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id");
+    abrufe.push(id);
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ nextCursor: null,
+      ...(id ? { filter: { id: Number(id) } } : {}), // der Server bestätigt den Filter; ohne Bestätigung gilt die Zeile nicht
+      shipments: [{ ...SENDUNG, customer_status: id ? zeile : "in_transit", ...(id ? { tracking_status: zeile } : {}) }] }) });
+  });
+  await page.route(`**/api/shipments/${ID}/tracking`, (route) => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ ...LIVE, trackingStatus: stand }) }));
+  await page.goto(`${BASE}/dashboard?page=shipments`, { waitUntil: "domcontentloaded" });
+  const reihe = page.locator("table tbody tr", { hasText: "CE-AB-2026-000100" }).first();
+  const knopf = reihe.getByRole("button", { name: "Verfolgen", exact: true });
+  await knopf.click();
+  await page.waitForSelector(".shipment-track-detail .track-event", { timeout: 15000 });
+  await page.waitForTimeout(300);
+  assert.deepEqual(abrufe.filter(Boolean), [], "gleicher Stand: keine zusätzliche Anfrage");
+
+  stand = "delivered";
+  await reihe.locator('button[aria-expanded="true"]').first().click();
+  await knopf.click();
+  await reihe.getByText("Zugestellt", { exact: true }).waitFor({ timeout: 10000 });
+  assert.deepEqual(abrufe.filter(Boolean), [String(ID)], "genau diese Sendung, genau einmal");
+  assert.equal(await page.locator(".ce-list-table .shipment-track-detail").count(), 1, "die Verfolgung bleibt offen");
   await page.close();
 });

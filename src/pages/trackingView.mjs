@@ -69,21 +69,23 @@ export function resolveTrackingNumber(result) {
 // niemals „Zugestellt" für unbekannte/Envelope-Werte).
 export function statusLabelFor(status) {
   const s = norm(status);
-  if (!s) return null;
-  return STATUS_LABELS[s] || null;
+  return s && Object.hasOwn(STATUS_LABELS, s) ? STATUS_LABELS[s] : null;
 }
 
 // Transportstatus → Timeline-Stufe 0..3. delivered→3, out_for_delivery→2, transit/pickup→1;
 // alles andere (new/unknown/notfound/expired/undelivered/leer/Envelope) → 0 (sicher nach unten).
+// Nur die exakte Tabelle: Ein Satz wie „nicht zugestellt“ enthält das Wort, sagt aber das Gegenteil.
 export function resolveStepIndex(status) {
   const s = norm(status);
-  if (!s) return 0;
-  if (Object.prototype.hasOwnProperty.call(STEP_INDEX, s)) return STEP_INDEX[s];
-  if (/undelivered|nicht zustellbar/.test(s)) return 0;                 // VOR delivered prüfen
-  if (/zugestellt|\bdelivered\b/.test(s)) return 3;
-  if (/out.?for.?delivery|in.?delivery|in.?zustellung/.test(s)) return 2;
-  if (/transit|unterwegs|pickup|abgeholt|picked.?up|shipped|versendet|versandt/.test(s)) return 1;
-  return 0;
+  return s && Object.hasOwn(STEP_INDEX, s) ? STEP_INDEX[s] : 0;
+}
+
+// Die Abschnitte, deren neuestes Ereignis die Zeit im Kopf liefert. Unter „Zugestellt“ zählen nur Ereignisse, die der Server
+// selbst als Zustellung ausweist: Ein späterer Scan oder ein Text mit „zugestellt“ belegt keine Zustellzeit.
+export function heroTimeLegs(legs, isDelivered) {
+  const alle = Array.isArray(legs) ? legs : [];
+  if (!isDelivered) return alle;
+  return alle.map((leg) => ({ ...leg, events: (Array.isArray(leg?.events) ? leg.events : []).filter((e) => e?.status === "delivered") }));
 }
 
 // Der Problemstand des internen Modells. Bei ihm ist im Vertrag NICHT belegt, welche normale Stufe

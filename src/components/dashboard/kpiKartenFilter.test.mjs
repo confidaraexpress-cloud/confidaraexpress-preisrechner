@@ -24,7 +24,7 @@ test("1 — jeder Kundenstand des Servers hat genau eine Anzeige", () => {
   const texte = Object.fromEntries(Object.entries(CUSTOMER_STATUS_VIEW).map(([k, v]) => [k, v.label]));
   assert.deepEqual(texte, {
     booking: BOOKING_IN_REVIEW_TEXT.badge, cancelled: "Storniert", delivered: "Zugestellt", exception: "Zustellproblem",
-    in_transit: "Unterwegs", label_ready: "Label bereit", booked: "Gebucht",
+    in_transit: "Unterwegs", label_ready: "Versandlabel bereit", booked: "Gebucht",
   });
   assert.equal(CUSTOMER_STATUS_TEXT.stale, "Trackingstand nicht mehr aktuell");
   assert.equal(CUSTOMER_STATUS_TEXT.test, "TEST");
@@ -98,7 +98,7 @@ test("8 — Leer, Fehler, nicht verfügbar: je ein sachlicher Zustand mit „All
   assert.match(liste, /title=\{KPI_TEXT\.unavailable\}/);
   assert.match(liste, /title=\{KPI_TEXT\.loadError\}/);
   assert.match(liste, /title=\{shipmentKpi\(kpiFilter\.key\)\.empty\}/);
-  assert.equal((liste.match(/\{KPI_TEXT\.showAll\}/g) || []).length, 3, "jeder Zustand führt zurück zu allen Sendungen");
+  assert.equal((liste.match(/\{KPI_TEXT\.showAll\}/g) || []).length, 5, "jeder Zustand führt zurück zu allen Sendungen — auch beim Filter auf eine einzelne Sendung");
 });
 
 // ── Seitensteuerung: History-State, Anfragefolge, Deep-Link ────────────────
@@ -127,7 +127,9 @@ test("11 — der Filter lebt nur im History-Eintrag von „Sendungen“; jede an
   assert.match(weg, /kpiReq\.current\+\+;/, "eine laufende Antwort gilt nicht mehr");
   assert.match(weg, /setShipmentsKpi\(null\);/);
   assert.match(weg, /reloadShipments\(\);/, "frische ungefilterte erste Seite");
-  assert.match(weg, /\.ce-page-header-title/, "der Fokus geht auf die Seitenüberschrift");
+  assert.match(weg, /fokusAufSeitentitel\(\);/, "der Fokus geht auf die Seitenüberschrift");
+  const fokus = seite.slice(seite.indexOf("function fokusAufSeitentitel"), seite.indexOf("function fokusAufSeitentitel") + 400);
+  assert.match(fokus, /\.ce-page-header-title/, "der gemeinsame Fokusweg trifft die Seitenüberschrift nicht");
 });
 
 test("12 — Laden: serverseitig je Filter, eine Anfragefolge gegen überholte Antworten, fail-closed ohne bestätigten Filter", () => {

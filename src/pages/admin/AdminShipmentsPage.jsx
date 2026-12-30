@@ -1,8 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { AdminAktualisieren } from "../../components/admin/AdminAktualisieren";
+import { Link, useLocation } from "react-router-dom";
 import { AdminInfoTip } from "../../components/admin/AdminInfoTip";
-import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
+import { AktiveFilter, ListenRahmen } from "../../components/admin/AdminListe";
+import { useAdminListe } from "../../components/admin/useAdminListe";
+import { useListenAdresse } from "../../components/admin/useListenAdresse";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import {
   listAdminShipments,
@@ -12,7 +16,6 @@ import {
 import { money } from "../../utils/formatters";
 import { resolveCarrierName } from "../../utils/carrierMap";
 import { shipmentStatusMeta } from "../../utils/adminShipments";
-import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
 import { DateField } from "../../components/admin/DateField";
 import {
   EMPTY_SHIPMENT_FILTERS,
@@ -20,7 +23,6 @@ import {
   SHIPMENT_STATUS_FILTER_OPTIONS,
   activeShipmentFilterChips,
   customerIdentity,
-  hasActiveShipmentFilters,
   priceDisplay,
   shipmentEmptyState,
   shipmentFields,
@@ -50,9 +52,6 @@ const ERROR_MESSAGES = {
 };
 const GENERIC_ERROR = "Die Sendungen konnten nicht geladen werden. Bitte versuchen Sie es erneut.";
 
-// selectTotal/selectHasMore lagen bis Paket E in jeder Adminliste als eigene,
-// fast wortgleiche Kopie. Sie stehen jetzt einmal in utils/adminOverview.mjs —
-// gleiches Verhalten, eine Quelle.
 // ── Response defensiv lesen — keine Annahme über die exakte Backend-Struktur ──
 function selectRows(d) {
   if (Array.isArray(d)) return d;
@@ -70,7 +69,7 @@ const detailPath = (id) => `/admin/shipments/${encodeURIComponent(id)}`;
 function fmtDate(v) {
   if (!v) return "";
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("de-DE");
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function StatusBadge({ status }) {
@@ -89,9 +88,9 @@ function ShipmentCell({ row }) {
   return (
     <div className="adm-ship">
       {f.id != null ? (
-        <Link className={`adm-ship-no${muted ? " adm-ship-no-muted" : ""}`} to={detailPath(f.id)}>
+        <AdminDetailLink className={`adm-ship-no${muted ? " adm-ship-no-muted" : ""}`} to={detailPath(f.id)}>
           {ident.primary}
-        </Link>
+        </AdminDetailLink>
       ) : (
         <span className="adm-ship-no">{ident.primary}</span>
       )}
@@ -107,9 +106,9 @@ function CustomerCell({ row }) {
   return (
     <div className="adm-ship-cust">
       {c.known && f.userId != null ? (
-        <Link className="adm-ship-cust-name" to={`/admin/users/${encodeURIComponent(f.userId)}`}>
+        <AdminDetailLink className="adm-ship-cust-name" to={`/admin/users/${encodeURIComponent(f.userId)}`}>
           {c.primary}
-        </Link>
+        </AdminDetailLink>
       ) : (
         <span className={`adm-ship-cust-name${c.known ? "" : " adm-muted"}`}>{c.primary}</span>
       )}
@@ -160,103 +159,60 @@ function PriceCell({ row }) {
   return <span className="adm-muted adm-ship-noprice">{p.text}</span>;
 }
 
-// Vorfilter aus dem Kundendetail („Sendungen ansehen“): ?kunde=<interne ID> — nur eine Zahl gilt.
-const kundeAusAdresse = (params) => {
-  const v = params.get("kunde") || "";
-  return /^\d+$/.test(v) ? v : "";
-};
+// Filter und Seite stehen in der Adresse (utils/adminListenAdresse.mjs): Neuladen und der Rückweg aus einer Sendung
+// zeigen dieselbe Liste; das Kundendetail verlinkt die Sendungen eines Kunden (?kunde=<interne ID>). Auswahlfelder wirken
+// sofort, Texte und Daten mit „Anwenden“.
+const EINGABEN = ["carrier", "created_from", "created_to", "user_id"];
+const eingabenAus = (f) => Object.fromEntries(EINGABEN.map((k) => [k, f[k]]));
 
 export default function AdminShipmentsPage() {
-  const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const startFilter = { ...EMPTY_SHIPMENT_FILTERS, user_id: kundeAusAdresse(searchParams) };
-  const [draft, setDraft] = useState(startFilter);
-  const [applied, setApplied] = useState(startFilter);
-  // Name des Kunden für den Filterchip — nur aus dem Router-State des Kundendetails, nie geraten.
-  const kundeName = location.state && typeof location.state.kundeName === "string" ? location.state.kundeName : "";
-  // Ändert sich die Adresse von außen (Navigation auf dieselbe Seite ohne bzw. mit anderem Kunden),
-  // folgt der Filter ihr; die eigene Synchronisierung unten löst hier nichts aus.
-  const kundeParam = kundeAusAdresse(searchParams);
-  useEffect(() => {
-    setApplied((prev) => (prev.user_id === kundeParam ? prev : { ...EMPTY_SHIPMENT_FILTERS, user_id: kundeParam }));
-    setDraft((prev) => (prev.user_id === kundeParam ? prev : { ...EMPTY_SHIPMENT_FILTERS, user_id: kundeParam }));
-    setPage(1);
-  }, [kundeParam]);
+  const { state } = useLocation();
+  const { filter, seite: page, setzen, blaettern, zuruecksetzen } = useListenAdresse("sendungen");
+  const [draft, setDraft] = useState(() => eingabenAus(filter));
   const [filterError, setFilterError] = useState("");
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [hasMore, setHasMore] = useState(false);
+  // Ändert sich die Adresse von außen (Zurück, entfernter Filter), folgen die Eingabefelder ihr.
+  const eingabenKey = JSON.stringify(eingabenAus(filter));
+  useEffect(() => { setDraft(JSON.parse(eingabenKey)); setFilterError(""); }, [eingabenKey]);
+
+  const liste = useAdminListe({
+    schluessel: JSON.stringify([filter, page]),
+    seite: page,
+    proSeite: PAGE_SIZE,
+    abfrage: () => listAdminShipments({ page, pageSize: PAGE_SIZE, ...toShipmentApiFilters(filter) }),
+    zeilen: selectRows,
+    weiteres: (d) => ({ draftTotal: selectDeletableDraftTotal(d) }),
+    fehlerText: (status) => ERROR_MESSAGES[status] || GENERIC_ERROR,
+  });
+  const { rows, total, hasMore, laedt: loading, neuLaden: load } = liste;
   // ── Entwurfsaufräumung ────────────────────────────────────────────────────
   // draftTotal: systemweite Anzahl löschbarer Entwürfe (additiv aus der Listenantwort,
   // UNABHÄNGIG von den gesetzten Filtern) — speist Sichtbarkeit und Wortlaut der
   // Sammelaktion. null = unbekannt; dann nennt der Dialog bewusst keine Zahl.
-  const [draftTotal, setDraftTotal] = useState(null);
+  const draftTotal = liste.weiteres ? liste.weiteres.draftTotal : null;
   const [pendingDelete, setPendingDelete] = useState(null); // { id, label } oder null
   const [bulkOpen, setBulkOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);      // sperrt beide Dialoge
   const [deleteError, setDeleteError] = useState("");
   const [deleteNotice, setDeleteNotice] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const r = await listAdminShipments({ page, pageSize: PAGE_SIZE, ...toShipmentApiFilters(applied) });
-      if (!r.ok) {
-        // 401/403 → zentraler Logout/Redirect via apiFetch; hier nichts anzeigen.
-        if (r.status !== 401 && r.status !== 403) setError(ERROR_MESSAGES[r.status] || GENERIC_ERROR);
-        setRows([]); setTotal(null); setHasMore(false); setDraftTotal(null);
-        return;
-      }
-      let d = {};
-      try { d = await r.json(); } catch { d = {}; }
-      const list = selectRows(d);
-      const t = selectListTotal(d);
-      setRows(list);
-      setTotal(t);
-      setDraftTotal(selectDeletableDraftTotal(d));
-      setHasMore(selectListHasMore(d, list.length, page, PAGE_SIZE, t));
-    } catch {
-      setError(GENERIC_ERROR);
-      setRows([]); setTotal(null); setHasMore(false); setDraftTotal(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [applied, page]);
-
-  useEffect(() => { load(); }, [load]);
-
   const setField = (k, v) => setDraft((p) => ({ ...p, [k]: v }));
 
-  // Filter anwenden: erst validieren, dann Pagination zurücksetzen. Während ein
-  // Request läuft, ist der Button gesperrt — kein Doppel-Request durch Doppelklick.
-  // Die Adresse folgt dem Kundenfilter (ersetzend, ohne Verlaufseintrag) — ein Neuladen zeigt dieselbe Liste.
-  const syncKunde = (userId) => {
-    const next = new URLSearchParams(searchParams);
-    if (userId) next.set("kunde", userId); else next.delete("kunde");
-    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true, state: location.state });
-  };
+  // Texte und Daten erst prüfen, dann in die Adresse schreiben. Der mitgegebene Name gehört zum bisherigen Kunden.
   const applyFilters = () => {
     const v = validateShipmentFilters(draft);
     if (!v.valid) { setFilterError(v.error); return; }
     setFilterError("");
-    setPage(1);
-    setApplied(draft);
-    syncKunde(/^\d+$/.test(String(draft.user_id || "").trim()) ? String(draft.user_id).trim() : "");
+    const andererKunde = String(draft.user_id || "").trim() !== filter.user_id;
+    setzen(draft, andererKunde ? { state: { ...state, kundeName: undefined } } : undefined);
   };
   const resetFilters = () => {
     setFilterError("");
-    setPage(1);
-    setDraft(EMPTY_SHIPMENT_FILTERS);
-    setApplied(EMPTY_SHIPMENT_FILTERS);
-    syncKunde("");
+    setDraft(eingabenAus(EMPTY_SHIPMENT_FILTERS));
+    zuruecksetzen();
   };
 
-  const goPrev = () => { if (page > 1) setPage((p) => p - 1); };
-  const goNext = () => { if (hasMore) setPage((p) => p + 1); };
+  const goPrev = () => { if (page > 1) blaettern(page - 1); };
+  const goNext = () => { if (hasMore) blaettern(page + 1); };
 
   // ── Löschaktionen ─────────────────────────────────────────────────────────
   // Beide laufen ausschließlich über einen Bestätigungsdialog (kein natives confirm()).
@@ -316,7 +272,7 @@ export default function AdminShipmentsPage() {
       // Seite 1. Ohne das landet ein Admin, der auf Seite 3 aufgeräumt hat, auf einer nun
       // leeren Seite 3 und müsste sich selbst zurückblättern. Der Seitenwechsel löst den
       // Ladeeffekt aus; nur wenn wir bereits auf Seite 1 stehen, laden wir direkt neu.
-      if (page !== 1) setPage(1);
+      if (page !== 1) blaettern(1);
       else await load();
     } catch {
       setDeleteError(draftBulkDeleteError(0));
@@ -325,19 +281,32 @@ export default function AdminShipmentsPage() {
     }
   };
 
-  const chips = useMemo(() => activeShipmentFilterChips(applied).map((c) => (
-    c.key === "user_id" && kundeName && applied.user_id === kundeAusAdresse(searchParams)
-      ? { ...c, label: `Kunde: ${kundeName}` } : c
-  )), [applied, kundeName, searchParams]);
-  const emptyState = shipmentEmptyState({ count: rows.length, filters: applied });
-  const showPagination = !error && !loading && (rows.length > 0 || page > 1);
-  // Trennt Gesamtanzahl (Sendungen) von Seitenanzahl — die frühere "Seite 1 · 5
-  // gesamt" vermischte beides und ließ bei genau einer Seite zwei sinnlos
-  // deaktivierte Buttons stehen. showNav ist nur dann false, wenn total bekannt
-  // ist UND es ohnehin nie eine zweite Seite gäbe.
+  // Name des Kunden für den Filter: aus dem Kundendetail mitgegeben oder aus den Sendungen dieses Kunden, nie geraten.
+  const ersterKunde = rows.length > 0 ? customerIdentity(rows[0]) : null;
+  const kundeName = state && typeof state.kundeName === "string" && state.kundeName
+    ? state.kundeName : ersterKunde?.known ? ersterKunde.primary : "";
+  const chips = activeShipmentFilterChips(filter).map((c) => (
+    c.key === "user_id" && kundeName ? { ...c, label: `Kunde: ${kundeName}` } : c
+  ));
+  // Trennt Gesamtanzahl (Sendungen) von Seitenanzahl. showNav ist nur dann false, wenn total bekannt
+  // ist UND es ohnehin nie eine zweite Seite gäbe — dann nennt allein der Listenkopf die Anzahl.
   const pagination = useMemo(
     () => shipmentPaginationView({ page, pageSize: PAGE_SIZE, total }),
     [page, total],
+  );
+
+  const seitenleiste = (
+    <div className="adm-pagination">
+      <button type="button" className="btn btn-outline btn-sm" onClick={goPrev} disabled={loading || page <= 1}>
+        Zurück
+      </button>
+      {/* aria-live: ein Seitenwechsel wird Screenreadern angesagt, ohne den
+          Fokus zu verschieben — derselbe Mechanismus wie deleteNotice. */}
+      <span className="adm-page-ind" aria-live="polite">{pagination.label}</span>
+      <button type="button" className="btn btn-outline btn-sm" onClick={goNext} disabled={loading || !hasMore}>
+        Weiter
+      </button>
+    </div>
   );
 
   return (
@@ -364,9 +333,7 @@ export default function AdminShipmentsPage() {
                 {draftBulkConfirmLabel(draftTotal)}
               </button>
             )}
-            <button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading || deleteBusy}>
-              Aktualisieren
-            </button>
+            <AdminAktualisieren onClick={load} disabled={loading || deleteBusy} />
           </>
         )}
       />
@@ -388,11 +355,11 @@ export default function AdminShipmentsPage() {
       <form className="adm-filters" onSubmit={(e) => { e.preventDefault(); applyFilters(); }}>
         <div className="adm-filter-field">
           <label htmlFor="f-status">Status</label>
-          <select id="f-status" value={draft.status} onChange={(e) => setField("status", e.target.value)}>
+          <select id="f-status" value={filter.status} onChange={(e) => setzen({ status: e.target.value })}>
             {SHIPMENT_STATUS_FILTER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
-        <div className="adm-filter-field">
+        <div className="adm-filter-field adm-filter-field--kurz">
           {/* Der Server vergleicht exakt mit dem gespeicherten Kürzel des Versanddienstleisters. */}
           <label htmlFor="f-carrier">
             Versanddienstleister
@@ -406,22 +373,17 @@ export default function AdminShipmentsPage() {
         <DateField id="f-from" label="Zeitraum von" value={draft.created_from} onChange={(v) => setField("created_from", v)} />
         <DateField id="f-to" label="Zeitraum bis" value={draft.created_to} onChange={(v) => setField("created_to", v)} />
         <div className="adm-filter-field">
-          <label htmlFor="f-track">Tracking</label>
-          <select id="f-track" value={draft.has_tracking} onChange={(e) => setField("has_tracking", e.target.value)}>
+          <label htmlFor="f-track">Trackingnummer</label>
+          <select id="f-track" value={filter.has_tracking} onChange={(e) => setzen({ has_tracking: e.target.value })}>
             {HAS_TRACKING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div className="adm-filter-actions">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
-            Anwenden
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters} disabled={loading}>
-            Zurücksetzen
-          </button>
+          <button type="submit" className="btn btn-primary btn-sm">Anwenden</button>
         </div>
         {/* Selten gebraucht: der Filter über die interne Kunden-ID — eingeklappt wie bei den Rechnungen.
             Der einfache Weg zu den Sendungen eines Kunden ist „Sendungen ansehen“ im Kundendetail. */}
-        <details className="adm-filter-adv" open={Boolean(draft.user_id) && !kundeName}>
+        <details className="adm-filter-adv" open={Boolean(filterError) && !/^\d*$/.test(String(draft.user_id || "").trim())}>
           <summary><span className="adm-tech-caret" aria-hidden="true" /> Weitere Filter</summary>
           <div className="adm-filter-adv-body">
             <div className="adm-filter-field">
@@ -435,51 +397,28 @@ export default function AdminShipmentsPage() {
             </div>
           </div>
         </details>
-        {/* Das Backend bietet für Sendungen keine Freitextsuche — das steht ehrlich da, mit dem kürzesten Weg. */}
         <p className="adm-support-hint adm-filter-hint">
-          Es gibt keine Freitextsuche. Die Sendungen eines Kunden öffnen Sie im Kundendetail über „Sendungen ansehen“.
+          Es gibt keine Freitextsuche in dieser Liste. Eine Auftragsbestätigungsnummer oder einen Kunden finden Sie über
+          die <Link to="/admin/suche">Suche</Link>.
         </p>
         {filterError && <p id="f-error" className="field-error adm-filter-error" role="alert">{filterError}</p>}
       </form>
 
-      {chips.length > 0 && (
-        <div className="adm-filter-chips">
-          <span className="adm-filter-chips-label">Aktive Filter:</span>
-          {chips.map((c) => <span key={c.key} className="adm-chip">{c.label}</span>)}
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters} disabled={loading}>
-            Filter zurücksetzen
-          </button>
-        </div>
-      )}
+      <AktiveFilter chips={chips} onZuruecksetzen={resetFilters}
+        onEntfernen={(key) => setzen({ [key]: EMPTY_SHIPMENT_FILTERS[key] })} />
 
-      {loading ? (
-        <div className="table-card">
-          <ListSkeleton rows={6} label="Sendungen werden geladen …" />
-        </div>
-      ) : error ? (
-        <div className="ce-card">
-          <ErrorState
-            title={error}
-            action={(
-              <button type="button" className="btn btn-outline btn-sm" onClick={load}>
-                Erneut versuchen
-              </button>
-            )}
-          />
-        </div>
-      ) : emptyState.show ? (
-        <div className="table-card">
-          <div className="empty">
-            <div className="empty-title">{emptyState.title}</div>
-            <p className="empty-text">{emptyState.text}</p>
-            {hasActiveShipmentFilters(applied) && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters}>
-                Filter zurücksetzen
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
+      <ListenRahmen
+        liste={liste}
+        ladeText="Sendungen werden geladen …"
+        einheit={["Sendung", "Sendungen"]}
+        leer={shipmentEmptyState({ count: rows.length, filters: filter })}
+        gefiltert={chips.length > 0}
+        onZuruecksetzen={resetFilters}
+        seite={page}
+        proSeite={PAGE_SIZE}
+        onSeite={blaettern}
+        fuss={pagination.showNav && (rows.length > 0 || page > 1) ? seitenleiste : null}
+      >
         <>
           {/* Desktop: sechs Spalten — kein horizontales Scrollen mehr. */}
           <div className="table-card adm-ships-table">
@@ -529,7 +468,7 @@ export default function AdminShipmentsPage() {
                             </button>
                           )}
                           {f.id != null && (
-                            <Link className="btn btn-outline btn-sm" to={detailPath(f.id)}>Details</Link>
+                            <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(f.id)}>Details</AdminDetailLink>
                           )}
                         </div>
                       </td>
@@ -569,7 +508,7 @@ export default function AdminShipmentsPage() {
                       </button>
                     )}
                     {f.id != null && (
-                      <Link className="btn btn-outline btn-sm" to={detailPath(f.id)}>Details</Link>
+                      <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(f.id)}>Details</AdminDetailLink>
                     )}
                   </div>
                 </li>
@@ -577,31 +516,7 @@ export default function AdminShipmentsPage() {
             })}
           </ul>
         </>
-      )}
-
-      {showPagination && (
-        <div className="adm-pagination">
-          {/* Bei genau einer Seite gibt es keine sinnvolle Navigation — die
-              Buttons entfallen GANZ (nicht nur deaktiviert), es bleibt bei der
-              reinen Gesamtanzahl ("5 Sendungen"/"1 Sendung"). Ist total
-              ausnahmsweise unbekannt, bleibt die Navigation aus Vorsicht
-              nutzbar (showNav dann true) — ohne Gesamtzahl lässt sich eine
-              weitere Seite nicht ausschließen. */}
-          {pagination.showNav && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={goPrev} disabled={loading || page <= 1}>
-              Zurück
-            </button>
-          )}
-          {/* aria-live: ein Seitenwechsel wird Screenreadern angesagt, ohne den
-              Fokus zu verschieben — derselbe Mechanismus wie deleteNotice. */}
-          <span className="adm-page-ind" aria-live="polite">{pagination.label}</span>
-          {pagination.showNav && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={goNext} disabled={loading || !hasMore}>
-              Weiter
-            </button>
-          )}
-        </div>
-      )}
+      </ListenRahmen>
 
       {/* Einzellöschung — destruktiv (roter Bestätigungsbutton), mit Fokusfalle,
           Fokusrückgabe und Escape aus der gemeinsamen Dialogkomponente. */}

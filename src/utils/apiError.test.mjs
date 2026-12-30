@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  normalizeApiError, normalizeThrownError, mapServerField, summaryMessage,
+  customerText, normalizeApiError, normalizeThrownError, mapServerField, summaryMessage,
   ERROR_TYPE, GENERIC_FALLBACK,
 } from "./apiError.mjs";
 import {
@@ -255,8 +255,9 @@ test("23 — ein zu langer Ort wird als Längenfehler gemeldet, nicht als fehlen
 });
 
 test("24 — der Ort steht in der Sprungreihenfolge direkt hinter SEINER PLZ", () => {
-  assert.deepEqual(CALCULATOR_FIELD_ORDER.slice(0, 6),
-    ["from_country", "from_zip", "from_city", "to_country", "to_zip", "to_city"]);
+  // Zuerst das Versanddatum: Es steht im Kundenrechner über den Adressfeldern.
+  assert.deepEqual(CALCULATOR_FIELD_ORDER.slice(0, 7),
+    ["shippingDate", "from_country", "from_zip", "from_city", "to_country", "to_zip", "to_city"]);
   // Fehlt beides auf derselben Seite, wird die PLZ angesprungen — sie steht darüber.
   const r = getCalculatorErrors(mit({ from_zip: "", from_city: "" }));
   assert.equal(firstErrorField(r.fieldErrors), "from_zip");
@@ -297,6 +298,17 @@ test("28 — Paket C: eine gesperrte Route nennt das erkannte Gebiet und die Sei
   assert.equal(kanaren.type, ERROR_TYPE.BUSINESS);
   assert.equal(kanaren.retryable, false);
   assert.doesNotMatch(kanaren.message, /zoll|drittland|jumingo|transglobal/i);
+  // Mit der Feldzuordnung des Formulars steht ein kurzer Satz am Feld der genannten Seite: PLZ, beim Land das Land.
+  const amFeld = (body, fieldMap) => { const n = normalizeApiError({ status: 422, body: { code: "ROUTE_NOT_SUPPORTED", ...body }, fieldMap }); return [n.field, n.fieldMessage]; };
+  const NEU = { to_zip: "r_zip", from_zip: "s_zip", to_country: "r_country", from_country: "s_country" };
+  const gebiet = { reason: "special_territory", field: "recipient", territory: "Kanarische Inseln" };
+  assert.deepEqual(amFeld(gebiet, NEU), ["r_zip", "Kanarische Inseln: Versand derzeit nicht möglich."]);
+  assert.deepEqual(amFeld(gebiet, CALCULATOR_FIELD_MAP), ["to_zip", "Kanarische Inseln: Versand derzeit nicht möglich."]);
+  assert.deepEqual(amFeld({ ...gebiet, territory: "<b>x</b>" }, NEU), ["r_zip", "Für dieses Gebiet ist derzeit kein Versand möglich."]);
+  assert.deepEqual(amFeld({ reason: "country_not_supported", field: "recipient" }, NEU), ["r_country", "Für dieses Land ist derzeit kein Versand möglich."]);
+  assert.deepEqual(amFeld({ reason: "origin_not_supported", field: "sender" }, NEU), ["s_country", "Versand ist derzeit nur ab Deutschland möglich."]);
+  assert.deepEqual(amFeld(gebiet, null), [null, null], "ohne Formular kein Feld");
+  assert.deepEqual(amFeld({ reason: "special_territory" }, NEU), [null, null], "ohne Seite kein Feld");
   const absender = normalizeApiError({ status: 422, body: { code: "ROUTE_NOT_SUPPORTED", reason: "special_territory", field: "sender", territory: "Helgoland" } });
   assert.match(absender.message, /^Die Absenderadresse liegt .*: Helgoland\./);
   const land = normalizeApiError({ status: 422, body: { code: "ROUTE_NOT_SUPPORTED", reason: "country_not_supported", field: "recipient", territory: null } });
@@ -338,4 +350,16 @@ test("29 — Paket F: 409 CREDIT_LIMIT_EXCEEDED nennt Betrag, Spielraum und Rahm
   const alt = normalizeApiError({ status: 409, body: { code: "CREDIT_LIMIT_EXCEEDED", error: "SERVERTEXT" } });
   assert.match(alt.message, /^Diese Buchung überschreitet Ihren verfügbaren Buchungsrahmen\./);
   assert.doesNotMatch(alt.message, /SERVERTEXT/);
+});
+
+test("fehlende Ausstellerangaben: kein Hinweis auf das Kundenkonto, keine Feldnamen", () => {
+  const koerper = (missingFields) => ({ error: "invoice_data_incomplete", message: "Rechnung kann nicht erstellt werden.", missingFields });
+  for (const felder of [["issuer.registerNumber"], ["bank.iban"], ["recipient.city", "issuer.legalName"]]) {
+    const text = customerText(koerper(felder));
+    assert.match(text, /derzeit nicht möglich.*nichts bestellt.*Support/);
+    assert.doesNotMatch(text, /Kontoeinstellungen|issuer|bank\./);
+  }
+  // Angaben des Kunden bleiben bei der Handlung im Konto.
+  assert.match(customerText(koerper(["recipient.city"])), /Kontoeinstellungen/);
+  assert.match(customerText(koerper(undefined)), /Kontoeinstellungen/);
 });

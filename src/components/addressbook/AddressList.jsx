@@ -10,7 +10,7 @@ import { AddressEmptyState } from "./AddressEmptyState";
 // lokal einen Fehler + erneuten Versuch statt die Liste zu verwerfen.
 export function AddressList({
   items, loading, error, onRetry,
-  emptyKind, tab, onCreate,
+  emptyKind, tab, onCreate, onShowAll,
   hasMore, loadingMore, loadMoreError, onLoadMore,
   busyId, rowActions,
 }) {
@@ -31,7 +31,7 @@ export function AddressList({
   }
 
   if (items.length === 0) {
-    return <AddressEmptyState kind={emptyKind} tab={tab} onCreate={onCreate} />;
+    return <AddressEmptyState kind={emptyKind} tab={tab} onCreate={onCreate} onShowAll={onShowAll} />;
   }
 
   return (

@@ -473,7 +473,8 @@ test("9 — Textfarben kommen aus den Foundation-Rollen, nicht aus Literalen", (
         // Bereichseigene Rollen (Sidebar, KPI, Bento, Netz …) sind eigene,
         // getestete Familien und bleiben zulässig.
         // Die Nachtebene des Partnerbereichs (pn-, Betreiberauftrag 2026-11-22) ist eine solche Familie (partnerNacht.test.mjs).
-        if (name.startsWith("ce-") || FARB_ALIASE.has(name) || /^(mc|kc|inv-|adm-|auth-|pn-)/.test(name)) continue;
+        // Ebenso die farbigen Dienstleisternamen (an-): Kontrast hell und dunkel prüft carrierTon.test.mjs.
+        if (name.startsWith("ce-") || FARB_ALIASE.has(name) || /^(mc|kc|inv-|adm-|auth-|pn-|an-)/.test(name)) continue;
         if (["accent-blue", "blue", "blue2", "blue3", "accent", "success", "warn", "danger"].includes(name)) continue;
         treffer.push(`${datei}:${zeile} ${wert}`);
         continue;
@@ -510,7 +511,8 @@ test("10 — Zahlenspalten in Tabellen sind rechtsbündig", () => {
   assert.match(sendungen, /<th scope="col">Status<\/th>\s*<th[^>]*className="ce-num"[^>]*>Preis<\/th>/,
     "Preis muss als Zahlenspalte markiert sein");
   assert.doesNotMatch(sendungen, /<th[^>]*>Gewicht<\/th>/, "das Gewicht steht in der Versandzelle");
-  assert.equal((sendungen.match(/<td className="[^"]*ce-num"/g) || []).length, 1,
+  // betragKlasse liefert immer ce-num, bei fehlendem Preis zusätzlich ce-betrag-offen (utils/formatters.js).
+  assert.equal((sendungen.match(/<td className=(?:"[^"]*ce-num"|\{`[^`]*\$\{betragKlasse\(s\.price_final\)\}`\})/g) || []).length, 1,
     "genau die Preiszelle trägt den Marker");
 
   const admShip = read("../pages/admin/AdminShipmentsPage.jsx");
@@ -625,8 +627,12 @@ test("12 — Phase 2.5 fasst nur Typografie an", () => {
   // AdminRoute und AdminLayout; keine neue Layoutroute.
   // Admin-/Partner-Apps (Betreiberauftrag 2026-11-22, dokumentierte Ankeränderung): +3 — /partner/login im Auth-Rahmen,
   // /admin/sicherheit und /admin/suche am bestehenden Adminrahmen; keine neue Layoutroute.
-  assert.equal(mitPfad + indexRt, 52,
-    "52 Routen einschliesslich der Admin-Rechtstextvorschau, der Seitenvorschau, des öffentlichen Preisrechners, des Rechnungseditors, der Demo, der Sammelrechnungsanträge, der Admin-Anmeldung, der Partner-Anmeldung, der Sicherheit und der Suche");
+  // Fallliste einer Betriebsaufgabe (Betreiberauftrag 2026-12-29, dokumentierte Ankeränderung): +1 — /admin/aufgaben/:key
+  // am bestehenden Adminrahmen, nur aus „Zu erledigen“ erreichbar; keine neue Layoutroute.
+  // Nachträgliche Zustimmung zur Vertriebspartnervereinbarung (Betreiberauftrag 2026-12-29, dokumentierte
+  // Ankeränderung): +1 — /partner/vereinbarung im Auth-Rahmen neben /partner/login; keine neue Layoutroute.
+  assert.equal(mitPfad + indexRt, 54,
+    "54 Routen einschliesslich der Admin-Rechtstextvorschau, der Seitenvorschau, des öffentlichen Preisrechners, des Rechnungseditors, der Demo, der Sammelrechnungsanträge, der Admin-Anmeldung, der Partner-Anmeldung, der Sicherheit, der Suche, der Fallliste und der Zustimmung zur Partnervereinbarung");
   assert.equal(pfadlos, 4,
     "die Zahl der pfadlosen Layoutrouten ist unverändert (4: Dashboard, öffentlich, Admin, Auth)");
 });

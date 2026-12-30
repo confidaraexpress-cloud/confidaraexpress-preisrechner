@@ -1,4 +1,5 @@
 import { handoverMode, HANDOVER_DROPOFF } from "./handoverMode.mjs";
+import { PUBLIC_CARRIER_NAMES as NAMEN, publicCarrierName } from "./publicCarrierNames.mjs";
 import dhlLogo       from "../assets/carriers/dhl.svg";
 import upsLogo       from "../assets/carriers/ups.svg";
 import fedexLogo     from "../assets/carriers/fedex.svg";
@@ -38,7 +39,7 @@ export const resolveCarrierName = (raw) => resolveCarrier(raw).name;
 // werden weiterverwendet.
 //
 // Die IDs sind 1:1 die des Backend-Vertrags (lib/publicCarrier.js →
-// PUBLIC_CARRIER_IDS). Kommt eine ID hinzu, muss sie hier ergänzt werden — sonst
+// PUBLIC_CARRIER_IDS). Kommt eine ID hinzu, muss sie hier und in publicCarrierNames.mjs ergänzt werden — sonst
 // fällt der Tarif still auf den generischen Eintrag zurück.
 //
 // Object.create(null) statt {} — analog zum Backend: eine ID wie "constructor"
@@ -46,18 +47,17 @@ export const resolveCarrierName = (raw) => resolveCarrier(raw).name;
 // (PUBLIC_CARRIERS["constructor"].name ist "Object") und diesen Wert als
 // Carriernamen rendern, statt auf den generischen Eintrag zurückzufallen.
 const PUBLIC_CARRIERS = Object.assign(Object.create(null), {
-  ups:            { name: "UPS",            logo: upsLogo        },
-  dhl:            { name: "DHL Express",    logo: dhlLogo        },
-  fedex:          { name: "FedEx",          logo: fedexLogo      },
-  tnt:            { name: "TNT",            logo: tntLogo        },
-  dpd:            { name: "DPD",            logo: dpdLogo        },
-  gls:            { name: "GLS",            logo: glsLogo        },
-  "der-kurier":   { name: "DER KURIER",     logo: derKurierLogo  },
-  "trans-o-flex": { name: "trans-o-flex",   logo: transOFlexLogo },
+  ups:            { name: NAMEN.ups,             logo: upsLogo        },
+  dhl:            { name: NAMEN.dhl,             logo: dhlLogo        },
+  fedex:          { name: NAMEN.fedex,           logo: fedexLogo      },
+  tnt:            { name: NAMEN.tnt,             logo: tntLogo        },
+  dpd:            { name: NAMEN.dpd,             logo: dpdLogo        },
+  gls:            { name: NAMEN.gls,             logo: glsLogo        },
+  "der-kurier":   { name: NAMEN["der-kurier"],   logo: derKurierLogo  },
+  "trans-o-flex": { name: NAMEN["trans-o-flex"], logo: transOFlexLogo },
   // Generischer Eintrag für echte unbekannte Carrier: bewusst OHNE Logo. Die
-  // Darstellung dieses Falls übernimmt das neutrale Paket-Icon in der Logokachel
-  // (OfferCard/BookingLiveSummary/OfferSummaryModule) — nie Text in der Kachel.
-  other:          { name: "Versandpartner", logo: null           },
+  // Ansichten zeigen dann allein den Namen — kein leerer Rahmen, kein Ersatzpaket.
+  other:          { name: NAMEN.other,           logo: null           },
 });
 
 // Logo + kanonischer Name allein aus der ID (Teil C). Unbekannte/fehlende ID →
@@ -66,29 +66,13 @@ export function resolvePublicCarrier(publicCarrierId) {
   return PUBLIC_CARRIERS[publicCarrierId] || PUBLIC_CARRIERS.other;
 }
 
-// Kundenanzeige eines Tarifs (Teil B): bevorzugt den Backend-publicCarrierName,
-// sonst der kanonische Name der publicCarrierId; NIEMALS carrier/tariffName. Das
-// Logo kommt strikt aus der publicCarrierId.
+// Kundenanzeige eines Tarifs (Teil B): Der Name kommt aus publicCarrierName (publicCarrierNames.mjs), das Logo
+// strikt aus der publicCarrierId.
 export function publicCarrierDisplay(tariff) {
-  const meta = resolvePublicCarrier(tariff?.publicCarrierId);
-  const name = (typeof tariff?.publicCarrierName === "string" && tariff.publicCarrierName.trim())
-    ? tariff.publicCarrierName.trim()
-    : meta.name;
-  return { name, logo: meta.logo };
+  return { name: publicCarrierName(tariff), logo: resolvePublicCarrier(tariff?.publicCarrierId).logo };
 }
 
-// Öffentlicher Servicename (Teil B): bevorzugt publicServiceName, sonst ein
-// neutraler, vom shippingMode abgeleiteter Text — NIEMALS der Rohwert tariffName.
-const PUBLIC_SERVICE_BY_MODE = {
-  express:  "Expressversand",
-  standard: "Standardversand",
-  economy:  "Economyversand",
-};
-export function publicServiceName(tariff) {
-  const s = tariff?.publicServiceName;
-  if (typeof s === "string" && s.trim()) return s.trim();
-  return PUBLIC_SERVICE_BY_MODE[tariff?.shippingMode] || "Versandservice";
-}
+export { publicServiceName } from "./publicCarrierNames.mjs";
 
 // Filter-Chip-Label eines publicCarriers-Eintrags (Teil A): „other" stets neutral
 // als „Versandpartner", sonst der Backend-Name (Fallback: kanonischer ID-Name).

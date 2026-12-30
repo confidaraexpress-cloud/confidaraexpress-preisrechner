@@ -239,7 +239,7 @@ test("28 — die vier Kontextzeilen nach E3 sind gesetzt und wiederholen sich ni
   const texte = SHIPMENT_KPIS.map((k) => k.context);
   assert.deepEqual(texte, [
     "Gebucht, noch nicht zugestellt",
-    "Beim Versanddienstleister unterwegs",
+    "Aktive Sendungen beim Versanddienstleister",
     "Im aktuellen Monat",
     "Voraussichtlicher Liefertermin überschritten",
   ], `erwartete Kontextzeilen, gefunden: ${JSON.stringify(texte)}`);

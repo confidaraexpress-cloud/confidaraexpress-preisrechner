@@ -177,20 +177,20 @@ test("7 — die Symbolknöpfe sind quadratische 44-px-Ziele ohne Textpolster", (
 
 test("8 — die Navigation bleibt Textnavigation, ohne fremde Iconbibliothek (Kunde: Icons nur vor Hauptpunkten, E7; Admin: je Eintrag)", () => {
   // Admin (Admin-Vereinfachung, Betreiberauftrag 2026-11-10): genau eine Renderstelle — das dekorative
-  // Symbol vor dem Text jedes Eintrags, aus dem eigenen Icon-System; der Name bleibt Text. Seit Admin Premium
-  // Finish 3.0 (2026-11-18) wie die Kunden-Sidebar als <NavSymbol> (Geometrie aus iconTeile) — nie an ihm vorbei.
+  // Symbol vor dem Text jedes Eintrags, aus dem eigenen Icon-System; der Name bleibt Text. Wie die
+  // Kunden-Sidebar als <NavSymbol> aus der 3D-Familie (raumsymbole.mjs) — nie an ihm vorbei.
   assert.equal((adminSidebar.match(/<NavSymbol\b/g) || []).length, 1, "AdminSidebar: Symbole außerhalb der Einträge");
   assert.equal((adminSidebar.match(/<Icon\b/g) || []).length, 0, "AdminSidebar: Symbol an NavSymbol vorbei gerendert");
   assert.match(adminSidebar, /import \{ ICON_SIZE \} from "\.\.\/ui\/Icon";/, "AdminSidebar: Größe nicht aus dem eigenen System");
   assert.match(adminSidebar, /import \{ NavSymbol \} from "\.\/NavSymbol";/, "AdminSidebar: Symbol nicht aus dem eigenen System");
   assert.match(adminSidebar, /<span className=\{`adm-nitem-icon adm-nitem-icon--\$\{item\.icon\}`\} aria-hidden="true"><NavSymbol n=\{item\.icon\}/);
-  // Kunde (E7): genau zwei Renderstellen, jede vor einer Beschriftung (sidebarNavigation.test.mjs, Test 15). Seit dem
-  // Premium Control System 2.0 (2026-11-14) als <NavSymbol> — Geometrie aus dem eigenen Icon-System (iconTeile).
+  // Kunde (E7): genau zwei Renderstellen, jede vor einer Beschriftung (sidebarNavigation.test.mjs, Test 15). Als
+  // <NavSymbol> aus der 3D-Familie (raumsymbole.mjs).
   assert.equal((sidebar.match(/<NavSymbol\b/g) || []).length, 2, "DashboardSidebar: Icons außerhalb der Hauptpunkte");
   assert.equal((sidebar.match(/<Icon\b/g) || []).length, 0, "DashboardSidebar: Symbol an NavSymbol vorbei gerendert");
   assert.match(sidebar, /import \{ ICON_SIZE \} from "\.\.\/ui\/Icon";/, "DashboardSidebar: Größe nicht aus dem eigenen System");
   assert.match(sidebar, /import \{ NavSymbol \} from "\.\/NavSymbol";/, "DashboardSidebar: Symbol nicht aus dem eigenen System");
-  assert.match(navSymbol, /import \{ Icon, ICON_SIZE, iconTeile \} from "\.\.\/ui\/Icon";/, "NavSymbol: Geometrie nicht aus dem eigenen System");
+  assert.match(navSymbol, /import \* as MOTIVE from "\.\.\/ui\/raumsymbole\.mjs";/, "NavSymbol: Geometrie nicht aus dem eigenen System");
   assert.doesNotMatch(navSymbol, /lucide-react|react-icons|@heroicons/, "NavSymbol: fremde Iconbibliothek");
   for (const code of [dashPage, dashLayout, adminLayout, navbar, bell]) {
     assert.doesNotMatch(code, /lucide-react|react-icons|@heroicons/, "fremde Iconbibliothek");

@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { Icon } from "../ui/Icon";
-import { money, fmtDelivery } from "../../utils/formatters";
+import { money, moneyOderOffen, betragBekannt, fmtDelivery } from "../../utils/formatters";
 import { publicCarrierDisplay, publicServiceName, publicDropoffLabel } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
+import { AnbieterName } from "../ui/AnbieterName";
+import { RaumSymbol } from "../ui/RaumSymbol";
+import { abholung, paketshop, tagesabholung } from "../ui/raumsymbole.mjs";
 import { ParcelShopFinderTrigger } from "./ParcelShopFinderTrigger";
 import { handoverMode, handoverLabel, HANDOVER_PICKUP, HANDOVER_DROPOFF } from "../../utils/handoverMode.mjs";
 import {
@@ -259,7 +262,7 @@ function buildLimitLines(tariffLimits) {
 // ── carrierLinks: nur valide http(s)-URLs, neutrale deutsche Labels ──
 const CARRIER_LINK_DEFS = [
   { key: "agb",         label: "AGB / Versandbedingungen" },
-  { key: "tracking",    label: "Sendungsverfolgung beim Carrier" },
+  { key: "tracking",    label: "Sendungsverfolgung beim Versanddienstleister" },
   { key: "transitTime", label: "Laufzeitinformationen" },
 ];
 
@@ -735,22 +738,11 @@ function OfferCardBase({
         {debugAnsicht && <span className="sr-only">{debugAnsicht.srText}</span>}
         {/* ── Zone 1: Anbieter & Hauptnutzen ── */}
         <div className={`offer-zone-1${logoAnzeige.kachel ? "" : " offer-zone-1--ohne-logo"}`}>
-          {/* Logokachel: entweder das Carrierlogo oder — bei einem echten unbekannten
-              Carrier (publicCarrierId "other") — ein neutrales Paket-Zeichen. NIEMALS
-              Text in der Kachel: der Name ist zu lang für die Kachel und bräche
-              mehrzeilig um. Der lesbare Name steht ohnehin direkt daneben in
-              .offer-carrier-name. Das Paket-Zeichen ist die einzige verbliebene Grafik
-              der Karte und eine bewusste funktionale Ausnahme des Redesigns (2026-10):
-              es besetzt den Platz der Carrier-Identität, ist kein Dekor. Seit dem
-              Feinschliff (2026-10) steht die Kachel kompakt LINKS neben dem Text.
-              In der Demo (P2, 2026-11-04) entfällt die Kachel ganz: Carrier und Service
-              stehen als Text wie im öffentlichen Preisrechner (utils/carrierLogoView.mjs). */}
+          {/* Logokachel nur mit Originallogo. Ohne Logodatei und in der Demo steht allein der Name — kein leerer
+              Rahmen, kein Ersatzpaket (utils/carrierLogoView.mjs). */}
           {logoAnzeige.kachel && (
-            <div className={`offer-logo-tile${logoAnzeige.logo ? "" : " offer-logo-tile--generic"}`}>
-              {logoAnzeige.logo
-                ? <img src={logoAnzeige.logo} alt={carrierName} width="30" height="30" />
-                : <Icon n="package" s={22} c="currentColor" />
-              }
+            <div className="offer-logo-tile" data-logo={t.publicCarrierId}>
+              <img src={logoAnzeige.logo} alt={carrierName} width="56" height="35" />
             </div>
           )}
           <div className="offer-zone-1-main">
@@ -761,7 +753,7 @@ function OfferCardBase({
                 „Vorläufiger Preis" (2026-10-04) — er betrifft den Preis, ist aber keine Auszeichnung. */}
             <div className="offer-carrier-row">
               <div className="offer-title">
-                <span className="offer-carrier-name">{carrierName}</span>{" "}
+                <span className="offer-carrier-name"><AnbieterName name={carrierName} farbig={logoAnzeige.farbig} /></span>{" "}
                 {/* Servicename. Eine darin BEREITS sichtbare frühe Uhrzeit („Express 9:00")
                     erscheint rein optisch grün (Betreiberentscheidung 2026-10-03,
                     utils/serviceNameTimeView.mjs). Der Text bleibt Zeichen für Zeichen der
@@ -784,7 +776,8 @@ function OfferCardBase({
             {handoverText && (
               <p className={`offer-handover offer-handover--${uebergabe}`}>
                 <span className="offer-handover-icon" aria-hidden="true">
-                  <Icon n={uebergabe === HANDOVER_DROPOFF ? "mapPin" : "truck"} s={12} c="currentColor" />
+                  {/* Paketshop nur bei tatsächlicher Abgabe; die eigene Tagesabholung hat ihr eigenes Zeichen. */}
+                  <RaumSymbol m={uebergabe === HANDOVER_DROPOFF ? paketshop : showsOwnPickup(t) ? tagesabholung : abholung} s={24} />
                 </span>
                 <span className="offer-handover-text">{handoverText}</span>
               </p>
@@ -881,11 +874,13 @@ function OfferCardBase({
                     unter den Betrag um; die Zuordnung bleibt eindeutig. */}
                 <div className="offer-price-line">
                   <div className="offer-price">
-                    {preisAnzeige.primary.amount != null ? money(preisAnzeige.primary.amount) : "—"}
+                    {moneyOderOffen(preisAnzeige.primary.amount)}
                   </div>
-                  <div className="offer-price-sub">
-                    {vatSuffixText(preisAnzeige.primary.isGross)}
-                  </div>
+                  {betragBekannt(preisAnzeige.primary.amount) && (
+                    <div className="offer-price-sub">
+                      {vatSuffixText(preisAnzeige.primary.isGross)}
+                    </div>
+                  )}
                 </div>
                 {/* Kein zweiter Betrag mehr unter dem Preis (2026-10-04): Netto, MwSt. und Brutto
                     stehen in der Preisaufschlüsselung, der Zuschlag einer Abholung am selben Tag dort

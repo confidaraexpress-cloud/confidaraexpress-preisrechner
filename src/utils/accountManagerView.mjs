@@ -1,5 +1,5 @@
-// Persönlicher ConfidaraExpress-Ansprechpartner als schwebende Karte unten rechts (Betreiberentscheidungen 2026-10-30,
-// Canonical 1A, v2.90 und v2.91) — reine Ansichtslogik ohne React, damit sie ohne DOM prüfbar bleibt.
+// Persönlicher ConfidaraExpress-Ansprechpartner in der Seitenleiste (Betreiberentscheidung 2026-12-29) — reine
+// Ansichtslogik ohne React, damit sie ohne DOM prüfbar bleibt.
 //
 // Quelle ist allein das Serverfeld `accountManager` aus GET /kundenbereich (AuthContext faltet es ins Benutzerobjekt):
 // Name, Telefon (Anzeige und tel:-Ziel), E-Mail und die Fotoversion. Das Frontend kennt keine Personen und keine
@@ -8,33 +8,21 @@
 
 export const ANSPRECH_TEXT = Object.freeze({
   rolle: "Ihr persönlicher Ansprechpartner",
+  // Zweite Zeile unter dem Namen: kurz genug für die Leiste, ohne umzubrechen.
+  zeile: "Ihr Ansprechpartner",
   serviceName: "ConfidaraExpress",
   serviceRolle: "Kundenservice",
   // Name des Bereichs (Orientierungspunkt) — mit Person bzw. ohne Zuordnung.
   bereichPerson: "Ihr persönlicher Ansprechpartner",
   bereichService: "ConfidaraExpress Kundenservice",
-  // Startklar (2026-11-23): Telefon und E-Mail stehen lesbar im Kopf, die Handlungen darunter als eigene Knöpfe. Die
-  // Kontaktzeilen tragen ihre Art nur vorgelesen; die Knöpfe nennen sichtbar die Handlung, vorgelesen folgt das Ziel
-  // (der sichtbare Text steht am Anfang des Namens, WCAG 2.5.3).
+  // Nummer und Adresse sind selbst die Verweise; ihre Art steht nur vorgelesen davor.
   telefon: "Telefon: ",
   email: "E-Mail: ",
-  anrufen: "Anrufen",
-  mailen: "E-Mail schreiben",
-  rueckruf: "Rückruf anfragen",
-  // Schalter des Pulsierens (WCAG 2.2.2): benennt die Handlung, nie einen Zustand der Person.
-  pulsAnhalten: "Pulsieren des Punkts anhalten",
-  pulsFortsetzen: "Pulsieren des Punkts fortsetzen",
-  // Ein- und Ausklappen (G3): benennt die Handlung.
-  einklappen: "Karte einklappen",
-  oeffnenPerson: "Kontaktdaten anzeigen",
-  oeffnenService: "Karte anzeigen",
+  rueckruf: "Rückruf anfordern",
 });
 
-// Gerätebezogene Vorliebe, kein Kontodatum: nur „aus“ wird gespeichert, sonst pulsiert der Punkt (Standard).
-export const PULS_SPEICHER_SCHLUESSEL = "ce_ansprechpartner_puls";
-
-// Ebenso gerätebezogen (G3): nur „zu“ wird gespeichert — wo die volle Karte Platz hat, ist sie sonst offen. Es wird
-// nichts über die Person oder das Konto abgelegt.
+// Gerätebezogene Vorliebe, kein Kontodatum: „zu“ oder „auf“, sonst entscheidet die Fensterhöhe. Es wird nichts über die
+// Person oder das Konto abgelegt.
 export const KARTE_SPEICHER_SCHLUESSEL = "ce_ansprechpartner_karte";
 
 const SCHLUESSEL_RE = /^[a-z]{2,32}$/;
@@ -82,40 +70,26 @@ export function ansprechpartnerAnsicht(accountManager) {
   });
 }
 
-// Vorliebe „Pulsieren angehalten“ lesen und schreiben. Jeder Zugriff kann werfen (privates Fenster, gesperrter
-// Speicher) — dann gilt der Standard, und die Karte funktioniert unverändert.
-export function pulsAngehalten(speicher) {
-  try { return Boolean(speicher) && speicher.getItem(PULS_SPEICHER_SCHLUESSEL) === "aus"; } catch { return false; }
+// Vorliebe „auf“ oder „zu“. Jeder Zugriff kann werfen (privates Fenster, gesperrter Speicher) — dann gilt der Standard,
+// und die Karte funktioniert unverändert.
+export function karteWahl(speicher) {
+  try {
+    const wert = speicher ? speicher.getItem(KARTE_SPEICHER_SCHLUESSEL) : null;
+    return wert === "zu" || wert === "auf" ? wert : null;
+  } catch { return null; }
 }
 
-export function pulsMerken(speicher, angehalten) {
+export function karteWahlMerken(speicher, wahl) {
   try {
-    if (!speicher) return;
-    if (angehalten) speicher.setItem(PULS_SPEICHER_SCHLUESSEL, "aus");
-    else speicher.removeItem(PULS_SPEICHER_SCHLUESSEL);
+    if (speicher && (wahl === "zu" || wahl === "auf")) speicher.setItem(KARTE_SPEICHER_SCHLUESSEL, wahl);
   } catch { /* Vorliebe nicht speicherbar: sie gilt dann nur bis zum Neuladen */ }
 }
 
-// Vorliebe „Karte eingeklappt“ (G3) — dasselbe Muster: bei gesperrtem Speicher gilt der Standard (offen).
-export function karteEingeklappt(speicher) {
-  try { return Boolean(speicher) && speicher.getItem(KARTE_SPEICHER_SCHLUESSEL) === "zu"; } catch { return false; }
-}
+// Startzustand ohne eigene Wahl: aufgeklappt, wo die feste Leiste steht und die Fensterhöhe für Navigation und Kontakt
+// reicht (in em, damit eine große Browserschrift wie wenig Platz zählt). Im Menü des Telefons beginnt der Kontakt als
+// eine Zeile, damit die Navigation vollständig sichtbar bleibt.
+export const PLATZ_FUER_KARTE = "(min-width: 861px) and (min-height: 60em)";
 
-export function karteMerken(speicher, eingeklappt) {
-  try {
-    if (!speicher) return;
-    if (eingeklappt) speicher.setItem(KARTE_SPEICHER_SCHLUESSEL, "zu");
-    else speicher.removeItem(KARTE_SPEICHER_SCHLUESSEL);
-  } catch { /* Vorliebe nicht speicherbar: sie gilt dann nur bis zum Neuladen */ }
-}
-
-// Form des Docks: „voll“ auf großem Desktop (G3: Fenster ab 80em breit und 50em hoch, bei 16 px Grundschrift
-// 1280 × 800 — darunter, etwa 1366 × 768 oder 1280 × 720, deckte die offene Karte ein Viertel der Fensterhöhe ab; in em,
-// damit eine große Browserschrift wie wenig Platz zählt), sonst „kompakt“. Dieselbe Bedingung steht nirgends sonst.
-export const PLATZ_FUER_KARTE = "(min-width: 80em) and (min-height: 50em)";
-
-// Ist die Karte offen? Mit Platz: offen, außer das Gerät hat „eingeklappt“ gemerkt. Kompakt: nur nach einem Klick,
-// bis zum Schließen (nie gemerkt).
-export function karteOffen({ platz, eingeklappt, kurzGeoeffnet }) {
-  return platz ? !eingeklappt : Boolean(kurzGeoeffnet);
+export function karteOffen({ wahl, platz }) {
+  return wahl ? wahl === "auf" : Boolean(platz);
 }

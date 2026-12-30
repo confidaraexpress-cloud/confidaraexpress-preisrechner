@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { listeAusAdresse } from "./adminListenAdresse.mjs";
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(path.join(SRC, rel), "utf8");
@@ -75,11 +76,17 @@ test("3 — Kundendetail: Gruppen Konto, Preise, Abrechnung; direkte Wege zu Sen
 test("4 — Sendungen und Rechnungen: ?kunde= gilt nur als Zahl, die Adresse folgt dem Filter ohne Verlaufseintrag", () => {
   for (const datei of ["pages/admin/AdminShipmentsPage.jsx", "pages/admin/AdminInvoicesPage.jsx"]) {
     const src = code(datei);
-    assert.match(src, /const v = params\.get\("kunde"\) \|\| "";\s*return \/\^\\d\+\$\/\.test\(v\) \? v : "";/, `${datei}: Prüfung der Adresse`);
-    assert.match(src, /setSearchParams\(next, \{ replace: true, state: location\.state \}\)/, `${datei}: Verlaufseintrag`);
     assert.match(src, /label: `Kunde: \$\{kundeName\}`/, `${datei}: Filterchip mit Kundennamen`);
     assert.match(src, /Es gibt keine Freitextsuche/, `${datei}: Ehrlichkeit über die fehlende Suche`);
   }
+  // Prüfung der Adresse und Verlaufseintrag liegen seit 2026-12-29 für alle Listen an einer Stelle.
+  for (const liste of ["sendungen", "rechnungen"]) {
+    assert.equal(listeAusAdresse(liste, "?kunde=42").filter.user_id, "42");
+    for (const falsch of ["abc", "4x", "-1", "1.5", " ", "4%202"]) {
+      assert.equal(listeAusAdresse(liste, `?kunde=${falsch}`).filter.user_id, "", `${liste}: „${falsch}“ gilt als Kundennummer`);
+    }
+  }
+  assert.match(code("components/admin/useListenAdresse.js"), /\{ replace: true, state \}/, "Verlaufseintrag");
 });
 
 test("5 — Sendungsdetail: die Betriebssicht gibt es genau einmal, oben nur bei offenem Hinweis", () => {

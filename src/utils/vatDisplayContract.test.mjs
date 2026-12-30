@@ -196,11 +196,11 @@ test("11 — der Modus verlässt die Seite nie: nur Darstellungs-Props, kein API
 
 /* ══════════ §4  ALLE PREISFLÄCHEN FOLGEN DEM MODUS — OHNE EIGENE BETRAGSLOGIK ═══════ */
 
-test("12 — Karte: Hauptpreis im Modus, der andere Serverbetrag in der Preisaufschlüsselung; fehlt der Betrag, steht „—“", () => {
+test("12 — Karte: Hauptpreis im Modus, der andere Serverbetrag in der Preisaufschlüsselung; fehlt der Betrag, steht „Preis noch offen“", () => {
   const karte = code(KARTE);
   assert.match(karte, /const preisAnzeige = vatDisplay\(\{ net: t\.netPrice, gross: t\.finalPrice \}, vatMode\);/);
   const block = abschnitt(karte, 'className="offer-price-block"', "className={`offer-cta-btn ${ctaClass}`}");
-  assert.match(block, /\{preisAnzeige\.primary\.amount != null \? money\(preisAnzeige\.primary\.amount\) : "—"\}/);
+  assert.match(block, /\{moneyOderOffen\(preisAnzeige\.primary\.amount\)\}/);
   assert.match(block, /\{vatSuffixText\(preisAnzeige\.primary\.isGross\)\}/);
   // Gleich hohe Karten (2026-10-04): kein zweiter, kleiner Betrag mehr unter dem Kartenpreis — Netto, MwSt. und
   // Brutto stehen in der Preisaufschlüsselung (unten), der zahlbare Bruttobetrag bleibt so erreichbar.
@@ -215,7 +215,7 @@ test("12 — Karte: Hauptpreis im Modus, der andere Serverbetrag in der Preisauf
 test("13 — Live- und Sticky-Leiste: Brutto-Element trägt immer brutto, Netto-Element immer netto", () => {
   for (const [datei, klasse] of [[LIVE, "blsum"], [STICKY, "bsum"]]) {
     const q = code(datei);
-    assert.match(q, new RegExp(`<span className="${klasse}-price-gross">\\s*\\{preis\\.gross != null \\? money\\(preis\\.gross\\) : "—"\\}\\s*<span className="${klasse}-price-unit"> brutto<\\/span>`));
+    assert.match(q, new RegExp(`<span className="${klasse}-price-gross">\\s*\\{moneyOderOffen\\(preis\\.gross\\)\\}\\s*\\{betragBekannt\\(preis\\.gross\\) && <span className="${klasse}-price-unit"> brutto<\\/span>\\}`));
     assert.match(q, new RegExp(`<span className="${klasse}-price-net">\\{money\\(preis\\.net\\)\\}<span className="${klasse}-price-unit"> netto<\\/span><\\/span>`));
     assert.match(q, /const nettoZuerst = !isGrossVatMode\(vatMode\) && preis\.net != null;/);
     assert.ok(!/preis\.(net|gross)\s*[-+*/]|[-+*/]\s*preis\.(net|gross)/.test(q), `${datei}: es wird gerechnet`);

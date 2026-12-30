@@ -66,7 +66,7 @@ test("2 — unbrauchbare Metadaten gelten als „kein Logo“, nicht als halber 
 test("3 — Größe und Maße werden nur angezeigt, wenn sie belastbar sind", () => {
   assert.equal(formatLogoSize(512), "512 B");
   assert.equal(formatLogoSize(24576), "24 KB");
-  assert.equal(formatLogoSize(2 * 1024 * 1024), "2.0 MB");
+  assert.equal(formatLogoSize(2 * 1024 * 1024), "2,0 MB");
   for (const bad of [0, -1, null, undefined, NaN, "24576"]) assert.equal(formatLogoSize(bad), null);
 
   assert.equal(formatLogoDimensions(meta()), "320 × 120 px");

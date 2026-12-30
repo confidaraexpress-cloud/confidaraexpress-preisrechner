@@ -1,6 +1,6 @@
 // ── Demo-Hinweis des öffentlichen Preisrechners (P2, Betreiberentscheidung 2026-11-04) ─────────────────────────
-// Beim ersten Öffnen fragt ein Dialog „Möchten Sie zuerst den Kundenbereich ansehen?“: „Demo ansehen“ öffnet die
-// interaktive Demo der Hauptdomain, „Zum Preisrechner“ schließt ihn (DemoHinweisDialog.jsx). Gefragt wird einmal je
+// Beim ersten Öffnen lädt ein Dialog zum Ausprobieren ein: „Dashboard testen“ öffnet die interaktive Demo der
+// Hauptdomain, „Zum Preisrechner“ schließt ihn (DemoHinweisDialog.jsx). Gefragt wird einmal je
 // Tab-Sitzung: die Entscheidung merkt sich sessionStorage, Reload und Zurück-Taste fragen nicht erneut, ein neuer,
 // unabhängiger Tab fragt wieder. Wer aus der Demo zurückkommt, trägt ?von=demo (Demo-Leiste, demo/demoModus.mjs)
 // und wird nicht gefragt.
@@ -12,17 +12,16 @@
 /** Der eine Schlüssel im sessionStorage: „1“ = in diesem Tab entschieden. */
 export const DEMO_HINWEIS_SCHLUESSEL = "ce-preisrechner-demo-hinweis";
 
-/** Die Demo — dieselbe Adresse wie „Demo ansehen“ im Kopf und die Kundenbereich-Vorschau (preisrechner/index.html). */
+/** Die Demo — dieselbe Adresse wie „Dashboard testen“ im Kopf und in der Vorschau (preisrechner/index.html). */
 export const DEMO_URL = "https://confidaraexpress.de/demo";
 
 /** Der Parameter, den die Demo an ihren Rückweg zum Preisrechner hängt. */
 export const HERKUNFT_DEMO = Object.freeze({ name: "von", wert: "demo" });
 
 export const DEMO_HINWEIS_TEXTE = Object.freeze({
-  titel: "Möchten Sie zuerst den Kundenbereich ansehen?",
-  text: "Die Demo zeigt Buchung, Sendungsverfolgung, Rechnungen, Lager und Aufträge mit Beispieldaten.",
-  zusatz: "Sie öffnet sich ohne Anmeldung — nichts wird gebucht.",
-  demo: "Demo ansehen",
+  titel: "Kunden-Dashboard kostenlos testen",
+  text: "Probieren Sie Versand, Sendungsverfolgung und Lager mit Beispieldaten aus. Ohne Anmeldung. Es wird nichts gebucht.",
+  demo: "Dashboard testen",
   rechner: "Zum Preisrechner",
 });
 

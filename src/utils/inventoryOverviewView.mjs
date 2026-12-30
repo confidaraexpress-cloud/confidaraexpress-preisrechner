@@ -24,7 +24,7 @@ export const OVERVIEW_METRICS = Object.freeze([
     // Der Satz beantwortet die Frage, die die Zahl offen lässt.
     dialogLead: "Zuletzt angelegte Artikel Ihres Sortiments.",
     emptyText: "Noch keine aktiven Artikel angelegt.",
-    linkLabel: "Alle aktiven Artikel anzeigen", target: "products",
+    linkLabel: "Alle aktiven Artikel anzeigen", target: "products", targetFilter: "active",
   },
   {
     key: "availableUnits", previewKey: "availableProducts", icon: "layers",
@@ -41,7 +41,7 @@ export const OVERVIEW_METRICS = Object.freeze([
     // Der wichtigste Erklärsatz der ganzen Seite: „reserviert" ist sonst abstrakt.
     dialogLead: "Diese Einheiten liegen physisch im Lager, sind aber bereits für offene Aufträge eingeplant.",
     emptyText: "Aktuell ist nichts reserviert.",
-    linkLabel: "Alle offenen Aufträge anzeigen", target: "orders",
+    linkLabel: "Alle offenen Aufträge anzeigen", target: "orders", targetFilter: "shippable",
   },
   {
     key: "lowStockCount", previewKey: "lowStockProducts", icon: "info",
@@ -58,7 +58,8 @@ export const OVERVIEW_METRICS = Object.freeze([
     dialogTitle: "Offene Aufträge",
     dialogLead: "Aufträge, aus denen noch etwas zu versenden ist.",
     emptyText: "Es gibt keine offenen Aufträge.",
-    linkLabel: "Alle offenen Aufträge anzeigen", target: "orders", targetFilter: "open",
+    // Offene UND teilweise versendete Aufträge — dieselbe Menge, die die Zahl zählt.
+    linkLabel: "Alle offenen Aufträge anzeigen", target: "orders", targetFilter: "shippable",
   },
   {
     key: "shippedToday", previewKey: "shippedToday", icon: "packageMove",

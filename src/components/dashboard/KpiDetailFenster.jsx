@@ -6,7 +6,9 @@ import { useDialog } from "../../hooks/useDialog";
 import { Icon } from "../ui/Icon";
 import { ShipmentStatus } from "../ui/ShipmentStatus";
 import { Werte } from "../ui/Werte";
+import { AnbieterText } from "../ui/AnbieterName";
 import { resolveCarrierName } from "../../utils/carrierMap";
+import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
 import { shipmentKpi } from "../../utils/kpis.mjs";
 import { NO_ORDER_CONFIRMATION_TEXT } from "../../utils/businessNumbers.mjs";
 import {
@@ -81,9 +83,8 @@ function AngabeWert({ angabe }) {
 }
 
 function SendungsZeile({ kpi, sendung, index, offen, onUmschalten, idBasis }) {
-  const zeile = kpiZeile(kpi, sendung, {
-    carrierName: sendung.selected_carrier ? resolveCarrierName(sendung.selected_carrier) : null,
-  });
+  const anbieter = sendung.selected_carrier ? resolveCarrierName(sendung.selected_carrier) : null;
+  const zeile = kpiZeile(kpi, sendung, { carrierName: anbieter });
   const angaben = offen ? kpiDetailAngaben(kpi, sendung) : [];
   const detailId = `${idBasis}-details`;
   return (
@@ -97,7 +98,9 @@ function SendungsZeile({ kpi, sendung, index, offen, onUmschalten, idBasis }) {
         </span>
         {zeile.versand.length > 0 && (
           <span className="kpf-zeile-sub">
-            {zeile.versand.map((teil) => <span key={teil} className="kpf-teil">{teil}</span>)}
+            {zeile.versand.map((teil) => (
+              <span key={teil} className="kpf-teil"><AnbieterText text={teil} anbieter={anbieter} farbig={carrierLogoAnzeige(null).farbig} /></span>
+            ))}
           </span>
         )}
         {zeile.zeit && <span className={`kpf-zeit${zeile.zeit.ton ? ` kpf-zeit--${zeile.zeit.ton}` : ""}`}>{zeile.zeit.text}</span>}

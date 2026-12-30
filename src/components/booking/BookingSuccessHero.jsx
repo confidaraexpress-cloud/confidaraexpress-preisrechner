@@ -69,7 +69,7 @@ export function BookingSuccessHero({
               {facts.map((f) => (
                 <li key={f.text} className="bsx-fakt">
                   <Icon n={f.icon} s={18} />
-                  <span>{f.text}</span>
+                  <span>{f.inhalt || f.text}</span>
                 </li>
               ))}
             </ul>

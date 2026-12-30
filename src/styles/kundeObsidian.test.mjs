@@ -253,7 +253,7 @@ test("O5 — Schriften: Arbeit in Instrument Sans, dazu zwei OFL-Familien, lokal
 test("O6 — nur das Hauptbündel lädt die Ebene; der öffentliche Preisrechner nicht", () => {
   const index = read("./index.css");
   // Danach nur noch die Adminebene (Confidara Leitstand Nacht, 2026-11-17; adminNacht.test.mjs).
-  assert.match(index, /@import '\.\/kunde-schriften\.css';\s*@import '\.\/kunde-obsidian\.css';\s*(?:\/\*[\s\S]*?\*\/\s*)?@import '\.\/partner-nacht\.css';\s*(?:\/\*[\s\S]*?\*\/\s*)?@import '\.\/admin-nacht\.css';\s*$/);
+  assert.match(index, /@import '\.\/kunde-schriften\.css';\s*@import '\.\/kunde-obsidian\.css';\s*(?:\/\*[\s\S]*?\*\/\s*)?@import '\.\/kunde-arbeit\.css';\s*(?:\/\*[\s\S]*?\*\/\s*)?@import '\.\/partner-nacht\.css';\s*(?:\/\*[\s\S]*?\*\/\s*)?@import '\.\/admin-nacht\.css';\s*$/);
   // Blue Light (2026-11-16): Host Grotesk für die Displayrolle des Rechners kommt aus fonts.css; Instrument Serif und
   // die Gestaltungsebene bleiben draußen (Bündelbudget, E2E publicCalculatorBuild B2).
   assert.doesNotMatch(ohneKommentare(read("./public-calculator.css")), /kunde-(?:obsidian|schriften)\.css|index\.css/);
@@ -271,4 +271,28 @@ test("O7 — keine fremde Quelle, keine fremde Marke", () => {
   }
   const assets = readdirSync(new URL("../assets/", import.meta.url), { recursive: true }).map(String);
   assert.deepEqual(assets.filter((a) => /resend/i.test(a)), [], "fremde Markendatei unter src/assets");
+});
+
+test("O8 — die Arbeitsebene (kunde-arbeit.css) hängt nur am Kundenbereich, führt keine eigenen Farben und achtet Ruhe", () => {
+  const arbeit = ohneKommentare(read("./kunde-arbeit.css"));
+  const alle = regeln(arbeit);
+  assert.ok(alle.length > 20, "Regeln nicht gefunden");
+  for (const { selektor, rumpf, kontext } of alle) {
+    if (selektor.startsWith("@keyframes")) {
+      // Wiederkehrende Bewegung nur über Lage und Deckkraft (kein Layout, kein Schatten).
+      for (const [, eigenschaft] of rumpf.matchAll(/([\w-]+)\s*:/g)) {
+        assert.ok(["transform", "opacity", "offset-distance"].includes(eigenschaft), `${selektor}: ${eigenschaft}`);
+      }
+      continue;
+    }
+    // Zerlegt an Kommas außerhalb von Klammern: jede Selektorliste vollständig am Bereich.
+    for (const teil of selektor.split(/,(?![^(]*\))/)) {
+      assert.ok(teil.trim().startsWith(BEREICH), `Regel ohne Kundenbereich: ${teil.trim()}`);
+    }
+    if (/animation:\s*(?!none)/.test(rumpf)) {
+      assert.ok(kontext.some((k) => /prefers-reduced-motion: no-preference/.test(k)), `Bewegung ohne Ruhewunsch: ${selektor}`);
+    }
+  }
+  assert.doesNotMatch(arbeit, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, "eigene Farbwerte statt Token");
+  assert.doesNotMatch(arbeit, /@import|url\(/i);
 });

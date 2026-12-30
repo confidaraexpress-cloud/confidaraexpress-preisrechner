@@ -54,6 +54,7 @@ const TRACKING_OK = {
 };
 
 let server, browser;
+const kurz = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Alles, was ein zusätzlicher Empfänger NIE sehen darf. Die Begriffe stammen aus den
 // Feldern, die andere (authentifizierte) Endpunkte führen.
@@ -77,6 +78,15 @@ async function neueSeite(opts = {}) {
     if (p.startsWith("/api/tracking/public/")) {
       state.publicCalls.push({ path: p, auth: req.headers()["authorization"] || null });
       if (state.publicFails) return json({ error: "Sendung nicht gefunden" }, 404);
+      const nummer = decodeURIComponent(p.split("/").pop());
+      const antwort = state.antworten?.[nummer];
+      if (antwort) {
+        if (antwort.delayMs) await kurz(antwort.delayMs);
+        // Hat die Seite die Anfrage inzwischen abgebrochen, gibt es nichts mehr zu beantworten.
+        if (antwort.abbruch) return route.abort("failed").catch(() => {});
+        if (antwort.text !== undefined) return route.fulfill({ status: 200, contentType: "application/json", body: antwort.text }).catch(() => {});
+        return json(antwort.body ?? { error: "Sendung nicht gefunden" }, antwort.status ?? 200).catch(() => {});
+      }
       return json(state.publicBody || TRACKING_OK);
     }
     // Jeder ANDERE Backendruf wird protokolliert: eine öffentliche Seite darf keinen
@@ -182,6 +192,135 @@ test("T5 — auch auf einem Telefon ohne horizontalen Überlauf bedienbar", asyn
     document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(ueberlauf <= 0, `horizontaler Überlauf: ${ueberlauf}px`);
   assert.ok((await page.locator("body").innerText()).includes(NUMMER), "die Sendung fehlt auf 390 px");
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+});
+
+// ── Mehrere Abfragen nacheinander ─────────────────────────────────────────────────────────────
+// Angezeigt wird ausschließlich die zuletzt gesuchte Nummer, gleich in welcher Reihenfolge die Antworten eintreffen.
+const A = "00340000000000000011", B = "00340000000000000022";
+const sendung = (nummer, stand = "in_transit") => ({
+  ...TRACKING_OK, trackingNumber: nummer, trackingStatus: stand, carrierTrackingPage: null,
+  trackingLegs: [{ carrier: "DPD", trackingReference: nummer, status: stand, carrierTrackingPage: null, events: [
+    { status: stand, description: `Ereignis zu ${nummer}`, location: "DE", dateTime: { date: "2026-08-21", time: "07:40" } },
+  ] }],
+});
+const feld = (page) => page.locator("#tracking-number-input");
+const suche = async (page, nummer) => { await feld(page).fill(nummer); await feld(page).press("Enter"); };
+
+async function pruefeNur(page, nummer, wobei) {
+  const andere = nummer === A ? B : A;
+  await page.waitForSelector(".track-title", { timeout: 10000 });
+  assert.equal(await page.locator(".tracking-id-value").innerText(), nummer, wobei);
+  assert.deepEqual(await page.locator(".track-title").allTextContents(), [`Ereignis zu ${nummer}`], wobei);
+  assert.ok(!(await page.locator("body").innerText()).includes(andere), `${wobei}: die andere Nummer steht noch auf der Seite`);
+  assert.equal(await page.locator(".tracking-search-error").count(), 0, `${wobei}: ein Fehler der anderen Abfrage erscheint`);
+  assert.equal((await page.locator(".tracking-search-btn").innerText()).trim(), "Verfolgen", `${wobei}: die Abfrage lädt weiter`);
+}
+
+// Mit `ohneAbbruch` trifft die alte Antwort trotz Abbruch ein: Dann schützt allein der Bezug zur aktuellen Anfrage.
+for (const ohneAbbruch of [false, true]) {
+  for (const [name, spaet] of [["ok", { body: sendung(A) }], ["404", { status: 404 }], ["leer", { text: "" }], ["Abbruch", { abbruch: true }]]) {
+    test(`T6 — A spät (${name}), B zuerst: es bleibt bei B${ohneAbbruch ? " (Antwort trifft trotzdem ein)" : ""}`, async () => {
+      const { ctx, page, fehler, state } = await neueSeite({ antworten: { [A]: { ...spaet, delayMs: 1200 }, [B]: { body: sendung(B) } } });
+      if (ohneAbbruch) await page.addInitScript(() => { AbortController.prototype.abort = () => {}; });
+      await page.goto(`${BASE}/tracking`, { waitUntil: "domcontentloaded" });
+      await suche(page, A);
+      assert.equal(await page.locator(".tracking-search-btn").isDisabled(), true, "dieselbe laufende Nummer lässt sich erneut absenden");
+      await feld(page).fill(B);
+      assert.equal(await page.locator(".tracking-search-btn").isDisabled(), false, "während des Ladens ist keine andere Nummer möglich");
+      await page.click(".tracking-search-btn");
+      await pruefeNur(page, B, "B ist da");
+      await kurz(1500);
+      await pruefeNur(page, B, "nach der späten Antwort zu A");
+      assert.deepEqual(state.publicCalls.map((c) => c.path.split("/").pop()), [A, B]);
+      assert.deepEqual(fehler, []);
+      await ctx.close();
+    });
+  }
+
+  test(`T7 — A antwortet, während B noch lädt: B lädt weiter und erscheint allein; danach die Gegenrichtung${ohneAbbruch ? " (Antwort trifft trotzdem ein)" : ""}`, async () => {
+    const { ctx, page, fehler, state } = await neueSeite({ antworten: { [A]: { body: sendung(A), delayMs: 500 }, [B]: { body: sendung(B), delayMs: 1500 } } });
+    if (ohneAbbruch) await page.addInitScript(() => { AbortController.prototype.abort = () => {}; });
+    await page.goto(`${BASE}/tracking`, { waitUntil: "domcontentloaded" });
+    await suche(page, A);
+    await suche(page, B);
+    await kurz(900);
+    assert.equal(await page.locator(".tracking-result").count(), 0, "die Antwort zu A erscheint unter der Nummer B");
+    assert.match(await page.locator(".tracking-search-btn").innerText(), /Suche/, "die Antwort zu A hat das Laden von B beendet");
+    await pruefeNur(page, B, "B nach A");
+    // Gegenrichtung: von B zurück zu A, das alte Ergebnis verschwindet sofort.
+    await suche(page, A);
+    assert.equal(await page.locator(".tracking-result").count(), 0, "das Ergebnis zu B steht unter der Suche nach A");
+    await pruefeNur(page, A, "A nach B");
+    // A, B und wieder A: Die erste Abfrage zu A zählt nicht mehr, die zweite schon.
+    await suche(page, B); await suche(page, A);
+    await pruefeNur(page, A, "A → B → A");
+    await kurz(1700);
+    await pruefeNur(page, A, "A → B → A, nach der späten Antwort zu B");
+    assert.deepEqual(state.publicCalls.map((c) => c.path.split("/").pop()), [A, B, A, B, A]);
+    assert.deepEqual(fehler, []);
+    await ctx.close();
+  });
+}
+
+test("T8 — dreimal Enter auf dieselbe Nummer ist eine Abfrage; danach ist sie wiederholbar", async () => {
+  const { ctx, page, fehler, state } = await neueSeite({ antworten: { [A]: { body: sendung(A), delayMs: 600 } } });
+  await page.goto(`${BASE}/tracking`, { waitUntil: "domcontentloaded" });
+  await feld(page).fill(A);
+  for (let i = 0; i < 3; i++) await feld(page).press("Enter");
+  await pruefeNur(page, A, "drei Enter");
+  assert.equal(state.publicCalls.length, 1);
+  await feld(page).press("Enter");
+  await page.waitForFunction(() => /Suche/.test(document.querySelector(".tracking-search-btn").textContent), null, { timeout: 5000 });
+  await pruefeNur(page, A, "erneute Suche");
+  assert.equal(state.publicCalls.length, 2);
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+});
+
+test("T9 — Verlassen während der Abfrage bricht sie ab; die Rückkehr zeigt keine alte Sendung", async () => {
+  const { ctx, page, fehler } = await neueSeite({ antworten: { [A]: { body: sendung(A), delayMs: 1200 } } });
+  const abgebrochen = [];
+  page.on("requestfailed", (r) => { if (r.url().includes("/api/tracking/public/")) abgebrochen.push(r.failure()?.errorText); });
+  await page.goto(`${BASE}/tracking`, { waitUntil: "domcontentloaded" });
+  await suche(page, A);
+  await page.locator("button.navbar-login-btn").click();
+  await page.waitForURL(/\/login$/, { timeout: 15000 });
+  await kurz(200);
+  assert.deepEqual(abgebrochen, ["net::ERR_ABORTED"], "die Abfrage läuft nach dem Verlassen weiter");
+  await page.goBack();
+  await feld(page).waitFor({ timeout: 15000 });
+  await kurz(1400);
+  assert.equal(await page.locator(".tracking-result, .tracking-search-error").count(), 0);
+  assert.equal(await feld(page).inputValue(), "");
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+});
+
+test("T10 — „Zugestellt“ trägt nur die Zeit der Zustellung; eine Antwort ohne Inhalt ist ein Fehler, keine Sendung", async () => {
+  const ereignis = (status, description, time) => ({ status, description, location: "DE", dateTime: { date: "2026-08-22", time } });
+  const zugestellt = (events) => ({ ...sendung(A, "delivered"), trackingLegs: [{ carrier: "DPD", trackingReference: A, status: "delivered", carrierTrackingPage: null, events }] });
+  const { ctx, page, fehler, state } = await neueSeite({ antworten: {
+    [A]: { body: zugestellt([ereignis("delivered", "Zugestellt", "10:15"), ereignis("in_transit", "Nachträglicher Scan", "18:40")]) },
+  } });
+  await page.goto(`${BASE}/tracking?nummer=${A}`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".tracking-hero-status", { timeout: 15000 });
+  assert.equal(await page.locator(".tracking-hero-status").innerText(), "Zugestellt");
+  assert.equal(await page.locator(".tracking-hero-when").innerText(), "22.08.2026 · 10:15 Uhr", "die Zeit eines Transitscans steht als Zustellzeit da");
+  // Kein Ereignis nennt die Zustellung: Der Stand bleibt, eine Zustellzeit wird nicht behauptet.
+  state.antworten[A] = { body: zugestellt([ereignis(null, "Teilweise zugestellt", "18:40")]) };
+  await feld(page).press("Enter");
+  await page.waitForSelector("text=Teilweise zugestellt", { timeout: 10000 });
+  assert.equal(await page.locator(".tracking-hero-status").innerText(), "Zugestellt");
+  assert.equal(await page.locator(".tracking-hero-when").count(), 0, "eine unbelegte Zustellzeit");
+  for (const text of ["null", "[]", "\"ok\""]) {
+    state.antworten[A] = { text };
+    await feld(page).press("Enter");
+    await page.waitForSelector(".tracking-search-error", { timeout: 10000 });
+    assert.equal(await page.locator(".tracking-search-error").innerText(), "Tracking aktuell nicht verfügbar.", text);
+    assert.equal(await page.locator(".tracking-result").count(), 0, text);
+  }
   assert.deepEqual(fehler, []);
   await ctx.close();
 });

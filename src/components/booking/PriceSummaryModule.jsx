@@ -1,5 +1,5 @@
 import React from "react";
-import { money } from "../../utils/formatters";
+import { money, moneyOderOffen } from "../../utils/formatters";
 import { paymentTermSentence } from "../../utils/paymentTerm.mjs";
 import { isInsuredType } from "../../utils/bookingPriceView.mjs";
 import { INSURANCE_TYPE_TRANSIT_COVER } from "../../utils/coverInsuranceView.mjs";
@@ -8,9 +8,8 @@ import { PRICE_CHANGED_SUMMARY } from "../../utils/bookingSummaryView.mjs";
 import { priceSummaryComponents } from "../../utils/priceComponentsView.mjs";
 import { isGrossVatMode, VAT_TEXT } from "../../utils/vatDisplayView.mjs";
 
-// Ein fehlender Betrag erscheint als Gedankenstrich — `money(null)` ergäbe „0,00 €", also
+// Ein fehlender Betrag heißt „Preis noch offen“ (utils/formatters.js) — `money(null)` ergäbe „0,00 €", also
 // einen erfundenen Nullbetrag in der verbindlichen Aufstellung.
-const betragOderStrich = (w) => (w == null ? "—" : money(w));
 
 // Der Satz steht hier als drittes Glied einer Aufzählung und beginnt deshalb klein. Nur der
 // ERSTE Buchstabe wird herabgesetzt — ein volles toLowerCase() zerstörte im Deutschen die
@@ -92,12 +91,12 @@ export function PriceSummaryModule({ priceView, paymentTerm, voucherLines, vatMo
       )) : (
         <div className="booking-confirm-row">
           <span className="text-sm text-muted">Versand netto</span>
-          <span className="text-sm font-bold booking-confirm-val">{betragOderStrich(shipNet)}</span>
+          <span className="text-sm font-bold booking-confirm-val">{moneyOderOffen(shipNet)}</span>
         </div>
       )}
       <div className="booking-confirm-row">
         <span className="text-sm text-muted">MwSt. 19 %</span>
-        <span className="text-sm font-bold booking-confirm-val">{betragOderStrich(shipVat)}</span>
+        <span className="text-sm font-bold booking-confirm-val">{moneyOderOffen(shipVat)}</span>
       </div>
 
       {confirmed ? (
@@ -159,7 +158,7 @@ export function PriceSummaryModule({ priceView, paymentTerm, voucherLines, vatMo
               )}
               <div className="booking-total-row mt-8">
                 <span className="booking-total-label">Gesamtbetrag brutto</span>
-                <span className="booking-total-amount">{money(v.totalGross)}</span>
+                <span className="booking-total-amount">{moneyOderOffen(v.totalGross)}</span>
               </div>
             </>
           )}
@@ -168,7 +167,7 @@ export function PriceSummaryModule({ priceView, paymentTerm, voucherLines, vatMo
         <>
           <div className="booking-confirm-row">
             <span className="text-sm text-muted">Versand brutto</span>
-            <span className="text-sm font-bold booking-confirm-val">{betragOderStrich(shipGross)}</span>
+            <span className="text-sm font-bold booking-confirm-val">{moneyOderOffen(shipGross)}</span>
           </div>
           {insState && (
             <div

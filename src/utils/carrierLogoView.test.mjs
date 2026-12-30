@@ -1,5 +1,5 @@
 // Carrier-Logos in der Darstellung (P2, Betreiberentscheidung 2026-11-04): Die öffentliche Kundenbereich-Demo zeigt
-// keine Carrier-Logos — Carrier und Service als Text, ohne Logokachel und ohne Paket-Zeichen. Der echte
+// keine Carrier-Logos — der Name steht in der Farbe des Anbieters, ohne Logokachel. Ein Ersatzpaket gibt es nirgends. Der echte
 // Kundenbereich zeigt seine Logos unverändert. Es gibt genau EINE Stelle, die das entscheidet (carrierLogoView.mjs);
 // jede Fläche mit Carrier-Bild liest ihr Logo von dort.
 //
@@ -47,11 +47,11 @@ function quellen(ordner = SRC, liste = []) {
   return liste;
 }
 
-test("1 — echter Kundenbereich: das aufgelöste Logo, ohne Logodatei die Kachel mit dem Paket-Zeichen", () => {
+test("1 — echter Kundenbereich: das aufgelöste Logo, ohne Logodatei allein der Name — kein leerer Rahmen, kein Ersatzpaket", () => {
   assert.equal(istDemo(), false);
-  assert.deepEqual(carrierLogoAnzeige("/assets/dhl.svg"), { logo: "/assets/dhl.svg", kachel: true });
+  assert.deepEqual(carrierLogoAnzeige("/assets/dhl.svg"), { logo: "/assets/dhl.svg", kachel: true, farbig: false });
   for (const ohne of [null, undefined, ""]) {
-    assert.deepEqual(carrierLogoAnzeige(ohne), { logo: null, kachel: true }, String(ohne));
+    assert.deepEqual(carrierLogoAnzeige(ohne), { logo: null, kachel: false, farbig: false }, String(ohne));
   }
 });
 
@@ -59,7 +59,7 @@ test("2 — Demo: weder Logo noch Kachel, für jeden Carrier", () => {
   demoEinschalten();
   assert.equal(istDemo(), true);
   for (const logo of ["/assets/dhl.svg", "data:image/svg+xml,%3Csvg%3E", null, undefined]) {
-    assert.deepEqual(carrierLogoAnzeige(logo), { logo: null, kachel: false }, String(logo));
+    assert.deepEqual(carrierLogoAnzeige(logo), { logo: null, kachel: false, farbig: true }, String(logo));
   }
   assert.ok(Object.isFrozen(carrierLogoAnzeige("/x.svg")), "die Antwort der Demo ist unveränderlich");
 });
@@ -95,13 +95,15 @@ test("3 — jede Fläche mit Carrier-Bild liest ihr Logo über carrierLogoAnzeig
   assert.match(liste, /const carrierLogoVon = \(raw\) => \(raw \? carrierLogoAnzeige\(resolveCarrier\(raw\)\.logo\)\.logo : null\);/);
 });
 
-test("4 — die Logokachel samt Paket-Zeichen steht nur, wo carrierLogoAnzeige eine Kachel vorsieht", () => {
+test("4 — die Logokachel steht nur mit Logo, daneben immer der Name (in der Demo farbig), nie ein Ersatzpaket", () => {
   for (const [datei, klasse] of Object.entries(KACHELN)) {
     const src = ohneKommentare(lies(datei));
     const kachel = src.indexOf(klasse);
     const bedingung = src.lastIndexOf("logoAnzeige.kachel && (", kachel);
     assert.ok(kachel > 0 && bedingung > 0 && kachel - bedingung < 160, `${datei}: ${klasse} ohne Bedingung auf die Kachel`);
     assert.doesNotMatch(src, /\{carrierLogo\b/, `${datei}: das Logo aus carrierMap wird direkt gerendert`);
+    assert.doesNotMatch(src, /<Icon n="package"/, `${datei}: Ersatzpaket statt Logo`);
+    assert.match(src, /<AnbieterName name=\{carrierName\} farbig=\{logoAnzeige\.farbig\} \/>/, `${datei}: Name ohne Anbieterfarbe der Demo`);
   }
   const karte = ohneKommentare(lies("components/offers/OfferCard.jsx"));
   assert.match(karte, /className=\{`offer-zone-1\$\{logoAnzeige\.kachel \? "" : " offer-zone-1--ohne-logo"\}`\}/);

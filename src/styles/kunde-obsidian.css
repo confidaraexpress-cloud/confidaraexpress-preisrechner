@@ -486,10 +486,8 @@
 :root[data-ce-bereich="kunde"] .pp-side .pp-nav-group-chevron { color: var(--ce-sidebar-section); }
 :root[data-ce-bereich="kunde"] .pp-side .pp-foot { border-top: 1px solid var(--ce-sidebar-divider); }
 
-/* Symbolbewegung der acht Hauptpunkte (Premium Control System 2.0, in Obsidian neu gedeutet, hier unverändert): Die
-   Bewegungen aus premium-editorial.css (Abschnitt 29) laufen weiter — nur Transform und Deckkraft, einmal je Zeigen
-   bzw. Fokus, nie bei reduzierter Bewegung. Eine federnde Kurve und ein leiser Lichthof in Sky Blue hinter dem
-   Symbol, der mit der Bewegung aufscheint und vergeht. */
+/* Hinter dem 3D-Symbol des Hauptpunkts (symbole.css) scheint beim Zeigen und im Fokus ein leiser Lichthof in Sky Blue
+   auf und vergeht mit der Bewegung. */
 :root[data-ce-bereich="kunde"] .pp-side :is(.nitem, .pp-nav-group-head) .pp-nav-icon { position: relative; }
 :root[data-ce-bereich="kunde"] .pp-side :is(.nitem, .pp-nav-group-head) .pp-nav-icon::after {
   content: "";
@@ -509,9 +507,6 @@
 @media (prefers-reduced-motion: no-preference) {
   :root[data-ce-bereich="kunde"] .pp-side :is(.nitem, .pp-nav-group-head):focus-visible .pp-nav-icon::after {
     animation: ce-ob-symbol-licht 560ms var(--ce-ob-kurve) 1 both;
-  }
-  :root[data-ce-bereich="kunde"] .pp-side :is(.nitem, .pp-nav-group-head) :is(.nav-sym, .nav-sym-teil) {
-    animation-timing-function: var(--ce-ob-kurve-feder) !important;
   }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -942,20 +937,15 @@
   .inv-warehouses-head, .inv-section-head) {
   border-bottom: 1px solid var(--ce-ob-kante-stark);
 }
-:root[data-ce-familie="blue-light"] :is(.ce-list-cards, .inv-summary, .abk-desktop-list, .sup-list, .inv-stat-band,
+:root[data-ce-familie="blue-light"] :is(.ce-list-cards, .abk-desktop-list, .sup-list, .inv-stat-band,
   .inv-cards, .abk-cards) {
   border-top: 1px solid var(--ce-ob-kante-stark);
 }
+/* Direkt unter dem Seitenkopf: dessen Linie genügt (vorher zwei Linien im Abstand von 16 px). */
+:root[data-ce-familie="blue-light"] .inv-summary { border-top: 0; padding-top: 0; }
 
 /* Offene Schrittmarke der Buchung: weiße Scheibe mit Ring (die dunkle Münze der Obsidian-Fassung entfällt) */
 :root[data-ce-bereich="kunde"] .bk-schritt--offen .bk-marke { background: var(--ce-ob-flaeche-1); }
-
-/* Demo-Leiste: Navy-Glas mit Weichzeichnung */
-:root[data-ce-bereich="kunde"][data-ce-demo] .demo-leiste {
-  -webkit-backdrop-filter: var(--ce-ob-glas-weichzeichnung);
-  backdrop-filter: var(--ce-ob-glas-weichzeichnung);
-  box-shadow: var(--ce-ob-schatten-schwebend);
-}
 
 /* Schwebende Kundenservice-Schaltfläche (Ansprechpartner, eingeklappt): Die Grundgestaltung trägt sie wieder — Navy
    mit weißem Ring und Navy-Kante (premium-editorial.css); das Signet darin ist für Navy gezeichnet. Die Sonderfläche

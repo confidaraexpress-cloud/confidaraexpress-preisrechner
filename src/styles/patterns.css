@@ -181,6 +181,7 @@
 @media (max-width: 600px) {
   .ce-page-header-actions { flex: 1 1 100%; }
   .ce-page-header-actions > .btn { flex: 1 1 auto; }
+  .ce-page-header-actions > .btn-primary { order: -1; }
 }
 
 /* ═══════════ 2 — UTILITY-CLUSTER ═══════════════════════════════════════════

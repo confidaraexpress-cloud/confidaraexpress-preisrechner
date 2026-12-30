@@ -21,6 +21,7 @@ export const SUCHE_SEITEN_HOECHSTENS = 10;
 export const SUCHE_TEXTE = Object.freeze({
   label: "Sendungen, Rechnungen und Adressen suchen",
   platzhalter: "Suchen",
+  einstieg: "Sendungsnummer, Rechnungsnummer, Empfänger oder Ort eingeben.",
   laedt: "Suche wird vorbereitet …",
   fehler: "Die Suche ist gerade nicht verfügbar. Bitte versuchen Sie es erneut.",
   keine: (begriff) => `Keine Treffer für „${begriff}“`,
@@ -82,7 +83,7 @@ export function sucheRechnungen(liste, begriff) {
     if (!r || r.id == null) continue;
     const nummer = invoiceNumberOf(r);
     if (!nummer || !enthaelt([nummer], begriff)) continue;
-    treffer.push({ art: "rechnung", id: r.id, titel: nummer, betrag: r.gross_amount ?? null, objekt: r });
+    treffer.push({ art: "rechnung", id: r.id, titel: nummer, betrag: r.gross_amount ?? r.amount ?? null, objekt: r });
   }
   return treffer;
 }

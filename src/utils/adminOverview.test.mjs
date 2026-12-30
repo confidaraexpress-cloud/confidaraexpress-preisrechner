@@ -35,7 +35,9 @@ test("customers: eigener Serverzähler GET /admin/metrics/customer-accounts, ehr
   const lies = (rel) => fs.readFileSync(new URL(rel, import.meta.url), "utf8");
   const seite = lies("../pages/admin/AdminOverviewPage.jsx");
   assert.match(seite, /customers: \(\) => getAdminCustomerAccountCount\(\),/);
-  assert.doesNotMatch(seite, /listAdminUsers/, "die Kennzahl liest wieder das total der Kundenliste");
+  // Die Kundenliste wird nur für die Freischaltungen (status=pending) gezählt, nie für die Kennzahl „Kunden“.
+  assert.equal([...seite.matchAll(/listAdminUsers\(/g)].length, 1, "ein zweiter Abruf der Kundenliste");
+  assert.match(seite, /accountsPending: \(p\) => listAdminUsers\(p\),/);
   assert.match(lies("../api/adminApi.js"),
     /export function getAdminCustomerAccountCount\(\) \{\n  return apiFetch\("\/admin\/metrics\/customer-accounts", \{ auth: true \}\);/);
   assert.equal(metric("customers").label, "Kunden");
@@ -61,13 +63,17 @@ test("cancellations: status=open — pending UND in_review zählen als offen (Ba
   assert.equal(metric("cancellations").params.status, "open");
 });
 
-test("support: status=open bleibt unverändert („open“ ist bei Support der echte Initialstatus)", () => {
-  assert.equal(metric("support").params.status, "open");
+// 2026-12: „open“ allein übersah Anfragen in Bearbeitung mit neuer Kundenantwort. Der Serverfilter `needs_action` zählt
+// beides; ein Server ohne diesen Wert antwortet 400, dann gilt der bisherige Filter.
+test("support: status=needs_action, Ersatz status=open für einen Server ohne diesen Filter", () => {
+  assert.deepEqual(metric("support").params, { status: "needs_action" });
+  assert.deepEqual(metric("support").ersatz, { status: "open" });
+  assert.deepEqual(ADMIN_METRICS.filter((m) => m.ersatz).map((m) => m.key), ["support"], "nur Support hat einen Ersatzweg");
 });
 
-test("„open“ senden nur support und cancellations — nie eine Rechnungs- oder Kundenkennzahl", () => {
+test("„open“ sendet nur cancellations — nie eine Rechnungs-, Kunden- oder Supportkennzahl", () => {
   for (const m of ADMIN_METRICS) {
-    if (m.key === "support" || m.key === "cancellations") continue;
+    if (m.key === "cancellations") continue;
     assert.notEqual(m.params.status, "open", `${m.key} darf „open“ nicht senden`);
   }
 });
@@ -133,9 +139,13 @@ test("erfolgreiche Kennzahlen bleiben bei einem Partial-Failure sichtbar, die ge
 test("ein zuvor geladener Wert bleibt nach einem erneuten Fehlschlag stehen", () => {
   // Zweiter Ladedurchlauf: cancellations hatte vorher 5, der neue Versuch
   // scheitert (kein neuer total) — die 5 bleibt sichtbar statt "—".
-  const view = adminMetricView(metric("cancellations"), { total: 5, loading: false });
+  const view = adminMetricView(metric("cancellations"), { total: 5, loading: false, veraltet: true, stand: 1790000000000 });
   assert.equal(view.state, "ready");
   assert.equal(view.display, "5");
+  assert.equal(view.veraltetSeit, 1790000000000, "der alte Wert nennt seinen Zeitpunkt nicht");
+  // Ein frischer Wert trägt keinen Stand; ohne bekannten Zeitpunkt wird keiner behauptet.
+  assert.equal(adminMetricView(metric("cancellations"), { total: 5, loading: false, stand: 1790000000000 }).veraltetSeit, null);
+  assert.equal(adminMetricView(metric("cancellations"), { total: 5, loading: false, veraltet: true }).veraltetSeit, null);
 });
 
 test("alle fünf ohne Wert → allMetricsUnavailable meldet die volle Fehlerkarte", () => {

@@ -14,6 +14,12 @@
 //   5. Partnerregistrierung: „Vertriebspartnervereinbarung lesen“ öffnet
 //      /partnervereinbarung in einem neuen Tab; die Zustimmung nennt die Fassung.
 //   6. Registrierung mit abweichender Fassung bleibt geschlossen (fail-closed).
+//   7. Nachträgliche Zustimmung (/partner/vereinbarung): nichts vorausgewählt, ohne
+//      Häkchen kein Aufruf, gesendet werden E-Mail, Passwort und die gezeigte Fassung.
+//   8. Keine Fassung, kein Dokument, Ladefehler: kein Formular.
+//   9. Ablehnungen: falsches Passwort meldet nicht ab, eine neue Fassung nimmt die
+//      Zustimmung zurück.
+//  10. Die Partner-Anmeldung nennt einem wartenden Konto den Weg; 320 px ohne Überlauf.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -39,15 +45,18 @@ const CONFIG = {
   agreementVersion: "1.0",
   agreement: { version: "1.0", effectiveFrom: "2026-10-01", effectiveTo: null, documentPath: FASSUNG.documentPath },
 };
+const ANGENOMMEN = { message: "gespeichert", code: "AGREEMENT_ACCEPTED", acceptedVersion: "1.0", acceptedAt: "2026-12-29T10:15:00.000Z", alreadyAccepted: false };
 
 let server, browser;
 
 // Backend-Mock am Kontext. `antworten` liefert je Aufruf von
 // GET /api/sales-partner/agreement [status, body]; der letzte Eintrag bleibt stehen.
-async function setup({ antworten = [[200, { agreement: FASSUNG }]], config = CONFIG } = {}) {
-  const context = await browser.newContext();
-  const calls = { agreement: [], config: 0, other: [], document: 0 };
+// `annahme` beantwortet POST /api/sales-partner/accept-agreement ebenso der Reihe nach.
+async function setup({ antworten = [[200, { agreement: FASSUNG }]], config = CONFIG, annahme = [[200, ANGENOMMEN]], viewport } = {}) {
+  const context = await browser.newContext(viewport ? { viewport } : {});
+  const calls = { agreement: [], config: 0, other: [], document: 0, annahme: [] };
   const liste = [...antworten];
+  const annahmen = [...annahme];
   await context.route("**/api.confidaraexpress.de/**", async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
@@ -58,6 +67,14 @@ async function setup({ antworten = [[200, { agreement: FASSUNG }]], config = CON
       return json(body, status);
     }
     if (p.endsWith("/api/sales-partner/public-config")) { calls.config += 1; return json(config); }
+    if (p.endsWith("/api/sales-partner/accept-agreement") && req.method() === "POST") {
+      calls.annahme.push({ body: req.postDataJSON(), authorization: req.headers().authorization || null });
+      const [status, body] = annahmen.length > 1 ? annahmen.shift() : annahmen[0];
+      return json(body, status);
+    }
+    if (p.endsWith("/auth/partner-login") && req.method() === "POST") {
+      return json({ error: "Konto wartet auf Freigabe durch Admin", code: "ACCOUNT_PENDING_APPROVAL" }, 403);
+    }
     if (p.startsWith("/api/legal/")) { calls.document += 1; return route.fulfill({ status: 404, body: "" }); }
     calls.other.push(p);
     return json({});
@@ -179,5 +196,105 @@ test("6 — abweichende Fassung in der Konfiguration: die Registrierung bleibt g
   await page.locator("#sp-state").waitFor({ state: "visible" });
   assert.match(await page.locator("#sp-state").innerText(), /nicht geöffnet/);
   assert.equal(await page.locator("#sp-form").count(), 0, "kein Formular für eine nicht registrierte Fassung");
+  await context.close();
+});
+
+// ─── Nachträgliche Zustimmung (/partner/vereinbarung) ───────────────────────────────────────
+const ZUGANG = { email: "bewerbung@partner-vertrieb.de", password: "EinSicheresPasswort2026" };
+async function ausfuellen(page) {
+  await page.fill("#spp-zustimmung-email", ZUGANG.email);
+  await page.fill("#spp-zustimmung-passwort", ZUGANG.password);
+}
+
+test("7 — Zustimmung: nichts vorausgewählt, ohne Häkchen kein Aufruf, gesendet wird genau die gezeigte Fassung", async () => {
+  const { context, page, calls } = await setup();
+  await page.goto(`${BASE}/partner/vereinbarung`, { waitUntil: "networkidle" });
+  await page.locator("#spp-zustimmung-form").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#spp-zustimmung-haken").isChecked(), false, "die Zustimmung ist vorausgewählt");
+  assert.match(await page.locator("#spp-zustimmung-form").innerText(), /Ich akzeptiere die Vertriebspartnervereinbarung in der Fassung 1\.0\./);
+  const dokument = page.locator("#spp-zustimmung-dokument");
+  assert.deepEqual([await dokument.getAttribute("href"), await dokument.getAttribute("target")], ["/partnervereinbarung", "_blank"]);
+  assert.match(await dokument.innerText(), /Fassung 1\.0[\s\S]*Gültig ab 01\.10\.2026/);
+
+  await ausfuellen(page);
+  await page.locator("#spp-zustimmung-senden").click();
+  await page.locator("#spp-zustimmung-form [role=alert]", { hasText: "Bitte bestätigen Sie die Vertriebspartnervereinbarung." }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "spp-zustimmung-haken", "der Fokus steht auf der fehlenden Angabe");
+  assert.deepEqual(calls.annahme, [], "ohne Zustimmung wurde etwas gesendet");
+
+  await page.locator("#spp-zustimmung-haken").check();
+  await page.locator("#spp-zustimmung-senden").click();
+  await page.locator("#spp-zustimmung-fertig").waitFor({ state: "visible" });
+  assert.deepEqual(calls.annahme, [{ body: { ...ZUGANG, acceptedAgreementVersion: "1.0" }, authorization: null }]);
+  const fertig = await page.locator("#spp-zustimmung-fertig").innerText();
+  assert.match(fertig, /Zustimmung gespeichert[\s\S]*Fassung 1\.0/);
+  assert.match(fertig, /29\.12\.2026/);
+  assert.equal(await page.locator("input[type=password]").count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Zustimmung gespeichert");
+  assert.equal(await page.evaluate(() => localStorage.length === 0 || localStorage.getItem("ce_token") === null), true);
+  await context.close();
+});
+
+test("8 — ohne veröffentlichte Fassung oder Dokument gibt es kein Formular; ein Ladefehler ist kein „keine Fassung“", async () => {
+  for (const agreement of [null, { ...FASSUNG, documentPath: null }]) {
+    const { context, page } = await setup({ antworten: [[200, { agreement }]] });
+    await page.goto(`${BASE}/partner/vereinbarung`, { waitUntil: "networkidle" });
+    await page.locator("#spp-zustimmung-keine").waitFor({ state: "visible" });
+    assert.equal(await page.locator("form, input").count(), 0);
+    await context.close();
+  }
+  const { context, page } = await setup({ antworten: [[500, { error: "Fehler" }], [200, { agreement: FASSUNG }]] });
+  await page.goto(`${BASE}/partner/vereinbarung`, { waitUntil: "networkidle" });
+  await page.locator("#spp-zustimmung-ladefehler").waitFor({ state: "visible" });
+  assert.equal(await page.locator("form, input, #spp-zustimmung-keine").count(), 0);
+  await page.locator("#spp-zustimmung-erneut").click();
+  await page.locator("#spp-zustimmung-form").waitFor({ state: "visible" });
+  await context.close();
+});
+
+test("9 — Ablehnungen: falsches Passwort, keine offene Zustimmung, inzwischen neue Fassung", async () => {
+  const NEU = { ...FASSUNG, version: "1.1", documentPath: "/api/legal/sales_partner_agreement/1.1" };
+  const { context, page, calls } = await setup({
+    antworten: [[200, { agreement: FASSUNG }], [200, { agreement: NEU }]],
+    annahme: [[401, { error: "E-Mail oder Passwort falsch", code: "INVALID_CREDENTIALS" }],
+      [403, { error: "intern", code: "AGREEMENT_ACCEPTANCE_NOT_AVAILABLE" }],
+      [400, { error: "Bitte stimmen Sie zu.", code: "AGREEMENT_REQUIRED", field: "acceptedAgreementVersion" }]],
+  });
+  await page.goto(`${BASE}/partner/vereinbarung`, { waitUntil: "networkidle" });
+  await page.locator("#spp-zustimmung-form").waitFor({ state: "visible" });
+  await ausfuellen(page);
+  await page.locator("#spp-zustimmung-haken").check();
+  const senden = async (text) => {
+    await page.locator("#spp-zustimmung-senden").click();
+    await page.locator("[role=alert]", { hasText: text }).waitFor({ state: "visible" });
+  };
+  await senden("E-Mail-Adresse oder Passwort sind nicht korrekt.");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "spp-zustimmung-passwort");
+  // Mit der Korrektur verschwindet die Meldung — sie behauptet sonst weiter, das neue Passwort sei falsch.
+  await page.keyboard.type("x");
+  assert.equal(await page.locator("#spp-zustimmung-form [role=alert]").count(), 0);
+  await senden("Für dieses Konto ist keine Zustimmung offen.");
+  assert.doesNotMatch(await page.locator("#spp-zustimmung-form").innerText(), /intern/);
+  await senden("Inzwischen gilt eine andere Fassung.");
+  await page.locator("#spp-zustimmung-dokument", { hasText: "Fassung 1.1" }).waitFor({ state: "visible" });
+  assert.equal(await page.locator("#spp-zustimmung-haken").isChecked(), false, "die Zustimmung gilt nicht für eine andere Fassung");
+  assert.equal(new URL(page.url()).pathname, "/partner/vereinbarung");
+  assert.equal(calls.annahme.length, 3);
+  await context.close();
+});
+
+test("10 — die Partner-Anmeldung führt ein wartendes Konto hierher; bei 320 px läuft nichts über", async () => {
+  const { context, page } = await setup({ viewport: { width: 320, height: 690 } });
+  await page.goto(`${BASE}/partner/login`, { waitUntil: "networkidle" });
+  assert.equal(await page.locator("#spp-login-zustimmung").count(), 0, "der Hinweis steht erst nach der Ablehnung da");
+  await page.fill("#spp-login-email", ZUGANG.email);
+  await page.fill("#spp-login-password", ZUGANG.password);
+  await page.locator("#spp-login-submit").click();
+  await page.locator("#spp-login-zustimmung a").click();
+  await page.waitForURL(`${BASE}/partner/vereinbarung`);
+  await page.locator("#spp-zustimmung-form").waitFor({ state: "visible" });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 320, "die Seite läuft bei 320 px über");
+  const satz = await page.locator(".spp-zustimmung-satz").boundingBox();
+  assert.ok(satz.height >= 44, "die Zustimmung ist als Ziel zu klein");
   await context.close();
 });

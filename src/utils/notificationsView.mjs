@@ -2,6 +2,9 @@
 // kein DOM, kein Netz) — dadurch vollständig deterministisch testbar, wie die
 // übrigen *View-Module des Projekts.
 
+import { dashboardRouteTarget } from "./dashboardRouteTarget.mjs";
+import { dateDE } from "./formatters.js";
+
 // ── Die drei Typen (abschließend) ────────────────────────────────────────────
 // Spiegelt den Serververtrag (lib/notifications.js). Ein unbekannter Typ wird
 // nicht geraten, sondern ausgeblendet: lieber eine Meldung weniger als eine
@@ -108,7 +111,10 @@ export function notificationTarget(n) {
   if (n.type === "support_reply") {
     return { page: "support", ticket: n.supportRequestId };
   }
-  return { page: "invoices", invoice: n.invoiceId };
+  // Eine überfällige Rechnung liegt oft hinter neueren auf einer Folgeseite: Die Meldung öffnet den passenden Filter.
+  return n.type === "invoice_overdue"
+    ? { page: "invoices", invoice: n.invoiceId, status: "overdue" }
+    : { page: "invoices", invoice: n.invoiceId };
 }
 
 // Query-String für einen Deep-Link ins Dashboard. Ausschließlich aus geprüften
@@ -116,10 +122,7 @@ export function notificationTarget(n) {
 export function notificationHref(n) {
   const t = notificationTarget(n);
   if (!t) return null;
-  if (t.page === "support") {
-    return t.ticket ? `/dashboard?page=support&ticket=${encodeURIComponent(String(t.ticket))}` : "/dashboard?page=support";
-  }
-  return "/dashboard?page=invoices";
+  return dashboardRouteTarget(t.page, t);
 }
 
 // ── Zeitangabe ───────────────────────────────────────────────────────────────
@@ -139,7 +142,7 @@ export function relativeTime(value, now = new Date()) {
   const tage = Math.floor(std / 24);
   if (tage === 1) return "gestern";
   if (tage < 7) return `vor ${tage} Tagen`;
-  return d.toLocaleDateString("de-DE");
+  return dateDE(d.toISOString());
 }
 
 // ── Texte ────────────────────────────────────────────────────────────────────

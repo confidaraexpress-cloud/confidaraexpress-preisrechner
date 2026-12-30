@@ -8,7 +8,7 @@ export function ForgotPasswordForm({ email, onChange, onSubmit, onBack, loading,
         <div className="auth-card-icon" aria-hidden="true"><Icon n="lock" s={40} /></div>
         <h2 className="auth-card-title">Passwort vergessen</h2>
         <p className="auth-card-desc">
-          Geben Sie Ihre E-Mail-Adresse ein. Wir senden Ihnen einen Reset-Link.
+          Geben Sie Ihre E-Mail-Adresse ein. Wir senden Ihnen einen Link zum Zurücksetzen Ihres Passworts.
         </p>
       </div>
       {error   && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
@@ -35,14 +35,14 @@ export function ForgotPasswordForm({ email, onChange, onSubmit, onBack, loading,
             </div>
           </div>
           <button className="auth-cta" onClick={onSubmit} disabled={loading || !email}>
-            <span>{loading ? "Wird gesendet…" : "Reset-Link senden"}</span>
+            <span>{loading ? "Wird gesendet …" : "Link senden"}</span>
             <span className="auth-cta-arrow"><Icon n="arrowRight" s={18} /></span>
           </button>
         </>
       )}
       <button className="auth-btn-ghost" onClick={onBack}>
         <Icon n="chevronLeft" s={16} />
-        Zurück zum Login
+        Zurück zur Anmeldung
       </button>
     </div>
   );

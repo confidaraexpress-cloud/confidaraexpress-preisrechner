@@ -234,7 +234,7 @@ test("1 — Registrieren → pending → TEST-Antrag im Adminbereich → Freigab
   await partner.waitForURL(`${BASE}/partner`);
   await partner.locator("#spp-prelive-banner").waitFor({ state: "visible" });
   assert.equal(await partner.locator("#spp-prelive-banner").innerText(),
-    "Pre-Live-Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.");
+    "Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.");
   assert.deepEqual(state.kunde, [], `Kundenendpunkte aufgerufen: ${state.kunde.join(", ")}`);
   await partner.close();
 });

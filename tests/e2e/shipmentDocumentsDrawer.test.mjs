@@ -207,7 +207,7 @@ test("C — Tracking bleibt sichtbar; Dokumente und Stornierung liegen unter „
   await zurSendungsliste(page);
 
   const zeile = page.locator("table tbody tr").first();
-  await zeile.getByRole("button", { name: "Tracking", exact: true }).waitFor({ timeout: 10000 });
+  await zeile.getByRole("button", { name: "Verfolgen", exact: true }).waitFor({ timeout: 10000 });
   assert.deepEqual(await weitereAktionenEintraege(zeile), ["Dokumente", "Stornierung anfragen"],
     "das Menü der Zeile bietet nicht genau Dokumente und Stornierung an");
   // Keine zweite, sichtbare Fassung derselben Aktionen neben dem Menü — und die früheren Einzelaktionen bleiben weg.

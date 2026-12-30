@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { KundenbereichLink } from "../components/common/KundenbereichLink";
 import { useAuth } from "../context/AuthContext";
 import { useCeBereich } from "../hooks/useCeBereich";
@@ -8,7 +8,7 @@ import { passwortVergessen } from "../api/adminAnmeldungApi";
 import { partnerAnmelden } from "../api/partnerAnmeldungApi";
 import { isSalesPartner } from "../utils/roleLanding.mjs";
 import { partnerReturnTarget } from "../utils/loginReturnTarget.mjs";
-import { PARTNER_ANMELDE_TEXT as T, PARTNER_BUEHNE_TEXT as B, PARTNER_PORTAL_PATH, mapPartnerAnmeldeFehler, PARTNER_ANMELDE_FEHLER } from "../utils/partnerAnmeldung.mjs";
+import { PARTNER_ANMELDE_TEXT as T, PARTNER_BUEHNE_TEXT as B, PARTNER_PORTAL_PATH, mapPartnerAnmeldeFehler, PARTNER_ANMELDE_FEHLER, ZUSTIMMUNG_PATH, brauchtZustimmung } from "../utils/partnerAnmeldung.mjs";
 import { FORGOT_NEUTRAL_ERFOLG, mapForgotError, mapAuthThrownError, LOGIN_SERVERFEHLER } from "../utils/authErrors.mjs";
 
 /* ── Partner-Anmeldung /partner/login (Betreiberauftrag 2026-11-22, Abschnitt 8) ────────────────────────────────────
@@ -71,6 +71,7 @@ export default function PartnerAnmeldungPage() {
   const [bleiben, setBleiben] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState("");
+  const [wartet, setWartet] = useState(false); // Konto wartet auf Freigabe: Weg zur Zustimmung zeigen
   const [gesendet, setGesendet] = useState(false);
   const [abgelaufen] = useState(Boolean(sessionExpired));
   const inFlight = useRef(false);
@@ -92,14 +93,14 @@ export default function PartnerAnmeldungPage() {
   const anmelden = async (e) => {
     e.preventDefault();
     if (inFlight.current) return;
-    setFehler("");
+    setFehler(""); setWartet(false);
     const adresse = email.trim();
     if (!adresse || !passwort) { setFehler(T.fehltEingabe); (!adresse ? emailRef : passwortRef).current?.focus(); return; }
     inFlight.current = true; setLaeuft(true);
     try {
       const r = await partnerAnmelden({ email: adresse, password: passwort, rememberMe: bleiben });
       const d = await jsonOderNull(r);
-      if (!r.ok) { setFehler(mapPartnerAnmeldeFehler(r.status, d)); return; }
+      if (!r.ok) { setFehler(mapPartnerAnmeldeFehler(r.status, d)); setWartet(brauchtZustimmung(d)); return; }
       if (!d || typeof d.token !== "string" || d.token === "") { setFehler(LOGIN_SERVERFEHLER); return; }
       localStorage.setItem("ce_token", d.token);
       const angemeldet = await login(d.token);
@@ -155,6 +156,11 @@ export default function PartnerAnmeldungPage() {
                   <p className="spp-anmeldung-text">{T.text}</p>
                   {abgelaufen && <p className="spp-anmeldung-hinweis" role="status">{T.sitzungAbgelaufen}</p>}
                   {fehler && <p className="spp-anmeldung-fehler" id={idFehler} role="alert">{fehler}</p>}
+                  {wartet && (
+                    <p className="spp-anmeldung-hinweis" id="spp-login-zustimmung">
+                      {T.zustimmungFrage} <Link to={ZUSTIMMUNG_PATH}>{T.zustimmungLink}</Link>
+                    </p>
+                  )}
                   <label className="spp-anmeldung-label" htmlFor="spp-login-email">{T.email}</label>
                   <input id="spp-login-email" ref={emailRef} className="spp-anmeldung-input" type="email" inputMode="email"
                     autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} value={email}
@@ -164,7 +170,7 @@ export default function PartnerAnmeldungPage() {
                     autoComplete="current-password" maxLength={128} value={passwort} onChange={(e) => setPasswort(e.target.value)}
                     aria-describedby={fehler ? idFehler : undefined} />
                   <div className="spp-anmeldung-feldfuss">
-                    <button type="button" className="spp-anmeldung-link" onClick={() => { setFehler(""); setGesendet(false); setSchritt("vergessen"); }}>
+                    <button type="button" className="spp-anmeldung-link" onClick={() => { setFehler(""); setWartet(false); setGesendet(false); setSchritt("vergessen"); }}>
                       {T.vergessen}
                     </button>
                   </div>

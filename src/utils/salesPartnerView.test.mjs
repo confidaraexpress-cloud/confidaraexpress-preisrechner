@@ -14,6 +14,9 @@ import {
   PARTNER_TABS,
   PARTNER_TEXTS,
   TEAM_TEXTS,
+  BASIS_TEXTS,
+  MONEY_STAGES,
+  bonusProgress,
   commissionBasisText,
   commissionCounterpart,
   commissionLevelLabel,
@@ -40,6 +43,8 @@ import {
   normalizeCustomers,
   normalizeOverview,
   normalizeTeam,
+  isAfterOwnBasis,
+  overviewBalance,
   overviewKpis,
   partnerAccountRows,
   partnerLoginEmailRow,
@@ -52,6 +57,7 @@ import {
   relevanceLabel,
   shipmentsPackagesText,
   teamExplanation,
+  teamKpi,
   teamLevelSummary,
   teamLevelTitle,
   teamMonthLabel,
@@ -211,7 +217,7 @@ test("6b — „So setzt sich Ihre Provision zusammen“: drei Bestandteile und 
   assert.match(c.capNote, /Obergrenze/);
   assert.equal(c.basis, "Die Level ergeben sich aus Ihren aktiven Kunden und versendeten Paketen im September und gelten im Oktober.");
   // Satz vor der Ebene: „Ebene 1 5,00 %“ las sich in der Sichtprüfung wie „Ebene 15,00 %“ (2026-11-22).
-  assert.equal(c.team, "Teamprovision: 5,00 % auf Ebene 1 · 2,50 % auf Ebene 2");
+  assert.equal(c.team, "Teamprovision: 5,00 % auf Ebene 1 und 2,50 % auf Ebene 2");
   assert.equal(c.activeSince, "Aktiv seit 01.03.2026");
   // Ein inaktives Konto ist nicht „aktiv seit“ — auch wenn ein Datum mitkäme.
   assert.equal(commissionComposition(normalizeOverview({ ...OVERVIEW, partner: { ...OVERVIEW.partner, status: "inactive" } })).activeSince, null);
@@ -237,13 +243,20 @@ test("6c — Empfehlungslinks: nur einsatzbereit, wenn Server und Programm sie t
   assert.deepEqual(bereit.customer, { ready: true, url: OVERVIEW.links.customer, hint: LINK_TEXTS.customerHint });
   assert.deepEqual(bereit.partner, { ready: true, url: OVERVIEW.links.partner, hint: LINK_TEXTS.partnerHint });
 
-  // Konfiguration unbekannt (lädt oder Fehler): nutzbar, aber ohne Zusage.
-  for (const unbekannt of [null, { ok: false, config: null }]) {
-    const s = partnerLinkStates(o, unbekannt);
-    assert.equal(s.customer.ready, true);
-    assert.equal(s.customer.hint, null);
-    assert.equal(s.partner.hint, null);
+  // Konfiguration unbekannt: nie ein Link. Solange sie lädt, steht dort „wird geprüft"; nach einem Fehler EIN Hinweis
+  // mit Wiederholung statt zweier Links (Betreiberauftrag V2, ersetzt „nutzbar, aber ohne Zusage").
+  const laedt = partnerLinkStates(o, null);
+  for (const art of ["customer", "partner"]) {
+    assert.deepEqual(laedt[art], { ready: false, pending: true, notice: LINK_TEXTS.checking });
   }
+  for (const fehler of [{ ok: false, config: null }, { ok: false, config: offen.config }, { ok: true, config: null }, {}]) {
+    const s = partnerLinkStates(o, fehler);
+    assert.deepEqual(s, { notice: LINK_TEXTS.checkFailed, retry: true, customer: null, partner: null });
+    assert.doesNotMatch(JSON.stringify(s), /https:/, "keine Adresse im Zustand");
+  }
+  // Bewerbung statt Registrierung: der Server merkt den Sponsor vor — der Partnerlink wirkt.
+  const bewerbung = partnerLinkStates(o, { ok: true, config: { ...offen.config, registrationEnabled: false, registrationMode: "application" } });
+  assert.equal(bewerbung.partner.ready, true);
   // Kundenzuordnung aus: kein einsatzbereiter Kundenlink.
   const ohneZuordnung = partnerLinkStates(o, { ok: true, config: { ...offen.config, referralsEnabled: false } });
   assert.deepEqual(ohneZuordnung.customer, { ready: false, notice: LINK_TEXTS.referralsOff });
@@ -277,8 +290,8 @@ test("6d — erster Besuch nur mit echten Nullen; Geldbegriffe getrennt und ohne
   assert.equal(isFirstVisit(normalizeOverview({ ...OVERVIEW, customers: {}, currentMonth: {} })), false, "unbekannt ist kein erster Besuch");
   assert.equal(isFirstVisit(normalizeOverview({ ...OVERVIEW, partner: { status: "inactive" }, customers: { assigned: 0 },
     currentMonth: { commissionCents: 0 } })), false);
-  // Vier getrennte Stufen; „ausgezahlt" ist ein Vermerk, keine automatische Überweisung.
-  assert.deepEqual(MONEY_TERMS.map(([b]) => b), ["Verdient", "Auszahlbar", "Abgerechnet", "Ausgezahlt"]);
+  // Verdient und vier getrennte Stufen; „ausgezahlt" ist ein Vermerk, keine automatische Überweisung.
+  assert.deepEqual(MONEY_TERMS.map(([b]) => b), ["Verdient", "Wartet auf Kundenzahlung", "Bereit zur Abrechnung", "Abgerechnet", "Ausgezahlt"]);
   const texte = MONEY_TERMS.map(([, t]) => t).join(" ");
   assert.match(texte, /Gutschrift/);
   assert.match(texte, /Abrechnungsdaten/);
@@ -364,6 +377,88 @@ test("9 — Provisionen: Rücknahmen und Korrekturen erkennbar, Gegenüber je Eb
   assert.equal(payableLabel(null), "Noch nicht auszahlbar");
 });
 
+test("9a — Geldstufen: vier Beträge ergeben den Verdienst, die Buchung nennt ihre Stufe, Unvollständiges bleibt beim Alten", () => {
+  const stages = { waitingPaymentCents: 3000, readyCents: 1500, settledCents: 500, paidOutCents: 4000 };
+  const o = normalizeOverview({ ...OVERVIEW, balance: { ...stages, openCents: 2000 } });
+  const b = overviewBalance(o);
+  assert.deepEqual(b.rows.map((r) => [r.label, r.value]), [["Wartet auf Kundenzahlung", euro(30)], ["Bereit zur Abrechnung", euro(15)],
+    ["Abgerechnet", euro(5)], ["Ausgezahlt", euro(40)]]);
+  assert.equal(b.total, euro(90), "die vier Beträge gehen auf");
+  assert.equal(b.open, euro(20), "abrechnungsreif und abgerechnet — nie Ausgezahltes oder Wartendes");
+  assert.equal(b.bar.reduce((s, x) => s + x.share, 0), 1);
+  // Alles ausgezahlt: kein Restguthaben.
+  const fertig = overviewBalance(normalizeOverview({ ...OVERVIEW, balance: { waitingPaymentCents: 0, readyCents: 0, settledCents: 0, paidOutCents: 9000, openCents: 0 } }));
+  assert.equal(fertig.open, euro(0));
+  // Ein negativer Teilbetrag bleibt als Text sichtbar, der Balken entfällt.
+  const minus = overviewBalance(normalizeOverview({ ...OVERVIEW, balance: { ...stages, readyCents: -1500, openCents: -1000 } }));
+  assert.equal(minus.bar, null);
+  assert.equal(minus.rows[1].value, euro(-15));
+  // Ein Minus bei „Noch auszuzahlen“ bekommt einen erklärenden Satz, ein Guthaben nicht.
+  assert.deepEqual([minus.minus, b.minus, fertig.minus], [true, false, false]);
+  // Ohne die Felder oder unvollständig: bisherige Anzeige (null), nie eine Teilsumme.
+  for (const balance of [undefined, null, {}, { ...stages }, { ...stages, settledCents: "500", openCents: 2000 }]) {
+    assert.equal(overviewBalance(normalizeOverview({ ...OVERVIEW, balance })), null, JSON.stringify(balance));
+  }
+
+  const label = (state, payable = false) => payableLabel(normalizeCommissions({ entries: [{ id: 1, state, payable }] }).entries[0]);
+  assert.equal(label("waiting_payment"), "Wartet auf Kundenzahlung");
+  assert.equal(label("ready", true), "Bereit zur Abrechnung");
+  assert.equal(label("settled", true), "Abgerechnet");
+  assert.equal(label("paid_out", true), "Ausgezahlt", "nicht mehr „Auszahlbar“");
+  assert.equal(label(undefined, true), "Auszahlbar", "ohne Stufe die bisherige Anzeige");
+  assert.equal(label("neu_unbekannt", false), "Noch nicht auszahlbar", "kein Rohwert");
+});
+
+test("9d — Korrektur ohne Ebene: 100 € direkt und −10 € Korrektur ergeben sichtbar 90 €", () => {
+  const roh = (adjustmentCents) => ({ month: "2026-11",
+    totals: { accruedCents: 10000 + (adjustmentCents ?? 0), payableCents: 0, byLevel: { 0: 10000, 1: 0, 2: 0 }, adjustmentCents,
+      stages: { waitingPaymentCents: 10000 + (adjustmentCents ?? 0), readyCents: 0, settledCents: 0, paidOutCents: 0 } }, entries: [] });
+  const kopf = commissionSummary(normalizeCommissions(roh(-1000)));
+  assert.equal(kopf.earned, euro(90));
+  assert.deepEqual(kopf.breakdown.map((b) => [b.label, b.value]), [["Eigene Kunden", euro(100)], ["Team Ebene 1", euro(0)],
+    ["Team Ebene 2", euro(0)], ["Korrekturen", euro(-10)]]);
+  assert.equal(kopf.stages.totalCents, 9000, "die vier Stufen des Monats ergeben denselben Betrag");
+  for (const ohne of [0, null, undefined, "x"]) {
+    assert.equal(commissionSummary(normalizeCommissions(roh(ohne))).breakdown.length, 3, `keine Zeile bei ${ohne}`);
+  }
+});
+
+test("9e — „Basis nach Direktprovision“: nur Teambuchungen auf Aussage des Servers, die Erklärung nennt keine fremden Beträge", () => {
+  const lies = (e) => normalizeCommissions({ entries: [{ id: 1, basisCents: 9000, ratePercent: "5.00", ...e }] }).entries[0];
+  assert.equal(isAfterOwnBasis(lies({ level: 1, basisKind: "after_own" })), true);
+  assert.equal(isAfterOwnBasis(lies({ level: 2, basisKind: "after_own" })), true);
+  assert.equal(isAfterOwnBasis(lies({ level: 0, basisKind: "after_own" })), false);
+  for (const basisKind of ["full", undefined, null, "AFTER_OWN", 1]) assert.equal(isAfterOwnBasis(lies({ level: 1, basisKind })), false);
+  assert.equal(isAfterOwnBasis(null), false);
+  assert.doesNotMatch(BASIS_TEXTS.afterOwnExplain, /€|\d+ ?%/);
+});
+
+test("5b — Bonusfortschritt: Stand, Bewertungsmonat, nächste Stufe; die höchste Stufe nur bei Level 5", () => {
+  const mit = (extra) => bonusProgress(normalizeOverview({ ...OVERVIEW, levels: { ...OVERVIEW.levels, ...extra } }));
+  const p = mit({ activeCustomers: 12, customerLevel: 2, shippedPackages: 1530, packageLevel: 3, nextCustomerThreshold: 15, nextPackageThreshold: 2000 });
+  assert.deepEqual(p.customerBonus, { stand: "12 aktive Kunden im September", ziel: "Level 3 ab 15 aktiven Kunden, es fehlten 3", share: 0.8, top: false });
+  assert.equal(p.packageBonus.ziel, "Level 4 ab 2.000 Paketen, es fehlten 470");
+  assert.equal(mit({ activeCustomers: 14, nextCustomerThreshold: 15 }).customerBonus.ziel, "Level 3 ab 15 aktiven Kunden, es fehlte 1");
+  assert.equal(mit({ activeCustomers: 1, customerLevel: 0, nextCustomerThreshold: 5 }).customerBonus.stand, "1 aktiver Kunde im September");
+  // Höchste Stufe wird benannt — eine fehlende Regel (null unter Level 5) nie als höchste Stufe ausgegeben.
+  assert.deepEqual(mit({ packageLevel: 5, nextPackageThreshold: null }).packageBonus,
+    { stand: "1.530 Pakete im September", ziel: "Höchste Stufe erreicht", share: 1, top: true });
+  assert.deepEqual(mit({ packageLevel: 3, nextPackageThreshold: null }).packageBonus,
+    { stand: "1.530 Pakete im September", ziel: null, share: null, top: false });
+  // Älterer Server ohne die Felder, widersprüchliche Schwelle, keine Bewertung: keine Behauptung.
+  assert.equal(bonusProgress(normalizeOverview(OVERVIEW)), null);
+  assert.equal(mit({ activeCustomers: 20, nextCustomerThreshold: 15 }), null);
+  assert.equal(bonusProgress(normalizeOverview({ ...OVERVIEW, levels: null })), null);
+  assert.equal(bonusProgress(null), null);
+});
+
+test("5c — Teamkarte der Übersicht: gezählt aus der Teamliste, unbekannt nie als 0", () => {
+  assert.deepEqual(teamKpi(null), { value: "—", hint: null });
+  assert.deepEqual(teamKpi(normalizeTeam({ level1: [], level2: [] })), { value: "0", hint: "noch keine Partner geworben" });
+  const m = { name: "Tom", status: "active", relevant: true };
+  assert.deepEqual(teamKpi(normalizeTeam({ level1: [m, m], level2: [m] })), { value: "3", hint: "Ebene 1: 2, Ebene 2: 1" });
+});
+
 test("9b — Provisionen (UX-Paket 6): Monat, verdient und auszahlbar zuerst — Summen des Servers", () => {
   const c = normalizeCommissions({ month: "2026-10", totals: { accruedCents: 5000, payableCents: 2000, byLevel: { 0: 4000, 1: 800, 2: 200 } }, entries: [] });
   const s = commissionSummary(c);
@@ -429,13 +524,13 @@ test("10a — Team: zwei Ebenen mit Namen, Belegung ohne Obergrenze, „alle zä
 
   const uebersicht = normalizeOverview(OVERVIEW);
   assert.equal(teamExplanation(team, uebersicht),
-    "Für Ihre Teamprovision zählen alle berechtigten aktiven Partner auf Ebene 1 und Ebene 2. Ihre Sätze: 5,00 % auf Ebene 1 · 2,50 % auf Ebene 2.");
+    "Für Ihre Teamprovision zählen alle berechtigten aktiven Partner auf Ebene 1 und Ebene 2. Ihre Sätze: 5,00 % auf Ebene 1 und 2,50 % auf Ebene 2.");
   assert.equal(teamExplanation(normalizeTeam(null), null), TEAM_TEXTS.rule);
   // Übergang Backend vor Frontend: ein Server, der noch eine Platzgrenze meldet, entscheidet auch nach
   // ihr — die Erklärung behauptet dann keine unbegrenzte Teamprovision und nennt keine Zahl.
   const altServer = normalizeTeam({ limits: { level1: 10, level2: 10 }, level1: [mitglied(1, true)], level2: [] });
   assert.equal(teamExplanation(altServer, uebersicht),
-    "Ob ein Partner für Ihre Teamprovision zählt, steht bei jedem Partner. Ihre Sätze: 5,00 % auf Ebene 1 · 2,50 % auf Ebene 2.");
+    "Ob ein Partner für Ihre Teamprovision zählt, steht bei jedem Partner. Ihre Sätze: 5,00 % auf Ebene 1 und 2,50 % auf Ebene 2.");
   for (const text of [teamExplanation(altServer, uebersicht), teamLevelSummary(1, altServer), teamExplanation(team, uebersicht), teamLevelSummary(2, team)]) {
     assert.ok(!/Platz|höchstens|die ersten|Reihenfolge/.test(text), text);
   }
@@ -559,7 +654,7 @@ test("Pre-Live — Übersicht: Testkonto nur bei exakt true; Hinweistext", () =>
   assert.equal(normalizeOverview({ preliveTest: "true" }).preliveTest, false, "kein truthy-String");
   assert.equal(normalizeOverview({}).preliveTest, false);
   assert.equal(normalizeOverview(null).preliveTest, false);
-  assert.equal(PARTNER_TEXTS.preliveBanner, "Pre-Live-Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.");
+  assert.equal(PARTNER_TEXTS.preliveBanner, "Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.");
   // Der Hinweis steht dauerhaft über den Bereichen der Portalseite, nicht in einem Bereich.
   const seite = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pages", "PartnerPortalPage.jsx"), "utf8");
   const hinweis = seite.indexOf('id="spp-prelive-banner"');

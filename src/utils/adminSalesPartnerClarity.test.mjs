@@ -56,7 +56,11 @@ test("3 — Freigabe: Teamprovision erklärt, keine Serverbegriffe; Pflicht mark
   assert.match(karte, /Vorbelegt mit den Startsätzen\./, "E2E-Anker des Freigabehinweises bleibt");
   assert.doesNotMatch(karte, /des Servers|der Server/);
   assert.match(RATE_TEXTS.teamExplain, /Ebene 1 gilt für Sendungen der Kunden direkt geworbener Partner/);
-  assert.match(RATE_TEXTS.teamExplain, /dieselbe Basis wie die eigene Provision/);
+  // Regel ab 01.01.2027: Teamebenen rechnen auf dem Rest nach der Direktprovision. Ältere Sendungen und Vereinbarungen
+  // von vor diesem Tag behalten die volle Basis — der Text nennt beides und verspricht nichts Rückwirkendes.
+  assert.match(RATE_TEXTS.teamExplain, /Für Sendungen ab dem 01\.01\.2027 .*nach Abzug der Direktprovision/);
+  assert.match(RATE_TEXTS.teamExplain, /Vor diesem Tag .*volle Basis/);
+  assert.doesNotMatch(RATE_TEXTS.teamExplain, /dieselbe Basis wie die eigene Provision/);
   assert.doesNotMatch(Object.values(RATE_TEXTS).join(" "), /Server/);
 });
 

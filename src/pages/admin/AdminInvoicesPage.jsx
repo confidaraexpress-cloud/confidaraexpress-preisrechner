@@ -1,19 +1,20 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
+import { AdminAktualisieren } from "../../components/admin/AdminAktualisieren";
+import { Link, useLocation } from "react-router-dom";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
+import { AktiveFilter, ListenRahmen } from "../../components/admin/AdminListe";
+import { useAdminListe } from "../../components/admin/useAdminListe";
+import { useListenAdresse } from "../../components/admin/useListenAdresse";
 import { listAdminInvoices, listManualInvoiceDrafts } from "../../api/adminApi";
 import { MANUAL_INVOICE_TEXT, formatCents } from "../../utils/manualInvoiceView.mjs";
 import { EDITOR_TEXT } from "../../utils/manualInvoiceEditor.mjs";
 import { money } from "../../utils/formatters";
-import { selectListTotal, selectListHasMore } from "../../utils/adminOverview.mjs";
 import {
-  EMPTY_INVOICE_FILTERS,
   INVOICE_LIST_ERROR,
   INVOICE_STATUS_FILTER_OPTIONS,
   activeInvoiceFilterChips,
   customerCell,
-  hasActiveInvoiceFilters,
   invoiceEmptyState,
   invoiceMarkers,
   invoiceModeMeta,
@@ -34,9 +35,6 @@ const ERROR_MESSAGES = {
 
 const firstDefined = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== "");
 
-// selectTotal/selectHasMore lagen bis Paket E in jeder Adminliste als eigene,
-// fast wortgleiche Kopie. Sie stehen jetzt einmal in utils/adminOverview.mjs —
-// gleiches Verhalten, eine Quelle.
 // ── Response defensiv lesen — keine Annahme über die exakte Backend-Struktur ──
 function selectRows(d) {
   if (Array.isArray(d)) return d;
@@ -47,8 +45,6 @@ function selectRows(d) {
   }
   return [];
 }
-
-
 
 // ── Feld-Getter: NUR erlaubte Felder. Kein Object.keys, kein Spread der ganzen
 // Zeile. Die Kunden-E-Mail wird in der Liste bewusst NICHT mehr gelesen — für
@@ -68,7 +64,7 @@ const moneyOrDash = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) 
 function fmtDate(v) {
   if (!v) return "—";
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE");
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 const detailPath = (id) => `/admin/invoices/${encodeURIComponent(id)}`;
@@ -85,7 +81,7 @@ function InvoiceCell({ row }) {
   return (
     <div className="adm-inv">
       {id != null
-        ? <Link className="adm-inv-no" to={detailPath(id)}>{number}</Link>
+        ? <AdminDetailLink className="adm-inv-no" to={detailPath(id)}>{number}</AdminDetailLink>
         : <span className="adm-inv-no">{number}</span>}
       <span className="adm-inv-meta">
         {fmtDate(createdOf(row))}
@@ -217,92 +213,44 @@ function ManualInvoiceStart() {
   );
 }
 
-// Vorfilter aus dem Kundendetail („Rechnungen ansehen“): ?kunde=<interne ID> — nur eine Zahl gilt.
-const kundeAusAdresse = (params) => {
-  const v = params.get("kunde") || "";
-  return /^\d+$/.test(v) ? v : "";
-};
-
+// Filter und Seite stehen in der Adresse (utils/adminListenAdresse.mjs): die Übersicht verlinkt die überfälligen und
+// offenen Rechnungen, das Kundendetail die Rechnungen eines Kunden (?kunde=<interne ID>), und der Rückweg aus einer
+// Rechnung landet in derselben Liste. Auswahlfelder wirken sofort, die Kunden-ID mit „Anwenden“.
 export default function AdminInvoicesPage() {
-  const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const kundeParam = kundeAusAdresse(searchParams);
-  const [draft, setDraft] = useState(() => ({ ...EMPTY_INVOICE_FILTERS, user_id: kundeParam }));
-  const [applied, setApplied] = useState(() => ({ ...EMPTY_INVOICE_FILTERS, user_id: kundeParam }));
+  const { state } = useLocation();
+  const { filter, seite, setzen, blaettern, zuruecksetzen } = useListenAdresse("rechnungen");
+  const [kundeEntwurf, setKundeEntwurf] = useState(filter.user_id);
   const [filterError, setFilterError] = useState("");
-  const [page, setPage] = useState(1);
-  // Name des Kunden für den Filterchip — nur aus dem Router-State des Kundendetails, nie geraten.
-  const kundeName = location.state && typeof location.state.kundeName === "string" ? location.state.kundeName : "";
-  // Ändert sich die Adresse von außen (Navigation auf dieselbe Seite), folgt der Filter ihr.
-  useEffect(() => {
-    setApplied((prev) => (prev.user_id === kundeParam ? prev : { ...EMPTY_INVOICE_FILTERS, user_id: kundeParam }));
-    setDraft((prev) => (prev.user_id === kundeParam ? prev : { ...EMPTY_INVOICE_FILTERS, user_id: kundeParam }));
-    setPage(1);
-  }, [kundeParam]);
-  // Die Adresse folgt dem Kundenfilter (ersetzend, ohne Verlaufseintrag).
-  const syncKunde = (userId) => {
-    const next = new URLSearchParams(searchParams);
-    if (userId) next.set("kunde", userId); else next.delete("kunde");
-    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true, state: location.state });
-  };
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [hasMore, setHasMore] = useState(false);
+  // Ändert sich die Adresse von außen, folgt das Eingabefeld ihr.
+  useEffect(() => { setKundeEntwurf(filter.user_id); setFilterError(""); }, [filter.user_id]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const r = await listAdminInvoices({ page, pageSize: PAGE_SIZE, ...toInvoiceApiFilters(applied) });
-      if (!r.ok) {
-        // 401/403 → zentraler Logout/Redirect via apiFetch; hier nichts anzeigen.
-        if (r.status !== 401 && r.status !== 403) {
-          setError(ERROR_MESSAGES[r.status] || INVOICE_LIST_ERROR);
-        }
-        setRows([]);
-        setTotal(null);
-        setHasMore(false);
-        return;
-      }
-      let d = {};
-      try { d = await r.json(); } catch { d = {}; }
-      const list = selectRows(d);
-      const t = selectListTotal(d);
-      setRows(list);
-      setTotal(t);
-      setHasMore(selectListHasMore(d, list.length, page, PAGE_SIZE, t));
-    } catch {
-      setError(INVOICE_LIST_ERROR);
-      setRows([]);
-      setTotal(null);
-      setHasMore(false);
-    } finally {
-      setLoading(false);
-    }
-  }, [applied, page]);
+  const liste = useAdminListe({
+    schluessel: JSON.stringify([filter, seite]),
+    seite,
+    proSeite: PAGE_SIZE,
+    abfrage: () => listAdminInvoices({ page: seite, pageSize: PAGE_SIZE, ...toInvoiceApiFilters(filter) }),
+    zeilen: selectRows,
+    fehlerText: (status) => ERROR_MESSAGES[status] || INVOICE_LIST_ERROR,
+  });
+  const { rows } = liste;
 
-  useEffect(() => { load(); }, [load]);
+  // Name des Kunden für den Filter: aus dem Kundendetail mitgegeben oder aus den Rechnungen dieses Kunden, nie geraten.
+  const ersterKunde = rows.length > 0 ? customerCell(rows[0]) : null;
+  const kundeName = state && typeof state.kundeName === "string" && state.kundeName
+    ? state.kundeName : ersterKunde?.known ? ersterKunde.primary : "";
 
-  const setField = (k, v) => setDraft((p) => ({ ...p, [k]: v }));
-  const applyFilters = () => {
-    const v = validateInvoiceFilters(draft);
+  const kundeAnwenden = (e) => {
+    e.preventDefault();
+    const v = validateInvoiceFilters({ user_id: kundeEntwurf });
     if (!v.valid) { setFilterError(v.error); return; }
     setFilterError("");
-    setPage(1);
-    setApplied(draft);
-    syncKunde(/^\d+$/.test(String(draft.user_id || "").trim()) ? String(draft.user_id).trim() : "");
+    // Der mitgegebene Name gehört zum bisherigen Kunden.
+    setzen({ user_id: kundeEntwurf }, { state: { ...state, kundeName: undefined } });
   };
-  const resetFilters = () => { setFilterError(""); setPage(1); setDraft(EMPTY_INVOICE_FILTERS); setApplied(EMPTY_INVOICE_FILTERS); syncKunde(""); };
-  const goPrev = () => { if (page > 1) setPage((p) => p - 1); };
-  const goNext = () => { if (hasMore) setPage((p) => p + 1); };
 
-  const showPagination = !error && (rows.length > 0 || page > 1);
   const now = new Date();
-  const emptyState = invoiceEmptyState({ count: rows.length, filters: applied });
-  const chips = activeInvoiceFilterChips(applied).map((c) => (
-    c.key === "user_id" && kundeName && applied.user_id === kundeParam ? { ...c, label: `Kunde: ${kundeName}` } : c
+  const chips = activeInvoiceFilterChips(filter).map((c) => (
+    c.key === "user_id" && kundeName ? { ...c, label: `Kunde: ${kundeName}` } : c
   ));
 
   return (
@@ -312,94 +260,65 @@ export default function AdminInvoicesPage() {
         title={<>Rechnungen</>}
         subtitle={<>Zahlungsstatus, Beträge und Fälligkeiten. Test- und Vorschaurechnungen sind gekennzeichnet und keine Forderung.</>}
         actions={(
-          <button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading}>
-            Aktualisieren
-          </button>
+          <AdminAktualisieren onClick={liste.neuLaden} disabled={liste.laedt} />
         )}
       />
 
       <ManualInvoiceStart />
 
-      <form className="adm-filters" onSubmit={(e) => { e.preventDefault(); applyFilters(); }}>
+      <form className="adm-filters" onSubmit={kundeAnwenden}>
         <div className="adm-filter-field">
           <label htmlFor="f-status">Zahlungsstatus</label>
-          <select id="f-status" value={draft.status} onChange={(e) => setField("status", e.target.value)}>
+          <select id="f-status" value={filter.status} onChange={(e) => setzen({ status: e.target.value })}>
             {INVOICE_STATUS_FILTER_OPTIONS.map((o) => <option key={o.value || "all"} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div className="adm-filter-check">
           <input
-            id="f-overdue" type="checkbox" checked={draft.overdue === true}
-            onChange={(e) => setField("overdue", e.target.checked)}
+            id="f-overdue" type="checkbox" checked={filter.overdue}
+            onChange={(e) => setzen({ overdue: e.target.checked })}
           />
           <label htmlFor="f-overdue">Nur überfällige Forderungen</label>
-        </div>
-        <div className="adm-filter-actions">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
-            Anwenden
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters} disabled={loading}>
-            Zurücksetzen
-          </button>
         </div>
         {/* Weitere Filter — bewusst nachgeordnet und eingeklappt: die interne Kunden-ID ist kein
             Arbeitsmittel des Forderungsmanagements; der einfache Weg ist „Rechnungen ansehen“ im
             Kundendetail. Eine Freitextsuche bietet das Backend nicht an; sie wird nicht vorgetäuscht. */}
-        <details className="adm-filter-adv" open={Boolean(draft.user_id) && !kundeName}>
+        <details className="adm-filter-adv" open={Boolean(filterError)}>
           <summary><span className="adm-tech-caret" aria-hidden="true" /> Weitere Filter</summary>
           <div className="adm-filter-adv-body">
             <div className="adm-filter-field">
               <label htmlFor="f-user">Kunden-ID (intern)</label>
               <input
                 id="f-user" type="text" inputMode="numeric" placeholder="z. B. 42"
-                value={draft.user_id} onChange={(e) => setField("user_id", e.target.value)}
+                value={kundeEntwurf} onChange={(e) => setKundeEntwurf(e.target.value)}
                 aria-invalid={filterError ? "true" : undefined}
                 aria-describedby={filterError ? "f-user-err" : undefined}
               />
             </div>
+            <button type="submit" className="btn btn-outline btn-sm">Anwenden</button>
             <p className="adm-support-hint">
-              Es gibt keine Freitextsuche. Die Rechnungen eines Kunden öffnen Sie im Kundendetail über „Rechnungen ansehen“.
+              Es gibt keine Freitextsuche in dieser Liste. Eine Rechnungsnummer oder einen Kunden finden Sie über
+              die <Link to="/admin/suche">Suche</Link>.
             </p>
           </div>
         </details>
         {filterError && <p className="adm-filter-error" id="f-user-err" role="alert">{filterError}</p>}
       </form>
 
-      {chips.length > 0 && (
-        <div className="adm-filter-chips">
-          {chips.map((c) => <span key={c.key} className="adm-chip">{c.label}</span>)}
-          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters} disabled={loading}>
-            Filter zurücksetzen
-          </button>
-        </div>
-      )}
+      <AktiveFilter chips={chips} onZuruecksetzen={zuruecksetzen}
+        onEntfernen={(key) => setzen({ [key]: key === "overdue" ? false : "" })} />
 
-      {loading ? (
-        <div className="table-card">
-          <ListSkeleton rows={6} label="Rechnungen werden geladen …" />
-        </div>
-      ) : error ? (
-        <div className="ce-card">
-          <ErrorState
-            title={error}
-            action={(
-              <button type="button" className="btn btn-primary btn-sm" onClick={load}>
-                Erneut versuchen
-              </button>
-            )}
-          />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="table-card">
-          <div className="empty">
-            <div className="empty-title">{emptyState.title}</div>
-            <p className="empty-text">{emptyState.text}</p>
-            {hasActiveInvoiceFilters(applied) && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters}>Filter zurücksetzen</button>
-            )}
-          </div>
-        </div>
-      ) : (
+      <ListenRahmen
+        liste={liste}
+        ladeText="Rechnungen werden geladen …"
+        einheit={["Rechnung", "Rechnungen"]}
+        leer={invoiceEmptyState({ count: rows.length, filters: filter })}
+        gefiltert={chips.length > 0}
+        onZuruecksetzen={zuruecksetzen}
+        seite={seite}
+        proSeite={PAGE_SIZE}
+        onSeite={blaettern}
+      >
         <>
           {/* Desktop: sechs Spalten mit relativen Breiten — kein horizontales Scrollen. */}
           <div className="table-card adm-inv-table">
@@ -415,7 +334,7 @@ export default function AdminInvoicesPage() {
                   <th scope="col" className="adm-num">Betrag &amp; Fälligkeit</th>
                   <th scope="col">Zahlungsstatus</th>
                   <th scope="col">Dokument &amp; Versand</th>
-                  <th scope="col">Aktion</th>
+                  <th scope="col" className="adm-col-action">Aktion</th>
                 </tr>
               </thead>
               <tbody>
@@ -426,9 +345,9 @@ export default function AdminInvoicesPage() {
                     <td className="adm-num"><AmountCell row={row} now={now} /></td>
                     <td><StatusCell row={row} now={now} /></td>
                     <td><MarkerCell row={row} /></td>
-                    <td>
+                    <td className="adm-col-action">
                       {idOf(row) != null
-                        ? <Link className="btn btn-outline btn-sm" to={detailPath(idOf(row))}>Details</Link>
+                        ? <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(idOf(row))}>Details</AdminDetailLink>
                         : <span className="adm-muted">—</span>}
                     </td>
                   </tr>
@@ -452,28 +371,14 @@ export default function AdminInvoicesPage() {
                 </dl>
                 {idOf(row) != null && (
                   <div className="adm-scard-actions">
-                    <Link className="btn btn-outline btn-sm" to={detailPath(idOf(row))}>Details</Link>
+                    <AdminDetailLink className="btn btn-outline btn-sm" to={detailPath(idOf(row))}>Details</AdminDetailLink>
                   </div>
                 )}
               </li>
             ))}
           </ul>
         </>
-      )}
-
-      {showPagination && (
-        <div className="adm-pagination">
-          <button type="button" className="btn btn-outline btn-sm" onClick={goPrev} disabled={loading || page <= 1}>
-            Zurück
-          </button>
-          <span className="adm-page-ind">
-            Seite {page}{Number.isFinite(total) ? ` · ${total} gesamt` : ""}
-          </span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={goNext} disabled={loading || !hasMore}>
-            Weiter
-          </button>
-        </div>
-      )}
+      </ListenRahmen>
     </div>
   );
 }

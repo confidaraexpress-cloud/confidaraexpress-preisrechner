@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DateCalendar } from "../common/DateCalendar";
+import { OptionenKopf } from "../ui/OptionenGruppe";
 import DeliveryTimeSelect from "./DeliveryTimeSelect.jsx";
 import { todayISO, addDaysISO, labelForDate, fmtShortDE } from "../../utils/date";
 import { latestDeliveryFieldValue } from "../../utils/deliveryTimeView.mjs";
@@ -8,8 +9,9 @@ import { HANDOVER_FILTER_TITLE } from "../../utils/handoverMode.mjs";
 
 /* ── ShipmentFilterBar ───────────────────────────────────────────────────────
    Die gemeinsame Filterleiste von „Neue Sendung" und Versandkostenrechner:
-   fünf aufklappbare Panels (Abholung/Shopabgabe · Versanddatum · Versanddienst ·
-   Versandart · Späteste Lieferzeit). Bis zur Modularisierung Phase 2 stand
+   fünf aufklappbare Panels (Versanddatum · Abholung/Shopabgabe · Versanddienst ·
+   Versandart · Späteste Lieferzeit). Das Versanddatum steht vorn: Es ist die einzige
+   Pflichtangabe und bleibt auch auf schmalen Bildschirmen immer sichtbar. Bis zur Modularisierung Phase 2 stand
    dieses Markup wortgleich in BEIDEN Seiten (222 Zeilen je Seite, gemessen
    31 Zeilen Diff — davon 4 Kommentare, der Leer-Hinweis des Carrier-Panels,
    das idPrefix und Blockenden). Es ist eine reine DARSTELLUNG: sämtlicher
@@ -54,6 +56,20 @@ export function ShipmentFilterBar({
     ["latest", latestOpen, setLatestOpen],
   ];
   const offen = panels.find(([, istOffen]) => istOffen)?.[0] ?? null;
+
+  // ── Weitere Versandoptionen auf schmalen Bildschirmen ──
+  const [weitereAuf, setWeitereAuf] = useState(false);
+  const weitereOffen = weitereAuf || (offen !== null && offen !== "date");
+  const weitereUmschalten = () => {
+    schliesseOffenes.current();
+    setWeitereAuf(!weitereOffen);
+  };
+  const einschraenkungen = [
+    serviceFilter !== "all" && selectedOption.label,
+    selectedPublicCarrierIds.length > 0 && carrierLabel,
+    shippingModeFilter !== "all" && selectedShippingMode.label,
+    form.latestDeliveryDate && `spätestens ${latestDeliveryFieldValue(fmtShortDE(form.latestDeliveryDate), form.latestDeliveryTime)}`,
+  ].filter(Boolean);
   const schliesseOffenes = useRef(() => {});
   schliesseOffenes.current = () => panels.forEach(([, istOffen, setze]) => { if (istOffen) setze(false); });
   const ausloeser = useRef({});
@@ -125,45 +141,7 @@ export function ShipmentFilterBar({
   const merkeAusloeser = (schluessel) => (el) => { ausloeser.current[schluessel] = el; };
 
   return (
-          <div className="calc-filter-bar mb-16">
-            {/* Service Filter */}
-            <div className="calc-panel" ref={merkePanel("service")} {...panelProps("service")}>
-              <button
-                type="button"
-                ref={merkeAusloeser("service")}
-                className="service-filter-trigger"
-                onClick={() => umschalten("service")}
-                aria-expanded={serviceFilterOpen}
-              >
-                <div className="service-filter-trigger-left">
-                  <div>
-                    <div className="service-filter-trigger-title">{HANDOVER_FILTER_TITLE}</div>
-                    <div className="service-filter-trigger-val">{selectedOption.label}</div>
-                  </div>
-                </div>
-                <span className={`service-filter-chevron ${serviceFilterOpen ? "open" : ""}`} aria-hidden="true" />
-              </button>
-              {serviceFilterOpen && (
-                <div className="service-filter-dropdown" role="radiogroup" aria-label={HANDOVER_FILTER_TITLE}>
-                  {SERVICE_OPTIONS.map(opt => (
-                    <button
-                      key={opt.id}
-                      className={`service-filter-option service-filter-option--radio ce-wahl ce-wahl--zeile ${serviceFilter === opt.id ? "selected" : ""}`}
-                      onClick={() => handleServiceFilter(opt.id)}
-                      role="radio"
-                      aria-checked={serviceFilter === opt.id}
-                    >
-                      <span className="service-filter-radio" aria-hidden="true" />
-                      <div className="service-filter-option-text">
-                        <div className="service-filter-option-label">{opt.label}</div>
-                        <div className="service-filter-option-desc">{opt.desc}</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
+          <div className="calc-filter-bar mb-16" data-weitere={weitereOffen ? "offen" : "zu"}>
             {/* Versanddatum */}
             <div className={`calc-panel${dateError ? " calc-panel--error" : ""}`} ref={merkePanel("date")} {...panelProps("date")}>
               <button
@@ -202,8 +180,59 @@ export function ShipmentFilterBar({
               {dateError && <span className="field-error calc-panel-error" id={datumFehlerId}>{dateError}</span>}
             </div>
 
+            {/* Schmal (bis 860 px) klappen die übrigen vier Filter unter einen Kopf; gesetzte Einschränkungen nennt er in
+                Worten. Ein offenes Panel hält die Gruppe offen. Ab 861 px ist der Kopf ausgeblendet. */}
+            <OptionenKopf
+              titel="Übergabe, Versanddienst, Lieferzeit"
+              leerText="Keine Einschränkung"
+              abweichungen={einschraenkungen}
+              offen={weitereOffen}
+              // Wie ein Auslöser: Liegt der Kalender offen darüber, schließt ihn erst der Klick — sonst rückte der Kopf unter dem Zeiger weg.
+              innenRef={merkeAusloeser("weitere")}
+              onMouseDown={merkeDruck("weitere")}
+              onToggle={weitereUmschalten}
+            />
+
+            {/* Service Filter */}
+            <div className="calc-panel" data-weiterer-filter="" ref={merkePanel("service")} {...panelProps("service")}>
+              <button
+                type="button"
+                ref={merkeAusloeser("service")}
+                className="service-filter-trigger"
+                onClick={() => umschalten("service")}
+                aria-expanded={serviceFilterOpen}
+              >
+                <div className="service-filter-trigger-left">
+                  <div>
+                    <div className="service-filter-trigger-title">{HANDOVER_FILTER_TITLE}</div>
+                    <div className="service-filter-trigger-val">{selectedOption.label}</div>
+                  </div>
+                </div>
+                <span className={`service-filter-chevron ${serviceFilterOpen ? "open" : ""}`} aria-hidden="true" />
+              </button>
+              {serviceFilterOpen && (
+                <div className="service-filter-dropdown" role="radiogroup" aria-label={HANDOVER_FILTER_TITLE}>
+                  {SERVICE_OPTIONS.map(opt => (
+                    <button
+                      key={opt.id}
+                      className={`service-filter-option service-filter-option--radio ce-wahl ce-wahl--zeile ${serviceFilter === opt.id ? "selected" : ""}`}
+                      onClick={() => handleServiceFilter(opt.id)}
+                      role="radio"
+                      aria-checked={serviceFilter === opt.id}
+                    >
+                      <span className="service-filter-radio" aria-hidden="true" />
+                      <div className="service-filter-option-text">
+                        <div className="service-filter-option-label">{opt.label}</div>
+                        <div className="service-filter-option-desc">{opt.desc}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Carrier Filter */}
-            <div className="calc-panel" ref={merkePanel("carrier")} {...panelProps("carrier")}>
+            <div className="calc-panel" data-weiterer-filter="" ref={merkePanel("carrier")} {...panelProps("carrier")}>
               <button
                 type="button"
                 ref={merkeAusloeser("carrier")}
@@ -268,7 +297,7 @@ export function ShipmentFilterBar({
             </div>
 
             {/* Versandart */}
-            <div className="calc-panel" ref={merkePanel("mode")} {...panelProps("mode")}>
+            <div className="calc-panel" data-weiterer-filter="" ref={merkePanel("mode")} {...panelProps("mode")}>
               <button
                 type="button"
                 ref={merkeAusloeser("mode")}
@@ -306,7 +335,7 @@ export function ShipmentFilterBar({
             </div>
 
             {/* ── Späteste Lieferzeit — collapsible (reiner Client-Filter, kein Recalc) ── */}
-            <div className="calc-panel" ref={merkePanel("latest")} {...panelProps("latest")}>
+            <div className="calc-panel" data-weiterer-filter="" ref={merkePanel("latest")} {...panelProps("latest")}>
               <button
                 type="button"
                 ref={merkeAusloeser("latest")}

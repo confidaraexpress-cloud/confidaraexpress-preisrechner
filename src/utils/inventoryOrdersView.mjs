@@ -53,3 +53,31 @@ export function orderSummary(order) {
   if (versendet !== null) teile.push(`${versendet.toLocaleString("de-DE")} versendet`);
   return teile.length > 0 ? teile.join(" · ") : null;
 }
+
+/**
+ * Die Sendung eines Auftrags in der Form, die der gemeinsame Kundenstand liest (components/ui/ShipmentStatus.jsx) —
+ * „Zugestellt“ heißt damit in Auftrag und Sendungsliste dasselbe. Ohne Kundenstand (älterer Server) steht wie bisher
+ * der Buchungsstatus.
+ */
+export function orderShipmentStatus(s) {
+  return {
+    status: s?.status,
+    customer_status: s?.customerStatus,
+    is_test_booking: s?.isTestBooking,
+    is_delayed: s?.isDelayed,
+    tracking_stale: s?.trackingStale,
+  };
+}
+
+/** Inhalt einer Sendung: [{ key, menge, name }] — null, wenn der Server keine Artikel nennt. */
+export function orderShipmentItems(s) {
+  if (!s || !Array.isArray(s.items)) return null;
+  return s.items
+    .filter((it) => it && Number.isFinite(Number(it.quantity)) && Number(it.quantity) > 0)
+    .map((it, i) => ({ key: `${it.sku || it.name || "artikel"}-${i}`, menge: Number(it.quantity), name: it.name || it.sku || "Artikel" }));
+}
+
+/** Wurde an diesem Auftrag Reservierung freigegeben? Nur dann trägt die Tabelle die Spalte „Freigegeben“. */
+export function hasReleasedQuantity(items) {
+  return (Array.isArray(items) ? items : []).some((it) => (zahlOderNull(it?.releasedQuantity) || 0) > 0);
+}

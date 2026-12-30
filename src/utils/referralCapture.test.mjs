@@ -10,11 +10,13 @@ import path from "node:path";
 
 import {
   CONTRACT_RETENTION_DAYS,
+  MAX_REFERRAL_CANDIDATES,
   REFERRAL_STORAGE_KEYS,
   __resetReferralCaptureForTests,
   clearReferral,
   createReferralStore,
   normalizeReferralCode,
+  referralCandidatesFor,
   referralCodeFor,
   referralKindForPath,
   referralLinkPath,
@@ -68,11 +70,11 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 /* ══════════ Format ══════════════════════════════════════════════════════ */
 
-test("1 — gültig sind genau 8 Zeichen aus [2-9A-HJ-NP-Z], case-insensitiv, gespeichert in Großbuchstaben", () => {
+test("1 — gültig sind genau 8 Zeichen aus dem Codealphabet (ohne 0, 1, I, L, O, U), case-insensitiv, in Großbuchstaben", () => {
   assert.equal(normalizeReferralCode("ABCDEFGH"), "ABCDEFGH");
   assert.equal(normalizeReferralCode("abcd2345"), "ABCD2345");
   assert.equal(normalizeReferralCode("  zxyw9876 "), "ZXYW9876");
-  for (const falsch of ["ABCDEFG", "ABCDEFGHJ", "ABCDEFG0", "ABCDEFG1", "ABCDEFGI", "ABCDEFGO",
+  for (const falsch of ["ABCDEFG", "ABCDEFGHJ", "ABCDEFG0", "ABCDEFG1", "ABCDEFGI", "ABCDEFGO", "ABCDEFGL", "ABCDEFGU",
     "ABCD-EFG", "ABCD EFG", "", null, undefined, 12345678, {}, "ÄBCDEFGH"]) {
     assert.equal(normalizeReferralCode(falsch), null, `durchgelassen: ${JSON.stringify(falsch)}`);
   }
@@ -207,15 +209,59 @@ test("8 — eine ausdrückliche Absage entfernt bereits gespeicherte Codes; ein 
 
 /* ══════════ Erster gültiger Klick gewinnt, Ablauf ═══════════════════════ */
 
-test("9 — ein vorhandener, nicht abgelaufener Code wird nicht überschrieben", () => {
+test("9 — ein vorhandener, nicht abgelaufener Code bleibt der erste; ein weiterer steht mit seinem Zeitpunkt dahinter", () => {
   const storage = fakeStorage({
     [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({ code: "AAAA2222", capturedAt: T0 - 10 * TAG }),
   });
   const store = createReferralStore({ storage, now: () => T0 });
   store.capture("customer", "BBBB3333");
   store.applyConfigResult(ENABLED);
-  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "AAAA2222", capturedAt: T0 - 10 * TAG });
+  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), {
+    code: "AAAA2222", capturedAt: T0 - 10 * TAG, more: [{ code: "BBBB3333", capturedAt: T0 }],
+  }, "derselbe Schlüssel; code und capturedAt lesen sich wie bisher");
   assert.equal(store.codeFor("customer"), "AAAA2222", "der erste Klick gewinnt");
+  assert.deepEqual(store.candidatesFor("customer"), [
+    { code: "AAAA2222", capturedAt: T0 - 10 * TAG }, { code: "BBBB3333", capturedAt: T0 },
+  ]);
+});
+
+test("9b — derselbe Code zählt einmal mit seinem ersten Klick; höchstens fünf Codes, weitere ändern nichts", () => {
+  assert.equal(MAX_REFERRAL_CANDIDATES, 5);
+  const storage = fakeStorage();
+  let jetzt = T0;
+  // Jede Seitenladung ist ein eigener Klick: neue Instanz, derselbe Speicher.
+  for (const code of ["AAAA2222", "BBBB3333", "aaaa2222", "CCCC4444", "DDDD5555", "EEEE6666", "FFFF7777"]) {
+    const store = createReferralStore({ storage, now: () => jetzt });
+    store.capture("customer", code);
+    store.applyConfigResult(ENABLED);
+    jetzt += TAG;
+  }
+  const store = createReferralStore({ storage, now: () => jetzt });
+  assert.deepEqual(store.candidatesFor("customer").map((k) => k.code), ["AAAA2222", "BBBB3333", "CCCC4444", "DDDD5555", "EEEE6666"]);
+  assert.equal(store.candidatesFor("customer")[0].capturedAt, T0, "der erste Klick behält seinen Zeitpunkt");
+  assert.deepEqual(store.candidatesFor("partner"), []);
+  assert.deepEqual([...storage.map.keys()], [REFERRAL_STORAGE_KEYS.customer], "kein weiterer Speicherschlüssel");
+});
+
+test("9c — läuft der erste Code ab, rückt der nächste nach; der abgelaufene verschwindet aus dem Speicher", () => {
+  const storage = fakeStorage({
+    [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({
+      code: "AAAA2222", capturedAt: T0 - 30 * TAG, more: [{ code: "BBBB3333", capturedAt: T0 - 3 * TAG }, { code: "kaputt", capturedAt: T0 }],
+    }),
+  });
+  const store = createReferralStore({ storage, now: () => T0 });
+  store.sweep();
+  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "BBBB3333", capturedAt: T0 - 3 * TAG });
+  assert.equal(store.codeFor("customer"), "BBBB3333");
+});
+
+test("9d — ohne Freigabe entsteht nie eine Liste: nur der Code der laufenden Sitzung", () => {
+  const storage = fakeStorage();
+  const store = createReferralStore({ storage, now: () => T0 });
+  store.capture("customer", "AAAA2222");
+  store.applyConfigResult(DISABLED);
+  assert.equal(storage.map.size, 0);
+  assert.deepEqual(store.candidatesFor("customer"), [{ code: "AAAA2222", capturedAt: T0 }]);
 });
 
 test("10 — ein abgelaufener Code wird ersetzt bzw. verworfen", () => {
@@ -302,6 +348,8 @@ test("14 — beim Start verschwindet ref sofort aus der Adresse; andere Paramete
   assert.equal(configCalls, 1);
   assert.equal(referralCodeFor("customer"), "ABCD2345");
   assert.equal(referralCodeFor("partner"), null);
+  assert.deepEqual(referralCandidatesFor("customer"), [{ code: "ABCD2345", capturedAt: T0 }]);
+  assert.deepEqual(referralCandidatesFor("partner"), []);
   assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "ABCD2345", capturedAt: T0 });
   clearReferral("customer");
   assert.equal(referralCodeFor("customer"), null);
@@ -379,13 +427,13 @@ test("20 — main.jsx startet die Erfassung VOR dem ersten Rendern mit dem öffe
 
 test("21 — Kundenregistrierung sendet nur den Kundencode, Partnerregistrierung nur den Partnercode", () => {
   const auth = ohneKommentare(read("pages/AuthPage.jsx"));
-  assert.match(auth, /withReferralCode\(buildRegistrationPayload\(regForm\), referralCodeFor\("customer"\)\)/);
+  assert.match(auth, /withReferralCode\(buildRegistrationPayload\(regForm\), referralCodeFor\("customer"\), referralCandidatesFor\("customer"\)\)/);
   assert.match(auth, /clearReferral\("customer"\)/);
-  assert.doesNotMatch(auth, /referralCodeFor\("partner"\)/);
+  assert.doesNotMatch(auth, /referral(Code|Candidates)For\("partner"\)/);
   const partner = ohneKommentare(read("pages/PartnerRegisterPage.jsx"));
-  assert.match(partner, /sponsorCode: referralCodeFor\("partner"\)/);
+  assert.match(partner, /sponsorCode: referralCodeFor\("partner"\), sponsorCandidates: referralCandidatesFor\("partner"\)/);
   assert.match(partner, /clearReferral\("partner"\)/);
-  assert.doesNotMatch(partner, /referralCodeFor\("customer"\)/);
+  assert.doesNotMatch(partner, /referral(Code|Candidates)For\("customer"\)/);
 });
 
 test("22 — localStorage wird für Empfehlungen ausschließlich in diesem Modul berührt", () => {

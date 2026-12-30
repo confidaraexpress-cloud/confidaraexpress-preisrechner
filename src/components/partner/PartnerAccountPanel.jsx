@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { SitzungenKarte } from "../sicherheit/SitzungenKarte";
 import { AppKarten } from "../sicherheit/AppKarten";
+import { BewegungSchalter } from "../common/BewegungSchalter";
 import { PARTNER_LOGIN_PATH } from "../../utils/partnerAnmeldung.mjs";
 import { APP_PARTNER } from "../../utils/appHost.mjs";
 import { PUSH_TEXT } from "../../utils/pushMitteilungen.mjs";
@@ -67,8 +68,9 @@ export function PartnerAccountPanel({ user, partnerStatus = null }) {
       <AppKarten app={APP_PARTNER} gesperrt={partnerStatus !== "active"}
         gesperrtText={partnerStatus == null ? PUSH_TEXT.laedt : PUSH_TEXT.partnerInaktiv} />
 
-      {/* Am Telefon steht „Abmelden“ hier (am Desktop zusätzlich im Fuß der Seitenleiste; partner.css). */}
+      {/* Am Telefon stehen Bewegungsschalter und „Abmelden“ hier, am Desktop im Fuß der Seitenleiste (partner.css). */}
       <div className="spp-konto-abmelden">
+        <BewegungSchalter />
         <button type="button" className="btn btn-outline" id="spp-logout-konto"
           onClick={() => { logout(); navigate(PARTNER_LOGIN_PATH); }}>
           Abmelden

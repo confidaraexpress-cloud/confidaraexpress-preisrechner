@@ -37,12 +37,14 @@ const pct = (v) => (typeof v === "string" && PROZENT.test(v.trim()) ? v.trim() :
 export const creditNoteIdOf = (v) => (Number.isInteger(v) && v > 0 ? v
   : (typeof v === "string" && /^[1-9][0-9]{0,15}$/.test(v.trim()) ? v.trim() : null));
 
-// UX-Paket 6: dieselben Geldbegriffe wie die Übersicht (MONEY_TERMS) — „auszahlbar"
-// und „abgerechnet" statt des Sonderworts „abrechnungsreif"; die Bedingung der
-// Gutschrift (bestätigte Abrechnungsdaten) steht dabei, statt sie zu verschweigen.
+// Dieselben Geldbegriffe wie die Übersicht (MONEY_STAGES): „Bereit zur
+// Abrechnung" und „abgerechnet"; die Bedingung der Gutschrift (bestätigte
+// Abrechnungsdaten) steht dabei, statt sie zu verschweigen.
 export const CREDIT_NOTE_TEXTS = Object.freeze({
   empty: "Noch keine Gutschriften.",
-  settlementNote: "Auszahlbare Provisionen werden einmal im Monat mit einer Gutschrift abgerechnet. Voraussetzung sind bestätigte Abrechnungsdaten.",
+  emptyTitle: "Noch keine Gutschriften",
+  emptyText: "Ihre erste Gutschrift erscheint hier, sobald Provisionen bereit zur Abrechnung sind und der Monat abgerechnet ist.",
+  settlementNote: "Provisionen, die bereit zur Abrechnung sind, werden einmal im Monat mit einer Gutschrift abgerechnet. Voraussetzung sind bestätigte Abrechnungsdaten.",
   billingLink: "Abrechnungsdaten ansehen",
   carriedForward: "Ihre noch nicht abgerechneten Provisionen ergeben derzeit keinen positiven Betrag. Er wird mit der nächsten Gutschrift verrechnet.",
   documentPending: "Wird erstellt",
@@ -55,13 +57,13 @@ export const CREDIT_NOTE_TEXTS = Object.freeze({
   testOpen: "Test – nicht ausgezahlt",
 });
 
-/** Hinweis zum offenen Saldo (auszahlbar, noch nicht abgerechnet) — oder null. */
+/** Hinweis zum offenen Saldo (bereit zur Abrechnung) — oder null. */
 export function openSettlementHint(openSettlement) {
   const os = objOrNull(openSettlement);
   if (!os) return null;
   if (os.carriedForward === true) return CREDIT_NOTE_TEXTS.carriedForward;
   if (Number.isInteger(os.readyEntryCount) && os.readyEntryCount > 0 && Number.isInteger(os.readyNetCents)) {
-    return `Noch nicht abgerechnet: auszahlbare Provisionen von ${formatCents(os.readyNetCents)}. Sie werden mit der nächsten Gutschrift abgerechnet.`;
+    return `Bereit zur Abrechnung: ${formatCents(os.readyNetCents)}. Der Betrag kommt auf Ihre nächste Gutschrift.`;
   }
   return null;
 }

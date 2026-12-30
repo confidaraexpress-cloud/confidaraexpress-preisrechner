@@ -9,11 +9,11 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import {
-  HINT_TEXT, OUTCOME, OUTCOME_TEXT, PRICE_TEXT, PUBLIC_HANDOFF_URL, SORT_OPTIONS, SERVICE_FILTER_OPTIONS,
+  HINT_TEXT, OUTCOME, OUTCOME_TEXT, PRICE_TEXT, PUBLIC_HANDOFF_URL, SORT_DEFAULT_NOTE, SORT_OPTIONS, SERVICE_FILTER_OPTIONS,
   SHIPPING_MODE_OPTIONS, availabilityFromPrepare, buildPublicQuoteRequest, carrierChoices, emptyPublicForm,
   filterOffersByCarrier, handoffUrl, localIsoDate, normalizeDecimalInput, offerCanContinue, offerDeliveryView,
   offerHints, offerPickupView, offerPriceView, offerUnavailableText, PUBLIC_NOT_DIRECT_TEXT, publicFormErrors, quoteOutcomeFromError,
-  quoteOutcomeFromResponse, requestKey, requestSummary, resultAnnouncement, shippingDateAllowed, shippingDateLabel, shortDay, sortPublicOffers,
+  quoteInputKey, quoteOutcomeFromResponse, requestKey, requestSummary, resultAnnouncement, shippingDateAllowed, shippingDateLabel, shortDay, sortPublicOffers,
 } from "./publicCalculatorView.mjs";
 import { getCalculatorErrors } from "./calculatorValidation.mjs";
 import { RESIDENTIAL_TEXT } from "./residentialPriceInputs.mjs";
@@ -64,6 +64,10 @@ test("(3) Optionen: dieselben Kennungen wie der Kundenrechner, ohne wertende Tex
   // Gesamtauftrag F (2026-10-24): ohne „Economy" — Economy-Produkte erscheinen unter „Alle Versandarten".
   assert.deepEqual(SHIPPING_MODE_OPTIONS.map((o) => o.id), ["all", "standard", "express"]);
   assert.deepEqual(SORT_OPTIONS.map((o) => o.id), ["recommended", "cheapest", "priciest", "fastest"]);
+  // Die Standardreihenfolge erklärt sich in einem Satz und wertet nicht.
+  assert.match(SORT_DEFAULT_NOTE, /^Die Standardreihenfolge /);
+  assert.match(SORT_DEFAULT_NOTE, /keine Empfehlung\.$/);
+  assert.ok(SORT_DEFAULT_NOTE.length <= 100, "der Hinweis ist kein kurzer Satz");
   const texte = JSON.stringify([SERVICE_FILTER_OPTIONS, SHIPPING_MODE_OPTIONS, SORT_OPTIONS]);
   assert.doesNotMatch(texte, /günstigst|empfehl|beste/i);
 });
@@ -274,4 +278,46 @@ test("(13) Masteranalyse Angebotskarten 2026-11-20: „heute“ aus dem Datum, B
     `inkl. 2,10${NBSP}€ für Abholung heute`);
   assert.equal(offerPriceView({ priceStatus: "exact", netPrice: 10, finalPrice: 11.9, ...sd, sameDaySurchargeGross: null }).sameDayNote, null);
   assert.equal(offerPriceView({ priceStatus: "exact", netPrice: 10, finalPrice: 11.9 }).sameDayNote, null);
+});
+
+test("(16) Vergleich der Eingaben: Schreibweise ist keine Änderung, jede wirksame Änderung und jede unfertige Zeile schon", () => {
+  const A = { ...emptyPublicForm(), from_zip: "70173", from_city: "Stuttgart", to_zip: "10115", to_city: "Berlin", weight: "2", length: "30", width: "20", height: "10" };
+  const a = quoteInputKey(A);
+  // „2“ → „2,“ → „2,0“ beim Tippen, Leerraum, führende Null.
+  for (const gleich of [{ weight: "2," }, { weight: "2." }, { weight: "2,0" }, { weight: " 2.00 " }, { packageCount: "01" }, { to_city: "Berlin " }, { from_zip: " 70173" }]) {
+    assert.equal(quoteInputKey({ ...A, ...gleich }), a, JSON.stringify(gleich));
+  }
+  const zeile = { key: "z", packageCount: "1", weight: "2", length: "30", width: "20", height: "10" };
+  const zwei = quoteInputKey({ ...A, extraPackageLines: [zeile] });
+  for (const anders of [{ weight: "12" }, { weight: "" }, { weight: "2,1" }, { weight: "abc" }, { length: "31" }, { packageCount: "2" }, { to_country: "AT" }, { to_zip: "10117" },
+    { to_city: "Berlin-Mitte" }, { from_city: "Stuttgart-Mitte" }, { from_country: "AT" },
+    { extraPackageLines: [{ key: "x", packageCount: "1", weight: "", length: "", width: "", height: "" }] }, { extraPackageLines: [{ ...zeile, weight: "8" }] }]) {
+    assert.notEqual(quoteInputKey({ ...A, ...anders }), a, JSON.stringify(anders));
+  }
+  assert.notEqual(zwei, a);
+  // Der technische Zeilenschlüssel zählt nicht, der Inhalt einer unfertigen Zeile schon.
+  const offen = (key, weight) => quoteInputKey({ ...A, extraPackageLines: [{ key, packageCount: "1", weight, length: "", width: "", height: "" }] });
+  assert.equal(offen("a", "3"), offen("b", "3"));
+  assert.notEqual(offen("a", "3"), offen("a", "4"));
+  assert.equal(JSON.parse(a).shippingDate, undefined, "das Versanddatum vergleicht die Seite selbst");
+});
+
+test("(17) unlesbare Antwort und Feldnamen des Servers: Fehlerzustand statt Nulltreffer, Meldung am richtigen Feld", () => {
+  for (const body of [null, {}, { status: "ok" }, { offers: null }, { status: "no_offers", offers: "x" }]) {
+    assert.deepEqual(quoteOutcomeFromResponse(200, body), { outcome: OUTCOME.SERVER }, JSON.stringify(body));
+  }
+  const am = (field, status = 422) => quoteOutcomeFromResponse(status, { error: "Bitte prüfen.", code: "X", field });
+  for (const [server, feld] of [["sender.postalCode", "from_zip"], ["recipient.postalCode", "to_zip"], ["sender.city", "from_city"], ["recipient.city", "to_city"],
+    ["sender.country", "from_country"], ["recipient.country", "to_country"], ["to_city", "to_city"], ["shippingDate", "shippingDate"]]) {
+    assert.deepEqual([am(server).field, am(server).fieldMessage], [feld, "Bitte prüfen."], server);
+  }
+  for (const fremd of ["sender", "recipient", "constructor", "toString", "sender.name", 7]) assert.deepEqual([am(fremd).field, am(fremd).fieldMessage], [null, null], String(fremd));
+  // Gesperrte Strecke: der ganze Satz als Meldung, ein kurzer am Feld der genannten Seite; ohne Seite kein Feld.
+  const strecke = (felder) => { const r = quoteOutcomeFromResponse(422, { code: "ROUTE_NOT_SUPPORTED", ...felder }); assert.equal(r.outcome, OUTCOME.ROUTE); assert.ok(r.message.length > 0); return [r.field, r.fieldMessage]; };
+  assert.deepEqual(strecke({ field: "recipient", reason: "special_territory", territory: "Nordzypern" }), ["to_zip", "Nordzypern: Versand derzeit nicht möglich."]);
+  assert.deepEqual(strecke({ field: "sender", reason: "invalid_postal_code" }), ["from_zip", "Bitte prüfen Sie die Postleitzahl."]);
+  assert.deepEqual(strecke({ field: "sender", reason: "origin_not_supported" }), ["from_country", "Versand ist derzeit nur ab Deutschland möglich."]);
+  for (const [r, satz] of [["country_not_supported", "Für dieses Land ist derzeit kein Versand möglich."], ["missing_country", "Bitte wählen Sie das Land aus."], ["invalid_country", "Bitte wählen Sie das Land aus."]])
+    assert.deepEqual(strecke({ field: "recipient", reason: r }), ["to_country", satz], r);
+  for (const f of [undefined, "constructor", "route"]) assert.deepEqual(strecke({ field: f }), [null, null], String(f));
 });

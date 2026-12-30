@@ -28,7 +28,7 @@
           <img class="pc-brand-img" src="../src/assets/brand/lockup-reverse.svg" alt="ConfidaraExpress" width="128" height="67" />
         </a>
         <nav class="pc-header-nav" aria-label="Kundenbereich">
-          <a class="pc-header-demo" href="https://confidaraexpress.de/demo">Demo ansehen</a>
+          <a class="pc-header-demo" href="https://confidaraexpress.de/demo">Dashboard testen</a>
           <a class="pc-link-button pc-link-button--ghost" href="https://confidaraexpress.de/login">Anmelden</a>
           <a class="pc-link-button" href="https://confidaraexpress.de/register">Registrieren</a>
         </nav>
@@ -36,23 +36,13 @@
     </header>
 
     <main id="pc-main">
-      <!-- Bereich 1: Botschaft links, Rechner rechts — beides oberhalb der Falz. Das dunkle Band hinter Kopf
-           und Hero zeichnet .pc-hero-grid::before (public-calculator.css). -->
+      <!-- Bereich 1: Botschaft links, Rechner rechts — beides oberhalb der Falz; schmal Titel, Rechner,
+           Karte. Das dunkle Band hinter Kopf und Hero zeichnet .pc-hero-grid::before (public-calculator.css). -->
       <section class="pc-hero" aria-labelledby="pc-hero-title">
         <div class="pc-wrap pc-hero-grid">
           <div class="pc-hero-head">
             <h1 class="pc-display" id="pc-hero-title">Versand- und Logistik&shy;management für Unternehmen.</h1>
-            <p class="pc-lead">Preise mehrerer Versanddienstleister vergleichen, Sendungen buchen und verfolgen, Bestand und Aufträge Ihres Lagers führen – in einem Kundenbereich, mit persönlichem Ansprechpartner.</p>
-            <!-- Konzept A: die Nachtkarte — die Städte der EU als Lichter, eigene Zeichnung. Die Insel zeichnet die
-                 eingegebene Strecke darauf (NachtkartenRoute.jsx, Portal in #pc-hero-map-canvas). Dekorativ. -->
-            <figure class="pc-hero-map">
-              <div class="pc-hero-map-frame">
-                <div class="pc-hero-map-canvas nk-welle" id="pc-hero-map-canvas">
-                  <img class="pc-hero-map-img" src="../src/assets/illustrations/nachtkarte-eu.svg" alt="" width="536" height="497" decoding="async" />
-                </div>
-              </div>
-              <figcaption class="pc-hero-map-legend"><span class="pc-hero-map-dot" aria-hidden="true"></span>Versand innerhalb Deutschlands und in alle anderen Länder der EU</figcaption>
-            </figure>
+            <p class="pc-lead">Preise mehrerer Versanddienstleister vergleichen, Sendungen buchen und verfolgen, Bestand und Aufträge Ihres Lagers führen.</p>
           </div>
 
           <div class="pc-calculator-card" id="pc-calculator-card">
@@ -84,7 +74,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="pc-row">
+                <div class="pc-row pc-row--paket">
                   <span class="pc-row-label">Paket</span>
                   <p class="pc-row-hint">Gewicht und Maße je Paket.</p>
                   <div class="pkg-lines">
@@ -99,6 +89,7 @@
                   </div>
                   <!-- Paketbühne (Konzept B) im Ausgangszustand: dieselbe Hülle wie Paketbuehne.jsx, die Flächen als feste
                        Polygone (die CSP dieser Domain erlaubt keine Inline-Styles im HTML). -->
+                  <div class="pc-paket-leben">
                   <figure class="ce-paket ce-paket--public" data-paket-zustand="beispiel" aria-hidden="true">
                   <svg class="ce-paket-svg" viewBox="0 0 320 232" focusable="false">
                   <g class="ce-paket-karton">
@@ -110,7 +101,7 @@
                   </g></svg>
                   <figcaption class="ce-paket-text"><span class="ce-paket-titel">Maße eingeben – das Paket nimmt Form an</span><span class="ce-paket-hinweis">Beispielpaket</span></figcaption>
                   </figure>
-
+                  </div>
                 </div>
                 <div class="pc-submit-row">
                   <div class="field pc-date"><label class="field-label">Versanddatum</label><span class="field-input pc-date-trigger">Heute</span></div>
@@ -121,60 +112,73 @@
             </div>
           </div>
 
+          <!-- Konzept A: die Nachtkarte — die Städte der EU als Lichter, eigene Zeichnung. Die Insel legt die Strecken und
+               ihren Lichtimpuls darauf (NachtkartenRoute.jsx, Portal in #pc-hero-map-canvas) und den Schalter für die
+               Bewegung daneben. Dekorativ. Bis 1079 px steht die Karte nach dem Rechner, sonst unter dem Einleitungssatz. -->
+          <figure class="pc-hero-map">
+            <div class="pc-hero-map-frame">
+              <div class="pc-hero-map-canvas nk-welle" id="pc-hero-map-canvas">
+                <img class="pc-hero-map-img" src="../src/assets/illustrations/nachtkarte-eu.svg" alt="" width="536" height="497" decoding="async" />
+              </div>
+            </div>
+            <figcaption class="pc-hero-map-fuss">
+              <span class="pc-hero-map-legend"><span class="pc-hero-map-dot" aria-hidden="true"></span>Versand innerhalb Deutschlands und in alle anderen Länder der EU</span>
+              <span class="pc-hero-map-schalter" id="pc-bewegung"></span>
+            </figcaption>
+          </figure>
         </div>
       </section>
 
       <!-- Bereich 2: Ergebnisse — erst nach der ersten Berechnung (PublicResults.jsx rendert hierher). -->
       <div id="pc-results"></div>
 
-      <!-- Bereich 3: der Kundenbereich — Versand UND Logistik (G1, D7), daneben die klickbare Vorschau des echten
-           Kundenbereichs (G3): eine Miniatur aus HTML und CSS mit erfundenen Beispieldaten, kein Bild, kein Skript.
-           Ein Klick öffnet die Demo auf der Hauptdomain (/demo). Die Vorschau ist hier der eine Weg in die Demo
-           (UX-Korrektur D, 2026-10-27: der Knopf daneben ist entfallen, die Marke „Demo öffnen“ zeigt die Aktion).
+      <!-- Bereich 3: der Kundenbereich — Versand UND Logistik (G1, D7). Zuerst die große Vorschau, ein Link in die Demo der
+           Hauptdomain: eine Miniatur aus HTML und CSS mit den Zahlen der Demo, kein Bildschirmfoto, kein Skript. Darunter neun
+           Karten, jede als Ganzes ein Link an ihre Stelle der Demo; Kennungen und Texte stehen in src/demo/demoZiele.mjs
+           (publicCalculatorIsland.test.mjs vergleicht). Die 3D-Symbole setzt der Build an den Platzhaltern ein.
            Lager meint die Software für den EIGENEN Bestand des Kunden — ConfidaraExpress lagert nicht ein. -->
       <section class="pc-platform" aria-labelledby="pc-platform-title">
-        <div class="pc-wrap pc-platform-grid">
+        <div class="pc-wrap">
           <div class="pc-platform-intro">
             <h2 class="pc-section-title" id="pc-platform-title">Versand und Logistik in einem Kundenbereich</h2>
-            <p class="pc-platform-lead">Nach der Freischaltung arbeiten Sie in Ihrem Kundenbereich: Sendungen vom Preisvergleich bis zur Zustellung — und Bestand und Aufträge Ihres eigenen Lagers am selben Ort.</p>
+            <p class="pc-platform-lead">Vom Preisvergleich bis zur Zustellung, dazu Bestand und Aufträge Ihres eigenen Lagers. Probieren Sie es mit Beispieldaten aus.</p>
           </div>
 
           <figure class="pc-vorschau-figur">
-            <a class="pc-vorschau" href="https://confidaraexpress.de/demo" aria-describedby="pc-vorschau-hinweis">
-              <span class="pc-sr-only">Kundenbereich-Demo öffnen</span>
+            <a class="pc-vorschau" href="https://confidaraexpress.de/demo">
               <span class="pcv" aria-hidden="true">
-                <span class="pcv-leiste">
-                  <span class="pcv-marke"><span class="pcv-signet"></span><span class="pcv-wortmarke">ConfidaraExpress</span></span>
-                  <span class="pcv-nav pcv-nav--aktiv">Übersicht</span>
-                  <span class="pcv-nav">Neue Sendung</span>
-                  <span class="pcv-nav">Sendungen</span>
-                  <span class="pcv-nav">Rechnungen</span>
-                  <span class="pcv-nav">Adressbuch</span>
-                  <span class="pcv-nav">Lager und Aufträge</span>
-                  <span class="pcv-kontakt"><span class="pcv-initialen">MV</span><span class="pcv-kontakt-text">Ihr Ansprechpartner</span></span>
+                <span class="pcv-leiste rs-nacht">
+                  <img class="pcv-marke" src="../src/assets/brand/lockup-reverse.svg" alt="" width="128" height="67" />
+                  <span class="pcv-nav pcv-nav--aktiv"><!-- symbol: uebersicht 20 -->Übersicht</span>
+                  <span class="pcv-nav"><!-- symbol: neueSendung 20 -->Neue Sendung</span>
+                  <span class="pcv-nav"><!-- symbol: paket 20 -->Sendungen</span>
+                  <span class="pcv-nav"><!-- symbol: versandweg 20 -->Versand</span>
+                  <span class="pcv-nav"><!-- symbol: adressbuch 20 -->Adressbuch</span>
+                  <span class="pcv-nav"><!-- symbol: rechnung 20 -->Rechnungen</span>
+                  <span class="pcv-nav"><!-- symbol: lager 20 -->Lager &amp; Aufträge</span>
                 </span>
                 <span class="pcv-haupt">
-                  <span class="pcv-kopf"><span class="pcv-suche">Suchen</span><span class="pcv-nutzer">MM</span></span>
+                  <span class="pcv-kopf"><span class="pcv-suche">Suchen</span><span class="pcv-konto"><span class="pcv-nutzer">M</span><span class="pcv-konto-text">Max Mustermann</span></span></span>
                   <span class="pcv-titelzeile"><span class="pcv-titel">Guten Tag, Max Mustermann</span><span class="pcv-knopf">Neue Sendung</span></span>
                   <span class="pcv-kpis">
-                    <span class="pcv-kpi"><span class="pcv-kpi-label">Aktive Sendungen</span><span class="pcv-kpi-wert">4</span></span>
-                    <span class="pcv-kpi"><span class="pcv-kpi-label">In Zustellung</span><span class="pcv-kpi-wert">1</span></span>
-                    <span class="pcv-kpi"><span class="pcv-kpi-label">Zugestellt</span><span class="pcv-kpi-wert">3</span></span>
-                    <span class="pcv-kpi"><span class="pcv-kpi-label">Offene Aufträge</span><span class="pcv-kpi-wert">2</span></span>
+                    <span class="pcv-kpi pcv-kpi--aktiv"><span class="pcv-kpi-label">Aktive Sendungen</span><span class="pcv-kpi-wert">4</span><span class="pcv-kpi-text">Gebucht, noch nicht zugestellt</span></span>
+                    <span class="pcv-kpi pcv-kpi--unterwegs"><span class="pcv-kpi-label">Unterwegs</span><span class="pcv-kpi-wert">2</span><span class="pcv-kpi-text">Beim Versanddienstleister</span></span>
+                    <span class="pcv-kpi pcv-kpi--zugestellt"><span class="pcv-kpi-label">Zugestellt</span><span class="pcv-kpi-wert">3</span><span class="pcv-kpi-text">Im aktuellen Monat</span></span>
+                    <span class="pcv-kpi pcv-kpi--verzoegert"><span class="pcv-kpi-label">Verzögert</span><span class="pcv-kpi-wert">1</span><span class="pcv-kpi-text">Liefertermin überschritten</span></span>
                   </span>
                   <span class="pcv-raster">
                     <span class="pcv-blatt pcv-sendungen">
                       <span class="pcv-blatt-titel">Letzte Sendungen</span>
-                      <span class="pcv-zeile"><span class="pcv-datum">28.10.</span><span class="pcv-empf"><span class="pcv-name">Alpen Handel GmbH</span><span class="pcv-ort">Wien, AT</span></span><span class="pcv-carrier">UPS</span><span class="pcv-status pcv-status--unterwegs">Unterwegs</span><span class="pcv-betrag">22,02 €</span></span>
-                      <span class="pcv-zeile"><span class="pcv-datum">27.10.</span><span class="pcv-empf"><span class="pcv-name">Atelier Lumière</span><span class="pcv-ort">Paris, FR</span></span><span class="pcv-carrier">DHL Express</span><span class="pcv-status pcv-status--zugestellt">Zugestellt</span><span class="pcv-betrag">14,28 €</span></span>
-                      <span class="pcv-zeile"><span class="pcv-datum">27.10.</span><span class="pcv-empf"><span class="pcv-name">Nordhafen Technik</span><span class="pcv-ort">Hamburg, DE</span></span><span class="pcv-carrier">DPD</span><span class="pcv-status pcv-status--gebucht">Gebucht</span><span class="pcv-betrag">11,19 €</span></span>
-                      <span class="pcv-zeile"><span class="pcv-datum">25.10.</span><span class="pcv-empf"><span class="pcv-name">Studio Verde</span><span class="pcv-ort">Mailand, IT</span></span><span class="pcv-carrier">GLS</span><span class="pcv-status pcv-status--verzoegert">Verzögert</span><span class="pcv-betrag">16,07 €</span></span>
+                      <span class="pcv-zeile"><span class="pcv-nummer">SIM-AB26-00047</span><span class="pcv-empf"><span class="pcv-name">Alpen Handels GmbH</span><span class="pcv-ort">Wien, AT</span></span><span class="pcv-carrier"><span class="ce-anbieter" data-anbieter="ups">UPS</span></span><span class="pcv-status pcv-status--bereit">Label bereit</span><span class="pcv-betrag">18,74&nbsp;€</span></span>
+                      <span class="pcv-zeile"><span class="pcv-nummer">SIM-AB26-00046</span><span class="pcv-empf"><span class="pcv-name">Nordhafen Technik GmbH</span><span class="pcv-ort">Hamburg, DE</span></span><span class="pcv-carrier"><span class="ce-anbieter" data-anbieter="dhl">DHL</span></span><span class="pcv-status pcv-status--unterwegs">Unterwegs</span><span class="pcv-betrag">9,34&nbsp;€</span></span>
+                      <span class="pcv-zeile"><span class="pcv-nummer">SIM-AB26-00045</span><span class="pcv-empf"><span class="pcv-name">Studio Verde S.r.l.</span><span class="pcv-ort">Mailand, IT</span></span><span class="pcv-carrier"><span class="ce-anbieter" data-anbieter="dpd">DPD</span></span><span class="pcv-status pcv-status--gebucht">Gebucht</span><span class="pcv-betrag">14,13&nbsp;€</span></span>
+                      <span class="pcv-zeile"><span class="pcv-nummer">SIM-AB26-00044</span><span class="pcv-empf"><span class="pcv-name">Atelier Lumière SARL</span><span class="pcv-ort">Paris, FR</span></span><span class="pcv-carrier"><span class="ce-anbieter" data-anbieter="gls">GLS</span></span><span class="pcv-status pcv-status--verzoegert">Verzögert</span><span class="pcv-betrag">15,46&nbsp;€</span></span>
                     </span>
                     <span class="pcv-spalte">
                       <span class="pcv-blatt">
                         <span class="pcv-blatt-titel">Offene Rechnungen</span>
-                        <span class="pcv-summe">70,79 €</span>
-                        <span class="pcv-text">Nächste Fälligkeit 03.11.</span>
+                        <span class="pcv-summe">73,66&nbsp;€</span>
+                        <span class="pcv-text">5 offen, davon 1 überfällig</span>
                       </span>
                       <span class="pcv-blatt">
                         <span class="pcv-blatt-titel">Lager und Aufträge</span>
@@ -185,97 +189,109 @@
                   </span>
                 </span>
               </span>
-              <span class="pc-vorschau-oeffnen" aria-hidden="true">Demo öffnen</span>
+              <span class="pc-vorschau-einstieg">
+                <span class="pc-vorschau-hinweis">Beispielansicht mit erfundenen Daten. Ohne Anmeldung, es wird nichts gebucht.</span>
+                <span class="pc-vorschau-oeffnen">Dashboard testen</span>
+              </span>
             </a>
-            <figcaption class="pc-vorschau-hinweis" id="pc-vorschau-hinweis">Beispielansicht mit erfundenen Daten. Die Demo öffnet sich ohne Anmeldung — nichts wird gebucht.</figcaption>
           </figure>
 
-          <div class="pc-platform-gruppen">
-            <div class="pc-platform-gruppe" role="group" aria-labelledby="pc-gruppe-versand">
+          <div class="pc-ziele" data-lebt>
+            <div class="pc-ziele-gruppe pc-ziele-gruppe--versand" role="group" aria-labelledby="pc-gruppe-versand">
               <p class="pc-gruppe-titel" id="pc-gruppe-versand">Versand</p>
-              <ul class="pc-features">
-                <li class="pc-feature"><h3 class="pc-feature-title">Tarifvergleich</h3><p class="pc-feature-text">Angebote mehrerer Versanddienstleister im direkten Vergleich.</p></li>
-                <li class="pc-feature"><h3 class="pc-feature-title">Buchung</h3><p class="pc-feature-text">Absender, Empfänger und Sendungsangaben an einem Ort.</p></li>
-                <li class="pc-feature"><h3 class="pc-feature-title">Versanddokumente</h3><p class="pc-feature-text">Versandlabel und Sendungsdokumente abrufen.</p></li>
-                <li class="pc-feature"><h3 class="pc-feature-title">Tracking</h3><p class="pc-feature-text">Den Status Ihrer Sendungen verfolgen.</p></li>
-                <li class="pc-feature"><h3 class="pc-feature-title">Rechnungen</h3><p class="pc-feature-text">Rechnungen zu Ihren Sendungen gesammelt.</p></li>
-                <li class="pc-feature"><h3 class="pc-feature-title">Adressbuch</h3><p class="pc-feature-text">Häufige Absender und Empfänger wiederverwenden.</p></li>
+              <ul class="pc-ziele-liste">
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=tarifvergleich"><!-- symbol: tarifvergleich 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Tarifvergleich</h3><p class="pc-ziel-satz">Preise und Laufzeiten direkt nebeneinander.</p></div></a></li>
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=buchung"><!-- symbol: buchung 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Buchung</h3><p class="pc-ziel-satz">Ein Angebot bis zur Bestätigung durchspielen.</p></div></a></li>
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=versanddokumente"><!-- symbol: dokumente 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Versanddokumente</h3><p class="pc-ziel-satz">Versandlabel und Begleitpapiere öffnen.</p></div></a></li>
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=sendungsverfolgung"><!-- symbol: sendungsverfolgung 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Sendungsverfolgung</h3><p class="pc-ziel-satz">Den Weg eines Pakets Schritt für Schritt sehen.</p></div></a></li>
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=rechnungen"><!-- symbol: rechnung 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Rechnungen</h3><p class="pc-ziel-satz">Offene und bezahlte Rechnungen einsehen.</p></div></a></li>
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=adressbuch"><!-- symbol: adressbuch 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Adressbuch</h3><p class="pc-ziel-satz">Empfänger einmal anlegen, immer wieder nutzen.</p></div></a></li>
               </ul>
             </div>
-            <div class="pc-platform-gruppe" role="group" aria-labelledby="pc-gruppe-logistik">
+            <div class="pc-ziele-gruppe pc-ziele-gruppe--logistik" role="group" aria-labelledby="pc-gruppe-logistik">
               <p class="pc-gruppe-titel" id="pc-gruppe-logistik">Logistik</p>
-              <ul class="pc-features">
-                <li class="pc-feature"><h3 class="pc-feature-title">Artikel und Bestand</h3><p class="pc-feature-text">Artikel, Lagerorte und verfügbaren Bestand Ihres eigenen Lagers führen.</p></li>
-                <li class="pc-feature"><h3 class="pc-feature-title">Einbuchungen und Korrekturen</h3><p class="pc-feature-text">Wareneingänge, Korrekturen und Sperren mit Verlauf.</p></li>
-                <li class="pc-feature"><h3 class="pc-feature-title">Aufträge</h3><p class="pc-feature-text">Aufträge erfassen, Bestand reservieren und direkt als Sendung vorbereiten.</p></li>
+              <ul class="pc-ziele-liste">
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=bestand"><!-- symbol: bestand 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Artikel und Bestand</h3><p class="pc-ziel-satz">Den Bestand Ihres eigenen Lagers prüfen.</p></div></a></li>
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=bewegungen"><!-- symbol: wareneingang 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Einbuchungen und Korrekturen</h3><p class="pc-ziel-satz">Wareneingänge und Korrekturen mit Verlauf.</p></div></a></li>
+                <li><a class="pc-ziel" href="https://confidaraexpress.de/demo?ziel=auftraege"><!-- symbol: auftraege 56 --><div class="pc-ziel-text"><h3 class="pc-ziel-titel">Aufträge</h3><p class="pc-ziel-satz">Aufträge erfassen und als Sendung vorbereiten.</p></div></a></li>
               </ul>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Bereich 4: der Weg zur ersten Buchung — eine echte Abfolge, deshalb nummeriert. -->
+      <!-- Bereich 4: der Weg zur ersten Buchung — eine echte Abfolge, deshalb nummeriert und verbunden, daneben die
+           Registrierung und die Anmeldung für bestehende Kunden. -->
       <section class="pc-ablauf" aria-labelledby="pc-steps-title">
-        <div class="pc-wrap pc-ablauf-grid">
-          <h2 class="pc-section-title" id="pc-steps-title">In drei Schritten zur Buchung</h2>
-          <ol class="pc-steps">
-            <li class="pc-step">
-              <span class="pc-step-number" aria-hidden="true">1</span>
-              <div class="pc-step-body">
+        <div class="pc-wrap">
+          <div class="pc-ablauf-blatt">
+            <div class="pc-ablauf-kopf">
+              <h2 class="pc-section-title" id="pc-steps-title">In drei Schritten zur Buchung</h2>
+              <div class="pc-ablauf-aktionen">
+                <a class="pc-button pc-button--primary" href="https://confidaraexpress.de/register">Geschäftskonto registrieren</a>
+                <p class="pc-ablauf-konto">Schon freigeschaltet? <a href="https://confidaraexpress.de/login">Anmelden</a></p>
+              </div>
+            </div>
+            <ol class="pc-steps" data-lebt>
+              <li class="pc-step">
+                <span class="pc-step-number" aria-hidden="true">1</span><span class="pc-step-linie" aria-hidden="true"><span class="pc-step-licht"></span></span>
                 <h3 class="pc-step-title">Preise vergleichen</h3>
-                <p class="pc-step-text">Route, Paket und Versanddatum eingeben, Nettopreise vergleichen — ohne Anmeldung.</p>
-              </div>
-            </li>
-            <li class="pc-step">
-              <span class="pc-step-number" aria-hidden="true">2</span>
-              <div class="pc-step-body">
-                <h3 class="pc-step-title">Angebot wählen und registrieren</h3>
-                <p class="pc-step-text">Geschäftskonto anlegen; ConfidaraExpress prüft jedes Konto und schaltet es frei.</p>
-              </div>
-            </li>
-            <li class="pc-step">
-              <span class="pc-step-number" aria-hidden="true">3</span>
-              <div class="pc-step-body">
-                <h3 class="pc-step-title">Im Kundenbereich buchen</h3>
-                <p class="pc-step-text">Sendungsangaben ergänzen und buchen — der Preis wird mit Ihren vollständigen Angaben neu berechnet.</p>
-              </div>
-            </li>
-          </ol>
+                <p class="pc-step-text">Strecke, Paket und Versanddatum eingeben. Sie sehen die Nettopreise ohne Anmeldung.</p>
+              </li>
+              <li class="pc-step">
+                <span class="pc-step-number" aria-hidden="true">2</span><span class="pc-step-linie" aria-hidden="true"><span class="pc-step-licht"></span></span>
+                <h3 class="pc-step-title">Angebot wählen und Geschäftskonto beantragen</h3>
+                <p class="pc-step-text">ConfidaraExpress prüft jedes Konto und schaltet es frei.</p>
+              </li>
+              <li class="pc-step">
+                <span class="pc-step-number" aria-hidden="true">3</span>
+                <h3 class="pc-step-title">Nach Freischaltung im Konto buchen</h3>
+                <p class="pc-step-text">Sendungsangaben ergänzen und buchen. Der Preis wird dabei mit Ihren vollständigen Angaben neu berechnet.</p>
+              </li>
+            </ol>
+          </div>
         </div>
       </section>
 
-      <!-- Bereich 5: die wichtigsten Fragen und der persönliche Kontakt. -->
-      <section class="pc-faq-section" aria-labelledby="pc-faq-title">
-        <div class="pc-wrap pc-faq-grid">
-          <div class="pc-faq-intro">
+      <!-- Bereich 5: die wichtigsten Fragen und die beiden Ansprechpartner — zwei gleichwertige Karten ohne Rang. Lädt ein
+           Porträt nicht, bleiben die Initialen stehen, die unter ihm liegen (rechner-seite.css). -->
+      <section class="pc-fragen" aria-labelledby="pc-faq-title">
+        <div class="pc-wrap pc-fragen-raster">
+          <div class="pc-fragen-teil">
             <h2 class="pc-section-title" id="pc-faq-title">Häufige Fragen</h2>
-            <div class="pc-service" role="region" aria-labelledby="pc-service-title">
-              <h3 class="pc-service-title" id="pc-service-title">Persönlich für Sie da</h3>
-              <p class="pc-service-text">Ansprechpartner: Miguel Vance — für Fragen zu Preisen und zur Registrierung. Als Kunde erreichen Sie Ihren persönlichen Ansprechpartner direkt im Kundenbereich.</p>
-              <p class="pc-service-lines">
-                <a href="mailto:support@confidaraexpress.de">support@confidaraexpress.de</a>
-                <a href="tel:+4916092717124">016092717124</a>
-              </p>
-              <a class="pc-link-button pc-service-cta" href="https://confidaraexpress.de/register">Geschäftskonto registrieren</a>
+            <div class="pc-faq">
+              <details class="pc-faq-item">
+                <summary>Warum steht bei manchen Preisen „ab“?</summary>
+                <p>Einige Preise hängen von Angaben ab, die erst bei der Buchung vorliegen, etwa von der Art der Lieferadresse. Diese Preise sind mit „ab“ gekennzeichnet. Den Endpreis berechnet ConfidaraExpress nach der Anmeldung mit Ihren vollständigen Sendungsangaben.</p>
+              </details>
+              <details class="pc-faq-item">
+                <summary>Wie geht es nach der Auswahl weiter?</summary>
+                <p>Ohne Konto führt die Auswahl zur Registrierung; nach der Freischaltung buchen Sie im Kundenbereich. Mit einem Geschäftskonto melden Sie sich an: Die Auswahl wird in „Neue Sendung“ übernommen und mit den Konditionen des Kontos neu berechnet.</p>
+              </details>
+              <details class="pc-faq-item">
+                <summary>In welche Länder kann ich versenden?</summary>
+                <p>Versendet wird ab Deutschland, innerhalb Deutschlands und in Länder der Europäischen Union. Welche Länder aktuell verfügbar sind, zeigt das Auswahlfeld im Preisrechner.</p>
+              </details>
+              <details class="pc-faq-item">
+                <summary>Für wen ist ConfidaraExpress?</summary>
+                <p>Für Unternehmen. Die Angebote richten sich ausschließlich an Geschäftskunden; alle Preise sind Nettopreise zuzüglich Umsatzsteuer.</p>
+              </details>
             </div>
           </div>
-          <div class="pc-faq">
-            <details class="pc-faq-item">
-              <summary>Warum steht bei manchen Preisen „ab“?</summary>
-              <p>Einige Preise hängen von Angaben ab, die erst bei der Buchung vorliegen, etwa von der Art der Lieferadresse. Diese Preise sind mit „ab“ gekennzeichnet. Den Endpreis berechnet ConfidaraExpress nach der Anmeldung mit Ihren vollständigen Sendungsangaben.</p>
-            </details>
-            <details class="pc-faq-item">
-              <summary>Wie geht es nach der Auswahl weiter?</summary>
-              <p>Sie registrieren Ihr Geschäftskonto; nach der Freischaltung buchen Sie im Kundenbereich. Bestehende Kundinnen und Kunden melden sich an — die Auswahl wird in „Neue Sendung“ übernommen und mit den Konditionen des Kontos neu berechnet.</p>
-            </details>
-            <details class="pc-faq-item">
-              <summary>In welche Länder kann ich versenden?</summary>
-              <p>Versendet wird ab Deutschland — innerhalb Deutschlands und in Länder der Europäischen Union. Welche Länder aktuell verfügbar sind, zeigt das Auswahlfeld im Preisrechner.</p>
-            </details>
-            <details class="pc-faq-item">
-              <summary>Für wen ist ConfidaraExpress?</summary>
-              <p>Für Unternehmen. Die Angebote richten sich ausschließlich an Geschäftskunden; alle Preise sind Nettopreise zuzüglich Umsatzsteuer.</p>
-            </details>
+          <div class="pc-fragen-teil" role="region" aria-labelledby="pc-service-title">
+            <h2 class="pc-section-title" id="pc-service-title">Ihre Ansprechpartner</h2>
+            <ul class="pc-kontakte">
+              <li class="pc-kontakt">
+                <span class="pc-kontakt-bild"><span class="pc-kontakt-initialen" aria-hidden="true">MV</span><img class="pc-kontakt-foto" src="../src/assets/kontakte/miguel.webp" alt="" width="192" height="192" loading="lazy" decoding="async" /></span>
+                <h3 class="pc-kontakt-name">Miguel Vance</h3>
+                <a class="pc-kontakt-mail" href="mailto:m.vance@confidaraexpress.de"><!-- symbol: email 24 --><span>m.vance@<wbr>confidaraexpress.de</span></a>
+              </li>
+              <li class="pc-kontakt">
+                <span class="pc-kontakt-bild"><span class="pc-kontakt-initialen" aria-hidden="true">PW</span><img class="pc-kontakt-foto" src="../src/assets/kontakte/patrick.webp" alt="" width="192" height="192" loading="lazy" decoding="async" /></span>
+                <h3 class="pc-kontakt-name">Patrick Werner</h3>
+                <a class="pc-kontakt-mail" href="mailto:p.werner@confidaraexpress.de"><!-- symbol: email 24 --><span>p.werner@<wbr>confidaraexpress.de</span></a>
+              </li>
+            </ul>
           </div>
         </div>
       </section>
@@ -284,7 +300,10 @@
     <footer class="pc-footer">
       <div class="pc-wrap pc-footer-inner">
         <img class="pc-footer-brand" src="../src/assets/brand/lockup-reverse.svg" alt="ConfidaraExpress" width="112" height="58" loading="lazy" />
-        <p class="pc-footer-note">Angebote ausschließlich für Unternehmen. Nettopreise zuzüglich Umsatzsteuer.</p>
+        <div class="pc-footer-text">
+          <p class="pc-footer-note">Angebote ausschließlich für Unternehmen. Nettopreise zuzüglich Umsatzsteuer.</p>
+          <p class="pc-footer-kontakt"><a href="mailto:support@confidaraexpress.de"><span>support@<wbr>confidaraexpress.de</span></a></p>
+        </div>
         <nav class="pc-footer-nav" aria-label="Rechtliches">
           <a href="https://confidaraexpress.de/impressum">Impressum</a>
           <a href="https://confidaraexpress.de/datenschutz">Datenschutz</a>

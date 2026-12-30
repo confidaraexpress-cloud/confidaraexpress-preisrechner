@@ -66,7 +66,7 @@ test("4 — der Badge bleibt für Screenreader vorlesbar", () => {
   // Meldungen als roter Punkt OHNE Zahl. Der zugängliche Name und der Tooltip nennen die Zahl
   // ausgeschrieben — die Schutzfunktion (ein benannter Knopf, der die Zahl vorliest) bleibt;
   // sichtbar steht keine Zahl mehr.
-  assert.match(bell, /const KNOPF_TEXT = "Mitteilungen";/, "der Name des Knopfes fehlt");
+  assert.match(bell, /const KNOPF_TEXT = "Benachrichtigungen";/, "der Name des Knopfes fehlt");
   assert.match(bell, /aria-label=\{knopfName\(unread\)\}/, "der zugängliche Name nennt die Zahl nicht");
   assert.match(bell, /title=\{knopfName\(unread\)\}/, "der Tooltip nennt die Zahl nicht");
   assert.match(bell, /`\$\{KNOPF_TEXT\}, \$\{Math\.floor\(n\)\} ungelesen`/, "die Zahl wird nicht ausgeschrieben");
@@ -177,7 +177,8 @@ test("12 — das Ziel wird aus Typ und ID abgeleitet, nie aus einer Server-URL",
     url: "https://boese.example/phish", href: "javascript:alert(1)", redirect: "//evil",
   });
   for (const k of ["url", "href", "redirect", "target"]) assert.ok(!(k in hostile), `${k} übernommen`);
-  assert.equal(notificationHref(hostile), "/dashboard?page=invoices");
+  assert.equal(notificationHref(hostile), "/dashboard?page=invoices&invoice=1", "nur Typ und Kennung bestimmen das Ziel");
+  assert.equal(notificationHref(normalizeNotification({ id: 4, type: "invoice_ready" })), null, "ohne Kennung kein Ziel");
 });
 
 test("13 — Deep-Links sind kodiert und folgen dem ?page=-Modell", () => {
@@ -322,7 +323,7 @@ test("24 — beide mobilen Topbars tragen die Glocke", () => {
   for (const [name, code] of [["DashboardPage", dashPage], ["DashboardLayout", dashLayout]]) {
     const bar = code.slice(code.indexOf('className="mobile-topbar"'));
     const end = bar.indexOf("</div>\n\n");
-    assert.match(bar.slice(0, end > 0 ? end + 200 : 600), /<NotificationBell variant="topbar"/,
+    assert.match(bar.slice(0, end > 0 ? end + 200 : 700), /<NotificationBell variant="topbar"/,
       `${name}: mobile Topbar ohne Glocke`);
   }
 });

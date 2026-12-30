@@ -27,6 +27,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const src = (p) => fs.readFileSync(path.join(here, p), "utf8");
 const clientSrc = src("../api/client.js");
 const dashSrc = src("../pages/DashboardPage.jsx");
+const rechnungenSrc = src("../hooks/useRechnungen.js");   // Rechnungen: eigener Hook für Gesamtliste und Statusfilter
 const bookingSrc = buchungsFlaeche();
 
 /* ══════════ A · kpisFromServerStats (Verhalten) ══════════ */
@@ -147,7 +148,8 @@ test("C5 — /book hat genau eine Aufrufstelle und kein eigenes Retry-Konstrukt"
 
 test("D1 — Erstladung und Refetch laden eine SEITE (limit=50), nicht mehr die Vollliste", () => {
   assert.match(dashSrc, /apiFetch\(`\/kunde\/shipments\?limit=50`, \{ auth: true \}\)/);
-  assert.match(dashSrc, /apiFetch\(`\/kunde\/invoices\?limit=50`,  \{ auth: true \}\)/);
+  assert.equal((rechnungenSrc.match(/hole\("limit=50"\)/g) || []).length, 2, "Erstladung und Aktualisieren der Rechnungen");
+  assert.ok(!/hole\(""\)|\/kunde\/invoices`/.test(rechnungenSrc), "kein Abrufweg lädt die Rechnungen ungebremst");
   assert.ok(!/apiFetch\(`\/kunde\/shipments`, \{ auth: true \}\)/.test(dashSrc),
     "kein Abrufweg darf mehr die ungebremste Vollliste laden");
 });
@@ -160,11 +162,14 @@ test("D2 — Deployment-Skew: fehlendes nextCursor/stats wird zu null, nie zu ei
 
 test("D3 — Nachladen hängt AN und ersetzt nie; der Cursor bleibt opak", () => {
   assert.match(dashSrc, /setShipments\(prev => \[\.\.\.prev, \.\.\.\(d\.shipments \|\| \[\]\)\]\)/);
-  assert.match(dashSrc, /setInvoices\(prev => \[\.\.\.prev, \.\.\.\(d\.invoices \|\| \[\]\)\]\)/);
+  assert.match(rechnungenSrc, /invoices: \[\.\.\.l\.invoices, \.\.\.\(d\.invoices \|\| \[\]\)\]/);
+  assert.match(rechnungenSrc, /invoices: \[\.\.\.g\.invoices, \.\.\.\(d\.invoices \|\| \[\]\)\]/);
+  // Eine Seite, die zu einem überholten Lauf gehört, wird nicht mehr angehängt.
+  assert.match(rechnungenSrc, /if \(seq !== zaehler\.current\) return;/);
   assert.match(dashSrc, /cursor=\$\{encodeURIComponent\(shipmentsCursor\)\}/);
-  assert.match(dashSrc, /cursor=\$\{encodeURIComponent\(invoicesCursor\)\}/);
+  assert.match(rechnungenSrc, /cursor=\$\{encodeURIComponent\(cursor\)\}/);
   // Opak heißt: nie dekodieren, nie zusammenbauen — nur zurückreichen.
-  assert.ok(!/atob\(|JSON\.parse\([^)]*[Cc]ursor|base64/.test(dashSrc),
+  assert.ok(!/atob\(|JSON\.parse\([^)]*[Cc]ursor|base64/.test(dashSrc + rechnungenSrc),
     "der Cursor darf clientseitig weder dekodiert noch interpretiert werden");
 });
 

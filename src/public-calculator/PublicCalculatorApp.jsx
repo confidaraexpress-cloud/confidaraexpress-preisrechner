@@ -8,19 +8,21 @@ import { businessTodayISO } from "../utils/businessDate.mjs";
 import { requestPublicPriceQuote } from "../api/publicCalculatorApi.js";
 import {
   LOGIN_URL, OUTCOME, SLOW_HINT_AFTER_MS, buildPublicQuoteRequest, emptyPublicForm, localIsoDate, publicFormErrors,
-  ortBeispiel, quoteOutcomeFromError, quoteOutcomeFromResponse, requestKey, shippingDateAllowed,
+  ortBeispiel, quoteInputKey, quoteOutcomeFromError, quoteOutcomeFromResponse, requestKey, shippingDateAllowed,
   SHIPPING_DATE_PAST_TEXT,
 } from "../utils/publicCalculatorView.mjs";
 import { readCompareToken } from "../utils/publicCompareView.mjs";
+import { offerListReusable } from "../utils/offerRefresh.mjs";
 import { PublicResults } from "./PublicResults.jsx";
 import { NachtkartenRoute } from "./NachtkartenRoute.jsx";
 import { VersanddatumFeld } from "./VersanddatumFeld.jsx";
 // Der gemeinsame Paketeditor (Canonical v2.79, §15) — dieselbe Komponente wie im Portal.
 import { PackageLinesEditor } from "../components/shipping/PackageLinesEditor.jsx";
-// Premium-Redesign (Betreiberentscheidung 2026-10-27): das Paket nimmt die eingegebenen Maße an (Konzept B), die
-// Städte der Nachtkarte leuchten abwechselnd leicht auf (Konzept A). Beides rein darstellend.
+// Premium-Redesign (Betreiberentscheidung 2026-10-27): das Paket nimmt die eingegebenen Maße an (Konzept B) — rein
+// darstellend.
 import { Paketbuehne } from "../components/shipping/Paketbuehne.jsx";
-import { NachtkartenLichter } from "../components/ui/NachtkartenLichter.jsx";
+import { BewegungSchalter } from "../components/common/BewegungSchalter.jsx";
+import { useLebendig } from "../hooks/useLebendig.js";
 import { formPackageLines, formPatchFromPackageLines, PACKAGE_LINES_KEY } from "../utils/packageLines.mjs";
 
 // ── Öffentlicher Preisrechner: Formular und Ablauf ───────────────────────────
@@ -31,7 +33,9 @@ import { formPackageLines, formPatchFromPackageLines, PACKAGE_LINES_KEY } from "
 // Angebot auf den nächstmöglichen Abholtag. Abholung/Abgabe und Versandart fragt die Seite nicht
 // ab: gerechnet wird mit allen Dienstleistungen und Versandarten.
 // Prüfungen wie im Versandkostenrechner der Kunden. Ein Request je Absenden: der Knopf ist
-// gesperrt, solange gerechnet wird, und eine unveränderte Eingabe löst keinen neuen Request aus.
+// gesperrt, solange gerechnet wird, und eine unveränderte Eingabe löst keinen neuen Request aus, solange die
+// vorhandene Liste vollständig ist und ihre Frist gilt. Jede wirksame Änderung verwirft Angebote, Vergleich und
+// eine laufende Berechnung sofort; gerechnet wird erst wieder beim Absenden.
 // Die Ergebnisse stehen im eigenen Abschnitt direkt unter dem Hero (Portal in #pc-results) und
 // erscheinen erst mit der ersten Berechnung.
 //
@@ -47,7 +51,14 @@ const FELD_ID = Object.freeze({
   shippingDate: "pc-shipping-date",
 });
 
-const ERGEBNISZUSTAENDE = new Set([OUTCOME.OK, OUTCOME.PARTIAL, OUTCOME.NO_OFFERS]);
+// Nur eine vollständige Antwort darf bei unveränderter Eingabe stehen bleiben — nie eine Teilantwort.
+const WIEDERVERWENDBAR = new Set([OUTCOME.OK, OUTCOME.NO_OFFERS]);
+
+const GEAENDERT = Object.freeze({
+  paket: "Paketdaten geändert. Bitte Preise neu berechnen.",
+  strecke: "Strecke geändert. Bitte Preise neu berechnen.",
+  datum: "Versanddatum geändert. Bitte Preise neu berechnen.",
+});
 
 // Ein Platzhalter ist Beschriftung, kein Wert: „z. B." macht das sichtbar.
 const beispiel = (wert) => (wert ? `z. B. ${wert}` : undefined);
@@ -77,7 +88,7 @@ export function zeigeFormular() {
   if (titel) titel.focus({ preventScroll: true });
 }
 
-export function PublicCalculatorApp({ availability, launchScope, resultsHost, mapHost = null }) {
+export function PublicCalculatorApp({ availability, launchScope, resultsHost, mapHost = null, motionHost = null }) {
   const [form, setForm] = useState(emptyPublicForm);
   // `null` heißt „heute“ und folgt dem Geschäftstag über Mitternacht; ein gewählter späterer Tag bleibt stehen.
   const [versandtag, setVersandtag] = useState(null);
@@ -87,6 +98,7 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
   const [verfuegbar, setVerfuegbar] = useState(availability ? availability.wert : null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [banner, setBanner] = useState(null);
+  const [geaendert, setGeaendert] = useState(null);
   const [phase, setPhase] = useState("idle");
   const [ergebnis, setErgebnis] = useState(null);
   const [anfrage, setAnfrage] = useState(null);
@@ -94,6 +106,12 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
   const [sekunden, setSekunden] = useState(0);
   const abbruch = useRef(null);
   const letzterSchluessel = useRef(null);
+  // Die Eingaben, zu denen das Angezeigte oder die laufende Berechnung gehört (utils/publicCalculatorView.mjs,
+  // quoteInputKey), sonst null. Das Formular steht zusätzlich in einer Ref: Verglichen wird schon beim Ändern.
+  const stand = useRef(null);
+  const formular = useRef(form);
+  const serverfehler = useRef(null);
+  const paketLebt = useLebendig();
 
   // Verfügbarkeit aus den Aufwärmmeldungen (main.jsx).
   useEffect(() => {
@@ -156,36 +174,53 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
     });
   }, []);
 
-  const setze = useCallback((feld, wert) => {
-    setForm((f) => ({ ...f, [feld]: wert }));
-    loescheFehler(feld);
+  // Angebote, Vergleich, Auswahl und eine laufende Berechnung gelten nur für ihre Eingaben. Neu gerechnet wird erst beim
+  // Absenden; der Hinweis bleibt bis dahin beim Knopf stehen.
+  const verwerfe = useCallback((hinweis) => {
+    if (stand.current === null) return;
+    if (abbruch.current) abbruch.current.abort();
+    abbruch.current = null;
+    letzterSchluessel.current = null;
+    stand.current = null;
+    // Ein Feldfehler des Servers gehörte zur verworfenen Anfrage.
+    if (serverfehler.current) loescheFehler(serverfehler.current);
+    serverfehler.current = null;
+    setErgebnis(null);
+    setAnfrage(null);
+    setPhase("idle");
+    setGeaendert(hinweis);
   }, [loescheFehler]);
+
+  const aendere = useCallback((patch, hinweis) => {
+    formular.current = { ...formular.current, ...patch };
+    setForm(formular.current);
+    if (stand.current !== null && quoteInputKey(formular.current) !== stand.current) verwerfe(hinweis);
+  }, [verwerfe]);
+
+  const setze = useCallback((feld, wert) => {
+    aendere({ [feld]: wert }, GEAENDERT.strecke);
+    loescheFehler(feld);
+  }, [aendere, loescheFehler]);
 
   // Paketzeilen: der Editor meldet die ganze Liste — Zeile 1 in die flachen Felder, weitere unter
   // `extraPackageLines`; die Fehler der geänderten Felder fallen weg.
   const setzePakete = useCallback((zeilen, { changedKeys = [] } = {}) => {
-    setForm((f) => ({ ...f, ...formPatchFromPackageLines(zeilen) }));
+    aendere(formPatchFromPackageLines(zeilen), GEAENDERT.paket);
     for (const k of changedKeys) loescheFehler(k);
-  }, [loescheFehler]);
+  }, [aendere, loescheFehler]);
 
   const oeffneKalender = useCallback((offen) => {
     if (offen) setHeute(heutigerVersandtag());
     setKalenderOffen(offen);
   }, []);
 
-  // Ein anderer Versandtag macht die Angebote ungültig: Preise, Abholtage und gewählte Übergabewege gelten nur für
-  // ihren Tag. Wie im Kundenrechner verschwinden sie; eine laufende Berechnung bricht ab. Neu gerechnet wird erst
-  // beim Absenden.
+  // Preise, Abholtage und gewählte Übergabewege gelten nur für ihren Tag. Dass „heute“ über Mitternacht weiterrückt, ist
+  // keine Wahl und verwirft nichts: Die Angebote laufen dann über ihre eigene Frist ab.
   const waehleVersandtag = (iso) => {
     loescheFehler("shippingDate");
     if (iso === (versandtag || heute)) return;
     setVersandtag(iso === heute ? null : iso);
-    if (abbruch.current) abbruch.current.abort();
-    abbruch.current = null;
-    letzterSchluessel.current = null;
-    setErgebnis(null);
-    setAnfrage(null);
-    setPhase("idle");
+    verwerfe(GEAENDERT.datum);
   };
 
   // Ein Feld der ersten Zeile über seine feste ID, jedes weitere Paketfeld (und die Summe) über
@@ -197,10 +232,16 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
     if (el) el.focus();
   };
 
-  // Ein Request: Abbruch beim Verlassen, Zustand erst nach der Antwort, eine Antwort je Absenden.
+  // Ein Request: Abbruch beim Verlassen, Zustand erst nach der Antwort, eine Antwort je Absenden. Was nicht mehr der
+  // aktuelle Vorgang ist, ändert nichts — auch nicht mit einer Antwort, die trotz Abbruch noch eintrifft.
   async function berechne(body, schluessel) {
+    if (abbruch.current) abbruch.current.abort();
     const ac = new AbortController();
     abbruch.current = ac;
+    letzterSchluessel.current = null;
+    serverfehler.current = null;
+    stand.current = quoteInputKey(formular.current);
+    setGeaendert(null);
     setAnfrage(body);
     setPhase("loading");
     let ausgang = null;
@@ -216,12 +257,12 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
     }
     if (abbruch.current !== ac) return;
     abbruch.current = null;
-    if (!ausgang) { setPhase("idle"); return; }
-    if (ausgang.outcome === OUTCOME.INVALID && ausgang.field && ausgang.fieldMessage
-      && (FELD_ID[ausgang.field] || String(ausgang.field).startsWith(PACKAGE_LINES_KEY))) {
+    if (!ausgang) { stand.current = null; setPhase("idle"); return; }
+    if (ausgang.field && ausgang.fieldMessage && (FELD_ID[ausgang.field] || String(ausgang.field).startsWith(PACKAGE_LINES_KEY))) {
+      serverfehler.current = ausgang.field;
       setFieldErrors({ [ausgang.field]: ausgang.fieldMessage });
     }
-    letzterSchluessel.current = ERGEBNISZUSTAENDE.has(ausgang.outcome) ? schluessel : null;
+    letzterSchluessel.current = WIEDERVERWENDBAR.has(ausgang.outcome) ? schluessel : null;
     // §5.3: der Eingang im Browser — mit `quotedAt` die Uhr der Angebotsliste (hooks/useOfferRefresh.js).
     setErgebnis({ ...ausgang, compareToken, request: body, receivedAt: Date.now() });
     setPhase("done");
@@ -229,7 +270,8 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
 
   async function absenden(event) {
     event.preventDefault();
-    if (phase === "loading") return;
+    // Die Ref statt der Phase: Ein Doppelklick kommt, bevor die Seite neu gezeichnet ist.
+    if (abbruch.current) return;
     const tag = heutigerVersandtag();
     setHeute(tag);
     setKalenderOffen(false);
@@ -249,8 +291,9 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
 
     const body = buildPublicQuoteRequest(form, { shippingDate: versandtag || tag });
     const schluessel = requestKey(body);
-    if (schluessel === letzterSchluessel.current && ergebnis && ERGEBNISZUSTAENDE.has(ergebnis.outcome)) {
-      // Unveränderte Eingabe: kein neuer Request — die bestehenden Angebote bleiben.
+    if (schluessel === letzterSchluessel.current && ergebnis && ergebnis.result
+      && offerListReusable(ergebnis.result.offers, { quotedAt: ergebnis.result.quotedAt, receivedAtMs: ergebnis.receivedAt, nowMs: Date.now() })) {
+      // Unveränderte Eingabe, vollständige und gültige Liste: kein neuer Request — die bestehenden Angebote bleiben.
       zeigeErgebnis({ fokus: true });
       return;
     }
@@ -258,7 +301,7 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
   }
 
   const wiederholen = () => {
-    if (phase === "loading" || !ergebnis || !ergebnis.request) return;
+    if (abbruch.current || !ergebnis || !ergebnis.request) return;
     const tag = heutigerVersandtag();
     setHeute(tag);
     // Ohne Wahl gilt wieder „heute“. Ist der gewählte Tag inzwischen vorbei, braucht es eine neue Wahl.
@@ -317,7 +360,7 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
           </div>
         </div>
 
-        <div className="pc-row" role="group" aria-labelledby="pc-row-package" aria-describedby="pc-package-hint">
+        <div className="pc-row pc-row--paket" role="group" aria-labelledby="pc-row-package" aria-describedby="pc-package-hint">
           <span className="pc-row-label" id="pc-row-package">Paket</span>
           <p className="pc-row-hint" id="pc-package-hint">Gewicht und Maße je Paket.</p>
           <PackageLinesEditor
@@ -328,7 +371,9 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
             errors={fieldErrors}
             firstLineProps={{ packageCount: { "aria-describedby": "pc-package-hint" } }}
           />
-          <Paketbuehne variant="public" lines={paketzeilen} von={form.from_city} nach={form.to_city} />
+          <div className="pc-paket-leben" data-lebt="" ref={paketLebt}>
+            <Paketbuehne variant="public" lines={paketzeilen} von={form.from_city} nach={form.to_city} />
+          </div>
         </div>
 
         <div className="pc-submit-row">
@@ -352,15 +397,21 @@ export function PublicCalculatorApp({ availability, launchScope, resultsHost, ma
           )}
           <p className="pc-sr-only" id="pc-submit-status" aria-live="polite">{laedt ? "Preise werden berechnet." : ""}</p>
         </div>
+        {geaendert && (
+          <div className="pc-notice pc-notice--info" role="status" id="pc-changed">
+            <p className="pc-notice-title">{geaendert}</p>
+          </div>
+        )}
         <p className="pc-form-note" id="pc-form-note">
           Unverbindlich und ohne Anmeldung. Wir verwenden nur Länder, Postleitzahlen, Städte, Paketdaten und Versanddatum —{" "}
           <a href="https://confidaraexpress.de/datenschutz">Datenschutz</a>.
         </p>
       </form>
 
-      {/* Konzept A: die Lichter und die eingegebene Strecke auf der Nachtkarte des Heros (dekorativ). */}
-      {mapHost && createPortal(<NachtkartenLichter className="pc-karte-lichter" />, mapHost)}
+      {/* Konzept A: Lichter und Strecken auf der Nachtkarte des Heros (dekorativ), darunter der Schalter, der jede
+          wiederkehrende Bewegung der Seite anhält — für die Dauer des Seitenbesuchs, ohne Speicher. */}
       <NachtkartenRoute host={mapHost} form={form} />
+      {motionHost && createPortal(<BewegungSchalter />, motionHost)}
 
       <PublicResults
         host={resultsHost}

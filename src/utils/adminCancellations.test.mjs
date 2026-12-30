@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {
   cancellationStatusMeta,
   CANCELLATION_STATUS_ORDER,
+  CANCELLATION_OPEN_FILTER,
   CANCELLATION_STATUS_FILTER_OPTIONS,
   TERMINAL_CANCELLATION_STATUSES,
   isTerminalCancellationStatus,
@@ -29,6 +30,7 @@ import {
   applyConflictState,
   CANCELLATION_DECISION_DIALOG,
   cancellationResolutionView,
+  cancellationStandView,
   CANCELLATION_RESOLUTION_NOT_RECORDED,
 } from "./adminCancellations.mjs";
 
@@ -389,18 +391,12 @@ test("Liste: Filter, Reset, Lade-, Fehler- und Leerzustand", () => {
   assert.equal(cancellationEmptyState({ count: 0, status: "accepted" }).title,
     "Für diesen Status wurden keine Stornierungsanfragen gefunden.");
   assert.equal(cancellationEmptyState({ count: 3 }).show, false);
-  // Pagination-Reset + Sperre während des Requests.
-  assert.match(listSrc, /const applyFilter = \(\) => \{ setPage\(1\); setAppliedStatus\(draftStatus\); \};/);
-  assert.match(listSrc, /className="btn btn-primary btn-sm" disabled=\{loading\}/);
-  // Ladezustand als Live-Region, Fehler als alert MIT Retry — kein Leerzustand.
-  // Ladezustand über das gemeinsame Listen-Skeleton (Paket E).
-  assert.match(listSrc, /<ListSkeleton rows=\{6\} label="[^"]*" \/>/);
-  assert.match(listSrc, /<ErrorState\n\s*title=\{error\}/);
-  assert.match(listSrc, /Erneut versuchen/);
-  assert.match(listSrc, /\{CANCELLATION_LIST_ERROR\}|CANCELLATION_LIST_ERROR/);
-  assert.equal(/rows\.length === 0[\s\S]{0,200}error/.test(listSrc), false, "Fehler darf nicht als Leerzustand gelten");
-  // Der Retry nutzt denselben Filter (load hängt an appliedStatus).
-  assert.match(listSrc, /\}, \[appliedStatus, page\]\);/);
+  assert.equal(cancellationEmptyState({ count: 0, status: CANCELLATION_OPEN_FILTER }).title, "Keine Stornierungsanfrage ist offen.");
+  // Filter und Seite stehen in der Adresse; Zustände, Sperre und Wiederholung prüft components/admin/adminListe.test.mjs.
+  assert.match(listSrc, /onChange=\{\(e\) => setzen\(\{ status: e\.target\.value \}\)\}/);
+  assert.match(listSrc, /schluessel: JSON\.stringify\(\[filter, seite\]\)/, "die Wiederholung nutzt einen anderen Filter");
+  assert.match(listSrc, /fehlerText: \(status\) => ERROR_MESSAGES\[status\] \|\| CANCELLATION_LIST_ERROR/);
+  assert.match(listSrc, /leer=\{cancellationEmptyState\(/);
 });
 
 test("Liste: kein horizontales Scrollen, mobile Kartenansicht", () => {
@@ -493,7 +489,7 @@ test("Detail: Optimistic-Locking-Konflikt wird verständlich aufgelöst", () => 
 
 test("Detail: terminale Entscheidungen laufen über den zentralen Bestätigungsdialog", () => {
   assert.equal(CANCELLATION_DECISION_DIALOG.accepted.title, "Stornierungsanfrage annehmen?");
-  assert.match(CANCELLATION_DECISION_DIALOG.accepted.text, /keine automatische Carrier- oder JUMiNGO-Stornierung/);
+  assert.match(CANCELLATION_DECISION_DIALOG.accepted.text, /Beim Versanddienstleister oder Anbieter wird dadurch nichts storniert\./);
   assert.equal(CANCELLATION_DECISION_DIALOG.rejected.title, "Stornierungsanfrage ablehnen?");
   assert.match(CANCELLATION_DECISION_DIALOG.rejected.text, /protokolliert/);
   assert.match(detailSrc, /<ConfirmDialog/);
@@ -511,6 +507,45 @@ test("Detail: terminale Entscheidungen laufen über den zentralen Bestätigungsd
   assert.match(hook, /e\.key === "Escape"/, "Escape schließt");
   assert.match(hook, /ziel\.focus\(\)/, "Fokus kehrt zum Auslöser zurück");
   assert.match(hook, /e\.key !== "Tab"/, "Fokusfalle");
+});
+
+test("Detail: der Stand trennt Anfrage, Entscheidung, Anbieter, Beleg und Erstattung und behauptet nur Belegtes", () => {
+  const stand = (raw) => Object.fromEntries(cancellationStandView(normalizeCancellationRequest(raw)).map((s) => [s.key, s]));
+  assert.deepEqual(cancellationStandView(normalizeCancellationRequest({ id: 1, status: "pending" })).map((s) => s.title),
+    ["Anfrage des Kunden", "Interne Entscheidung", "Bestätigter Anbieterstatus", "Belegkorrektur", "Tatsächliche Erstattung"]);
+
+  // Angenommen heißt nur: intern entschieden. Alles danach bleibt offen benannt.
+  const angenommen = stand({
+    id: 1, status: "accepted", createdAt: "2026-11-01T08:00:00Z", resolvedAt: "2026-11-02T09:00:00Z", resolvedBy: { id: 4, name: "Erika" },
+    shipment: { status: "booked", trackingStatus: "in_transit" }, invoice: { id: 9, invoiceNumber: "CE-RE26-00009", status: "paid" },
+  });
+  assert.equal(angenommen.anfrage.at, "2026-11-01T08:00:00Z");
+  assert.deepEqual([angenommen.entscheidung.label, angenommen.entscheidung.at, angenommen.entscheidung.by], ["Angenommen", "2026-11-02T09:00:00Z", "Erika"]);
+  for (const k of ["anbieter", "beleg", "erstattung"]) {
+    assert.equal(angenommen[k].stand, "nicht_erfasst", `${k}: aus der internen Entscheidung abgeleitet`);
+    assert.equal(angenommen[k].label, "Nicht erfasst");
+    assert.equal(angenommen[k].at, null);
+  }
+  assert.match(angenommen.erstattung.text, /CE-RE26-00009 ist bezahlt\. Ob Geld zurückgezahlt wurde/);
+
+  // Belegt ist nur, was die Antwort ausdrücklich meldet.
+  assert.equal(stand({ id: 1, status: "pending", shipment: { status: "cancelled" } }).anbieter.stand, "belegt");
+  assert.equal(stand({ id: 1, status: "accepted", invoice: { id: 9, status: "unpaid", isCancelled: true } }).beleg.stand, "belegt");
+  assert.equal(stand({ id: 1, status: "accepted", invoice: { id: 9, status: "unpaid", isCancelled: "true" } }).beleg.stand, "nicht_erfasst");
+  assert.equal(stand({ id: 1, status: "accepted" }).beleg.stand, "entfaellt");
+
+  // Offen und Altbestand.
+  const offen = stand({ id: 1, status: "in_review" });
+  assert.equal(offen.entscheidung.stand, "offen");
+  assert.equal(offen.entscheidung.at, null);
+  const alt = stand({ id: 1, status: "rejected", reviewedAt: "2026-11-05T08:00:00Z" });
+  assert.equal(alt.entscheidung.at, null, "der letzte Bearbeitungszeitpunkt ist keine Entscheidung");
+  assert.match(alt.entscheidung.text, /nicht erfasst/);
+  assert.equal(cancellationStandView(null).length, 5, "ohne Daten bricht nichts");
+
+  // Die Seite zeigt die Folge als geordnete Liste vor dem Kundenwunsch, das Wort steht neben der Farbe.
+  assert.match(detailSrc, /<ol className="adm-folge">\s*\{cancellationStandView\(req\)\.map/);
+  assert.ok(detailSrc.indexOf('className="adm-folge"') < detailSrc.indexOf("Kundenwunsch</div>"));
 });
 
 test("Selbsttest: die Prüflogik greift tatsächlich", () => {

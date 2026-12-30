@@ -8,6 +8,9 @@
    INTERNER Baustein: die Fassade inventoryView.mjs reicht ihn ausdrücklich
    NICHT weiter, die öffentliche API des Lager-Anzeigemodells ist unverändert. */
 
+import { calendarDay } from "./businessDate.mjs";
+import { BUSINESS_TIME_ZONE } from "./kpis.mjs";
+
 // Fehlender Wert → null. Bewusst VOR jedem Number()-Aufruf: Number(null) und
 // Number("") sind beide 0. Ohne diese Prüfung erschiene ein fehlender Bestand als
 // „0" — nicht unterscheidbar von einem echten Nullbestand, und damit eine stille
@@ -58,13 +61,12 @@ export function unitLabel(count) {
  *
  * `toLocaleDateString("de-DE")` allein liefert „18.8.2026" — im selben Modul
  * steht daneben dateTimeShort() mit zweistelligen Feldern, und beide Formen
- * nebeneinander sehen nach Zufall aus.
+ * nebeneinander sehen nach Zufall aus. Der Tag ist der Berliner Geschäftstag
+ * (businessDate.mjs), nicht der des Geräts.
  */
 export function dateShort(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const tag = calendarDay(value);
+  return tag ? `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}` : "—";
 }
 
 /** Kurzer Zeitpunkt ohne Sekunden — dieselbe Regel wie dtDE() bei den Entwürfen. */
@@ -72,5 +74,5 @@ export function dateTimeShort(value) {
   if (!value) return null;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString("de-DE", { timeZone: BUSINESS_TIME_ZONE, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }

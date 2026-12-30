@@ -7,7 +7,7 @@ import { Icon } from "../components/ui/Icon";
 import { PasswordField } from "../components/ui/PasswordField";
 import { loadSalesPartnerPublicConfig, registerSalesPartner } from "../api/partnerApi";
 import { FAIL_CLOSED_PUBLIC_CONFIG, partnerRegistrationMode } from "../utils/salesPartnerPublicConfig.mjs";
-import { clearReferral, referralCodeFor } from "../utils/referralCapture.mjs";
+import { clearReferral, referralCandidatesFor, referralCodeFor } from "../utils/referralCapture.mjs";
 import { mapAuthThrownError } from "../utils/authErrors.mjs";
 import { PASSWORD_MIN_LEN } from "../utils/passwordPolicy.mjs";
 import {
@@ -155,7 +155,7 @@ export default function PartnerRegisterPage() {
     setSubmitting(true);
     try {
       const r = await registerSalesPartner(buildPartnerRegistrationPayload(form, {
-        sponsorCode: referralCodeFor("partner"),
+        sponsorCode: referralCodeFor("partner"), sponsorCandidates: referralCandidatesFor("partner"),
         agreementVersion: testweg || bewerbung ? null : config.data.agreementVersion,
       }));
       let d = null;

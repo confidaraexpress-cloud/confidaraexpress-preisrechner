@@ -10,8 +10,8 @@
 //   • Gelesen wird ausschließlich auf /register und /registrieren (Art
 //     „customer") sowie /partner-registrieren (Art „partner"). Jede andere
 //     Adresse bleibt unangetastet.
-//   • Format: genau 8 Zeichen aus [2-9A-HJ-NP-Z] (ohne 0/1/I/O). Die Eingabe
-//     ist case-insensitiv, gehalten wird der Code in Großbuchstaben. Ein
+//   • Format: genau 8 Zeichen aus dem Codealphabet des Servers (ohne 0, 1, I,
+//     L, O, U). Die Eingabe ist case-insensitiv, gehalten wird der Code in Großbuchstaben. Ein
 //     ungültiger Wert belegt nichts — der Parameter verschwindet trotzdem aus
 //     der Adresszeile.
 //   • Zunächst NUR im Arbeitsspeicher. In localStorage landet ein Code erst,
@@ -21,11 +21,14 @@
 //     der Wert der laufenden Sitzung. Sagt der Server ausdrücklich „keine
 //     Freigabe", werden gespeicherte Codes entfernt. Ein gescheiterter Abruf
 //     ändert nichts (weder speichern noch löschen).
-//   • Getrennte Schlüssel je Art, Wert { code, capturedAt }; Ablauf nach der
+//   • Getrennte Schlüssel je Art, Wert { code, capturedAt } und nur bei
+//     mehreren Codes zusätzlich `more` in derselben Form; Ablauf nach der
 //     Aufbewahrungsdauer der Konfiguration (ohne geladene Konfiguration die
 //     Vertragsdauer von 30 Tagen).
 //   • Der erste gültige Klick gewinnt: ein vorhandener, nicht abgelaufener
-//     Code wird nicht überschrieben.
+//     Code wird nicht überschrieben. Weitere Codes stehen mit ihrem Zeitpunkt
+//     dahinter (höchstens fünf): Welcher Code gilt, weiß nur der Server — gilt
+//     der erste nicht, zählt der nächste.
 //   • Keine Vermischung: die Kundenregistrierung liest nur „customer", die
 //     Partnerregistrierung nur „partner"; nach Erfolg wird genau der passende
 //     Code gelöscht.
@@ -39,7 +42,8 @@
 import { referralPersistenceAllowed, retentionDaysOf } from "./salesPartnerPublicConfig.mjs";
 
 export const REFERRAL_PARAM = "ref";
-export const REFERRAL_CODE_PATTERN = /^[2-9A-HJ-NP-Z]{8}$/;
+export const REFERRAL_CODE_PATTERN = /^[2-9A-HJKMNP-TV-Z]{8}$/;
+export const MAX_REFERRAL_CANDIDATES = 5;
 export const REFERRAL_KINDS = Object.freeze(["customer", "partner"]);
 export const REFERRAL_STORAGE_KEYS = Object.freeze({
   customer: "ce_ref_customer_v1",
@@ -96,26 +100,41 @@ export function referralLinkPath(kind, code) {
   return `${LINKPFADE[kind]}?${REFERRAL_PARAM}=${sauber}`;
 }
 
-// ── Speicherzugriff — jede Ausnahme (gesperrter Speicher) bleibt folgenlos ──
-function lesen(storage, kind) {
-  if (!storage) return null;
-  let roh = null;
-  try { roh = storage.getItem(REFERRAL_STORAGE_KEYS[kind]); } catch { return null; }
-  if (roh === null || roh === undefined) return null;
-  let wert = null;
-  try { wert = JSON.parse(roh); } catch { wert = null; }
-  const code = normalizeReferralCode(wert && typeof wert === "object" ? wert.code : null);
-  const capturedAt = wert && typeof wert === "object" ? wert.capturedAt : null;
-  if (!code || !Number.isFinite(capturedAt) || capturedAt <= 0 || wert.code !== code) {
-    entfernen(storage, kind);           // Unlesbares belegt nichts
-    return null;
-  }
-  return { code, capturedAt };
+/** Mehrere Klicklisten zu einer: nach Klickzeit, jeder Code einmal (sein erster Klick), höchstens fünf. */
+function zusammen(...listen) {
+  const gesehen = new Set();
+  return listen.flat()
+    .sort((a, b) => a.capturedAt - b.capturedAt)
+    .filter(({ code }) => !gesehen.has(code) && gesehen.add(code))
+    .slice(0, MAX_REFERRAL_CANDIDATES);
 }
 
-function schreiben(storage, kind, eintrag) {
-  if (!storage) return;
-  try { storage.setItem(REFERRAL_STORAGE_KEYS[kind], JSON.stringify(eintrag)); } catch { /* gesperrt: dann eben nicht */ }
+// ── Speicherzugriff — jede Ausnahme (gesperrter Speicher) bleibt folgenlos ──
+function eintragAus(wert) {
+  if (!wert || typeof wert !== "object") return null;
+  const code = normalizeReferralCode(wert.code);
+  const { capturedAt } = wert;
+  return code && wert.code === code && Number.isFinite(capturedAt) && capturedAt > 0 ? { code, capturedAt } : null;
+}
+
+/** Gespeicherte Codes einer Art ({ roh, liste }); ohne Eintrag roh = null. */
+function lesen(storage, kind) {
+  if (!storage) return { roh: null, liste: [] };
+  let roh = null;
+  try { roh = storage.getItem(REFERRAL_STORAGE_KEYS[kind]); } catch { return { roh: null, liste: [] }; }
+  if (roh === null || roh === undefined) return { roh: null, liste: [] };
+  let wert = null;
+  try { wert = JSON.parse(roh); } catch { wert = null; }
+  const weitere = wert && typeof wert === "object" && Array.isArray(wert.more) ? wert.more : [];
+  return { roh, liste: zusammen([wert, ...weitere].map(eintragAus).filter(Boolean)) };
+}
+
+// code und capturedAt stehen immer oben: Einträge der bisherigen Form und dieser lesen sich gegenseitig.
+function schreiben(storage, kind, liste) {
+  if (!storage || liste.length === 0) return;
+  const [erster, ...weitere] = liste;
+  const wert = weitere.length > 0 ? { ...erster, more: weitere } : erster;
+  try { storage.setItem(REFERRAL_STORAGE_KEYS[kind], JSON.stringify(wert)); } catch { /* gesperrt: dann eben nicht */ }
 }
 
 function entfernen(storage, kind) {
@@ -136,19 +155,25 @@ function abgelaufen(eintrag, jetzt, tage) {
  * Browser prüfbar sind.
  */
 export function createReferralStore({ storage = null, now = () => Date.now() } = {}) {
-  const speicher = { customer: null, partner: null };
+  const speicher = { customer: [], partner: [] };
   // null = in dieser Sitzung keine Serveraussage; true/false = geladene Aussage.
   let freigabe = null;
   let tage = null;
 
+  // Unlesbares und Abgelaufenes belegt nichts und verschwindet beim Lesen aus dem Speicher.
   const gueltigGespeichert = (kind) => {
-    const eintrag = lesen(storage, kind);
-    if (!eintrag) return null;
-    if (abgelaufen(eintrag, now(), tage ?? CONTRACT_RETENTION_DAYS)) {
-      entfernen(storage, kind);
-      return null;
-    }
-    return eintrag;
+    const { roh, liste } = lesen(storage, kind);
+    if (roh === null) return [];
+    const jetzt = now();
+    const gueltig = liste.filter((e) => !abgelaufen(e, jetzt, tage ?? CONTRACT_RETENTION_DAYS));
+    if (gueltig.length === 0) entfernen(storage, kind);
+    else if (gueltig.length < liste.length) schreiben(storage, kind, gueltig);
+    return gueltig;
+  };
+
+  const kandidaten = (kind) => {
+    if (!istArt(kind)) return [];
+    return zusammen(freigabe !== false ? gueltigGespeichert(kind) : [], speicher[kind]);
   };
 
   return {
@@ -157,7 +182,7 @@ export function createReferralStore({ storage = null, now = () => Date.now() } =
       if (!istArt(kind)) return false;
       const code = normalizeReferralCode(raw);
       if (!code) return false;
-      if (!speicher[kind]) speicher[kind] = code;
+      speicher[kind] = zusammen(speicher[kind], [{ code, capturedAt: now() }]);
       return true;
     },
 
@@ -187,26 +212,25 @@ export function createReferralStore({ storage = null, now = () => Date.now() } =
       tage = retentionDaysOf(result.config.referralRetentionDays);
       for (const kind of REFERRAL_KINDS) {
         const vorhanden = gueltigGespeichert(kind);
-        if (!vorhanden && speicher[kind]) {
-          schreiben(storage, kind, { code: speicher[kind], capturedAt: now() });
-        }
+        const alle = zusammen(vorhanden, speicher[kind]);
+        if (alle.length > vorhanden.length) schreiben(storage, kind, alle);
       }
     },
 
     /** Der Code, den eine Registrierung dieser Art mitsendet — oder null. */
     codeFor(kind) {
-      if (!istArt(kind)) return null;
-      if (freigabe !== false) {
-        const eintrag = gueltigGespeichert(kind);
-        if (eintrag) return eintrag.code;
-      }
-      return speicher[kind];
+      return kandidaten(kind)[0]?.code ?? null;
+    },
+
+    /** Alle gemerkten Codes dieser Art nach Klickzeit: [{ code, capturedAt }]. */
+    candidatesFor(kind) {
+      return kandidaten(kind);
     },
 
     /** Nach erfolgreicher Registrierung: genau diese Art vergessen. */
     clear(kind) {
       if (!istArt(kind)) return;
-      speicher[kind] = null;
+      speicher[kind] = [];
       entfernen(storage, kind);
     },
   };
@@ -260,6 +284,11 @@ export function startReferralCapture({ win = typeof window === "undefined" ? nul
 /** Code der Art für die Registrierung — null ohne Erfassung. */
 export function referralCodeFor(kind) {
   return aktiv ? aktiv.codeFor(kind) : null;
+}
+
+/** Alle gemerkten Codes der Art nach Klickzeit — leer ohne Erfassung. */
+export function referralCandidatesFor(kind) {
+  return aktiv ? aktiv.candidatesFor(kind) : [];
 }
 
 /** Nach erfolgreicher Registrierung der Art aufrufen. */

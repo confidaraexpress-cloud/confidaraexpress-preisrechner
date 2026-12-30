@@ -3,11 +3,15 @@ import { ShipmentStatus } from "../ui/ShipmentStatus";
 import { Werte } from "../ui/Werte";
 import { EmptyState, ErrorState, NoResultsState } from "../ui/StateView";
 import { KPI_TEXT, shipmentKpi, sendungenAnzahl } from "../../utils/kpis.mjs";
-import { money, dateDE, isoDayDE } from "../../utils/formatters";
+import { moneyOderOffen, betragKlasse, isoDayDE } from "../../utils/formatters";
+import { sendungsdatum } from "../../utils/shipmentDateView.mjs";
+import { SHIPMENT_FILTER_TEXT } from "../../utils/shipmentIdFilter.mjs";
 import { resolveCarrier, resolveCarrierName } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
+import { AnbieterName } from "../ui/AnbieterName";
 import { shipmentRecipient } from "../../utils/shipmentRecipientView.mjs";
 import { getTracking, requestShipmentCancellation } from "../../api/client";
+import { holeSendungszeile } from "../../hooks/useEinzelneSendung";
 import { TRACKING_NOT_FOUND } from "../../utils/trackingMessages";
 import { CancellationRequestDialog } from "./CancellationRequestDialog";
 import { ShipmentDocumentsDrawer } from "./ShipmentDocumentsDrawer";
@@ -47,8 +51,11 @@ const TRACKING_ERROR_MESSAGES = {
   400: "Bitte geben Sie eine gültige Trackingnummer ein.",
   404: TRACKING_NOT_FOUND,
   429: "Zu viele Anfragen. Bitte später erneut versuchen.",
-  500: "Tracking aktuell nicht verfügbar.",
+  500: "Der Sendungsstand ist gerade nicht abrufbar. Bitte versuchen Sie es in einigen Minuten erneut.",
 };
+
+// „Gebucht am …“ aus dem Buchungszeitpunkt, sonst „Angelegt am …“ (utils/shipmentDateView.mjs).
+const datumText = (s) => { const d = sendungsdatum(s); return d ? `${d.label} ${d.wert}` : "—"; };
 
 // Sekundäres Statusbadge der Stornierungsanfrage (Actions-Zelle). Überschreibt
 // NICHT den normalen Sendungsstatus (eigene Spalte). Reiner Text (nicht nur
@@ -66,7 +73,7 @@ function CancellationStatusPill({ status }) {
    dieselben Handler, keine geänderte Logik. `expanded` sagt Vorlesesoftware,
    ob die Trackingansicht dieser Sendung gerade offen ist.
 
-   Bediensystem (Betreiberentscheidung D3, 2026-11-14): „Tracking" steht als
+   Bediensystem (Betreiberentscheidung D3, 2026-11-14): „Verfolgen" steht als
    kompakte Sekundäraktion sichtbar in der Zeile und klappt die bestehende
    Trackingansicht auf. „Dokumente" (bestehender Drawer) und „Stornierung
    anfragen" (bestehender Bestätigungsdialog — die Anfrage geht erst dort raus)
@@ -86,12 +93,12 @@ function ShipmentRowActions({ s, expanded, onTrack, onDocuments, onCancel }) {
       </div>
     );
   }
-  /* Feste Plätze (Audit B.4, 2026-10-27): Tracking, Menü und Stornostatus stehen in jeder Zeile an derselben
+  /* Feste Plätze (Audit B.4, 2026-10-27): Verfolgen, Menü und Stornostatus stehen in jeder Zeile an derselben
      Stelle — fehlt eine Aktion, bleibt ihr Platz frei, statt dass die folgenden nach links rutschen. */
   return (
     <div className="ce-row-actions stn-actions stn-actions--plaetze">
       {s.id && (
-        <button type="button" className="btn btn-outline btn-sm stn-act stn-act--tracking" aria-expanded={expanded === true} onClick={() => onTrack(s.id)}>Tracking</button>
+        <button type="button" className="btn btn-outline btn-sm stn-act stn-act--tracking" aria-expanded={expanded === true} onClick={() => onTrack(s.id)}>Verfolgen</button>
       )}
       <WeitereSendungsAktionen s={s} onDocuments={onDocuments} onCancel={onCancel} />
       {hasCancellationRequest(s) && <span className="stn-act stn-act--storno"><CancellationStatusPill status={s.cancellation_status} /></span>}
@@ -99,7 +106,7 @@ function ShipmentRowActions({ s, expanded, onTrack, onDocuments, onCancel }) {
   );
 }
 
-/* Das Menü „Weitere Aktionen“ einer Sendungszeile (Bediensystem D3, 2026-11-14): Sichtbar bleibt „Tracking“ als
+/* Das Menü „Weitere Aktionen“ einer Sendungszeile (Bediensystem D3, 2026-11-14): Sichtbar bleibt „Verfolgen“ als
    wichtigste Aktion, „Dokumente“ und „Stornierung anfragen“ liegen hier. EINE dokumentbezogene Aktion statt wachsender
    Einzelknöpfe: welche Dokumente es gibt, sagt der Server im Drawer, nicht diese Liste. „Stornierung anfragen“ heißt
    bewusst so: der Eintrag öffnet den Bestätigungsdialog, die Anfrage geht erst dort raus. Ohne Eintrag kein Menü. */
@@ -132,16 +139,21 @@ function EmpfaengerZelle({ s }) {
 /* Das Logo eines Carriers in der Liste — in der Demo keines (utils/carrierLogoView.mjs). */
 const carrierLogoVon = (raw) => (raw ? carrierLogoAnzeige(resolveCarrier(raw).logo).logo : null);
 
+/* Die Marke steuert die optische Größe ihres Logos (kunde-arbeit.css). */
+const markeVon = (raw) => (raw ? resolveCarrier(raw).name : undefined);
+
+/* Name des Versanddienstleisters; in der Demo steht er statt des Logos in seiner Farbe. */
+const versandName = (raw, ohne) => (raw ? <AnbieterName name={resolveCarrierName(raw)} farbig={carrierLogoAnzeige(null).farbig} /> : ohne);
+
 /* Versand einer Zeile: Carrier mit Logo, darunter Dienst und Gewicht. */
 function VersandZelle({ s }) {
-  const carrier = s.selected_carrier ? resolveCarrier(s.selected_carrier) : null;
   const logo = carrierLogoVon(s.selected_carrier);
   const dienst = shipmentServiceNameOf(s);
   return (
     <div className="shipment-versand">
-      <span className="shipment-versand-carrier">
+      <span className="shipment-versand-carrier" data-marke={markeVon(s.selected_carrier)}>
         {logo && <img className="shipment-versand-logo" src={logo} alt="" />}
-        <span>{carrier ? carrier.name : "Carrier offen"}</span>
+        <span>{versandName(s.selected_carrier, "Versanddienstleister noch offen")}</span>
       </span>
       <span className="shipment-versand-detail">{[dienst, gewichtText(s)].filter((t) => t && t !== "—").join(" · ") || "—"}</span>
     </div>
@@ -193,8 +205,7 @@ function ShipmentTrackingDetail({ tracking, loading, onRefresh }) {
       <div className="shipment-track-pending">
         {abholhinweis && <p className="alert alert-warning" role="status">{abholhinweis}</p>}
         <p className="text-muted text-sm">
-          Tracking ist noch nicht verfügbar. Die Sendungsverfolgung erscheint,
-          sobald der Versanddienstleister die Sendung übernommen hat.
+          Die Sendungsverfolgung beginnt, sobald der Versanddienstleister die Sendung übernommen hat.
         </p>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onRefresh}>
           Aktualisieren
@@ -279,10 +290,32 @@ function KennzahlFilterLeiste({ filter, onClear }) {
   );
 }
 
-export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShipment, onCancellationRequested, hasMore, loadingMore, loadMoreError, onLoadMore, fokus = null, kpiFilter = null, onClearKpi = null, hinweis = null }) {
+/* ── Genau eine Sendung (?id=…) ──
+   Der Weg aus einem Auftrag oder der Übersicht: dieselbe Leiste wie beim Kennzahlfilter, mit der Nummer der Sendung. */
+function EinzelFilterLeiste({ filter, sendung, onClear }) {
+  const nummer = sendung ? customerShipmentNumbers(sendung).orderConfirmationNumber : null;
+  return (
+    <div className="ce-filterleiste" data-sendung={filter.id}>
+      <p className="ce-filterleiste-text" role="status" aria-live="polite">
+        <span className="ce-filterleiste-name">Filter: {nummer ? <>Sendung <Werte>{nummer}</Werte></> : SHIPMENT_FILTER_TEXT.name}</span>
+        <span className="ce-filterleiste-erklaerung">{SHIPMENT_FILTER_TEXT.erklaerung}</span>
+      </p>
+      <button type="button" className="btn-link ce-filterleiste-entfernen" onClick={onClear}>{KPI_TEXT.removeFilter}</button>
+    </div>
+  );
+}
+
+// Trackingstände, die der Kundenstand einer Zeile unter demselben Namen führt.
+const TRACKING_STAENDE = Object.freeze(["in_transit", "exception", "delivered"]);
+
+export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShipment, onCancellationRequested, hasMore, loadingMore, loadMoreError, onLoadMore, fokus = null, kpiFilter = null, onClearKpi = null, hinweis = null, startDokumente = null, onStartDokumenteZu = null, einzelFilter = null, onClearEinzel = null }) {
   // Kopfsuche (Premium-Redesign): der gesuchte Eintrag steht hervorgehoben in der Liste — stand er nicht in den
   // geladenen Seiten, vorn. Zeile und Karte tragen data-suche-fokus; die sichtbare scrollt in den Blick.
-  const anzeige = React.useMemo(() => listeMitFokus(shipments, fokus), [shipments, fokus]);
+  const grundliste = React.useMemo(() => listeMitFokus(shipments, fokus), [shipments, fokus]);
+  // Meldet „Verfolgen“ einen neueren Stand als die geladene Zeile, kommt genau diese Zeile frisch vom Server — der
+  // Kundenstand wird nur dort abgeleitet (customerShipmentStatus.mjs). Sie gilt, bis die Liste neu geladen ist.
+  const [frisch, setFrisch] = React.useState({});
+  const anzeige = React.useMemo(() => grundliste.map((s) => (frisch[s.id]?.basis === s ? frisch[s.id].zeile : s)), [grundliste, frisch]);
   const fokusId = fokus && fokus.id != null ? String(fokus.id) : null;
   React.useEffect(() => {
     if (!fokusId) return;
@@ -300,6 +333,19 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
   // gemountet und damit auch kein Abruf. Beim Rendern der Liste wird
   // NICHTS vorab geholt (kein N+1).
   const [documentsShipment, setDocumentsShipment] = React.useState(null);
+  // Startwert einer Zielansicht: Sobald die Sendung in der Liste steht, öffnen sich ihre Dokumente — genau einmal.
+  const startGeoeffnet = React.useRef(null);
+  React.useEffect(() => {
+    if (!startDokumente || startGeoeffnet.current === startDokumente) return;
+    const treffer = (Array.isArray(shipments) ? shipments : []).find((s) => String(s.id) === startDokumente);
+    if (!treffer) return;
+    startGeoeffnet.current = startDokumente;
+    setDocumentsShipment(treffer);
+  }, [startDokumente, shipments]);
+  const dokumenteSchliessen = () => {
+    setDocumentsShipment(null);
+    if (startDokumente && onStartDokumenteZu) onStartDokumenteZu();
+  };
 
   // ── Stornierungsanfrage ────────────────────────────────────────────────────
   const [cancelShipment, setCancelShipment] = React.useState(null); // aktive Zielsendung / null
@@ -321,13 +367,20 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
       if (!aktuell()) return;
       if (!res || !res.ok) {
         if (res?.status !== 401 && res?.status !== 403) // globaler Auth-Redirect übernimmt sonst
-          setTracking({ error: TRACKING_ERROR_MESSAGES[res?.status] || "Tracking aktuell nicht verfügbar." });
+          setTracking({ error: TRACKING_ERROR_MESSAGES[res?.status] || TRACKING_ERROR_MESSAGES[500] });
       } else {
         setTracking(res);
+        const basis = grundliste.find((s) => s.id === id);
+        const gezeigt = anzeige.find((s) => s.id === id)?.customer_status;
+        if (basis && gezeigt && TRACKING_STAENDE.includes(res.trackingStatus) && gezeigt !== res.trackingStatus) {
+          holeSendungszeile(id).then((zeile) => {
+            if (zeile && mountedRef.current) setFrisch((f) => ({ ...f, [id]: { basis, zeile } }));
+          });
+        }
       }
     } catch {
       if (!aktuell()) return;
-      setTracking({ error: "Tracking aktuell nicht verfügbar." });
+      setTracking({ error: TRACKING_ERROR_MESSAGES[500] });
     }
     setTrackLoading(false);
   };
@@ -414,7 +467,21 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
         )}
         {hinweis}
         {kpiFilter && <KennzahlFilterLeiste filter={kpiFilter} onClear={onClearKpi} />}
-        {kpiFilter && kpiFilter.status === "unavailable" ? (
+        {einzelFilter && <EinzelFilterLeiste filter={einzelFilter} sendung={shipments[0]} onClear={onClearEinzel} />}
+        {einzelFilter && !loading && shipments.length === 0 ? (
+          loadError ? (
+            <ErrorState
+              title={SHIPMENT_FILTER_TEXT.fehler}
+              action={<button type="button" className="btn btn-primary btn-sm" id="shipments-einzeln-retry" onClick={onRetry}>Erneut versuchen</button>}
+              secondaryAction={<button type="button" className="btn btn-outline btn-sm" onClick={onClearEinzel}>{KPI_TEXT.showAll}</button>}
+            />
+          ) : (
+            <NoResultsState
+              title={einzelFilter.status === "unavailable" ? KPI_TEXT.unavailable : SHIPMENT_FILTER_TEXT.leer}
+              action={<button type="button" className="btn btn-primary btn-sm" id="shipments-einzeln-alle" onClick={onClearEinzel}>{KPI_TEXT.showAll}</button>}
+            />
+          )
+        ) : kpiFilter && kpiFilter.status === "unavailable" ? (
           // Fail-closed (altes Backend ohne Filter): keine ungefilterte Liste unter einem Filtertitel.
           <NoResultsState
             title={KPI_TEXT.unavailable}
@@ -490,7 +557,7 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                             {nums.orderConfirmationNumber
                               ? <span className="shipment-id-number mono ce-wert">{nums.orderConfirmationNumber}</span>
                               : <span className="shipment-id-fallback">{NO_ORDER_CONFIRMATION_TEXT}</span>}
-                            <span className="shipment-id-meta">{dateDE(s.created_at)}</span>
+                            <span className="shipment-id-meta">{datumText(s)}</span>
                             {/* TG-F6: in der Zeile nur die Anzahl — alle Nummern stehen im
                                 Sendungsdetail darunter. Eine Einzelnummer bleibt, wie sie war. */}
                             {alleNummern ? (
@@ -516,7 +583,7 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                         <td className="shipment-empfaenger-cell"><EmpfaengerZelle s={s} /></td>
                         <td className="shipment-versand-cell"><VersandZelle s={s} /></td>
                         <td className="shipment-status"><ShipmentStatus shipment={s} /></td>
-                        <td className="shipment-price ce-num">{money(s.price_final)}</td>
+                        <td className={`shipment-price ${betragKlasse(s.price_final)}`}>{moneyOderOffen(s.price_final)}</td>
                         <td className="ce-col-actions">
                           <ShipmentRowActions s={s} expanded={trackingId === s.id} onTrack={loadTracking} onDocuments={setDocumentsShipment} onCancel={openCancel} />
                         </td>
@@ -561,8 +628,8 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                                 </div>
                               )}
                               <div className="shipment-detail-item">
-                                <dt className="shipment-detail-label">Carrier</dt>
-                                <dd className="shipment-detail-value">{s.selected_carrier ? resolveCarrierName(s.selected_carrier) : "—"}</dd>
+                                <dt className="shipment-detail-label">Versanddienstleister</dt>
+                                <dd className="shipment-detail-value">{versandName(s.selected_carrier, "—")}</dd>
                               </div>
                               {ownPickupShipmentText(s) && (
                                 <div className="shipment-detail-item">
@@ -577,8 +644,8 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                                 </div>
                               )}
                               <div className="shipment-detail-item">
-                                <dt className="shipment-detail-label">Buchungsdatum</dt>
-                                <dd className="shipment-detail-value">{dateDE(s.created_at)}</dd>
+                                <dt className="shipment-detail-label">{sendungsdatum(s)?.label || "Gebucht am"}</dt>
+                                <dd className="shipment-detail-value">{sendungsdatum(s)?.wert || "—"}</dd>
                               </div>
                               {s.requested_shipping_date && (
                                 <div className="shipment-detail-item">
@@ -610,7 +677,7 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
               dasselbe Muster wie Rechnungen, Entwürfe, Adressbuch und die
               Adminlisten. Gleiche Daten, gleiche Aktionen, gleiche Bedingungen:
               Identität und Status zuerst, dann die beschrifteten Werte, dann die
-              Textaktionen. TG22 Paket B: „Tracking" zeigt den Stand auch hier —
+              Textaktionen. TG22 Paket B: „Verfolgen" zeigt den Stand auch hier —
               dieselbe Trackingansicht wie in der Detailzeile der Tabelle. */}
           <ul className="ce-list-cards shipment-cards" aria-label="Sendungen">
             {anzeige.map((s) => {
@@ -657,12 +724,12 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                     <span className="ce-list-card-val"><EmpfaengerZelle s={s} /></span>
                   </div>
                   <div className="ce-list-card-row">
-                    <span className="ce-list-card-key">Carrier</span>
-                    <span className="ce-list-card-val shipment-versand-carrier">
+                    <span className="ce-list-card-key">Versand</span>
+                    <span className="ce-list-card-val shipment-versand-carrier" data-marke={markeVon(s.selected_carrier)}>
                       {carrierLogoVon(s.selected_carrier) && (
                         <img className="shipment-versand-logo" src={carrierLogoVon(s.selected_carrier)} alt="" />
                       )}
-                      <span>{s.selected_carrier ? resolveCarrierName(s.selected_carrier) : "—"}</span>
+                      <span>{versandName(s.selected_carrier, "—")}</span>
                     </span>
                   </div>
                   {ownPickupShipmentText(s) && (
@@ -678,8 +745,8 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                     </div>
                   )}
                   <div className="ce-list-card-row">
-                    <span className="ce-list-card-key">Datum</span>
-                    <span className="ce-list-card-val">{dateDE(s.created_at)}</span>
+                    <span className="ce-list-card-key">{sendungsdatum(s)?.label || "Gebucht am"}</span>
+                    <span className="ce-list-card-val">{sendungsdatum(s)?.wert || "—"}</span>
                   </div>
                   <div className="ce-list-card-row">
                     <span className="ce-list-card-key">Gewicht</span>
@@ -687,7 +754,7 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
                   </div>
                   <div className="ce-list-card-row">
                     <span className="ce-list-card-key">Preis</span>
-                    <span className="ce-list-card-val ce-num shipment-card-price">{money(s.price_final)}</span>
+                    <span className={`ce-list-card-val shipment-card-price ${betragKlasse(s.price_final)}`}>{moneyOderOffen(s.price_final)}</span>
                   </div>
                   <div className="ce-list-card-actions">
                     <ShipmentRowActions s={s} expanded={trackingId === s.id} onTrack={loadTracking} onDocuments={setDocumentsShipment} onCancel={openCancel} />
@@ -724,7 +791,7 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
         <ShipmentDocumentsDrawer
           shipmentId={documentsShipment.id}
           contextNumber={customerShipmentNumbers(documentsShipment).orderConfirmationNumber || null}
-          onClose={() => setDocumentsShipment(null)}
+          onClose={dokumenteSchliessen}
         />
       )}
 

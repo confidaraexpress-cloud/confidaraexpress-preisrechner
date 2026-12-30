@@ -1,27 +1,32 @@
-import React, { useRef, useState } from "react";
-import { Field } from "../ui/Field";
-import { EmptyState, ErrorState, ListSkeleton } from "../ui/StateView";
+import React, { useRef } from "react";
+import { EmptyState, ErrorState, ListSkeleton, NoResultsState } from "../ui/StateView";
+import { provision as provisionsMotiv } from "../ui/raumsymbole.mjs";
+import { PartnerFilterLeiste } from "./PartnerFilterLeiste";
+import { PartnerGeldstufen } from "./PartnerGeldstufen";
+import { PartnerSymbol } from "./PartnerKopf";
 import { getPartnerCommissions } from "../../api/partnerApi";
 import { usePartnerData } from "../../hooks/usePartnerData";
+import { usePartnerFilter } from "../../hooks/usePartnerFilter";
+import { filterCommissions, filterFelder, monatsWahl, trefferText } from "../../utils/salesPartnerFilter.mjs";
 import {
+  BASIS_TEXTS,
   PARTNER_TEXTS,
   commissionBasisText,
-  commissionCounterpart,
-  commissionLevelLabel,
+  commissionOrigin,
   commissionSummary,
   commissionTypeMeta,
+  entryStageMeta,
   formatCents,
   formatIsoDate,
   formatMonth,
   formatPercent,
+  isAfterOwnBasis,
   isCorrectionEntry,
-  monthOptions,
   normalizeCommissions,
   payableLabel,
 } from "../../utils/salesPartnerView.mjs";
 
 const FEHLER = "Ihre Provisionen konnten nicht geladen werden.";
-const MONATE_ZURUECK = 12;
 
 function TypeBadge({ type }) {
   const [cls, label] = commissionTypeMeta(type);
@@ -42,39 +47,51 @@ function ReferenceCell({ entry }) {
 
 // Herkunft: Kunde bzw. Teammitglied, darunter die Ebene.
 function OriginCell({ entry }) {
+  const [wer, ebene] = commissionOrigin(entry);
   return (
     <div className="spp-cell-main">
-      <span>{commissionCounterpart(entry)}</span>
-      <span className="spp-cell-sub">{commissionLevelLabel(entry.level)}</span>
+      <span>{wer}</span>
+      {ebene && <span className="spp-cell-sub">{ebene}</span>}
     </div>
   );
 }
 
 // Provisionsfähige Basis, darunter der Satz — beides Werte des Servers; ein
-// unbekannter Satz (etwa bei einer Korrektur) entfällt statt „Satz —".
+// unbekannter Satz (etwa bei einer Korrektur) entfällt statt „Satz —". Rechnet
+// eine Teambuchung nach Abzug der Direktprovision, steht das an der Basis.
 function BasisCell({ entry }) {
   const satz = formatPercent(entry.ratePercent);
   return (
     <div className="spp-cell-main spp-cell-main--num">
       <span>{formatCents(entry.basisCents)}</span>
       {satz !== "—" && <span className="spp-cell-sub">Satz {satz}</span>}
+      {isAfterOwnBasis(entry) && <span className="spp-cell-sub">{BASIS_TEXTS.afterOwn}</span>}
     </div>
   );
 }
 
+// Stufe der Buchung: als Abzeichen, wenn der Server sie nennt, sonst wie bisher als Text.
+function StageText({ entry }) {
+  const stufe = entryStageMeta(entry);
+  return stufe ? <span className={`badge ${stufe[0]}`}>{stufe[1]}</span> : <span className="spp-cell-sub">{payableLabel(entry)}</span>;
+}
+
 /* ── Partnerprovisionen ──────────────────────────────────────────────────────
-   UX-Paket 6: zuerst, was zählt — der Monat, was darin verdient wurde und wie
-   viel davon auszahlbar ist (Summen des Servers), darunter die Aufteilung nach
-   eigenen Kunden und Team. Die Buchungen kompakt in fünf Spalten: Datum,
+   UX-Paket 6: zuerst, was zählt — der Monat, was darin verdient wurde, woher es
+   kommt (eigene Kunden, beide Teamebenen, Korrekturen) und in welcher Stufe es
+   steht (Summen des Servers). Darunter die Buchungen in fünf Spalten: Datum,
    Herkunft (Kunde bzw. Teammitglied mit Ebene), Vorgang, Provisionsfähige
    Basis mit Satz, Betrag mit Status. Rücknahmen und Korrekturen bleiben über
-   Badge und Zeilenfläche erkennbar. Der Monat kommt vom Server (aktueller
-   Monat der Übersicht bzw. der ersten Antwort) — die Oberfläche liest keine
-   Uhr und addiert nichts. */
+   Badge und Zeilenfläche erkennbar. Der Monat steht in der Adresse, ohne ihn
+   gilt der Servermonat (Übersicht bzw. erste Antwort) — die Oberfläche liest
+   keine Uhr und addiert nichts. Suche und Filter wirken nur auf die Buchungen,
+   nie auf die Summen des Monats. */
 export function PartnerCommissionsPanel({ currentMonth = null }) {
+  const [werte, setze, zuruecksetzen] = usePartnerFilter("commissions");
   // Startmonat ist der Servermonat der Übersicht; nur ohne ihn (Übersicht noch
   // nicht da oder gescheitert) entscheidet der Server über den Monat.
-  const [month, setMonth] = useState(currentMonth);
+  const startRef = useRef(currentMonth);
+  const month = werte.monat ? monatsWahl(currentMonth, werte.monat).monat : startRef.current;
   const { loading, error, data, reload } = usePartnerData(
     (opts) => getPartnerCommissions(month, opts), normalizeCommissions, [month], FEHLER,
   );
@@ -83,36 +100,42 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
   // ersten Antwort. Einmal gesetzt, wandert er nicht mit der Auswahl.
   const ankerRef = useRef(null);
   if (!ankerRef.current) ankerRef.current = currentMonth || data?.month || null;
-  const optionen = monthOptions(ankerRef.current, MONATE_ZURUECK);
-  const gewaehlt = month || data?.month || ankerRef.current || "";
+  const { optionen } = monatsWahl(ankerRef.current, werte.monat);
+  const entries = data ? data.entries : [];
+  const liste = filterCommissions(entries, werte);
+  const felder = filterFelder("commissions", { entries, monate: optionen }).map((f) => (f.key === "monat" ? { ...f, id: "spp-month" } : f));
 
   const auswahl = optionen.length > 0 && (
-    <div className="spp-toolbar">
-      <Field
-        as="select"
-        id="spp-month"
-        label="Monat"
-        value={gewaehlt}
-        onChange={(v) => setMonth(v)}
-        disabled={loading}
-      >
-        {optionen.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </Field>
-    </div>
+    <PartnerFilterLeiste id="spp-commission-filter" felder={felder} werte={{ ...werte, monat: werte.monat ? month : "" }} setze={setze} zuruecksetzen={zuruecksetzen}
+      standard={{ monat: ankerRef.current }} laedt={loading}
+      treffer={data && !loading ? trefferText(liste.length, entries.length, ["Buchung", "Buchungen"]) : ""} />
   );
 
   const summe = data ? commissionSummary(data) : null;
   const kopf = summe && (
     <section className="ce-card spp-summary" id="spp-commission-totals" aria-labelledby="spp-commission-title"
       aria-busy={loading ? "true" : undefined}>
-      <h2 id="spp-commission-title" className="spp-summary-label">{summe.title}</h2>
-      <p className="spp-summary-value" id="spp-commission-earned">{summe.earned}</p>
-      <p className="spp-summary-sub" id="spp-commission-payable">{summe.payable}</p>
-      <dl className="spp-totals spp-summary-split">
-        {summe.breakdown.map((b) => (
-          <div key={b.key}><dt>{b.label}</dt><dd>{b.value}</dd></div>
-        ))}
-      </dl>
+      <div className="spp-summary-betrag">
+        <div className="spp-held-kopf">
+          <div>
+            <h2 id="spp-commission-title" className="spp-summary-label">{summe.title}</h2>
+            <p className="spp-summary-value" id="spp-commission-earned">{summe.earned}</p>
+          </div>
+          <PartnerSymbol m={provisionsMotiv} lebt />
+        </div>
+        {!summe.stages && <p className="spp-summary-sub" id="spp-commission-payable">{summe.payable}</p>}
+        <dl className="spp-totals spp-summary-split" id="spp-commission-origin">
+          {summe.breakdown.map((b) => (
+            <div key={b.key} data-herkunft={b.key}><dt>{b.label}</dt><dd>{b.value}</dd></div>
+          ))}
+        </dl>
+      </div>
+      {summe.stages && (
+        <div className="spp-summary-stufen">
+          <h3 className="spp-summary-label">Stand der Auszahlung</h3>
+          <PartnerGeldstufen stufen={summe.stages} id="spp-commission-stages" />
+        </div>
+      )}
     </section>
   );
 
@@ -134,6 +157,13 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
         <EmptyState title="Keine Buchungen in diesem Monat" text={`Für ${formatMonth(data.month)} liegen keine Provisionsbuchungen vor.`} />
       </div>
     );
+  } else if (liste.length === 0) {
+    inhalt = (
+      <div className="ce-card" id="spp-commission-gefiltert-leer">
+        <NoResultsState title="Keine Buchung passt zu Ihrer Auswahl" text={`Im ${formatMonth(data.month)} gibt es dazu nichts. Ändern Sie die Suche oder entfernen Sie einen Filter.`}
+          action={<button type="button" className="btn btn-outline btn-sm" onClick={() => setze({ q: "", status: "", ebene: "" })}>Alle Buchungen zeigen</button>} />
+      </div>
+    );
   } else {
     inhalt = (
       <>
@@ -153,7 +183,7 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
               </tr>
             </thead>
             <tbody>
-              {data.entries.map((e, i) => (
+              {liste.map((e, i) => (
                 <tr key={e.id ?? `b-${i}`} className={isCorrectionEntry(e) ? "spp-row-correction" : undefined}>
                   <td>{formatIsoDate(e.entryDate)}</td>
                   <td><OriginCell entry={e} /></td>
@@ -162,7 +192,7 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
                   <td className="ce-num">
                     <div className="spp-cell-main spp-cell-main--num">
                       <span className="spp-commission-amount">{formatCents(e.amountCents)}</span>
-                      <span className="spp-cell-sub">{payableLabel(e)}</span>
+                      <StageText entry={e} />
                     </div>
                   </td>
                 </tr>
@@ -172,7 +202,7 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
         </div>
 
         <ul className="ce-list-cards" aria-label="Provisionsbuchungen">
-          {data.entries.map((e, i) => (
+          {liste.map((e, i) => (
             <li className="ce-list-card" key={`c-${e.id ?? i}`}>
               <div className="ce-list-card-head">
                 <ReferenceCell entry={e} />
@@ -180,7 +210,7 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
               </div>
               <div className="ce-list-card-row">
                 <span className="ce-list-card-key">Status</span>
-                <span className="ce-list-card-val">{payableLabel(e)}</span>
+                <span className="ce-list-card-val"><StageText entry={e} /></span>
               </div>
               <div className="ce-list-card-row">
                 <span className="ce-list-card-key">Datum</span>
@@ -188,11 +218,14 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
               </div>
               <div className="ce-list-card-row">
                 <span className="ce-list-card-key">Herkunft</span>
-                <span className="ce-list-card-val">{commissionCounterpart(e)} · {commissionLevelLabel(e.level)}</span>
+                <span className="ce-list-card-val">{commissionOrigin(e).join(" · ")}</span>
               </div>
               <div className="ce-list-card-row">
                 <span className="ce-list-card-key">{PARTNER_TEXTS.basisLabel}</span>
-                <span className="ce-list-card-val ce-num">{commissionBasisText(e)}</span>
+                <span className="ce-list-card-val ce-num">
+                  {commissionBasisText(e)}
+                  {isAfterOwnBasis(e) && <span className="spp-cell-sub spp-cell-zeile">{BASIS_TEXTS.afterOwn}</span>}
+                </span>
               </div>
             </li>
           ))}
@@ -206,7 +239,9 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
       {auswahl}
       {kopf}
       {inhalt}
-      <p className="spp-hint">{PARTNER_TEXTS.payableNote}</p>
+      {liste.some(isAfterOwnBasis) && <p className="spp-hint" id="spp-commission-basis-note">{BASIS_TEXTS.afterOwnExplain}</p>}
+      {/* Mit den Geldstufen sagt „Wartet auf Kundenzahlung“ es an der Buchung selbst. */}
+      {!summe?.stages && <p className="spp-hint">{PARTNER_TEXTS.payableNote}</p>}
     </div>
   );
 }

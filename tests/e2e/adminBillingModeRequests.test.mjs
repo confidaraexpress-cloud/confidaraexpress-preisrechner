@@ -234,10 +234,9 @@ test("A5 — Übersicht: „Sammelrechnungsanträge“ unter „Zu erledigen“ 
   const eintrag = page.locator("#adm-todo li", { hasText: "Sammelrechnungsanträge" });
   await eintrag.waitFor({ timeout: 20000 });
   assert.match(norm(await eintrag.innerText()), /2/);
-  // Der Eintrag führt zur Liste und — wie jede Queue mit ältestem Fall — direkt zum Konto, auf dem entschieden wird.
+  // Genau ein Ziel: die ganze Karte führt zur Liste mit allen offenen Anträgen, nicht nur zum ältesten Konto.
   const ziele = await eintrag.getByRole("link").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-  assert.ok(ziele.includes("/admin/billing-mode-requests"), JSON.stringify(ziele));
-  assert.ok(ziele.includes("/admin/users/7"), JSON.stringify(ziele));
+  assert.deepEqual(ziele, ["/admin/billing-mode-requests"]);
   // Die Bereichskachel führt ebenfalls zur Liste (kein Sidebar-Eintrag — Höhenbudget).
   assert.ok(await page.locator('a[href="/admin/billing-mode-requests"]').count() >= 2);
   assert.deepEqual(fehler, []);

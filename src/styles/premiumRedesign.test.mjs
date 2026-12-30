@@ -96,6 +96,8 @@ test("2 — den Bereich setzen genau diese Ansichten; die Familie Blue Light ver
     "components/layout/PartnerLayout.jsx": "partner",
     // Anmeldung des Partnerbereichs (2026-11-22, bewusste Ankeränderung): dieselbe Nachtebene wie das Portal.
     "pages/PartnerAnmeldungPage.jsx": "partner",
+    // Nachträgliche Zustimmung zur Vertriebspartnervereinbarung (2026-12-29): dieselbe Bühne wie die Partner-Anmeldung.
+    "pages/PartnerVereinbarungPage.jsx": "partner",
     "components/layout/NavbarLayout.jsx": "oeffentlich",
   });
   // Der Hook räumt nur auf, wenn ihm das Attribut noch gehört — dann beide Attribute.
@@ -166,7 +168,8 @@ test("6 — die Bereichsebene steht zuletzt im Bündel und die Werte halten zusa
   // Confidara Leitstand Nacht (Betreiberauftrag 2026-11-17): ganz zuletzt die Adminebene (adminNacht.test.mjs), davor
   // seit dem Betreiberauftrag 2026-11-22 die Nachtebene des Partnerportals (partnerNacht.test.mjs).
   const importe = [...index.matchAll(/@import '\.\/([\w-]+\.css)';/g)].map((m) => m[1]);
-  assert.deepEqual(importe.slice(-6), ["premium-redesign.css", "premium-editorial.css", "kunde-schriften.css", "kunde-obsidian.css", "partner-nacht.css", "admin-nacht.css"],
+  // Arbeitsebenen (2026-12-29): kunde-arbeit.css und admin-arbeit.css (adminNacht.test.mjs) vor den beiden Nachtebenen.
+  assert.deepEqual(importe.slice(-8), ["premium-redesign.css", "premium-editorial.css", "kunde-schriften.css", "kunde-obsidian.css", "kunde-arbeit.css", "admin-arbeit.css", "partner-nacht.css", "admin-nacht.css"],
     "Bereichs-, Editorial-, Obsidian- und Adminebene stehen nicht zuletzt");
   assert.ok(index.trim().endsWith("@import './admin-nacht.css';"), "admin-nacht.css ist nicht der letzte Import");
   const werte = lies(path.join(SRC, "components/ui/Werte.jsx"));

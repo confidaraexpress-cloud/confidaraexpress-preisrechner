@@ -22,6 +22,7 @@ import { multiTrackingReferencesOf, TRACKING_REFERENCES_TEXT } from "./trackingR
 import { trackingStatusLabel } from "./trackingLegsView.mjs";
 import { boundDropoffLocationLine, DROPOFF_LOCATION_LABEL } from "./dropoffParcelShop.mjs";
 import { BOOKING_IN_REVIEW_TEXT } from "./customerBookingStatus.mjs";
+import { sendungsdatum } from "./shipmentDateView.mjs";
 
 /** So viele Sendungen zeigt das Fenster — die neuesten des Filters (Sortierung des Servers, created_at DESC). */
 export const KPI_FENSTER_LIMIT = 5;
@@ -57,7 +58,6 @@ export const KPI_FENSTER_TEXT = Object.freeze({
   // Beschriftungen der aufgeklappten Angaben
   naechsterSchritt: "Nächster Schritt",
   versanddatum: "Geplantes Versanddatum",
-  buchungsdatum: "Buchungsdatum",
   von: "Von",
   nach: "Nach",
   trackingstand: "Letzter Trackingstand",
@@ -192,7 +192,7 @@ export function kpiZeile(kpi, s, { carrierName = null } = {}) {
 // Die Zeitangabe der Zeile und die Angabe, die sie vertritt (`key`) — aufgeklappt steht sie nicht noch einmal.
 function zeitAngabe(kpi, s) {
   const termin = kalendertag(s.delivery_date_max);
-  const gebucht = tagVon(s.created_at);
+  const buchung = buchungsangabe(s);
   if (kpi === "delivered_this_month") {
     const zugestellt = tagVon(s.delivered_at);
     return zugestellt ? { text: `Zustellung gemeldet am ${zugestellt}`, ton: null, key: "zustellung" } : null;
@@ -204,7 +204,13 @@ function zeitAngabe(kpi, s) {
       : { text: `Liefertermin ${termin}`, ton: null, key: "liefertermin" };
   }
   if (kpi === "in_transit" && termin) return { text: `Voraussichtlich bis ${termin}`, ton: null, key: "liefertermin" };
-  return gebucht ? { text: `Gebucht am ${gebucht}`, ton: null, key: "buchungsdatum" } : null;
+  return buchung ? { text: `${buchung.label} ${buchung.wert}`, ton: null, key: "buchungsdatum" } : null;
+}
+
+// „Gebucht am“ mit dem Buchungszeitpunkt, sonst „Angelegt am“ (shipmentDateView.mjs) — nur aus einem gültigen Zeitpunkt.
+function buchungsangabe(s) {
+  const d = sendungsdatum(s);
+  return d && tagVon(d.zeitpunkt) ? d : null;
 }
 
 // ── Aufgeklappte Angaben ───────────────────────────────────────────────────────────────────────────────────────
@@ -247,7 +253,8 @@ export function kpiDetailAngaben(kpi, s) {
     dazu("trackingstand", T.trackingstand, trackingstand);
     dazu("trackingstandVom", T.trackingstandVom, standVom);
   };
-  const buchung = () => dazu("buchungsdatum", T.buchungsdatum, tagVon(sendung.created_at));
+  const gebucht = buchungsangabe(sendung);
+  const buchung = () => dazu("buchungsdatum", gebucht?.label, gebucht?.wert);
 
   if (kpi === "active") {
     dazu("schritt", T.naechsterSchritt, naechsterSchritt(sendung));

@@ -148,32 +148,32 @@ test("11 — ein laufender Request sperrt Auslöser und Dialoge (kein Doppel-Sub
 });
 
 test("12 — nach Erfolg wird die Liste neu geladen, der Filterzustand bleibt", () => {
-  // load() liest `applied` + `page` aus dem State — ein erneuter Aufruf verwirft die Filter
+  // load() liest Filter und Seite aus der Adresse — ein erneuter Aufruf verwirft die Filter
   // nicht. Entscheidend ist, dass NICHT resetFilters() läuft und kein Browser-Reload erzwungen
   // wird; die Rückmeldung soll stehen bleiben.
   const single = pageCode.slice(pageCode.indexOf("const confirmSingleDelete"), pageCode.indexOf("const confirmBulkDelete"));
-  const bulk = pageCode.slice(pageCode.indexOf("const confirmBulkDelete"), pageCode.indexOf("const chips ="));
+  const bulk = pageCode.slice(pageCode.indexOf("const confirmBulkDelete"), pageCode.indexOf("const ersterKunde ="));
   for (const [name, slice] of [["Einzellöschung", single], ["Sammellöschung", bulk]]) {
     assert.ok(/load\(\);/.test(slice), `${name}: kein Neuladen nach Erfolg`);
-    assert.ok(!/resetFilters\(|setApplied\(|setDraft\(/.test(slice), `${name}: verwirft den Filterzustand`);
+    assert.ok(!/resetFilters\(|zuruecksetzen\(|setzen\(|setDraft\(/.test(slice), `${name}: verwirft den Filterzustand`);
     assert.ok(!/location\.reload|window\.location/.test(slice), `${name}: erzwingt einen Browser-Reload`);
   }
   // Die Einzellöschung entfernt EINE Zeile — die aktuelle Seite bleibt gültig, also bleibt
   // der Admin, wo er ist.
-  assert.ok(!/setPage\(/.test(single), "Einzellöschung: springt ohne Anlass auf eine andere Seite");
+  assert.ok(!/blaettern\(/.test(single), "Einzellöschung: springt ohne Anlass auf eine andere Seite");
   // Die Sammellöschung verkleinert die Ergebnismenge systemweit. Genau wie applyFilters()
   // und resetFilters() muss sie deshalb auf Seite 1 zurück — sonst landet ein Admin, der auf
   // Seite 3 aufgeräumt hat, auf einer nun leeren Seite. Der Seitenwechsel löst den Ladeeffekt
   // aus; nur auf Seite 1 wird direkt neu geladen (kein doppelter Abruf).
   assert.match(
     bulk,
-    /if \(page !== 1\) setPage\(1\);\s*\n\s*else await load\(\);/,
+    /if \(page !== 1\) blaettern\(1\);\s*\n\s*else await load\(\);/,
     "Sammellöschung: kein Rücksprung auf Seite 1 (oder doppelter Listenabruf)",
   );
 });
 
 test("13 — die Erfolgszahl stammt aus der Antwort, nicht aus der geladenen Liste", () => {
-  const bulk = pageCode.slice(pageCode.indexOf("const confirmBulkDelete"), pageCode.indexOf("const chips ="));
+  const bulk = pageCode.slice(pageCode.indexOf("const confirmBulkDelete"), pageCode.indexOf("const ersterKunde ="));
   assert.ok(bulk.includes("draftBulkDeleteMessage(Number(d?.deletedCount))"),
     "die Meldung wird nicht aus deletedCount der Antwort gebildet");
   assert.ok(!/rows\.length|draftTotal/.test(bulk.replace(/setDeleteNotice[^\n]*/g, "")),
@@ -218,7 +218,7 @@ test("18 — die Sammelaktion konkurriert nicht mit „Aktualisieren\" und steht
   // Beide Knöpfe liegen im actions-Slot des Seitenkopfs …
   const header = pageCode.slice(pageCode.indexOf("<PageHeader"), pageCode.indexOf("<form className=\"adm-filters\""));
   assert.ok(header.includes("draftBulkConfirmLabel(draftTotal)"), "der Bulk-Knopf steht nicht im Seitenkopf");
-  assert.ok(header.includes("Aktualisieren"), "Aktualisieren steht nicht mehr im Seitenkopf");
+  assert.ok(header.includes("<AdminAktualisieren onClick={load}"), "Aktualisieren steht nicht mehr im Seitenkopf");
   // … und die Sammelaktion ist sekundär/destruktiv, nicht die primäre Aktion.
   assert.ok(!/btn-primary[^>]*draftBulkConfirmLabel/.test(header), "der Bulk-Knopf ist als primäre Aktion gestaltet");
   // Redesign 2026-10: destruktiv gekennzeichnet über die rote Kante

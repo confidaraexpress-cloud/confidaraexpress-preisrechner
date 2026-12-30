@@ -17,12 +17,10 @@
 // Liefert das Backend keinen Gesamtzähler, zeigt die Karte „nicht verfügbar"
 // statt einer aus der Seitengröße hochgerechneten Zahl.
 //
-// Bewusst NICHT als Kennzahl enthalten: „offene Freischaltungen". GET
-// /admin/users kennt laut Backendvertrag KEINEN Statusfilter (USER_PARAMS =
-// limit/offset). Die Zahl ließe sich nur aus der aktuell geladenen Seite
-// hochrechnen — das wäre genau die simulierte Kennzahl, die hier nicht
-// entstehen soll. Sie braucht einen serverseitigen Filter und ist bis dahin
-// zurückgestellt.
+// `to` trägt denselben Filter wie `params`: Die geöffnete Liste zeigt genau die gezählten Fälle
+// (adminListenAdresse.test.mjs hält beides zusammen).
+
+import { SUPPORT_NEEDS_ACTION, SUPPORT_NEEDS_ACTION_ERSATZ } from "./adminSupportView.mjs";
 
 const firstDefined = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== "");
 
@@ -87,9 +85,9 @@ export const ADMIN_METRICS = Object.freeze([
   {
     key: "invoicesOpen",
     label: "Offene Rechnungen",
-    hint: "Status „offen“",
+    hint: "Noch nicht bezahlt",
     icon: "invoice",
-    to: "/admin/invoices",
+    to: "/admin/invoices?status=unpaid",
     linkLabel: "Zur Rechnungsliste",
     params: { status: "unpaid" },
   },
@@ -98,7 +96,7 @@ export const ADMIN_METRICS = Object.freeze([
     label: "Überfällige Rechnungen",
     hint: "Fälligkeit überschritten",
     icon: "clockDelay",
-    to: "/admin/invoices",
+    to: "/admin/invoices?overdue=true",
     linkLabel: "Zur Rechnungsliste",
     params: { overdue: "true" },
     tone: "warning",
@@ -108,7 +106,7 @@ export const ADMIN_METRICS = Object.freeze([
     label: "Offene Stornierungen",
     hint: "Offen oder in Prüfung",
     icon: "ban",
-    to: "/admin/cancellation-requests",
+    to: "/admin/cancellation-requests?status=open",
     linkLabel: "Zu den Stornierungsanfragen",
     // Package C: „offen" heißt pending ODER in_review. Das Backend kennt dafür den
     // Filterwert `open` — dieselbe Menge wie die Operations-Queue `cancellations_open`.
@@ -118,11 +116,13 @@ export const ADMIN_METRICS = Object.freeze([
   {
     key: "support",
     label: "Offene Supportanfragen",
-    hint: "Warten auf Bearbeitung",
+    hint: "Neue Anfrage oder neue Kundenantwort",
     icon: "mail",
-    to: "/admin/support-requests",
+    to: `/admin/support-requests?status=${SUPPORT_NEEDS_ACTION}`,
     linkLabel: "Zu den Supportanfragen",
-    params: { status: "open" },
+    params: { status: SUPPORT_NEEDS_ACTION },
+    // Kennt der Server den Filter noch nicht (400), gilt der bisherige; die Liste fällt ebenso zurück.
+    ersatz: { status: SUPPORT_NEEDS_ACTION_ERSATZ },
     tone: "warning",
   },
 ]);
@@ -135,9 +135,9 @@ export const ADMIN_METRICS = Object.freeze([
  *   • "unavailable" — geladen, aber ohne Gesamtzähler (oder Abruf gescheitert)
  *   • "ready"       — echter Serverwert
  *
- * Ein bereits geladener Wert bleibt bei einem späteren Fehler stehen; nur ohne
- * jeden Wert wird „nicht verfügbar" gezeigt. Dieselbe Regel wie im
- * Benachrichtigungspanel (Paket D): ein Ladefehler löscht nichts.
+ * Ein bereits geladener Wert bleibt bei einem späteren Fehler stehen und trägt
+ * dann seinen Zeitpunkt (`veraltetSeit`); nur ohne jeden Wert wird „nicht
+ * verfügbar" gezeigt.
  */
 export function adminMetricView(metric, entry) {
   const wert = entry && Number.isFinite(entry.total) ? entry.total : null;
@@ -145,6 +145,7 @@ export function adminMetricView(metric, entry) {
     return {
       ...metric,
       state: "ready",
+      veraltetSeit: entry.veraltet === true && Number.isFinite(entry.stand) ? entry.stand : null,
       value: wert,
       display: String(wert),
       actionable: Boolean(metric.tone === "warning" && wert > 0),

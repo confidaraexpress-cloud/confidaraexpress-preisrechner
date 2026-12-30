@@ -365,7 +365,7 @@ test("7 — Sendungen @1280 (Tabelle): Statusbadges ohne Zeichenzerlegung", asyn
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForTimeout(200);
   const badges = await page.evaluate(BADGE_MESSUNG);
-  const status = badges.filter((b) => /Gebucht|Label bereit|Zugestellt/.test(b.text));
+  const status = badges.filter((b) => /Gebucht|Versandlabel bereit|Zugestellt/.test(b.text));
   assert.ok(status.length >= 2, "Statusbadges nicht gefunden");
   pruefeBadges(badges, "Sendungen @1280px");
   await ctx.close();

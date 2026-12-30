@@ -674,6 +674,21 @@
   font-weight: 500;
   color: var(--pn-tinte);
 }
+:root[data-ce-bereich="partner"] .spp-kpi--ziel { transition: border-color var(--pn-dauer) var(--pn-kurve); }
+:root[data-ce-bereich="partner"] .spp-kpi--ziel:hover { border-color: var(--pn-held-kante); }
+:root[data-ce-bereich="partner"] .spp-konto-summen dd { font-family: var(--pn-schrift-titel); font-weight: 500; }
+:root[data-ce-bereich="partner"] .spp-konto-offen dt { color: var(--pn-violett-hell); }
+:root[data-ce-bereich="partner"] .spp-fortschritt-balken { background: var(--pn-kante); }
+:root[data-ce-bereich="partner"] .spp-fortschritt:not(.spp-fortschritt--voll) .spp-fortschritt-balken > span { background: var(--pn-violett-hell); }
+:root[data-ce-bereich="partner"] .spp-chip {
+  border-color: transparent;
+  background: var(--pn-violett-ton);
+  color: var(--pn-tinte);
+  box-shadow: var(--pn-ring-violett);
+  transition: background-color var(--pn-dauer) var(--pn-kurve), box-shadow var(--pn-dauer) var(--pn-kurve);
+}
+:root[data-ce-bereich="partner"] .spp-chip:hover { box-shadow: var(--pn-ring-violett-stark); }
+:root[data-ce-bereich="partner"] .spp-chip > svg { color: var(--pn-violett-hell); }
 :root[data-ce-bereich="partner"] .spp-linkcopy-url { color: var(--pn-tinte-3); }
 :root[data-ce-bereich="partner"] .spp-letzte-zeile { border-bottom-color: var(--pn-linie); }
 
@@ -749,14 +764,34 @@
 :root[data-ce-bereich="partner"] :is(.spp-anmeldung-link, .spp-anmeldung-fuss a):hover { color: var(--pn-signal-tinte-zeigen); }
 :root[data-ce-bereich="partner"] .spp-anmeldung-fehler { background: var(--pn-rot-ton); color: var(--pn-rot); }
 :root[data-ce-bereich="partner"] .spp-anmeldung-hinweis { background: var(--pn-signal-ton); color: var(--pn-signal-tinte); }
+:root[data-ce-bereich="partner"] .spp-anmeldung-hinweis a { color: var(--pn-signal-tinte); font-weight: 600; }
+:root[data-ce-bereich="partner"] .spp-anmeldung-hinweis a:hover { color: var(--pn-signal-tinte-zeigen); }
 :root[data-ce-bereich="partner"] .spp-anmeldung-fuss { color: var(--pn-tinte-3); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-dokument {
+  background: var(--pn-reflex), var(--pn-flaeche-1);
+  border-color: var(--pn-kante-stark);
+  color: var(--pn-tinte);
+  transition: border-color var(--pn-dauer) var(--pn-kurve), background-color var(--pn-dauer) var(--pn-kurve);
+}
+:root[data-ce-bereich="partner"] .spp-zustimmung-dokument:hover { background-color: var(--pn-flaeche-2); border-color: var(--pn-signal-kante); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-dokument > svg { color: var(--pn-signal-tinte); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-dokument-stand { color: var(--pn-tinte-2); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-satz { background: var(--pn-flaeche-2); border-color: var(--pn-kante-feld); color: var(--pn-tinte); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-satz:hover { border-color: var(--pn-kante-feld-zeigen); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-satz:has(input:checked) { border-color: var(--pn-signal-kante); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-satz:has(input[aria-invalid="true"]) { border-color: var(--pn-rot); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-satz input { accent-color: var(--pn-signal); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-beleg > div { border-top-color: var(--pn-linie); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-beleg dt { color: var(--pn-tinte-2); }
+:root[data-ce-bereich="partner"] .spp-zustimmung-beleg dd { color: var(--pn-tinte); }
 :root[data-ce-bereich="partner"] .spp-anmeldung-recht a { color: var(--pn-tinte-3); }
 :root[data-ce-bereich="partner"] .spp-anmeldung-recht a:hover { color: var(--pn-tinte); }
 
 /* ═══════════ 12 · BEWEGUNG UND KONTRAST ════════════════════════════════════════════════════════════════════════════
-   Diese Ebene bewegt nichts von selbst; Übergänge nur auf Farbe und Schatten, bei reduzierter Bewegung keine. */
+   Von selbst bewegt sich nur das Licht auf den Kopfsymbolen (symbole.css, data-lebt; anhaltbar über den Schalter im Fuß
+   der Leiste). Übergänge hier nur auf Farbe und Schatten, bei reduzierter Bewegung keine. */
 @media (prefers-reduced-motion: reduce) {
-  :root[data-ce-bereich="partner"] :is(.btn, .spp-nitem, .spp-nitem-icon, .spp-foot-btn, .spp-segment, .spp-anmeldung-input, .spp-anmeldung-cta, .ce-tab, tbody tr, tbody td) { transition: none; }
+  :root[data-ce-bereich="partner"] :is(.btn, .spp-nitem, .spp-nitem-icon, .spp-foot-btn, .spp-segment, .spp-kpi--ziel, .spp-chip, .spp-anmeldung-input, .spp-anmeldung-cta, .spp-zustimmung-dokument, .ce-tab, tbody tr, tbody td) { transition: none; }
 }
 @media (prefers-contrast: more) {
   :root[data-ce-bereich="partner"] {

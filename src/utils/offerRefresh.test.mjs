@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   nextBusinessDayStartMs, serverClockOffsetMs, offerListClock, offerRefreshAtMs, offerRefreshExpired,
-  nextOfferRefreshAtMs, OFFER_REFRESH_TEXT,
+  nextOfferRefreshAtMs, offerListReusable, OFFER_REFRESH_TEXT,
 } from "./offerRefresh.mjs";
 
 const ms = (iso) => Date.parse(iso);
@@ -111,4 +111,23 @@ test("(V9) Abgabe: „heute“ nach dem Tag, abgelaufen nie; ohne Tag nichts", (
   assert.equal(offerDayIsToday(abgabe("2026-11-21"), "2026-11-21", { todayISO: "2026-11-20" }), false);
   assert.equal(offerDayIsToday(abgabe(null), null, { todayISO: "2026-11-20" }), false);
   assert.equal(offerDayIsToday(null, "2026-11-20", { todayISO: "2026-11-20" }), true, "ohne Übergabeart: nur der Tag");
+});
+
+test("(V10) Wiederverwendung einer Liste: nur vollständig und mit gültiger Frist jedes Angebots, nach der Serverzeit", () => {
+  const stand = { quotedAt: "2026-11-20T10:00:00.000Z", receivedAtMs: ms("2026-11-20T10:00:00Z") };
+  const bis = (iso) => ({ refreshRequiredAt: iso });
+  const um = (iso, liste, extra = {}) => offerListReusable(liste, { ...stand, nowMs: ms(iso), ...extra });
+  const liste = [bis("2026-11-20T11:00:00Z"), bis("2026-11-20T23:00:00Z")];
+  assert.equal(um("2026-11-20T10:30:00Z", liste), true);
+  assert.equal(um("2026-11-20T11:00:00Z", liste), false, "ein abgelaufenes Angebot genügt");
+  assert.equal(um("2026-11-20T10:30:00Z", liste, { incomplete: true }), false, "eine Teilantwort wird neu berechnet");
+  // Ohne eigene Frist gilt die Liste bis zum nächsten Tagesbeginn, auch eine leere.
+  for (const ohne of [[{}], []]) {
+    assert.equal(um("2026-11-20T22:59:00Z", ohne), true);
+    assert.equal(um("2026-11-20T23:00:00Z", ohne), false);
+  }
+  // Die Geräteuhr geht eine Stunde nach: Es zählt die Serverzeit.
+  assert.equal(offerListReusable(liste, { quotedAt: stand.quotedAt, receivedAtMs: ms("2026-11-20T09:00:00Z"), nowMs: ms("2026-11-20T10:05:00Z") }), false);
+  for (const kaputt of [null, undefined, "x"]) assert.equal(um("2026-11-20T10:30:00Z", kaputt), false);
+  assert.equal(offerListReusable(liste, {}), false, "ohne Uhr keine Aussage");
 });

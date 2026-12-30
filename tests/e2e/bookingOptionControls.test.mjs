@@ -20,6 +20,7 @@ import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fuelleVersandformular } from "./helpers/newShipmentForm.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5248, BASE = `http://127.0.0.1:${PORT}`;
 
@@ -101,6 +102,7 @@ async function zurBuchung(page) {
   await page.locator(".offers-calc-cta button").first().click();
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
+  await optionenOeffnen(page);
   await page.waitForSelector(TOGGLES[0], { timeout: 20000 });
 }
 

@@ -29,6 +29,8 @@ import { businessTodayISO } from "../utils/businessDate.mjs";
 import { getFormDraft, createFormDraft, updateFormDraft } from "../api/formDraftsApi";
 import { normalizeApiError, normalizeThrownError, summaryMessage } from "../utils/apiError.mjs";
 import { sourceCoverageNotice } from "../utils/sourceCoverageView.mjs";
+import { shippingDateAllowed, SHIPPING_DATE_PAST_TEXT } from "../utils/calculatorValidation.mjs";
+import { offerListReusable } from "../utils/offerRefresh.mjs";
 import { focusFirstError } from "../utils/focusField";
 // Gesamtauftrag B: Firmenpflicht — eine Regelquelle für Karte und Seite.
 import {
@@ -734,15 +736,18 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   // Entwurf auf, dessen Datum vergangen ist — dort wird bewusst nichts ersetzt.
   const datumFehlt = !shippingDate;
   const DATUM_FEHLT_HINWEIS = "Bitte wählen Sie ein Versanddatum, um Angebote zu vergleichen.";
+  // Über Mitternacht oder aus einem älteren Vorgang kann das Versanddatum vergangen sein. Es wird nicht still ersetzt.
+  const datumVorbei = !datumFehlt && !shippingDateAllowed(shippingDate, businessTodayISO());
+  const datumFehler = datumFehlt ? "Bitte wählen Sie ein Versanddatum." : datumVorbei ? SHIPPING_DATE_PAST_TEXT : null;
   const errors = visibleFieldErrors({
-    live: datumFehlt ? { shippingDate: "Bitte wählen Sie ein Versanddatum.", ...liveErrors } : liveErrors,
+    live: datumFehler ? { shippingDate: datumFehler, ...liveErrors } : liveErrors,
     touched, submitted, server: serverErrors,
   });
   // Verlassen eines Feldes: ab jetzt zeigt es seinen Fehler (nur dieses Feld).
   const markTouched = (k) => setTouched(t => markFieldTouched(t, k));
   // Hinweis am CTA — NUR aus bereits sichtbar markierten Feldern (`errors`), nie aus einer
   // stillen Vorabvalidierung des laufenden Tippens.
-  const calcHint = calcValid && !datumFehlt ? null : missingFieldsHint(errors);
+  const calcHint = calcValid && !datumFehler ? null : missingFieldsHint(errors);
 
   // Fokus erst NACH dem Rendern der Markierungen (Auftrag 1, P11): dann trägt das Feld schon
   // aria-invalid und seinen Fehlertext, und ein Screenreader liest beides beim Fokus vor.
@@ -1316,6 +1321,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const handleDateChange    = (iso) => {
     if (!iso || iso < todayISO()) return;
     setShippingDate(iso); setDatePickerOpen(false);
+    setServerErrors((p) => withoutFieldError(p, "shippingDate"));
     // TG22 Paket B: mit einem gewählten Datum ist der Hinweis auf das abgelaufene Entwurfsdatum erledigt.
     if (resumeNotice === RESUME_PAST_DATE_NOTICE) setResumeNotice("");
     if (error === DATUM_FEHLT_HINWEIS) setError("");
@@ -1391,9 +1397,11 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     //   • ein fortzusetzender Formularentwurf (`resumeSource`) — der Request
     //     verbraucht ihn serverseitig; ein übersprungener Aufruf ließe ihn stehen.
     //   • ein Lagerbezug (`inventoryContext`), der im Schlüssel nicht vorkommt.
+    // Ebenso eine Teilantwort und eine Liste mit abgelaufener Frist: Sie bleiben nicht stehen.
     if (
       !resumeSource && !inventoryContext &&
       hasResults && tariffs.length > 0 &&
+      !coverageNotice && offerListReusable(tariffs, { quotedAt: quotedAtRef.current, receivedAtMs: calculatedAtRef.current, nowMs: Date.now() }) &&
       lastCalcKeyRef.current !== "" && lastCalcKeyRef.current === calcKeyRef.current
     ) {
       setError("");
@@ -1411,10 +1419,11 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     // auf das oberste Fehlerfeld. TG22 Paket B: ohne Versanddatum wird nicht gerechnet — kein
     // Ersatzdatum; das Datum ist dabei ein Feld wie jedes andere.
     const errs = datumFehlt ? { shippingDate: DATUM_FEHLT_HINWEIS, ...getErrors(form) } : getErrors(form);
+    if (!datumFehlt && !shippingDateAllowed(shippingDate, businessTodayISO())) errs.shippingDate = SHIPPING_DATE_PAST_TEXT;
     const anzahl = Object.keys(errs).length;
     if (anzahl > 0) {
       setSubmitted(true);
-      setError(anzahl === 1 && errs.shippingDate ? DATUM_FEHLT_HINWEIS : summaryMessage(anzahl));
+      setError(anzahl === 1 && errs.shippingDate ? errs.shippingDate : summaryMessage(anzahl));
       requestFocus(firstShipmentErrorField(errs));
       return;
     }

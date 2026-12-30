@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { useNavigate } from "react-router-dom";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useNotifications } from "../../context/NotificationsContext";
-import { SHIPMENT_KPIS, KPI_TEXT, kpisFromServerStats, activeNewNote } from "../../utils/kpis";
+import { SHIPMENT_KPIS, KPI_TEXT, BUSINESS_TIME_ZONE, kpisFromServerStats, activeNewNote } from "../../utils/kpis";
 import { Icon } from "../ui/Icon";
 import { hasOperationalData } from "../../utils/overviewModules.mjs";
 import { notificationTarget } from "../../utils/notificationsView.mjs";
-import { RecentShipments, OpenInvoices, OverviewNotifications, InventorySnapshot, CarrierPortfolio } from "./OverviewModules";
+import { RecentShipments, OpenInvoices, OverviewNotifications, InventorySnapshot, CarrierPortfolio, QuickAccess } from "./OverviewModules";
+import { RaumSymbol } from "../ui/RaumSymbol";
+import { useLebendig } from "../../hooks/useLebendig";
+import { paket, versandweg, buchung, klaerung } from "../ui/raumsymbole.mjs";
 import { PageHeader, UtilityCluster } from "../ui/PageHeader";
 import { UserChip } from "../ui/UserChip";
 import { KpiDetailFenster } from "./KpiDetailFenster";
@@ -25,7 +28,9 @@ import { KpiDetailFenster } from "./KpiDetailFenster";
      Seitenkopf  persönliche Begrüßung „Guten Tag, [Name]" · Datum und
                  Einordnung · EINE Hauptaktion „Neue Sendung" · Mitteilungen
                  (Soft Button) und Konto als Utility
-     Kennzahlen  vier gleich breite, helle Karten (seit 2026-11-01; vorher ein Band)
+     Kennzahlen  vier gleich breite, helle Karten (seit 2026-11-01; vorher ein Band), je mit
+                 ihrem Motiv der 3D-Symbolfamilie
+     Zugriffe    Adressbuch, Standardabsender, Entwürfe, Aufträge, Verfolgung, Rechnungen
      Arbeit      Letzte Sendungen (≈ 2/3) · Offene Rechnungen (≈ 1/3)
      Lager       Lager und Aufträge aus der Lagerübersicht (offene Aufträge,
                  Artikel unter Mindestbestand) — G1/D7, 2026-10-27
@@ -45,7 +50,7 @@ import { KpiDetailFenster } from "./KpiDetailFenster";
    ═══════════════════════════════════════════════════════════════════════════ */
 
 function getTodayLabel() {
-  try { return new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+  try { return new Date().toLocaleDateString("de-DE", { timeZone: BUSINESS_TIME_ZONE, weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
   catch { return null; }
 }
 
@@ -61,16 +66,16 @@ function getTodayLabel() {
    „Tiefpreisgarantie" (es gibt keine Preisgarantie — weder in den AGB noch im System). */
 const STEPS = [
   { title: "Paketdaten eingeben",  desc: "Geben Sie Abhol- und Lieferadresse, Maße, Gewicht und weitere Details ein." },
-  { title: "Angebote vergleichen", desc: "Vergleichen Sie Preise und Laufzeiten der für Ihre Sendung verfügbaren Carrier." },
-  { title: "Versand buchen",       desc: "Wählen Sie das beste Angebot und buchen Sie Ihren Versand." },
-  { title: "Tracking verfolgen",   desc: "Behalten Sie den Status Ihrer Sendung im Blick." },
+  { title: "Angebote vergleichen", desc: "Vergleichen Sie Preise und Laufzeiten der für Ihre Sendung verfügbaren Versanddienstleister." },
+  { title: "Versand buchen",       desc: "Wählen Sie ein Angebot, prüfen Sie die Angaben und buchen Sie." },
+  { title: "Sendung verfolgen",    desc: "Den Stand jeder Sendung sehen Sie hier und in Ihren Sendungen." },
 ];
 /* Was der Kundenbereich tatsächlich kann (G1, 2026-10-27) — Versand UND Logistik, jede Zeile durch eine
    vorhandene Funktion belegt (Canonical §2, §12). Ersetzt die Werbezeilen „Weniger Aufwand. Mehr Kontrolle.“
    und die Zusicherungen ohne Beleg („schnell und zuverlässig“), Audit B.10. */
 const FUNKTIONEN = [
   { key: "versand",    title: "Versand",                  desc: "Preise mehrerer Versanddienstleister vergleichen, Sendungen buchen, Versanddokumente abrufen und Sendungen verfolgen." },
-  { key: "belege",     title: "Rechnungen und Adressbuch", desc: "Rechnungen zu Ihren Sendungen an einem Ort; häufige Absender und Empfänger wiederverwenden." },
+  { key: "belege",     title: "Rechnungen und Adressbuch", desc: "Rechnungen zu Ihren Sendungen einsehen, häufige Absender und Empfänger wiederverwenden." },
   { key: "lager",      title: "Lager und Aufträge",        desc: "Artikel und Bestand Ihres eigenen Lagers führen, Aufträge erfassen und direkt als Sendung vorbereiten." },
 ];
 
@@ -80,7 +85,10 @@ const FUNKTIONEN = [
    Sendungsliste bleibt über „Alle anzeigen" im Fenster erreichbar — dort als echter Link (Mittelklick, neuer Tab).
    Der zugängliche Name entsteht aus dem sichtbaren Text (Bezeichnung, Zahl, Kontext) plus „Sendungen
    anzeigen"; der Pfeil ist Schmuck und zeigt bei geöffnetem Fenster nach unten. */
-function KennzahlKarte({ kpi, wert, kontext, note, offen, fensterId, karteRef, onUmschalten }) {
+const KENNZAHL_MOTIV = { active: paket, in_transit: versandweg, delivered_this_month: buchung, delayed: klaerung };
+
+function KennzahlKarte({ kpi, wert, kontext, note, offen, fensterId, karteRef, onUmschalten, lebt = false }) {
+  const lebendig = useLebendig();
   return (
     <button
       type="button"
@@ -93,6 +101,7 @@ function KennzahlKarte({ kpi, wert, kontext, note, offen, fensterId, karteRef, o
       onClick={() => onUmschalten(kpi.key)}
     >
       <span className="ov-kpi-label">
+        <RaumSymbol m={KENNZAHL_MOTIV[kpi.key]} s={36} lebt={lebt} innenRef={lebt ? lebendig : undefined} className="ov-kpi-motiv" />
         <span className="ov-kpi-label-text">{kpi.label}</span>
         <span className="ov-kpi-pfeil"><Icon n="arrowRight" s={16} /></span>
       </span>
@@ -116,6 +125,11 @@ export function Overview({
   // Paket F: der Buchungsrahmen (GET /kunde/credit) — null, solange nichts geladen ist.
   credit = null,
   onNewShipment, onAllShipments, onAllInvoices, onNotificationNav,
+  // Stand des Rechnungsabrufs („loading“ | „ready“ | „error“) und Ladefehler der Sendungen: Laden und Fehler stehen als
+  // das da, was sie sind — nie als „noch keine“.
+  invoicesStatus = "ready", onInvoicesRetry = null, shipmentsError = "", onShipmentsRetry = null,
+  // Wege in eine Liste mit genau dem genannten Ausschnitt.
+  onOpenInvoices = null, onOpenShipment = null,
   // Profilmenü am Benutzerchip (2026-11-08): der Abmeldeweg der Shell (mit Verlassen-Schutz); navigiert wird über onNavigate.
   onLogout = null,
   // E1–E4 (2026-11-06): „Sendungen" mit genau dem Filter einer Kennzahl — seit 2026-11-07 aus „Alle anzeigen"
@@ -149,7 +163,7 @@ export function Overview({
   // Operative Arbeitsfläche oder Onboarding? Solange nichts geladen ist, gilt
   // das Konto als operativ — sonst blitzt beim ersten Rendern kurz das
   // Onboarding auf und springt danach um (siehe hasOperationalData).
-  const operational = hasOperationalData({ shipments, invoices, ready });
+  const operational = hasOperationalData({ shipments, invoices, ready: ready && invoicesStatus === "ready" });
 
   // Benachrichtigungen kommen aus dem BESTEHENDEN Shell-Provider: derselbe
   // Zustand, dasselbe Polling, dieselbe Gelesen-Logik wie im Panel. Die volle
@@ -165,7 +179,7 @@ export function Overview({
     const target = notificationTarget(n);
     if (!target || !onNotificationNav) return;
     if (target.page === "support") onNotificationNav("support", { ticket: target.ticket });
-    else onNotificationNav("invoices", { invoice: target.invoice });
+    else onNotificationNav("invoices", { invoice: target.invoice, status: target.status });
   };
 
   // Zusatz der ersten Kennzahl (E3): „davon n neu (24 h)" — eine echte Teilmenge der aktiven
@@ -227,6 +241,8 @@ export function Overview({
               fensterId={fensterId}
               karteRef={(el) => { kartenRefs.current[kpi.key] = el; }}
               onUmschalten={umschalten}
+              // Das Paket fährt seinen Weg, solange wirklich etwas unterwegs ist.
+              lebt={kpi.key === "in_transit" && zahlen && k.byKey.in_transit > 0}
             />
           ))}
           {/* E1: steht im Abstand unter den Karten (absolut, ohne Layoutsprung beim Nachladen). */}
@@ -250,6 +266,8 @@ export function Overview({
           />
         )}
 
+        <QuickAccess onNavigate={onNavigate} />
+
         {/* ── Operative Module ──
             Letzte Sendungen und offene Rechnungen nebeneinander (≈ 2:1), darunter
             die wichtigsten Benachrichtigungen — alles aus bereits vorhandenen
@@ -260,8 +278,19 @@ export function Overview({
               shipments={shipments}
               loading={loading}
               onAll={onAllShipments}
+              onOpen={onOpenShipment}
+              error={shipmentsError}
+              onRetry={onShipmentsRetry}
             />
-            <OpenInvoices invoices={invoices} summary={invoiceSummary} onAll={onAllInvoices} credit={credit} />
+            <OpenInvoices
+              invoices={invoices}
+              summary={invoiceSummary}
+              status={invoicesStatus}
+              onAll={onAllInvoices}
+              onOpen={onOpenInvoices}
+              onRetry={onInvoicesRetry}
+              credit={credit}
+            />
           </div>
         )}
 

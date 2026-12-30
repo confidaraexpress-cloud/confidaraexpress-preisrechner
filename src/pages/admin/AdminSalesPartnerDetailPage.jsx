@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { AdminBackLink } from "../../components/admin/AdminBackLink";
@@ -15,11 +15,14 @@ import { PreliveTestBadge } from "../../components/admin/PreliveTestBadge";
 import { SalesPartnerCommissionsCard } from "../../components/admin/SalesPartnerCommissionsCard";
 import { SalesPartnerBillingDetailsCard } from "../../components/admin/SalesPartnerBillingDetailsCard";
 import { SalesPartnerCreditNotesCard } from "../../components/admin/SalesPartnerCreditNotesCard";
+import { SalesPartnerReviewCard } from "../../components/admin/SalesPartnerReviewCard";
 import { getAdminSalesPartner } from "../../api/adminApi";
-import { agreementDocumentUrl } from "../../api/partnerApi";
+import { agreementDocumentUrl, loadSalesPartnerPublicConfig } from "../../api/partnerApi";
 import { referralLinkPath } from "../../utils/referralCapture.mjs";
 import { kundenportalAdresse } from "../../utils/appHost.mjs";
 import { AGREEMENT_TEXTS } from "../../utils/salesPartnerAgreement.mjs";
+import { LINK_TEXTS } from "../../utils/salesPartnerLinks.mjs";
+import { ZUSTIMMUNG_PATH } from "../../utils/partnerAnmeldung.mjs";
 import { EXTERNAL_LINK_REL, EXTERNAL_LINK_TARGET } from "../../utils/externalLink.mjs";
 import {
   formatBonusPercent,
@@ -41,6 +44,8 @@ import {
 } from "../../utils/adminSalesPartnerView.mjs";
 import {
   DETAIL_TEXTS,
+  adminLinkStates,
+  agreementOpen,
   agreementSummary,
   assessmentSummary,
   showExcludedPackagesColumn,
@@ -115,6 +120,36 @@ function PartnerFacts({ p, from, id }) {
   );
 }
 
+/* Kunden- und Partnerlink: nur, wenn er gerade wirkt (dieselbe Prüfung wie im Portal). Ist die Konfiguration nicht
+   erreichbar, steht dort der Grund mit „Erneut versuchen" statt eines Links, der vielleicht ins Leere führt. */
+function ReferralLinks({ partner }) {
+  const [konfiguration, setKonfiguration] = useState(null);
+  const daRef = useRef(true);
+  const pruefen = useCallback(() => {
+    setKonfiguration(null);
+    loadSalesPartnerPublicConfig().then((r) => { if (daRef.current) setKonfiguration(r); });
+  }, []);
+  useEffect(() => { daRef.current = true; pruefen(); return () => { daRef.current = false; }; }, [pruefen]);
+
+  const s = adminLinkStates(partner, { customer: linkFuer("customer", partner.referralCode), partner: linkFuer("partner", partner.referralCode) }, konfiguration);
+  if (s.notice) {
+    return s.retry ? (
+      <div className="adm-note adm-note--warning adm-sp-note adm-sp-next" id="adm-sp-links-failed">
+        <p className="adm-sp-next-text" role="alert">{s.notice}</p>
+        <button type="button" className="btn btn-outline btn-sm" id="adm-sp-links-retry" onClick={pruefen}>{LINK_TEXTS.retry}</button>
+      </div>
+    ) : <p className="adm-support-hint" id="adm-sp-links-inactive">{s.notice}</p>;
+  }
+  const zeile = (z, label) => (z.ready ? <CopyableNumber value={z.url} label={label} /> : <span className="adm-support-hint">{z.notice}</span>);
+  // Links über die volle Breite — im Raster wurden sie abgeschnitten (Sichtprüfung 2026-11-10).
+  return (
+    <KV id="adm-sp-links" className="adm-kv adm-kv--wide" items={[
+      ["Kundenlink", zeile(s.customer, "Kundenlink")],
+      ["Partnerlink", zeile(s.partner, "Partnerlink")],
+    ]} />
+  );
+}
+
 function TeamTable({ level, members, from }) {
   if (members.length === 0) return <p className="adm-support-hint">Ebene {level}: keine Partner.</p>;
   return (
@@ -167,14 +202,16 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
   const [caps, setCaps] = useState(null);
   const [billing, setBilling] = useState(null);
   const [creditNotes, setCreditNotes] = useState(null);
+  const [review, setReview] = useState(null);
+  // Eine Buchung, eine Rücknahme oder ein neuer Status kann offene Fälle erledigen: die Klärliste lädt dann mit.
+  const [klaerStand, setKlaerStand] = useState(0);
+  const geaendert = () => { setKlaerStand((n) => n + 1); onChanged(); };
   // Sprunglink: den genannten Bereich einmal öffnen, sobald die Seite steht.
   useEffect(() => { if (zielBereich) bereichOeffnen(zielBereich); }, [zielBereich]);
   const antrag = p.status === "pending";
   const freigegeben = p.status === "active" || p.status === "inactive";
-  const kundenLink = linkFuer("customer", p.referralCode);
-  const partnerLink = linkFuer("partner", p.referralCode);
   const statusKarte = { partner: { ...p, id: partnerId }, statusHistory: detail.statusHistory, startDefaults: detail.startDefaults,
-    datesBeforeTodayAllowed: detail.datesBeforeTodayAllowed, onChanged };
+    datesBeforeTodayAllowed: detail.datesBeforeTodayAllowed, onChanged: geaendert };
 
   return (
     <div className="adm-cards">
@@ -183,19 +220,30 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
           Statuskarte bleibt an derselben Stelle, damit ihre Meldung nach der
           Freigabe stehen bleibt. */}
       {freigegeben && (
-        <SalesPartnerOverviewCard detail={detail} today={localIsoDate()} caps={caps} billing={billing} creditNotes={creditNotes}
+        <SalesPartnerOverviewCard detail={detail} today={localIsoDate()} caps={caps} billing={billing} creditNotes={creditNotes} review={review}
           onOpenSection={bereichOeffnen} />
       )}
       {antrag ? (
         <SalesPartnerStatusCard key="status" {...statusKarte} title={DETAIL_TEXTS.applicationTitle}
-          intro={<PartnerFacts p={p} from={from} id="adm-sp-application-facts" />} />
+          intro={(
+            <>
+              <PartnerFacts p={p} from={from} id="adm-sp-application-facts" />
+              {agreementOpen(p) && (
+                <div className="adm-note adm-note--info adm-sp-note adm-sp-zustimmung" id="adm-sp-agreement-open">
+                  <span>{DETAIL_TEXTS.agreementOpen}</span>
+                  <CopyableNumber value={kundenportalAdresse(ZUSTIMMUNG_PATH)} label="Adresse der Zustimmung" />
+                </div>
+              )}
+            </>
+          )} />
       ) : (
         <SalesPartnerStatusCard key="status" {...statusKarte} />
       )}
 
       <Gruppe id="adm-sp-group-billing" title={DETAIL_TEXTS.groupBilling}>
+        {freigegeben && <SalesPartnerReviewCard partnerId={partnerId} refreshKey={refreshKey + klaerStand} onState={setReview} />}
         <SalesPartnerBillingDetailsCard partnerId={partnerId} partnerName={partnerDisplayName(p)} refreshKey={refreshKey} onState={setBilling} />
-        <SalesPartnerCommissionsCard partnerId={partnerId} refreshKey={refreshKey} />
+        <SalesPartnerCommissionsCard partnerId={partnerId} refreshKey={refreshKey} onBooked={() => setKlaerStand((n) => n + 1)} />
         <SalesPartnerCreditNotesCard partnerId={partnerId} refreshKey={refreshKey} onState={setCreditNotes} />
       </Gruppe>
 
@@ -203,9 +251,9 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
           erlaubt (Testpartner im Pre-Live-Testmodus). */}
       <Gruppe id="adm-sp-group-conditions" title={DETAIL_TEXTS.groupConditions}>
         <SalesPartnerRatesCard partnerId={partnerId} rates={detail.rates} partnerStatus={p.status}
-          allowPastDates={detail.datesBeforeTodayAllowed} onChanged={onChanged} />
+          allowPastDates={detail.datesBeforeTodayAllowed} onChanged={geaendert} />
         <SalesPartnerLevelRulesCard partnerId={partnerId} levelRules={detail.levelRules}
-          startDefaults={detail.startDefaults} allowPastDates={detail.datesBeforeTodayAllowed} onChanged={onChanged} />
+          startDefaults={detail.startDefaults} allowPastDates={detail.datesBeforeTodayAllowed} onChanged={geaendert} />
         <SalesPartnerCapCard partnerId={partnerId} allowPastDates={detail.datesBeforeTodayAllowed} refreshKey={refreshKey} onState={setCaps} />
       </Gruppe>
 
@@ -313,12 +361,7 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
             ["Empfehlungscode", p.referralCode ? <CopyableNumber value={p.referralCode} label="Empfehlungscode" /> : "—"],
             ["Verwendeter Sponsorcode", p.sponsorCodeUsed ? <span className="adm-mono">{p.sponsorCodeUsed}</span> : "—"],
           ]} />
-          {/* Links über die volle Breite — im Raster wurden sie abgeschnitten (Sichtprüfung 2026-11-10). */}
-          <KV className="adm-kv adm-kv--wide" items={[
-            ["Kundenlink", kundenLink ? <CopyableNumber value={kundenLink} label="Kundenlink" /> : "—"],
-            ["Partnerlink", partnerLink ? <CopyableNumber value={partnerLink} label="Partnerlink" /> : "—"],
-          ]} />
-          {p.status !== "active" && <p className="adm-support-hint" id="adm-sp-links-inactive">{DETAIL_TEXTS.linksInactive}</p>}
+          <ReferralLinks partner={p} />
         </AdminDisclosureCard>
       </Gruppe>
     </div>

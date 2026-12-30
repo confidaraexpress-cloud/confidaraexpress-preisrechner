@@ -184,7 +184,7 @@ export function AddressFormDrawer({ mode, initialForm, onSubmit, onClose }) {
             {/* Abschnitt 1 — Zuordnung */}
             <div className="abk-drawer-section">
               <div className="abk-drawer-section-title">Zuordnung</div>
-              {field("label", "Anzeigename / Label", { optional: true, placeholder: "z. B. Lager Berlin" })}
+              {field("label", "Bezeichnung", { optional: true, placeholder: "z. B. Lager Berlin" })}
               <div className="field">
                 <span className="field-label">Typ</span>
                 <div className="abk-role-options ce-segment" role="radiogroup" aria-label="Adresstyp">

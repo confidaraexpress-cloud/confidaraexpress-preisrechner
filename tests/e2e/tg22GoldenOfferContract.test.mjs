@@ -28,6 +28,7 @@ import path from "node:path";
 import { fuelleVersandformular, STANDARD_PAKET, STANDARD_SENDUNGSANGABEN } from "./helpers/newShipmentForm.mjs";
 import { mockeLieferadresse, lieferadressZustand, waehleLieferadresse } from "./helpers/residentialPriceInputs.mjs";
 import { MENUE, waehleOption } from "./helpers/auswahlMenue.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5393, BASE = `http://127.0.0.1:${PORT}`;
 const CE_ID = 4822;
@@ -228,6 +229,7 @@ async function zuDenAngeboten(page, sendungsangaben = STANDARD_SENDUNGSANGABEN) 
 async function waehle(page, tarif) {
   await karteVon(page, tarif).locator("button.offer-cta-btn").click();
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   // TG22 Residential: ein Angebot mit Art der Lieferadresse wird erst mit der Wahl buchbar.
   if (Array.isArray(tarif.requiredPriceInputs) && tarif.requiredPriceInputs.includes("deliveryIsResidential")) {
@@ -478,7 +480,7 @@ test("D — TG-Preisänderung: geschlossen bleibt gesperrt; übernommen aktualis
   assert.equal(await buchenKnopf(page).count(), 0, "nach Escape ist der alte Preis wieder buchbar");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "booking-price-change-review");
   let f = await preisflaechen(page);
-  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "— brutto", netto: null });
+  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "Preis noch offen", netto: null });
   assert.deepEqual(f.sticky, f.kopf);
   assert.equal(await page.locator("#booking-price-changed-state").count(), 1);
   assert.doesNotMatch(await inhalt(page.locator(".booking-confirm-box")), /28,24|18,24|15,33/,
@@ -616,10 +618,10 @@ test("F — Vergleichsangebot ohne Absicherung + Drift: Hintergrund schließt, d
   await page.locator("#booking-price-change-pending").waitFor({ timeout: 5000 });
   assert.equal(await buchenKnopf(page).count(), 0, "der Hintergrund hat den alten Preis wieder freigegeben");
   f = await preisflaechen(page);
-  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "— brutto", netto: null });
+  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "Preis noch offen", netto: null });
   assert.deepEqual(f.sticky, f.kopf);
   assert.equal(await page.locator("#booking-price-changed-state").count(), 1);
-  assert.match(await inhalt(page.locator(".booking-confirm-box")), /Versand netto\s*—/);
+  assert.match(await inhalt(page.locator(".booking-confirm-box")), /Versand netto\s*Preis noch offen/);
   await kurz(500);
   assert.equal(protokoll.book.length, 1, "es wurde still erneut gebucht");
   assert.deepEqual(fehler, []);

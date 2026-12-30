@@ -174,7 +174,7 @@ test("Passwort vergessen: leerer Fehlerbody erzeugt einen sichtbaren, nichtleere
   await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Vergessen?" }).click();
   await page.fill('input[type="email"]', "kunde@example.com");
-  await page.getByRole("button", { name: "Reset-Link senden" }).click();
+  await page.getByRole("button", { name: "Link senden", exact: true }).click();
   await page.waitForSelector(".auth-alert-error", { timeout: 10000 });
   const t = await bannerText(page);
   assert.ok(t.length > 10, "Banner darf nicht leer sein");

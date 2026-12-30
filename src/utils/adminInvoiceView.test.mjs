@@ -48,6 +48,7 @@ import {
   linkedShipment,
   payErrorMessage,
   payability,
+  belegStatus,
   paymentStatus,
   snapshotRecipient,
   technicalCode,
@@ -250,6 +251,8 @@ test("9 — E-Mail: Test/Vorschau ohne Aktion, sonst statusabhängig", () => {
   // Produktiv: pending → senden, failed → erneut versuchen, sent → resend.
   assert.deepEqual(emailState({ ...PROD_OPEN, email_status: "pending" }).action,
     { kind: "send", label: "Rechnung per E-Mail senden" });
+  // Das Dokument liegt vor: Der Versand wartet nicht mehr darauf.
+  assert.equal(emailState({ ...PROD_OPEN, email_status: "pending" }).label, "Noch nicht versendet");
   assert.deepEqual(emailState({ ...PROD_OPEN, email_status: "failed" }).action,
     { kind: "send", label: "Versand erneut versuchen" });
   assert.deepEqual(emailState({ ...PROD_OPEN, email_status: "sent" }).action,
@@ -433,9 +436,10 @@ test("18 — nur belegte Backend-Filter; keine erfundene Suche", () => {
   assert.equal(validateInvoiceFilters({ user_id: "42" }).valid, true);
   // Admin-Vereinfachung (2026-11-10): „Weitere Filter“, offen nur bei einer manuell gesetzten Kunden-ID;
   // der einfache Weg ist „Rechnungen ansehen“ im Kundendetail (vorgefiltert über ?kunde=).
-  assert.ok(listSrc.includes('<details className="adm-filter-adv" open={Boolean(draft.user_id) && !kundeName}>'), "Weitere Filter eingeklappt");
+  // Seit 2026-12-29 nennt der entfernbare Hinweis den Kunden: Der Bereich öffnet nur noch bei einer ungültigen Eingabe.
+  assert.ok(listSrc.includes('<details className="adm-filter-adv" open={Boolean(filterError)}>'), "Weitere Filter eingeklappt");
   assert.match(listSrc, /Weitere Filter/);
-  assert.match(listSrc, /Rechnungen ansehen/);
+  assert.match(listSrc, /<Link to="\/admin\/suche">Suche<\/Link>/, "der Weg zur Rechnungsnummer fehlt");
 });
 
 test("19 — aktive Filter sind sichtbar und zurücksetzbar; kein Doppel-Request", () => {
@@ -444,10 +448,10 @@ test("19 — aktive Filter sind sichtbar und zurücksetzbar; kein Doppel-Request
   const chips = activeInvoiceFilterChips({ status: "unpaid", overdue: true, user_id: "42" });
   assert.deepEqual(chips.map((c) => c.key), ["status", "overdue", "user_id"]);
   assert.equal(chips[1].label, "Nur überfällige Forderungen");
-  assert.match(listSrc, /const v = validateInvoiceFilters\(draft\);\s*if \(!v\.valid\) \{ setFilterError\(v\.error\); return; \}/);
-  assert.match(listSrc, /setPage\(1\);\s*setApplied\(draft\);/);
-  assert.match(listSrc, /className="btn btn-primary btn-sm" disabled=\{loading\}/);
-  assert.match(listSrc, /Filter zurücksetzen/);
+  // Geprüft wird vor dem Schreiben in die Adresse; Seite 1, Zurücksetzen und Sperre: components/admin/adminListe.test.mjs.
+  assert.match(listSrc, /const v = validateInvoiceFilters\(\{ user_id: kundeEntwurf \}\);\s*if \(!v\.valid\) \{ setFilterError\(v\.error\); return; \}/);
+  assert.match(listSrc, /setzen\(\{ user_id: kundeEntwurf \}, \{ state: \{ \.\.\.state, kundeName: undefined \} \}\)/);
+  assert.match(listSrc, /<AktiveFilter chips=\{chips\} onZuruecksetzen=/);
 });
 
 test("20 — kein horizontales Scrollen: relative Spaltenbreiten, kein min-width", () => {
@@ -509,7 +513,7 @@ test("23 — die Zahlungsaktion ist bei Test/Vorschau gesperrt und begründet", 
 test("24 — technische Informationen liegen eingeklappt in einem nativen <details>", () => {
   assert.match(detailSrc, /<details className="adm-card adm-tech">/);
   for (const k of ["Rechnungs-ID (intern)", "Kunden-ID (intern)", "Sendungs-ID (intern)",
-                   "document_mode (roh)", "is_test_document", "Provider-Message-ID"]) {
+                   "document_mode (roh)", "is_test_document", "Nachrichten-ID des Maildienstes"]) {
     assert.ok(detailSrc.includes(k), `technisches Feld „${k}" fehlt`);
   }
   // Rohe Fehlertexte erscheinen NUR gekürzt und nur hier.
@@ -523,16 +527,16 @@ test("24 — technische Informationen liegen eingeklappt in einem nativen <detai
 
 test("25 — Lade-, Fehler-, Leer- und 404-Zustände sind eindeutig und wiederholbar", () => {
   // Liste
-  // Ladezustand über das gemeinsame Listen-Skeleton, Fehlerzustand über die
-  // gemeinsame Fehlerfläche (beide StateView) — beide melden sich selbst
-  // korrekt an (role="status" bzw. role="alert").
-  assert.match(listSrc, /<ListSkeleton rows=\{6\} label="Rechnungen werden geladen …" \/>/);
-  assert.match(listSrc, /<ErrorState\n\s*title=\{error\}/);
-  assert.match(listSrc, /Erneut versuchen/);
+  // Laden, Fehler mit Wiederholung und Leerzustand kommen aus dem gemeinsamen Rahmen (adminListe.test.mjs).
+  assert.match(listSrc, /<ListenRahmen\s+liste=\{liste\}\s+ladeText="Rechnungen werden geladen …"/);
+  assert.match(listSrc, /leer=\{invoiceEmptyState\(/);
   const none = invoiceEmptyState({ count: 0, filters: EMPTY_INVOICE_FILTERS });
   assert.equal(none.title, "Noch keine Rechnungen vorhanden.");
   const noHit = invoiceEmptyState({ count: 0, filters: { ...EMPTY_INVOICE_FILTERS, overdue: true } });
-  assert.equal(noHit.title, "Für diese Filter wurden keine Rechnungen gefunden.");
+  // Die Aufgabe „Überfällige Rechnungen“ öffnet genau diesen Filter: Ist sie erledigt, sagt die Liste das auch.
+  assert.equal(noHit.title, "Keine Rechnung ist überfällig.");
+  assert.equal(invoiceEmptyState({ count: 0, filters: { ...EMPTY_INVOICE_FILTERS, user_id: "4" } }).title,
+    "Für diese Filter wurden keine Rechnungen gefunden.");
   assert.equal(invoiceEmptyState({ count: 3 }).show, false);
   // Detail
   const nf = invoiceDetailError(404);
@@ -542,7 +546,7 @@ test("25 — Lade-, Fehler-, Leer- und 404-Zustände sind eindeutig und wiederho
   assert.equal(invoiceDetailError(401), null);
   assert.equal(invoiceDetailError(403), null);
   assert.match(detailSrc, /Erneut versuchen/);
-  assert.match(detailSrc, /<Link className="btn btn-outline btn-sm" to="\/admin\/invoices">Zurück zur Rechnungsliste<\/Link>/);
+  assert.match(detailSrc, /<AdminBackLink className="btn btn-outline btn-sm" to="\/admin\/invoices" label="Zurück zur Rechnungsliste" \/>/);
   assert.equal(/\.stack|JSON\.stringify\(\s*(err|error)\b/.test(detailSrc), false, "keine technischen Details an den Nutzer");
 });
 
@@ -581,12 +585,17 @@ test("27 — kein Logging, kein Tokenzugriff, keine rohen Backendobjekte", () =>
 test("28 — andere Adminmodule und Verträge bleiben unberührt", () => {
   for (const rel of [
     "pages/admin/AdminUsersPage.jsx", "pages/admin/AdminUserDetailPage.jsx",
-    "pages/admin/AdminShipmentsPage.jsx", "pages/admin/AdminShipmentDetailPage.jsx",
+    "pages/admin/AdminShipmentsPage.jsx",
     "pages/admin/AdminCancellationRequestsPage.jsx", "pages/admin/AdminBackfillPage.jsx",
     "components/dashboard/InvoicesList.jsx",
   ]) {
     assert.equal(/adminInvoiceView/.test(read(rel)), false, `${rel} darf davon nichts wissen`);
   }
+  // Das Sendungsdetail liest aus diesem Modul allein den Belegstatus — eine Regel, keine zweite Fassung.
+  const sendung = stripComments(read("pages/admin/AdminShipmentDetailPage.jsx"));
+  assert.match(sendung, /import \{ belegStatus \} from "\.\.\/\.\.\/utils\/adminInvoiceView\.mjs";/);
+  assert.equal((sendung.match(/adminInvoiceView/g) || []).length, 1);
+  assert.doesNotMatch(sendung, /invoiceStatusMeta/, "der gespeicherte Status verdeckt Storno und Überfälligkeit");
   const api = stripComments(read("api/adminApi.js"));
   assert.match(api, /export function listAdminInvoices/);
   assert.match(api, /export function getAdminInvoice\(id\)/);
@@ -594,6 +603,27 @@ test("28 — andere Adminmodule und Verträge bleiben unberührt", () => {
   assert.equal(/["'`]\/api\/admin\//.test(api), false, "kein /api-Präfix");
   // Der Kunden-Downloadpfad bleibt unverändert.
   assert.match(stripComments(read("utils/downloadInvoicePdf.js")), /export async function downloadAdminInvoicePdf/);
+});
+
+test("28b — Belegstatus in Suche und Sendungsdetail: Storniert vor Testbeleg-Ausnahme, Überfällig, Offen, Bezahlt; nichts errechnet", () => {
+  const S = (r) => belegStatus(r).label;
+  const basis = { status: "unpaid", is_productive: true };
+  assert.equal(S({ ...basis, is_cancelled: true, is_overdue: false, is_payable: false }), "Storniert");
+  assert.equal(S({ status: "paid", is_productive: true, is_cancelled: true, is_payable: false }), "Storniert", "eine stornierte Rechnung ist nie „Bezahlt“");
+  assert.equal(S({ ...basis, is_cancelled: false, is_overdue: true, is_payable: true }), "Überfällig");
+  assert.equal(S({ ...basis, is_cancelled: false, is_overdue: false, is_payable: true }), "Offen");
+  assert.equal(S({ status: "paid", is_productive: true, is_payable: false }), "Bezahlt");
+  assert.equal(S({ status: "unpaid", is_productive: false, is_payable: false }), "Testbeleg");
+  assert.equal(S({ status: "paid", is_productive: false }), "Testbeleg", "ein Testbeleg ist keine Zahlung");
+  // Nicht zahlbar und doch „unpaid“: keine offene Forderung behaupten.
+  assert.equal(S({ ...basis, is_payable: false }), "Keine Forderung");
+  // Beide Schreibweisen der Antworten; Rolle und Farbe wie auf den Rechnungsseiten.
+  assert.deepEqual(belegStatus({ status: "unpaid", isProductive: true, isCancelled: true }), { cls: "badge-gray", label: "Storniert", kind: "cancelled" });
+  assert.equal(belegStatus({ status: "unpaid", isProductive: true, isOverdue: true }).cls, "badge-red");
+  // Ohne die neuen Felder bleibt die bisherige Anzeige; eine alte Fälligkeit macht im Browser nichts überfällig.
+  assert.equal(S({ status: "unpaid", due_date: "2020-01-01" }), "Offen");
+  assert.equal(S({ status: "paid" }), "Bezahlt");
+  assert.equal(S(null), belegStatus({}).label);
 });
 
 test("29 — Selbsttest: die Prüflogik greift tatsächlich", () => {

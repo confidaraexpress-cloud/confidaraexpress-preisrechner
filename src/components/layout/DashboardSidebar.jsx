@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { SupportRequestDialog } from "../support/SupportRequestDialog";
@@ -8,6 +7,7 @@ import { BrandLogo } from "../ui/BrandLogo";
 import { ICON_SIZE } from "../ui/Icon";
 import { NavSymbol } from "./NavSymbol";
 import { AccountManagerCard } from "./AccountManagerCard";
+import { BewegungSchalter } from "../common/BewegungSchalter";
 import { usePwaInstall } from "../../hooks/usePwaInstall";
 import { useNavigationDrawer } from "../../hooks/useNavigationDrawer";
 import {
@@ -40,9 +40,8 @@ import { INSTALL_STATE } from "../../utils/pwaInstallView.mjs";
 // ConfidaraExpress ist primär eine Versandplattform. Das Lagermodul ist ein
 // optionales Zusatzmodul und soll die Kernnavigation nicht anführen.
 //
-// Icons nur an den sechs Hauptpunkten (Betreiberentscheidung E7, 2026-10-27):
-// Übersicht, Adressbuch, Rechnungen und die drei Gruppenköpfe tragen ein
-// dekoratives Icon der eigenen Icon-Komponente vor dem Text. Unterpunkte und
+// Symbole nur an den Hauptpunkten (Betreiberentscheidung E7, 2026-10-27), seit
+// 2026-12-29 aus der gemeinsamen 3D-Familie (raumsymbole.mjs). Unterpunkte und
 // sekundäre Aktionen bleiben reiner Text. Eine Iconleiste (Symbole ohne Text)
 // gibt es nicht; lucide-react bleibt als Abhängigkeit verboten.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -55,18 +54,18 @@ export const SIDEBAR_NAV_ID = "ce-kundennavigation";
 // (dashboard-premium.css, `@media (max-width: 860px)`).
 const DRAWER_BIS_PX = 860;
 
-const OVERVIEW_ITEM = { id: "overview", label: "Übersicht", icon: "dashboard" };
+const OVERVIEW_ITEM = { id: "overview", label: "Übersicht", icon: "uebersicht" };
 // Die beiden häufigsten Ziele stehen in der ersten Ebene, direkt unter der Übersicht (Betreiberentscheidung G5,
 // 2026-10-27): „Neue Sendung“ und „Sendungen“ sind ein Klick, nicht zwei. page-Werte und Routen sind unverändert.
-const NEW_SHIPMENT_ITEM = { id: "new", label: "Neue Sendung", icon: "plus" };
-const SHIPMENTS_ITEM = { id: "shipments", label: "Sendungen", icon: "truck" };
-const ADDRESSBOOK_ITEM = { id: "addressbook", label: "Adressbuch", icon: "idcard" };
+const NEW_SHIPMENT_ITEM = { id: "new", label: "Neue Sendung", icon: "neueSendung" };
+const SHIPMENTS_ITEM = { id: "shipments", label: "Sendungen", icon: "paket" };
+const ADDRESSBOOK_ITEM = { id: "addressbook", label: "Adressbuch", icon: "adressbuch" };
 // Rechnungen sind ein EIGENSTÄNDIGER Produktbereich, kein Unterpunkt des
 // Versands. Der Name ist bewusst neutral: der Bereich soll später auch
 // Abo- und andere Confidara-Abrechnungen aufnehmen können, ohne dass die
 // Navigation dann falsch beschriftet wäre. Der page-Wert bleibt „invoices" —
 // Route, Seite und Rechnungslogik sind unverändert.
-const INVOICES_ITEM = { id: "invoices", label: "Rechnungen", icon: "invoice" };
+const INVOICES_ITEM = { id: "invoices", label: "Rechnungen", icon: "rechnung" };
 
 // Gruppen-ids sind KEINE page-Werte: sie adressieren nur den Klappzustand und
 // die aria-controls-Ziele. „warehouse" statt „inventory", damit die id nicht
@@ -75,7 +74,7 @@ const NAV_GROUPS = [
   {
     id: "shipping",
     label: "Versand",
-    icon: "routeArrow",
+    icon: "versandweg",
     items: [
       // „Preisrechner" war zu unspezifisch — der Rechner berechnet
       // Versandkosten. Route (/calculator) und page-Wert sind unverändert.
@@ -87,7 +86,7 @@ const NAV_GROUPS = [
   {
     id: "warehouse",
     label: "Lager & Aufträge",
-    icon: "package",
+    icon: "lager",
     items: [
       { id: "inventory", label: "Lagerübersicht" },
       { id: "products",  label: "Artikel"        },
@@ -100,7 +99,7 @@ const NAV_GROUPS = [
   {
     id: "account",
     label: "Konto",
-    icon: "user",
+    icon: "konto",
     items: [
       // „Unternehmen & Konto" unter der Gruppe „Konto" war eine sprachliche
       // Dopplung. Der page-Wert bleibt „profile".
@@ -157,7 +156,7 @@ function NavItem({ item, page, onNavigate, variant }) {
       aria-current={aktiv ? "page" : undefined}
       onClick={() => onNavigate(item)}
     >
-      {item.icon && <span className="pp-nav-icon" aria-hidden="true"><NavSymbol n={item.icon} s={ICON_SIZE.md} /></span>}
+      {item.icon && <span className="pp-nav-icon" aria-hidden="true"><NavSymbol n={item.icon} s={ICON_SIZE.lg} /></span>}
       <span>{item.label}</span>
     </button>
   );
@@ -195,7 +194,7 @@ function SidebarGroup({ group, page, open, onToggle, onNavigate }) {
         aria-controls={itemsId}
         onClick={onToggle}
       >
-        <span className="pp-nav-icon" aria-hidden="true"><NavSymbol n={group.icon} s={ICON_SIZE.md} /></span>
+        <span className="pp-nav-icon" aria-hidden="true"><NavSymbol n={group.icon} s={ICON_SIZE.lg} /></span>
         <span className="pp-nav-group-label">{group.label}</span>
         <span className="pp-nav-group-chevron" aria-hidden="true" />
       </button>
@@ -373,6 +372,11 @@ export function DashboardSidebar({ page, navigateTo, sidebarOpen, setSidebarOpen
               />
             </nav>
 
+            {/* Der persönliche Ansprechpartner ist Teil der Leiste (Betreiberentscheidung 2026-12-29): direkt unter der
+                Navigation, mobil im Menü, nie über dem Seiteninhalt. Beide Shells rendern diese Leiste, er steht also
+                auf jeder Kundenseite genau einmal. */}
+            <AccountManagerCard />
+
             {/* Sekundäre Aktionen, von der Inhaltsnavigation durch die einzige
                 Linie der Spalte getrennt: App installieren (nur mit echtem
                 Installationsweg), Support kontaktieren, Abmelden. Alle drei
@@ -399,7 +403,10 @@ export function DashboardSidebar({ page, navigateTo, sidebarOpen, setSidebarOpen
               </button>
             </div>
 
-            <div className="pp-foot">© 2026 ConfidaraExpress</div>
+            <div className="pp-foot">
+              <BewegungSchalter className="pp-bewegung" />
+              <span>© 2026 ConfidaraExpress</span>
+            </div>
           </div>
         </div>
       </aside>
@@ -407,12 +414,6 @@ export function DashboardSidebar({ page, navigateTo, sidebarOpen, setSidebarOpen
       {/* Außerhalb der <aside>: der Dialog ist ein Overlay über der gesamten Seite,
           kein Sidebarinhalt — sonst würde er auf Mobil im Drawer eingesperrt. */}
       {supportOpen && <SupportRequestDialog onClose={() => setSupportOpen(false)} />}
-
-      {/* Der persönliche ConfidaraExpress-Ansprechpartner dieses Kontos (Canonical 1A, v2.90/v2.91): schwebend unten
-          rechts, per Portal an <body> — nicht in der Seitenleiste, deren Schublade mobil ein transform trägt und
-          position: fixed einfangen würde. Beide Shells rendern diese Seitenleiste, die Karte steht also auf jeder
-          Kundenseite genau einmal und am Ende der Tab-Reihenfolge. */}
-      {typeof document !== "undefined" && createPortal(<AccountManagerCard />, document.body)}
     </>
   );
 }

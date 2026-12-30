@@ -198,7 +198,7 @@ test("2 — der Kartenpreis ist der Serverpreis: der Zuschlag steckt darin, nich
   // Netto/Brutto (2026-10-02): der Kartenpreis kommt über den einen Präsentator, der nur zwischen den beiden
   // Serverbeträgen wählt — der Zuschlag steckt darin, nichts wird addiert.
   assert.match(karte, /const preisAnzeige = vatDisplay\(\{ net: t\.netPrice, gross: t\.finalPrice \}, vatMode\);/);
-  assert.match(preisblock, /money\(preisAnzeige\.primary\.amount\)/);
+  assert.match(preisblock, /\{moneyOderOffen\(preisAnzeige\.primary\.amount\)\}/);
   assert.doesNotMatch(preisblock, /netPrice\s*\+|finalPrice\s*[-+*/]/, "der Preisblock rechnet");
   assert.doesNotMatch(karte, /sameDaySurcharge(Net|Gross)/, "die Karte liest die Zuschlagsfelder selbst");
   assert.equal(TG22_HEUTE.finalPrice, S.gross);

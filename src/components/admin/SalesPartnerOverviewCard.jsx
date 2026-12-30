@@ -24,14 +24,14 @@ function Badge({ meta }) {
    geltende Konditionen, Kunden und Team, Abrechnung. Alles stammt aus
    vorhandenen Antworten — dem Detail sowie den Zuständen der Bereiche
    Obergrenze, Abrechnungsdaten und Gutschriften, die ihr Bereich meldet (kein
-   zweiter Abruf). Fehlt ein Stand, steht dort „Wird geladen …" bzw. „Nicht
+   zweiter Abruf), dazu die Klärliste. Fehlt ein Stand, steht dort „Wird geladen …" bzw. „Nicht
    verfügbar" — nie eine geratene Angabe. Der Schritt öffnet den betroffenen
    Bereich, statt eine neue Aktion zu erfinden. */
-export function SalesPartnerOverviewCard({ detail, today, caps = null, billing = null, creditNotes = null, onOpenSection }) {
+export function SalesPartnerOverviewCard({ detail, today, caps = null, billing = null, creditNotes = null, review, onOpenSection }) {
   const p = detail.partner;
   const seit = statusSince(p.status, detail.statusHistory);
-  const schritt = partnerNextStep({ billing, creditNotes });
-  const offen = schritt.key === "billing" || schritt.key === "document";
+  const schritt = partnerNextStep({ billing, creditNotes, review });
+  const offen = !!schritt.target;
   return (
     <div className="adm-card" id="adm-sp-overview-card">
       <div className="adm-card-head">{DETAIL_TEXTS.overviewTitle}</div>

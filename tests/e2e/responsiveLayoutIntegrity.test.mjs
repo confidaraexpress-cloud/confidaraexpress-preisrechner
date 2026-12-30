@@ -9,7 +9,7 @@
 //   L2  Kundenseiten mit langen Inhalten (Übersicht, Sendungen, Rechnungen, Support, Lager, Artikel, Bestand, Aufträge,
 //       Bewegungen, Auftrag, Artikeldetail, Entwürfe, Adressbuch, Konto) ohne Befund in den Prüfbreiten 320–2560 px;
 //       jede Liste zeigt in jeder Breite genau eine Darstellung (Tabelle oder Einträge) mit ihren Zeilen.
-//   L3  Demo: Angebote, Buchung Schritt 1 und 2, Dialoge (Adresse, Dokumente, PDF-Vorschau, Mitteilungen) und die
+//   L3  Demo: Angebote, Buchung Schritt 1 und 2, Dialoge (Adresse, Dokumente, PDF-Vorschau, Benachrichtigungen) und die
 //       Navigationsschublade.
 //   L4  Große Browserschrift (24 px) von 320 bis 1920 px auf Übersicht, Sendungen, Aufträgen, Auftrag, Artikeln,
 //       Artikeldetail, Konto, Rechnungen, Entwürfen und Sendungsverfolgung; Zoom 200 % / 400 % auf Übersicht und
@@ -202,10 +202,15 @@ test("L1 — „Letzte Sendungen“: keine Überschneidung von 320 bis 2560 px, 
         // Die Nummer steht vollständig da, „Ohne Vorgangsnummer“ ist Text, der Betrag rechts.
         await page.setViewportSize({ width: 1648, height: 900 });
         await kurz(100);
-        const zeilen = await page.$$eval(".ov-list--sendungen .ov-list-row", (els) => els.map((li) => li.querySelector(".ov-list-primary").textContent.trim()));
+        // Sichtbarer Text ohne den Vorlesezusatz „Sendung … anzeigen“ (die Nummer ist seit 2026-12-29 das Ziel der Zeile).
+        const zeilen = await page.$$eval(".ov-list--sendungen .ov-list-row", (els) => els.map((li) => {
+          const nummer = li.querySelector(".ov-list-primary").cloneNode(true);
+          nummer.querySelectorAll(".sr-only").forEach((s) => s.remove());
+          return nummer.textContent.trim();
+        }));
         assert.deepEqual(zeilen.slice(0, 3), ["Ohne Vorgangsnummer", "CE-AB-2026-000050", "CE-AB26-00001"]);
         // Der Inhaltsrahmen ist ein Größencontainer, aber kein Bezugsrahmen für feste Ebenen: Ein fest positioniertes
-        // Element darin steht am Fenster (Dialoge, Menüs und Mitteilungen bleiben dort, wo sie hingehören).
+        // Element darin steht am Fenster (Dialoge, Menüs und Benachrichtigungen bleiben dort, wo sie hingehören).
         const lage = await page.evaluate(() => {
           const probe = document.createElement("div");
           probe.style.cssText = "position:fixed;top:0;left:0;width:10px;height:10px";
@@ -316,7 +321,7 @@ test("L3 — Demo: Angebote, Buchung, Dialoge und Schublade ohne Befund", async 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator(".ntf-bell:visible").first().click();
     await page.waitForSelector(".ntf-panel", { timeout: 15000 });
-    await pruefe(page, KERN.filter((b) => b > 860), "Mitteilungen");
+    await pruefe(page, KERN.filter((b) => b > 860), "Benachrichtigungen");
 
     await page.setViewportSize({ width: 390, height: 900 });
     await oeffne(page, "/demo/dashboard");

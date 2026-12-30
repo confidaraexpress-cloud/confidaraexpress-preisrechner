@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { AdminBackLink } from "../../components/admin/AdminBackLink";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/StateView";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { AdminFacts } from "../../components/admin/AdminFacts";
@@ -90,7 +91,7 @@ const moneyOrDash = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) 
 function fmtDate(v) {
   if (!v) return "—";
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE");
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function fmtBytes(bytes) {
@@ -214,7 +215,7 @@ export default function AdminInvoiceDetailPage() {
           <EmptyState
             title={loadError.text}
             text="Möglicherweise wurde sie entfernt oder die Adresse ist nicht mehr gültig."
-            action={<Link className="btn btn-outline btn-sm" to="/admin/invoices">Zurück zur Rechnungsliste</Link>}
+            action={<AdminBackLink className="btn btn-outline btn-sm" to="/admin/invoices" label="Zurück zur Rechnungsliste" />}
           />
         </div>
       </div>
@@ -233,7 +234,7 @@ export default function AdminInvoiceDetailPage() {
                 Erneut versuchen
               </button>
             )}
-            secondaryAction={<Link className="btn btn-outline btn-sm" to="/admin/invoices">Zurück zur Rechnungsliste</Link>}
+            secondaryAction={<AdminBackLink className="btn btn-outline btn-sm" to="/admin/invoices" label="Zurück zur Rechnungsliste" />}
           />
         </div>
       </div>
@@ -723,9 +724,9 @@ export default function AdminInvoiceDetailPage() {
             ]} />
             {account.linkable ? (
               <div className="adm-track-link">
-                <Link className="btn btn-outline btn-sm" to={`/admin/users/${encodeURIComponent(account.userId)}`}>
+                <AdminDetailLink className="btn btn-outline btn-sm" to={`/admin/users/${encodeURIComponent(account.userId)}`}>
                   Aktuelles Kundenkonto öffnen
-                </Link>
+                </AdminDetailLink>
               </div>
             ) : (
               <p className="adm-addr-note">{manual ? MI.noAccountExternal : "Kein verknüpftes Kundenkonto."}</p>
@@ -743,16 +744,16 @@ export default function AdminInvoiceDetailPage() {
                   [NUMBER_LABELS.orderConfirmation, shipment.orderNumberKnown
                     ? <span className="adm-mono">{shipment.orderNumber}</span>
                     : <span className="adm-muted">{SHIPMENT_NO_ORDER_NUMBER}</span>],
-                  ["Carrier", shipment.carrier ? resolveCarrierName(shipment.carrier) : "—"],
+                  ["Versanddienstleister", shipment.carrier ? resolveCarrierName(shipment.carrier) : "—"],
                   ["Route", dash(shipment.route)],
                   ["Sendungsstatus", shipment.status
                     ? (() => { const [c, l] = shipmentStatusMeta(shipment.status); return <span className={`badge ${c}`}>{l}</span>; })()
                     : "—"],
                 ]} />
                 <div className="adm-track-link">
-                  <Link className="btn btn-outline btn-sm" to={`/admin/shipments/${encodeURIComponent(shipment.shipmentId)}`}>
+                  <AdminDetailLink className="btn btn-outline btn-sm" to={`/admin/shipments/${encodeURIComponent(shipment.shipmentId)}`}>
                     Sendung öffnen
-                  </Link>
+                  </AdminDetailLink>
                 </div>
               </>
             ) : (
@@ -781,7 +782,7 @@ export default function AdminInvoiceDetailPage() {
               ["Letzter Dokumentfehler", <span className="adm-mono">{dash(technicalCode(docLastErrorOf(inv)))}</span>],
               ["Versandversuche", emailAttemptsOf(inv) != null ? String(emailAttemptsOf(inv)) : "0"],
               ["Letzter Versandfehler", <span className="adm-mono">{dash(technicalCode(emailLastErrorOf(inv)))}</span>],
-              ["Provider-Message-ID", <span className="adm-mono">{dash(emailMessageIdOf(inv))}</span>],
+              ["Nachrichten-ID des Maildienstes", <span className="adm-mono">{dash(emailMessageIdOf(inv))}</span>],
             ]} />
           </div>
         </details>

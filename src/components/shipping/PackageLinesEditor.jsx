@@ -3,7 +3,7 @@ import { Field } from "../ui/Field";
 import {
   PACKAGE_LINES_MAX, PACKAGE_LINES_KEY, PACKAGE_LINES_LIMIT_TEXT,
   addPackageLine, copyPackageLine, removePackageLine, updatePackageLine,
-  packageLineFieldKey, packageLinesSummaryText,
+  packageLineFieldKey, packageLinesSummaryText, packageLinesTotalWeight,
 } from "../../utils/packageLines.mjs";
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -158,6 +158,9 @@ export function PackageLinesEditor({
   );
 
   const summe = mehrere ? packageLinesSummaryText(zeilen) : null;
+  // Eine Zeile mit mehreren gleichen Paketen: dieselbe Summe neben „Paket hinzufügen“, sobald das Gewicht feststeht.
+  const summeEinerZeile = !mehrere && Number(zeilen[0]?.packageCount) > 1 && packageLinesTotalWeight(zeilen) !== null
+    ? packageLinesSummaryText(zeilen) : null;
   const summenFehler = mehrere ? errors[PACKAGE_LINES_KEY] : null;
 
   return (
@@ -189,6 +192,7 @@ export function PackageLinesEditor({
           Paket hinzufügen
         </button>
         {voll && <span className="pkg-lines-limit" id={grenzeId}>{PACKAGE_LINES_LIMIT_TEXT}</span>}
+        {summeEinerZeile && <p className="pkg-lines-sum pkg-lines-sum--zeile">{summeEinerZeile}</p>}
       </div>
 
       {mehrere && (

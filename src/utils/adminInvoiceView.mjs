@@ -126,7 +126,7 @@ export function paymentStatus(row, now = new Date()) {
   if (!isProductiveInvoice(r)) return { cls: "badge-gray", label: "Keine Forderung", kind: "none" };
   // Auftrag 2 / P1: ein vermerkter Storno (nur manuelle Rechnungen) geht jedem Zahlungsstatus vor — die
   // Rechnung ist keine Forderung mehr (Server: openReceivableSql). Strikt === true.
-  if (r.is_cancelled === true) return { cls: "badge-gray", label: "Storniert", kind: "cancelled" };
+  if (r.is_cancelled === true || r.isCancelled === true) return { cls: "badge-gray", label: "Storniert", kind: "cancelled" };
   const status = str(firstDefined(r.status, r.state));
   if (status === "paid") return { cls: "badge-green", label: "Bezahlt", kind: "paid" };
   if (isInvoiceOverdue(r, now)) return { cls: "badge-red", label: "Überfällig", kind: "overdue" };
@@ -134,6 +134,19 @@ export function paymentStatus(row, now = new Date()) {
   // Rohwert nie sichtbar — der Support sieht ihn über `raw` im title-Attribut.
   const [cls, label, raw] = statusFallback(status);
   return { cls, label, raw, kind: "unknown" };
+}
+
+// Status eines Belegs außerhalb der Rechnungsseiten (Suche, Sendungsdetail): dieselbe Rangfolge aus den Serverfeldern
+// is_cancelled, is_overdue und is_payable, ein Testbeleg heißt auch so. Eine Antwort ohne diese Felder zeigt wie bisher
+// den gespeicherten Status — überfällig oder storniert wird nie selbst errechnet.
+export function belegStatus(row) {
+  const r = row && typeof row === "object" ? row : {};
+  if (boolish(firstDefined(r.is_productive, r.isProductive)) === false) {
+    return { cls: "badge-yellow", label: "Testbeleg", kind: "none" };
+  }
+  const s = paymentStatus({ ...r, is_productive: true, is_overdue: boolish(firstDefined(r.is_overdue, r.isOverdue)) === true });
+  const ohneForderung = s.kind === "open" && boolish(firstDefined(r.is_payable, r.isPayable)) === false;
+  return ohneForderung ? { cls: "badge-gray", label: "Keine Forderung", kind: "none" } : s;
 }
 
 // Auswahl für den Zahlungsstatus-Filter (Backendvertrag kennt nur unpaid|paid).
@@ -174,7 +187,7 @@ export function documentState(row) {
 // Statt eines irreführenden „Versand ausstehend" zeigt die Oberfläche das
 // ehrlich an. Ohne fertiges Dokument steht ebenfalls kein Versand an.
 const EMAIL_STATUS_META = Object.freeze({
-  pending: Object.freeze({ cls: "badge-gray", label: "Versand nach Dokumenterstellung" }),
+  pending: Object.freeze({ cls: "badge-gray", label: "Noch nicht versendet" }),
   sending: Object.freeze({ cls: "badge-blue", label: "Versand läuft" }),
   sent:    Object.freeze({ cls: "badge-green", label: "Versendet" }),
   failed:  Object.freeze({ cls: "badge-red", label: "Versand fehlgeschlagen" }),
@@ -403,6 +416,11 @@ export function activeInvoiceFilterChips(f) {
 // ── Lade-, Fehler- und Leerzustände ─────────────────────────────────────────
 export function invoiceEmptyState({ count = 0, filters = EMPTY_INVOICE_FILTERS } = {}) {
   if (count > 0) return { show: false, title: "", text: "" };
+  // Der Weg aus der Übersicht: keine überfällige Rechnung ist ein Ergebnis, kein Suchfehler.
+  if (filters.overdue === true && !str(filters.status) && !str(filters.user_id)) {
+    return { show: true, title: "Keine Rechnung ist überfällig.",
+      text: "Ohne den Filter sehen Sie alle Rechnungen." };
+  }
   if (hasActiveInvoiceFilters(filters)) {
     return { show: true, title: "Für diese Filter wurden keine Rechnungen gefunden.",
       text: "Passen Sie die Filter an — oder setzen Sie sie zurück." };

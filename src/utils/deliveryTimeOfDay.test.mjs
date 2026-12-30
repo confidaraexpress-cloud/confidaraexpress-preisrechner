@@ -293,7 +293,9 @@ test("17 — Demo: Inland vier Prognosen im Tagesverlauf und DHL 12:00 mit Uhrze
   const ausland = demoAngebote({ recipient: { country: "FR" }, packages: { packageLines: [{ quantity: 1, weight: 2 }] } });
   assert.deepEqual(inland.tariffs.map(deliveryTimeOfDayLabel), [TAGESVERLAUF, TAGESVERLAUF, TAGESVERLAUF, TAGESVERLAUF, "bis 12:00 Uhr"]);
   assert.equal(earlyDeliveryNote(inland.tariffs[4]), "Lieferung bis 12:00 Uhr");
-  assert.deepEqual(ausland.tariffs.map(deliveryTimeOfDayLabel), [TAGESVERLAUF, TAGESVERLAUF, TAGESVERLAUF, TAGESVERLAUF, ""]);
+  // Ins Ausland heißt das fünfte Angebot „Express Worldwide“ (kein Tarif mit Uhrzeit im Namen): Prognose wie bei den anderen.
+  assert.deepEqual(ausland.tariffs.map(deliveryTimeOfDayLabel), Array(5).fill(TAGESVERLAUF));
+  assert.ok(ausland.tariffs.every((t) => !/\d{1,2}:\d{2}/.test(t.name || t.serviceName || "")), "kein Auslandstarif trägt eine Uhrzeit im Namen");
 });
 
 test("Q — diese Testdatei läuft im Unit-Testlauf mit", () => {

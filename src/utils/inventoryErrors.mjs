@@ -9,7 +9,7 @@
 const ERROR_TEXTS = Object.freeze({
   INSUFFICIENT_STOCK: "Dafür ist nicht genügend Bestand verfügbar.",
   PRODUCT_NOT_FOUND: "Der Artikel wurde nicht gefunden.",
-  WAREHOUSE_NOT_FOUND: "Das Lager wurde nicht gefunden.",
+  WAREHOUSE_NOT_FOUND: "Es wurde kein passendes Lager gefunden. Ein Lager legen Sie in der Lagerübersicht an.",
   ORDER_NOT_FOUND: "Der Auftrag wurde nicht gefunden.",
   ORDER_NOT_SHIPPABLE: "Dieser Auftrag ist nicht mehr versandbereit.",
   INVALID_QUANTITY: "Bitte prüfen Sie Ihre Eingabe.",

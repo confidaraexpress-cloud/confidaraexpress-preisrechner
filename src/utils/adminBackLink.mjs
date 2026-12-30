@@ -48,6 +48,9 @@ const ZIELE = Object.freeze([
   [/^\/admin\/support-requests\/[^/]+$/, "Zurück zur Supportanfrage"],
   [/^\/admin\/reconciliation$/, "Zurück zur Buchungsklärung"],
   [/^\/admin\/reconciliation\/[^/]+$/, "Zurück zum Buchungsvorgang"],
+  [/^\/admin\/billing-mode-requests$/, "Zurück zu den Sammelrechnungsanträgen"],
+  [/^\/admin\/aufgaben\/[^/]+$/, "Zurück zur Aufgabe"],
+  [/^\/admin\/suche$/, "Zurück zur Suche"],
   [/^\/admin\/audit-logs$/, "Zurück zum Protokoll"],
 ]);
 
@@ -60,20 +63,34 @@ export function adminBackLabel(path) {
   return treffer ? treffer[1] : null;
 }
 
+// Über mehrere Details hinweg (Liste → Sendung → Kunde) bleibt der Weg bis zur gefilterten Liste erhalten: `davor` ist
+// die Herkunft der Herkunft, geprüft wie jede andere und auf wenige Schritte begrenzt.
+const MAX_SCHRITTE = 4;
+
+function herkunft(state, schritte = MAX_SCHRITTE) {
+  if (schritte <= 0 || !state || typeof state !== "object") return undefined;
+  const from = safeAdminReturnPath(state.from);
+  if (!from || !adminBackLabel(from)) return undefined;
+  const davor = herkunft(state.davor, schritte - 1);
+  return davor ? { from, davor } : { from };
+}
+
 /**
  * Ziel und Beschriftung des Zurück-Links: die mitgegebene Herkunft, wenn sie
- * sicher und bekannt ist — sonst der feste Rückweg der Seite.
+ * sicher und bekannt ist — sonst der feste Rückweg der Seite. `state` ist die
+ * Herkunft des Ziels selbst.
  */
 export function resolveAdminBack(state, fallback) {
-  const from = state && typeof state === "object" ? safeAdminReturnPath(state.from) : null;
-  const label = from ? adminBackLabel(from) : null;
-  if (from && label) return { to: from, label };
+  const h = herkunft(state);
+  if (h) return { to: h.from, label: adminBackLabel(h.from), ...(h.davor ? { state: h.davor } : {}) };
   return { to: fallback.to, label: fallback.label };
 }
 
-/** Router-State für einen Link in eine Detailseite: merkt sich die aktuelle Adminseite. */
+/** Router-State für einen Link in eine Detailseite: merkt sich die aktuelle Adminseite und deren eigene Herkunft. */
 export function returnState(location) {
   if (!location || typeof location !== "object") return undefined;
   const from = safeAdminReturnPath(`${location.pathname || ""}${location.search || ""}`);
-  return from ? { from } : undefined;
+  if (!from) return undefined;
+  const davor = herkunft(location.state, MAX_SCHRITTE - 1);
+  return davor ? { from, davor } : { from };
 }

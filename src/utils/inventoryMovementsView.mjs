@@ -7,6 +7,7 @@
    unbekannte Typen laufen über statusFallback() und zeigen „Unbekannter
    Status"; der Rohwert steht höchstens im title-Attribut. */
 
+import { shipmentIdOf } from "./shipmentIdFilter.mjs";
 import { statusFallback } from "./statusFallback.mjs";
 
 // Reihenfolge = Reihenfolge im Filter. V1 erzeugt die ersten fünf; die drei
@@ -78,16 +79,14 @@ export function movementTypeOptions(items) {
 /**
  * Die Referenz einer Bewegung als Anzeigemodell — oder null, wenn keine da ist.
  *
- * Rückgabe: `{ kind, label, number, orderId }`. `number` ist die KUNDENSEITIGE
+ * Rückgabe: `{ kind, label, number, orderId, shipmentId }`. `number` ist die KUNDENSEITIGE
  * Nummer (CE-Bestellnummer beziehungsweise CE-AU…-Auftragsnummer), die der
  * Server auflöst. Die interne `referenceId` wird nie angezeigt — sie ist für
  * den Kunden bedeutungslos —, sondern höchstens als Linkziel verwendet.
  *
- * `orderId` ist nur bei einem Auftrag gesetzt: dafür existiert mit
- * `/inventory/orders/:id` eine echte Kundendetailseite. Für Sendungen gibt es
- * KEINE kundenseitige Detailroute und die Sendungsliste kennt keinen Filter —
- * deshalb bleibt eine Sendungsreferenz bewusst Text. Ein Link, der auf einer
- * ungefilterten Liste landet, wäre ein Versprechen, das die Seite nicht hält.
+ * `orderId` ist nur bei einem Auftrag gesetzt (Detailseite `/inventory/orders/:id`),
+ * `shipmentId` nur bei einer Sendung: Die Sendungsliste zeigt seit 2026-12-29 genau
+ * diese eine Sendung (utils/shipmentIdFilter.mjs).
  */
 export function movementReferenceView(movement) {
   const m = movement || {};
@@ -95,12 +94,12 @@ export function movementReferenceView(movement) {
   const nummer = typeof m.referenceNumber === "string" && m.referenceNumber.trim()
     ? m.referenceNumber.trim() : null;
   // Artikel- und Bestandsimport: der Server nennt den Dateinamen als Nummer — Text, kein Link.
-  if (m.referenceType === "import") return { kind: "import", label: "Import", number: nummer, orderId: null };
+  if (m.referenceType === "import") return { kind: "import", label: "Import", number: nummer, orderId: null, shipmentId: null };
   if (m.referenceType === "order") {
     const id = m.referenceId != null && String(m.referenceId).trim() ? String(m.referenceId) : null;
-    return { kind: "order", label: "Auftrag", number: nummer, orderId: id };
+    return { kind: "order", label: "Auftrag", number: nummer, orderId: id, shipmentId: null };
   }
-  return { kind: "shipment", label: "Sendung", number: nummer, orderId: null };
+  return { kind: "shipment", label: "Sendung", number: nummer, orderId: null, shipmentId: shipmentIdOf(m.referenceId) };
 }
 
 /**

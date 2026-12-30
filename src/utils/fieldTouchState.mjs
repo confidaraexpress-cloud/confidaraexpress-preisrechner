@@ -35,9 +35,13 @@ export function markFieldTouched(touched, feld) {
 
 /** Entfernt den Serverfehler eines Feldes, sobald der Kunde es ändert. */
 export function withoutFieldError(errors, feld) {
-  if (!errors || !feld || !errors[feld]) return errors || {};
+  if (!errors || !feld) return errors || {};
+  // Land, PLZ und Ort einer Seite gehören zusammen: Mit einem anderen Land gilt die Ablehnung der alten PLZ nicht mehr.
+  const seite = /^(.+_)(?:country|zip|city)$/.exec(feld)?.[1];
+  const weg = (seite ? ["country", "zip", "city"].map((t) => seite + t) : [feld]).filter((k) => errors[k]);
+  if (weg.length === 0) return errors;
   const n = { ...errors };
-  delete n[feld];
+  for (const k of weg) delete n[k];
   return n;
 }
 

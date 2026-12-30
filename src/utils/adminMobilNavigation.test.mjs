@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ADMIN_TABS, aktiverAdminTab, adminLeistenTitel } from "./adminMobilNavigation.mjs";
+import { ADMIN_TABS, aktiverAdminBereich, aktiverAdminTab, adminLeistenTitel } from "./adminMobilNavigation.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -31,6 +31,20 @@ test("3 — Titel der oberen Leiste", () => {
   assert.equal(adminLeistenTitel("/admin/invoices/12"), "Rechnungen");
   assert.equal(adminLeistenTitel("/admin/suche"), "Suche");
   assert.equal(adminLeistenTitel("/admin/unbekannt"), "Adminbereich");
+});
+
+test("3b — aktive Rubrik der Seitenleiste auch auf Details; jedes Ziel der Leiste ist eine bekannte Rubrik", () => {
+  for (const [pfad, bereich] of [
+    ["/admin", "/admin"], ["/admin/invoices/12", "/admin/invoices"], ["/admin/users/7", "/admin/users"],
+    ["/admin/shipments/42/", "/admin/shipments"], ["/admin/support-requests/3", "/admin/support-requests"],
+    ["/admin/cancellation-requests/3", "/admin/cancellation-requests"], ["/admin/reconciliation/3", "/admin/reconciliation"],
+    ["/admin/partners/3", "/admin/partners"], ["/admin/aufgaben/label_missing", "/admin"],
+    ["/admin/invoices/backfill", "/admin/invoices/backfill"], ["/admin/legal-drafts/4", "/admin/invoices/backfill"],
+    ["/admin/suche", null], ["/admin/sicherheit", null], ["/admin/unbekannt", null], ["/dashboard", null], [undefined, null],
+  ]) assert.equal(aktiverAdminBereich(pfad), bereich, String(pfad));
+  const ziele = [...read("../components/layout/AdminSidebar.jsx").matchAll(/\{ to: "(\/admin[^"]*)"/g)].map((m) => m[1]);
+  assert.ok(ziele.length >= 12, "die Einträge der Seitenleiste werden nicht gelesen");
+  for (const ziel of ziele) assert.equal(aktiverAdminBereich(ziel), ziel, `${ziel} markiert sich selbst nicht`);
 });
 
 test("4 — Layout: Leiste mit „Mehr“ als Drawer-Auslöser, Suche oben, Step-up und Passkey-Pflicht eingehängt", () => {

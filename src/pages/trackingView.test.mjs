@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
-  resolveTransportStatus, resolveTrackingNumber, statusLabelFor, resolveStepIndex, buildTrackingView, STATUS_STEPS,
+  resolveTransportStatus, resolveTrackingNumber, statusLabelFor, resolveStepIndex, buildTrackingView, heroTimeLegs, STATUS_STEPS,
 } from "./trackingView.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -124,6 +124,11 @@ test("(10) track() setzt result vor dem fetch zurück (kein Stale-Ergebnis)", ()
   const fetchIdx = trackFn.search(/await (api)?[fF]etch\(/);
   assert.ok(resetIdx > 0, "setResult(null) muss im track-Handler vorhanden sein");
   assert.ok(fetchIdx > resetIdx, "setResult(null) muss VOR dem fetch stehen (altes Ergebnis verworfen)");
+  // Dieselbe laufende Nummer startet nichts Neues, und nach dem Abruf setzt allein die aktuelle Anfrage den Zustand.
+  assert.match(trackFn, /laufend\.current\?\.key === trackingKey\) return;/);
+  assert.match(trackFn, /signal: anfrage\.controller\.signal/);
+  assert.match(trackFn, /if \(laufend\.current !== anfrage\) return;/);
+  assert.doesNotMatch(trackFn.slice(fetchIdx), /set(Result|Error|Loading|SearchedKey)\(/, "nach dem Abruf wird an der Anfrage vorbei Zustand gesetzt");
 });
 
 // ── Zusätzliche Härtung: undelivered darf NICHT als delivered (Stufe 3) gelten
@@ -131,6 +136,26 @@ test("(H) undelivered → Nicht zustellbar, stepIndex 0 (kein Substring-Treffer 
   assert.equal(statusLabelFor("undelivered"), "Nicht zustellbar");
   assert.equal(resolveStepIndex("undelivered"), 0);
   assert.equal(buildTrackingView({ trackingStatus: "undelivered" }, { hasEvents: true }).stepIndex, 0);
+});
+
+test("(H2) nur exakte Standwerte: ein Satz, der eine Stufe nur erwähnt, ergibt keine Stufe und kein Label", () => {
+  for (const satz of ["nicht zugestellt", "not delivered", "partially delivered", "teilweise zugestellt", "wird heute zugestellt",
+    "zugestellt", "in transit", "nicht unterwegs", "returned to sender", "constructor", "toString", "hasOwnProperty"]) {
+    assert.equal(resolveStepIndex(satz), 0, satz);
+    assert.equal(statusLabelFor(satz), null, satz);
+    const v = buildTrackingView({ trackingStatus: satz, trackingNumber: "1Z" }, { hasEvents: true });
+    assert.deepEqual([v.heroStatus, v.isDelivered, v.stepIndex], ["Daten übermittelt", false, 0], satz);
+  }
+  assert.equal(resolveStepIndex(" Delivered "), 3);
+});
+
+test("(Z) Zeit im Kopf: unter „Zugestellt“ zählen nur Ereignisse, die der Server als Zustellung ausweist", () => {
+  const zustellung = { status: "delivered", description: "DELIVERED" }, scan = { status: "in_transit", description: "Zugestellt" }, ohneStand = { status: null, description: "Zugestellt" };
+  const legs = [{ key: "leg-0", carrier: "UPS", events: [zustellung, scan, ohneStand] }];
+  assert.deepEqual(heroTimeLegs(legs, true).map((l) => l.events), [[zustellung]]);
+  assert.equal(heroTimeLegs(legs, false), legs, "vor der Zustellung zählen alle Ereignisse");
+  assert.deepEqual(heroTimeLegs([{ events: [scan, ohneStand] }], true)[0].events, []);
+  assert.deepEqual(heroTimeLegs(null, true), []);
 });
 
 // ── Struktur: genau vier Stufen, korrekte Reihenfolge

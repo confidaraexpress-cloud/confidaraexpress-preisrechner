@@ -160,7 +160,7 @@ test("4 — Versandnachweis: Wirkung je Entscheidung, Zusammenfassung, 500 Zeich
   assert.equal(evidenceDecisionSummary({ status: "unclear" }), "Gespeichert wird: Ungeklärt.");
   assert.equal(evidenceDecisionSummary({ status: "dispatched" }), "Gespeichert wird: Versendet.");
   assert.equal(evidenceDecisionSummary({ status: "dispatched", dispatchDate: "2026-10-02", evidenceType: "carrier_portal" }),
-    "Gespeichert wird: Versendet am 02.10.2026 · Carrier-Portal.");
+    "Gespeichert wird: Versendet am 02.10.2026 · Portal des Versanddienstleisters.");
   assert.equal(evidenceDecisionSummary({ status: "dispatched", dispatchDate: "2026-13-40", evidenceType: "magic" }),
     "Gespeichert wird: Versendet.", "Ungültiges erscheint nicht");
 
@@ -172,7 +172,7 @@ test("4 — Versandnachweis: Wirkung je Entscheidung, Zusammenfassung, 500 Zeich
 
   // Bisherige Nachweise: auch automatische Arten verständlich.
   assert.equal(evidenceTypeLabel("carrier_pickup_scan"), "Abholscan des Carriers");
-  assert.equal(evidenceTypeLabel("carrier_delivered"), "Carrier meldet: zugestellt");
+  assert.equal(evidenceTypeLabel("carrier_delivered"), "Versanddienstleister meldet: zugestellt");
   assert.equal(evidenceTypeLabel("admin_decision"), "Admin-Entscheidung");
   assert.equal(evidenceTypeLabel("ganz_neu"), "Unbekannte Nachweisart");
 });

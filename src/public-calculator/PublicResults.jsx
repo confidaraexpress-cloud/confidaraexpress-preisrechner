@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Field } from "../components/ui/Field";
 import {
-  OUTCOME, OUTCOME_TEXT, SORT_OPTIONS, carrierChoices, filterOffersByCarrier, requestSummary, resultAnnouncement,
+  OUTCOME, OUTCOME_TEXT, SORT_DEFAULT_NOTE, SORT_OPTIONS, carrierChoices, filterOffersByCarrier, requestSummary, resultAnnouncement,
   sortPublicOffers,
 } from "../utils/publicCalculatorView.mjs";
 import { PublicOfferCard } from "./PublicOfferCard.jsx";
@@ -10,6 +10,7 @@ import { PublicCompare } from "./PublicCompare.jsx";
 import { useOfferRefresh } from "../hooks/useOfferRefresh";
 import { OFFER_REFRESH_TEXT } from "../utils/offerRefresh.mjs";
 import { Werte } from "../components/ui/Werte.jsx";
+import { AnbieterName } from "../components/ui/AnbieterName.jsx";
 import { OFFERS_MIXED_PACKAGES_NOTE, OFFERS_MIXED_PACKAGES_EMPTY_HINT } from "../utils/offerIdentity.mjs";
 
 // ── Ergebnisbereich (Portal in #pc-results, direkt unter dem Rechner) ─────────
@@ -20,6 +21,10 @@ import { OFFERS_MIXED_PACKAGES_NOTE, OFFERS_MIXED_PACKAGES_EMPTY_HINT } from "..
 
 const WIEDERHOLBAR = new Set([OUTCOME.NETWORK, OUTCOME.TIMEOUT, OUTCOME.UPSTREAM, OUTCOME.SERVER]);
 const SKELETTE = [0, 1, 2];
+// Eine Teilantwort lässt sich mit denselben Angaben noch einmal berechnen, ob mit oder ohne Angebote.
+const erneutBerechnen = (onRetry) => (
+  <button type="button" className="pc-button pc-button--secondary" id="pc-partial-retry" onClick={onRetry}>Erneut berechnen</button>
+);
 // Stabile leere Liste: useOfferRefresh beginnt bei einer NEUEN Liste neu — ein frisches [] je Rendern wäre jedes Mal neu.
 const KEINE_ANGEBOTE = [];
 
@@ -93,7 +98,7 @@ function Liste({ ergebnis, puls, onPuls, onRefresh }) {
               <label key={c.id} className={`pc-chip${carrier.includes(c.id) ? " pc-chip--on" : ""}`}>
                 <input type="checkbox" className="pc-chip-input" id={`pc-carrier-${c.id}`}
                   checked={carrier.includes(c.id)} onChange={() => umschalten(c.id)} />
-                <span>{c.label}</span>
+                <span><AnbieterName name={c.label} farbig /></span>
               </label>
             ))}
             {carrier.length > 0 && (
@@ -106,6 +111,9 @@ function Liste({ ergebnis, puls, onPuls, onRefresh }) {
         <Field as="select" id="pc-sort" label="Sortierung" value={ordnung} onChange={(v) => setOrdnung(v)} className="pc-sort">
           {SORT_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </Field>
+        {ordnung === "recommended" && sichtbar.length > 1 && (
+          <p className="pc-sort-hinweis" id="pc-sort-hinweis">{SORT_DEFAULT_NOTE}</p>
+        )}
         {sichtbar.length > 0 && (
           <button type="button" className="pc-puls-schalter" id="pc-puls" aria-controls="pc-offers" onClick={onPuls}>
             {puls ? "Pulsieren anhalten" : "Pulsieren fortsetzen"}
@@ -156,8 +164,9 @@ export function PublicResults({ host, phase, ergebnis, anfrage, langsam, sekunde
     if (ausgang === OUTCOME.OK || (ausgang === OUTCOME.PARTIAL && anzahl > 0)) {
       inhalt = (
         <>
-          {ausgang === OUTCOME.PARTIAL && <Hinweis ton="warning" titel={t.title} text={t.message} id="pc-partial" />}
-          {ergebnis.compareToken && <PublicCompare key={ergebnis.compareToken} token={ergebnis.compareToken} />}
+          {ausgang === OUTCOME.PARTIAL && <Hinweis ton="warning" titel={t.title} text={t.message} id="pc-partial">{erneutBerechnen(onRetry)}</Hinweis>}
+          {ergebnis.compareToken && <PublicCompare key={ergebnis.compareToken} token={ergebnis.compareToken} onRefresh={onRetry}
+            quotedAt={ergebnis.result.quotedAt} receivedAtMs={Number.isFinite(ergebnis.receivedAt) ? ergebnis.receivedAt : null} />}
           {gemischt && <p className="pc-packages-note" id="pc-packages-note">{OFFERS_MIXED_PACKAGES_NOTE}</p>}
           <Liste key={ergebnis.request ? JSON.stringify(ergebnis.request) : "liste"} ergebnis={ergebnis}
             puls={puls} onPuls={() => setPuls((an) => !an)} onRefresh={onRetry} />
@@ -166,7 +175,7 @@ export function PublicResults({ host, phase, ergebnis, anfrage, langsam, sekunde
     } else if (ausgang === OUTCOME.NO_OFFERS || ausgang === OUTCOME.PARTIAL) {
       inhalt = <Hinweis ton="info" titel={OUTCOME_TEXT[OUTCOME.NO_OFFERS].title}
         text={`${ausgang === OUTCOME.PARTIAL ? t.message : OUTCOME_TEXT[OUTCOME.NO_OFFERS].message}${gemischt ? ` ${OFFERS_MIXED_PACKAGES_EMPTY_HINT}` : ""}`}
-        id="pc-empty" />;
+        id="pc-empty">{ausgang === OUTCOME.PARTIAL && erneutBerechnen(onRetry)}</Hinweis>;
     } else if (t) {
       inhalt = (
         <Hinweis ton={ausgang === OUTCOME.INVALID ? "warning" : "error"} titel={t.title} text={ergebnis.message || t.message} id={`pc-outcome-${ausgang}`} role="alert">
@@ -193,8 +202,8 @@ export function PublicResults({ host, phase, ergebnis, anfrage, langsam, sekunde
         <p className="pc-sr-only" aria-live="polite" id="pc-results-status">{ansage}</p>
         {inhalt}
         <p className="pc-results-foot">
-          Alle Preise netto zzgl. MwSt. Nach der Auswahl registrieren Sie Ihr Geschäftskonto — bestehende Kundinnen und
-          Kunden melden sich an. Gebucht wird im Kundenbereich; Laufzeiten und Termine stammen von den Versanddienstleistern.
+          Alle Preise netto zzgl. MwSt. Nach der Auswahl registrieren Sie Ihr Geschäftskonto oder melden sich an. Gebucht wird
+          im Kundenbereich. Laufzeiten und Termine stammen von den Versanddienstleistern.
         </p>
       </div>
     </section>,

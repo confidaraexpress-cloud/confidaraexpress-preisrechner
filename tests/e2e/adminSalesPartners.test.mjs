@@ -142,10 +142,12 @@ async function bereich(page, id) {
 // `prelive`: Pre-Live-Testmodus an (Status, Testkonten, Testpartner, Rückdatierung).
 // `voll`: Partner 6 voll belegt (UX-Paket 4); `zugriffe` zählt die Abrufe seiner Bereiche.
 // `historie6`: Statusverlauf von Partner 6 (Paritätsaudit BA1/BA7) statt des Standardverlaufs.
-async function setup(page, { startDefaults = null, prelive = false, voll = false, historie6 = null } = {}) {
+// `klaeren6`: Antwort von GET …/6/review je Abruf ((offset) → [status, body]); `stufen6`: Provisionen mit Geldstufen;
+// `configs`: Antworten der öffentlichen Programmkonfiguration der Reihe nach (das letzte Element bleibt).
+async function setup(page, { startDefaults = null, prelive = false, voll = false, historie6 = null, klaeren6 = null, stufen6 = null, configs = null } = {}) {
   const state = { list: [], approve: [], evidence: [], evidenceRejected: [], partnerStatus: "pending", other: [], login: [], login6: "approved",
     rules: [], caps: [], capQueries: [], partnerCap: null, approve42: [], attribution: [], status42: "pending",
-    zugriffe: { detail6: 0, billing6: 0, credit6: 0, caps6: 0, commissions6: 0 }, rates6: null,
+    review6: [], zugriffe: { detail6: 0, billing6: 0, credit6: 0, caps6: 0, commissions6: 0 }, rates6: null,
     billing6: structuredClone(ABRECHNUNG6), credit6: [structuredClone(GUTSCHRIFT6)] };
   const mitStart = (d) => (startDefaults ? { ...d, startDefaults } : d);
   const zeilen = prelive ? [...ZEILEN, TESTZEILE] : ZEILEN;
@@ -156,6 +158,15 @@ async function setup(page, { startDefaults = null, prelive = false, voll = false
     const json = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
 
     if (p.endsWith("/kundenbereich")) return json({ user: ADMIN });
+    if (configs && p.endsWith("/api/sales-partner/public-config")) {
+      const [status, body] = configs.length > 1 ? configs.shift() : configs[0];
+      return json(body, status);
+    }
+    if (klaeren6 && p.endsWith("/admin/sales-partners/6/review")) {
+      state.review6.push(`${req.method()} ${url.searchParams.get("offset") || "0"}`);
+      const [status, body] = klaeren6(Number(url.searchParams.get("offset") || 0));
+      return json(body, status);
+    }
     if (p.endsWith("/admin/sales-partner-prelive/status")) {
       return json(prelive ? { enabled: true, mailAllowlistConfigured: false, backdatingGlobalAllowed: true,
         counts: { partners: 2, customers: 1, shipments: 0, ledgerEntries: 0, creditNotes: 0 } } : { enabled: false, counts: null });
@@ -227,6 +238,7 @@ async function setup(page, { startDefaults = null, prelive = false, voll = false
     }
     if (/\/admin\/sales-partners\/(5|6|12)\/commissions$/.test(p)) {
       if (p.includes("/6/")) state.zugriffe.commissions6 += 1;
+      if (stufen6 && p.includes("/6/")) return json(stufen6);
       if (voll && p.includes("/6/")) return json(PROVISIONEN6);
       return json({ month: "2026-10", totals: { accruedCents: 0, payableCents: 0 }, entries: [] });
     }
@@ -419,7 +431,7 @@ test("3 — Versandnachweis: „Versendet“ verlangt Datum und Nachweisart; Ver
   const nachweise = await page.locator("#adm-sp-evidence-history li").allInnerTexts();
   assert.equal(nachweise.length, 2, `doppelt geführt: ${nachweise.join(" | ")}`);
   assert.match(nachweise[0], /gilt derzeit[\s\S]*Kunde meldet sich noch\./);
-  assert.match(nachweise[1], /Carrier meldet: unterwegs/);
+  assert.match(nachweise[1], /Versanddienstleister meldet: unterwegs/);
   assert.doesNotMatch(nachweise.join(" "), /Unbekannte Nachweisart|carrier_in_transit|admin_decision/);
   // Jede Entscheidung nennt ihre Wirkung.
   assert.match(await page.locator("#adm-sp-evidence-effect-not_dispatched").innerText(), /keine Provision/);
@@ -442,7 +454,7 @@ test("3 — Versandnachweis: „Versendet“ verlangt Datum und Nachweisart; Ver
   assert.equal(state.evidenceRejected.length, 1);
 
   await page.fill("#adm-sp-evidence-date", "2026-10-02");
-  assert.equal(await page.locator("#adm-sp-evidence-summary").innerText(), "Gespeichert wird: Versendet am 02.10.2026 · Carrier-Portal.");
+  assert.equal(await page.locator("#adm-sp-evidence-summary").innerText(), "Gespeichert wird: Versendet am 02.10.2026 · Portal des Versanddienstleisters.");
   await page.locator("#adm-sp-evidence-confirm").click();
   await dialog.waitFor({ state: "detached" });
   assert.deepEqual(state.evidence, [{
@@ -827,6 +839,7 @@ test("13 — UX-Paket 4: „Antrag prüfen“ oben — Angaben, Freigeben, Ableh
     assert.ok(angaben.includes(t), `Angabe fehlt: ${t}`);
   }
   assert.equal(await page.locator('#adm-sp-application-facts a[href="/admin/partners/6"]').count(), 1, "Sponsor verlinkt");
+  assert.equal(await page.locator("#adm-sp-agreement-open").count(), 0, "die Zustimmung liegt vor");
   // Kein Überblick, keine zweite Stammdatenkarte; jeder Bereich eingeklappt, kein Formular sichtbar.
   assert.equal(await page.locator("#adm-sp-overview-card, #adm-sp-master-card").count(), 0);
   const offen = await page.$$eval("details.adm-disclosure", (ds) => ds.filter((d) => d.open).map((d) => d.id));
@@ -996,5 +1009,99 @@ test("16 — Paritätsaudit BA1/BA7/BA9: Statusverlauf mit Gründen und interner
   assert.equal(await dialog.locator("textarea").count(), 0, "Begründungsfeld noch vorhanden");
   assert.equal(await page.locator("#adm-sp-reject-reason").count(), 0);
   await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await page.close();
+});
+
+test("17 — „Zu klären“: Gründe verständlich, Sprung zur Sendung und zurück, Folgeseite, keine Aktion, die etwas korrigiert", async () => {
+  const fall = (id, x) => ({ shipmentId: id, decisionId: id, dispatchDate: "2026-10-02", sourcePartnerId: 6, commissionCents: 1125,
+    adjustmentCents: 0, occurredAt: "2026-10-05T10:00:00.000Z", ...x });
+  const seite1 = [fall(9001, { reason: "cancellation_accepted" }),
+    fall(9002, { reason: "payment_withdrawn", creditNote: { id: 31, number: "GS-2026-0031", payoutStatus: "paid" } })];
+  const seite2 = [fall(9003, { reason: "deferred", decisionId: null, occurredAt: null, deferralReason: "global_rules_missing" })];
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.clock.setFixedTime(new Date("2026-10-07T10:00:00"));
+  const state = await setup(page, { voll: true, klaeren6: (offset) => [200, { items: offset === 0 ? seite1 : seite2, total: 3 }] });
+  // Eingereichte Abrechnungsdaten gingen als nächster Schritt vor; hier sind sie bereits bestätigt.
+  state.billing6 = { ...state.billing6, status: "confirmed" };
+  await page.goto(`${BASE}/admin/partners/6`, { waitUntil: "networkidle" });
+
+  // Offene Fälle klappen den Bereich auf und sind der nächste Schritt.
+  await page.waitForFunction(() => document.getElementById("adm-sp-review-card")?.open === true);
+  await page.waitForFunction(() => document.querySelector("#adm-sp-next-step")?.dataset.step === "review");
+  const karte = page.locator("#adm-sp-review-card");
+  assert.match((await karte.locator("> summary").innerText()).replace(/\s+/g, " "), /3 Fälle/);
+  const text = await karte.innerText();
+  for (const t of ["Sendung storniert, Provision noch gebucht", "Gutschrift GS-2026-0031, bereits als ausgezahlt vermerkt", "2 von 3 Fällen angezeigt"]) {
+    assert.ok(text.includes(t), `„Zu klären“ ohne „${t}“`);
+  }
+  assert.doesNotMatch(text, /cancellation_accepted|payment_withdrawn|deferred|null|undefined/);
+
+  // Nur lesen: die einzige Schaltfläche lädt weiter; es gibt kein Formular.
+  assert.equal(await karte.locator("form, input, textarea, select").count(), 0);
+  assert.deepEqual(await karte.locator("button").evaluateAll((b) => b.map((x) => x.id)), ["adm-sp-review-more"]);
+  await page.locator("#adm-sp-review-more").click();
+  await karte.locator('a[href="/admin/shipments/9003"]').waitFor({ state: "visible" });
+  assert.equal(await karte.locator("a.adm-sp-fall").count(), 3);
+  assert.equal(await page.locator("#adm-sp-review-more").count(), 0);
+  assert.ok(state.review6.every((x) => x.startsWith("GET ")), `schreibender Aufruf: ${state.review6}`);
+  assert.ok(state.review6.includes("GET 2"), "die Folgeseite beginnt hinter den geladenen Fällen");
+
+  // Die ganze Zeile ist der Verweis zur Sendung; zurück geht es zum Partner.
+  await karte.locator('a[href="/admin/shipments/9001"]').click();
+  await page.waitForURL(`${BASE}/admin/shipments/9001`);
+  await page.goBack();
+  await page.waitForURL(`${BASE}/admin/partners/6`);
+  await page.close();
+});
+
+test("18 — „Zu klären“ ist ehrlich: Fehler statt Leere, ein Server ohne die Liste zeigt keinen Bereich", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  let versuch = 0;
+  await setup(page, { voll: true, klaeren6: () => ((versuch += 1) === 1 ? [500, { error: "intern" }] : [200, { items: [], total: 0 }]) });
+  await page.goto(`${BASE}/admin/partners/6`, { waitUntil: "networkidle" });
+  await bereich(page, "adm-sp-review-card");
+  await page.locator("#adm-sp-review-retry").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#adm-sp-review-empty").count(), 0);
+  assert.doesNotMatch(await page.locator("#adm-sp-review-card").innerText(), /intern/);
+  await page.locator("#adm-sp-review-retry").click();
+  await page.locator("#adm-sp-review-empty").waitFor({ state: "visible" });
+  await page.close();
+
+  const alt = await browser.newPage();
+  await setup(alt, { voll: true, klaeren6: () => [404, { error: "Not found" }] });
+  await alt.goto(`${BASE}/admin/partners/6`, { waitUntil: "networkidle" });
+  await alt.locator("#adm-sp-commissions-card").waitFor({ state: "visible" });
+  assert.equal(await alt.locator("#adm-sp-review-card").count(), 0);
+  await alt.close();
+});
+
+test("19 — Provisionen in vier Stufen; Links nur, wenn das Programm sie bestätigt", async () => {
+  const stufen6 = { month: "2026-10", totals: { accruedCents: 3125, payableCents: 2000, byLevel: { 0: 1125, 1: 2500, 2: 0 }, adjustmentCents: -500,
+    stages: { waitingPaymentCents: 1125, readyCents: 1500, settledCents: 500, paidOutCents: 0 } },
+  entries: [{ ...PROVISIONEN6.entries[0], state: "waiting_payment", basisKind: "full" },
+    { ...PROVISIONEN6.entries[0], id: 502, decisionId: 78, shipmentId: 9002, level: 1, amountCents: 2500, payable: true, state: "ready", basisKind: "after_own" }] };
+  const OFFEN = { registrationEnabled: true, registrationMode: "production", referralsEnabled: false, referralRetentionDays: 30, agreementVersion: "2026-10",
+    agreement: { version: "2026-10", effectiveFrom: "2026-10-01", effectiveTo: null, documentPath: "/api/legal/sales_partner_agreement/2026-10" } };
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.clock.setFixedTime(new Date("2026-10-07T10:00:00"));
+  await setup(page, { voll: true, stufen6, configs: [[500, { error: "intern" }], [200, OFFEN]] });
+  await page.goto(`${BASE}/admin/partners/6`, { waitUntil: "networkidle" });
+  await bereich(page, "adm-sp-commissions-card");
+  const stufen = (await page.locator("#adm-sp-commission-stages dl > div").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+  assert.deepEqual(stufen, ["Wartet auf Kundenzahlung 11,25 €", "Bereit zur Abrechnung 15,00 €", "Abgerechnet 5,00 €", "Ausgezahlt 0,00 €"]);
+  const karte = await page.locator("#adm-sp-commissions-card").innerText();
+  assert.match(karte, /Basis nach Direktprovision/);
+  assert.match(karte, /Korrekturen[\s\S]*-5,00/);
+
+  // Konfiguration nicht ladbar: keine Adresse zum Weitergeben, sondern der Weg, es erneut zu versuchen.
+  await bereich(page, "adm-sp-codes-card");
+  await page.locator("#adm-sp-links-failed").waitFor({ state: "visible" });
+  assert.doesNotMatch(await page.locator("#adm-sp-codes-card").innerText(), /\?ref=/);
+  await page.locator("#adm-sp-links-retry").click();
+  await page.locator("#adm-sp-links").getByText("partner-registrieren?ref=ABCD2345").waitFor({ state: "visible" });
+  const links = await page.locator("#adm-sp-links").innerText();
+  assert.match(links, /partner-registrieren\?ref=ABCD2345/);
+  assert.match(links, /Die Zuordnung neuer Kunden über Empfehlungslinks ist derzeit nicht aktiv\./);
+  assert.doesNotMatch(links, /register\?ref=/);
   await page.close();
 });

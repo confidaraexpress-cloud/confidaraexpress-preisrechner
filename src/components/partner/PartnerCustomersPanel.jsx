@@ -1,14 +1,21 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { EmptyState, ErrorState, ListSkeleton } from "../ui/StateView";
+import { ErrorState, ListSkeleton, NoResultsState } from "../ui/StateView";
+import { kunden as kundenMotiv } from "../ui/raumsymbole.mjs";
+import { PartnerFilterLeiste } from "./PartnerFilterLeiste";
+import { PartnerFortschritt, PartnerKopf } from "./PartnerKopf";
 import { getPartnerCustomers } from "../../api/partnerApi";
 import { usePartnerData } from "../../hooks/usePartnerData";
+import { usePartnerFilter } from "../../hooks/usePartnerFilter";
+import { filterCustomers, filterFelder, trefferText } from "../../utils/salesPartnerFilter.mjs";
 import {
   CUSTOMER_TEXTS,
+  bonusProgress,
   customerAccountStatusMeta,
   customerLevelText,
   customerMonthLabels,
   customerTerms,
+  customersSummary,
   formatIsoDate,
   normalizeCustomers,
   partnerMonths,
@@ -24,8 +31,10 @@ function StatusBadge({ status }) {
 }
 
 /* ── Partnerportal · Meine Kunden ────────────────────────────────────────────
+   Oben, wie viele Kunden zugeordnet sind, wie viele davon für das Kunden-Level
+   zählen und was zur nächsten Stufe fehlte; darunter die filterbare Liste.
    UX-Paket 6: zwei Aussagen, die nicht verwechselt werden dürfen, stehen
-   getrennt und erklärt über der Liste — das KUNDENKONTO (freigeschaltet, in
+   getrennt und erklärt unter der Liste — das KUNDENKONTO (freigeschaltet, in
    Prüfung, inaktiv) und ob der Kunde für Ihr KUNDEN-LEVEL zählt (genug Pakete
    im Vormonat; die Schwelle prüft allein der Server, `previousMonth.active`).
    Die Monatsnamen kommen aus der Übersicht (`overview`), nie aus der
@@ -36,6 +45,7 @@ export function PartnerCustomersPanel({ overview = null }) {
   const { loading, error, data, reload } = usePartnerData(
     (opts) => getPartnerCustomers(opts), normalizeCustomers, [], FEHLER,
   );
+  const [werte, setze, zuruecksetzen] = usePartnerFilter("customers");
   const monate = partnerMonths(overview);
   const spalten = customerMonthLabels(monate);
 
@@ -57,28 +67,39 @@ export function PartnerCustomersPanel({ overview = null }) {
     // ordnet Testpartnern keine Kunden zu. Ohne Übersicht kein Verweis.
     const test = overview?.preliveTest === true;
     return (
-      <div className="ce-card" id="spp-customers-empty">
-        <EmptyState
-          title={CUSTOMER_TEXTS.emptyTitle}
-          text={test ? CUSTOMER_TEXTS.emptyTextTest : CUSTOMER_TEXTS.emptyText}
-          action={overview && !test ? (
-            <Link className="btn btn-outline btn-sm" id="spp-customers-link" to={partnerTabPath("overview")}>
+      <div className="spp-panel">
+        <PartnerKopf m={kundenMotiv} id="spp-customers-empty" titel={CUSTOMER_TEXTS.emptyTitle}>
+          <p className="spp-kopf-satz">{test ? CUSTOMER_TEXTS.emptyTextTest : CUSTOMER_TEXTS.emptyText}</p>
+          {overview && !test && (
+            <Link className="btn btn-primary spp-kopf-aktion" id="spp-customers-link" to={partnerTabPath("overview")} replace>
               {CUSTOMER_TEXTS.emptyAction}
             </Link>
-          ) : null}
-        />
+          )}
+        </PartnerKopf>
       </div>
     );
   }
 
+  const liste = filterCustomers(data, werte);
+  const kopf = customersSummary(data, overview);
+  const fortschritt = bonusProgress(overview)?.customerBonus ?? null;
   return (
     <div className="spp-panel">
-      <dl className="spp-terms-list spp-explain" id="spp-customers-explain">
-        {customerTerms(monate).map(([begriff, text]) => (
-          <div key={begriff} className="spp-terms-item"><dt>{begriff}</dt><dd>{text}</dd></div>
-        ))}
-      </dl>
+      <PartnerKopf m={kundenMotiv} id="spp-customers-kopf" titel={kopf.titel}>
+        {/* Der Fortschritt nennt die aktiven Kunden bereits; ohne ihn sagt es der Satz. */}
+        {fortschritt ? <PartnerFortschritt stand={fortschritt} /> : <p className="spp-kopf-satz">{kopf.text}</p>}
+      </PartnerKopf>
 
+      <PartnerFilterLeiste id="spp-customers-filter" felder={filterFelder("customers")} werte={werte} setze={setze}
+        zuruecksetzen={zuruecksetzen} treffer={trefferText(liste.length, data.length, ["Kunde", "Kunden"])} />
+
+      {liste.length === 0 ? (
+        <div className="ce-card" id="spp-customers-gefiltert-leer">
+          <NoResultsState title="Kein Kunde passt zu Ihrer Auswahl" text="Ändern Sie die Suche oder entfernen Sie einen Filter."
+            action={<button type="button" className="btn btn-outline btn-sm" onClick={zuruecksetzen}>Alle Kunden zeigen</button>} />
+        </div>
+      ) : (
+      <>
       <div className="table-card ce-list-table spp-table" id="spp-customers-table">
         <table>
           <caption className="sr-only">
@@ -94,7 +115,7 @@ export function PartnerCustomersPanel({ overview = null }) {
             </tr>
           </thead>
           <tbody>
-            {data.map((c, i) => (
+            {liste.map((c, i) => (
               <tr key={c.ref || `k-${i}`}>
                 <td>
                   <div className="spp-cell-main">
@@ -113,7 +134,7 @@ export function PartnerCustomersPanel({ overview = null }) {
       </div>
 
       <ul className="ce-list-cards" aria-label="Meine Kunden">
-        {data.map((c, i) => (
+        {liste.map((c, i) => (
           <li className="ce-list-card" key={`c-${c.ref || i}`}>
             <div className="ce-list-card-head">
               <strong>{c.companyName || "—"}</strong>
@@ -138,6 +159,14 @@ export function PartnerCustomersPanel({ overview = null }) {
           </li>
         ))}
       </ul>
+      </>
+      )}
+
+      <dl className="spp-terms-list spp-explain" id="spp-customers-explain">
+        {customerTerms(monate).map(([begriff, text]) => (
+          <div key={begriff} className="spp-terms-item"><dt>{begriff}</dt><dd>{text}</dd></div>
+        ))}
+      </dl>
     </div>
   );
 }

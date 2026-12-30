@@ -1,8 +1,8 @@
 import React from "react";
-import { Icon } from "../ui/Icon";
-import { money, isoDayDE } from "../../utils/formatters";
+import { money, moneyOderOffen, betragBekannt, isoDayDE } from "../../utils/formatters";
 import { publicCarrierDisplay, publicServiceName, publicDropoffLabel } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
+import { AnbieterName } from "../ui/AnbieterName";
 import { isInsuredType } from "../../utils/bookingPriceView.mjs";
 import { INSURANCE_TYPE_TRANSIT_COVER } from "../../utils/coverInsuranceView.mjs";
 import { COVER_INSURANCE_TEXT } from "../../utils/insuranceTerms.mjs";
@@ -60,8 +60,8 @@ export function BookingLiveSummary({ tariff, priceView, pickupWindow, vatMode })
   const nettoZuerst = !isGrossVatMode(vatMode) && preis.net != null;
   const bruttoZeile = (
     <span className="blsum-price-gross">
-      {preis.gross != null ? money(preis.gross) : "—"}
-      <span className="blsum-price-unit"> brutto</span>
+      {moneyOderOffen(preis.gross)}
+      {betragBekannt(preis.gross) && <span className="blsum-price-unit"> brutto</span>}
     </span>
   );
 
@@ -87,14 +87,12 @@ export function BookingLiveSummary({ tariff, priceView, pickupWindow, vatMode })
     <div className="booking-livesum" aria-label="Zusammenfassung Ihrer Sendung">
       {/* Zone 1 — Versandprodukt */}
       <div className="blsum-zone blsum-product">
-        {/* Wie in der Angebotskarte: Logo oder neutrales Paket-Icon — nie ein leeres
-            Element, damit die Zeile bei unbekanntem Carrier nicht springt. In der Demo
-            weder Logo noch Icon: Carrier und Service stehen allein als Text. */}
-        {logoAnzeige.kachel && (logoAnzeige.logo
-          ? <img src={logoAnzeige.logo} alt="" aria-hidden="true" className="blsum-logo" />
-          : <span className="blsum-logo blsum-logo--generic" aria-hidden="true"><Icon n="package" s={20} c="currentColor" /></span>)}
+        {/* Wie in der Angebotskarte: das Originallogo, sonst allein der Name (utils/carrierLogoView.mjs). */}
+        {logoAnzeige.kachel && (
+          <img src={logoAnzeige.logo} alt="" aria-hidden="true" className="blsum-logo" />
+        )}
         <span className="blsum-product-txt">
-          <span className="blsum-carrier">{carrierName}</span>
+          <span className="blsum-carrier"><AnbieterName name={carrierName} farbig={logoAnzeige.farbig} /></span>
           <span className="blsum-service">{publicServiceName(tariff)}</span>
         </span>
       </div>

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PUBLIC_COMPARE_TEXT, readCompareToken, readPublicComparison } from "./publicCompareView.mjs";
+import { PUBLIC_COMPARE_TEXT, readCompareToken, readPublicComparison, anbieterImLabel } from "./publicCompareView.mjs";
 import { calculatorIntentNotice, normalizeCalculatorIntent, publicQuoteToShipmentTransfer, resolveCalculatorIntent } from "./calculatorShipmentHandoff.mjs";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -106,4 +106,22 @@ test("6 — „einzeln mit Daily Pickup“ ist eine eigene Möglichkeit mit eige
   const { calculatorIntent } = publicQuoteToShipmentTransfer({ input: { from_country: "DE", to_country: "DE" }, label: "UPS · Standard",
     selection: { productKey: PK, priceStatus: "from", netPrice: 24.1, vatAmount: 4.58, finalPrice: 28.68, currency: "EUR", shipAs: "separate", handover: "own_daily_pickup" } });
   assert.deepEqual([calculatorIntent.shipAs, calculatorIntent.handover], ["separate", "own_daily_pickup"]);
+});
+
+test("8 — Frist des Vergleichs: additiv gelesen; abgelaufen ist er nicht mehr wählbar, ohne Frist bleibt alles wie bisher", () => {
+  assert.equal(readPublicComparison({ ...antwort(), refreshRequiredAt: "2026-12-28T11:00:00.000Z" }).refreshRequiredAt, "2026-12-28T11:00:00.000Z");
+  for (const ohne of [{}, { refreshRequiredAt: null }, { refreshRequiredAt: 5 }, { refreshRequiredAt: "bald" }]) assert.equal(readPublicComparison({ ...antwort(), ...ohne }).refreshRequiredAt, null);
+  const k = lies("public-calculator", "PublicCompare.jsx");
+  // Dieselbe Uhr wie die Karten, kein zweiter Zeitgeber.
+  assert.match(k, /useOfferRefresh\(/);
+  assert.match(k, /\{!abgelaufen && \(ziel \|\| zielEigen\) && \(/, "die Aktionen hängen nicht an der Frist");
+});
+
+test("9 — der Name des Versanddienstleisters löst sich aus der Leistung, der längste bekannte gewinnt; der Text bleibt ganz", () => {
+  for (const [label, name] of [["UPS Standard", "UPS"], ["DHL Express Worldwide", "DHL Express"], ["GLS", "GLS"], ["Unbekannt Standard", null], ["", null]]) {
+    const teile = anbieterImLabel(label);
+    assert.equal(teile.name, name, label);
+    assert.equal(`${teile.name ?? ""}${teile.rest}`, label, "der Text der Leistung geht verloren");
+  }
+  assert.deepEqual(anbieterImLabel(undefined), { name: null, rest: "" });
 });

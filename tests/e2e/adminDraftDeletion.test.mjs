@@ -187,7 +187,9 @@ test("Einzellöschung: Abbrechen schickt keine Anfrage, Bestätigen schickt gena
   assert.equal(await zeileMitDetail(page, 701).count(), 0, "der gelöschte Entwurf steht noch in der Liste");
   assert.equal(await zeileMitDetail(page, 702).count(), 1, "der andere Entwurf verschwand mit");
   assert.equal(await zeileMitDetail(page, 703).count(), 1, "die gebuchte Sendung verschwand");
-  assert.match(await page.locator("[role=status]").innerText(), /Entwurf wurde gelöscht/);
+  // Zwei Meldebereiche: die Bestätigung und die Trefferzahl der Liste, die sofort mitzieht.
+  assert.match(await page.locator(".adm-head-note[role=status]").innerText(), /Entwurf wurde gelöscht/);
+  assert.equal((await page.locator(".adm-liste-zahl[role=status]").textContent()).trim(), "2 Sendungen");
   await page.close();
 });
 
@@ -228,7 +230,8 @@ test("Sammellöschung: Dialog nennt Zahl und Ausnahmen, Erfolg meldet deletedCou
   assert.equal(state.calls.filter((c) => c === "DELETE /admin/shipments/drafts").length, 1,
     "erwartet genau ein Bulk-DELETE");
   // Die Zahl stammt aus der Antwort (17), NICHT aus der Liste (2).
-  assert.match(await page.locator("[role=status]").innerText(), /17 automatisch erzeugte Entwürfe wurden gelöscht/);
+  assert.match(await page.locator(".adm-head-note[role=status]").innerText(), /17 automatisch erzeugte Entwürfe wurden gelöscht/);
+  assert.equal((await page.locator(".adm-liste-zahl[role=status]").textContent()).trim(), "1 Sendung");
   assert.equal(await zeileMitDetail(page, 701).count(), 0, "Entwurf 701 steht noch in der Liste");
   assert.equal(await zeileMitDetail(page, 702).count(), 0, "Entwurf 702 steht noch in der Liste");
   assert.equal(await zeileMitDetail(page, 703).count(), 1, "die gebuchte Sendung wurde mitentfernt");

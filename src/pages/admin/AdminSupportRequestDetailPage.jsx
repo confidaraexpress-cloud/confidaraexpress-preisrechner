@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { AdminBackLink } from "../../components/admin/AdminBackLink";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { getAdminSupportRequest, updateAdminSupportRequest, replyAdminSupportRequest } from "../../api/adminApi";
 import { newIdempotencyKey } from "../../utils/idempotencyKey.mjs";
 import {
@@ -71,7 +72,7 @@ function fmtDateTime(v) {
   // Rohwert-Fallback für unparsbare Werte bleibt unverändert.
   return Number.isNaN(d.getTime())
     ? String(v)
-    : d.toLocaleString("de-DE", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("de-DE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 // Eine Zeile je Mailvorgang. Der technische Providerhinweis wird nur angezeigt, wenn er
@@ -240,7 +241,7 @@ export default function AdminSupportRequestDetailPage() {
             <button type="button" className="btn btn-primary btn-sm" onClick={load}>
               Erneut versuchen
             </button>
-            <Link className="btn btn-outline btn-sm" to="/admin/support-requests">Zurück zu den Supportanfragen</Link>
+            <AdminBackLink className="btn btn-outline btn-sm" to="/admin/support-requests" label="Zurück zu den Supportanfragen" />
           </div>
         </div>
       </div>
@@ -519,7 +520,7 @@ export default function AdminSupportRequestDetailPage() {
           <div className="adm-card-body">
             <KV items={[
               ["Unternehmen", uid != null && cust.known
-                ? <Link to={`/admin/users/${encodeURIComponent(uid)}`}>{cust.primary}</Link>
+                ? <AdminDetailLink to={`/admin/users/${encodeURIComponent(uid)}`}>{cust.primary}</AdminDetailLink>
                 : cust.primary],
               ["Ansprechpartner", dash(req.customer?.name)],
               ["Kundennummer", dash(req.customer?.customerNumber)],
@@ -556,10 +557,10 @@ export default function AdminSupportRequestDetailPage() {
               // Optionale, vorbereitete Zuordnungen: erscheinen ausschließlich, wenn gesetzt.
               // Es wird keine Platzhalterkarte und keine leere Zeile erzeugt.
               ...(req.shipmentId != null
-                ? [["Sendung", <Link to={shipmentPath(req.shipmentId)}>Sendung #{req.shipmentId}</Link>]]
+                ? [["Sendung", <AdminDetailLink to={shipmentPath(req.shipmentId)}>Sendung #{req.shipmentId}</AdminDetailLink>]]
                 : []),
               ...(req.invoiceId != null
-                ? [["Rechnung", <Link to={invoicePath(req.invoiceId)}>Rechnung #{req.invoiceId}</Link>]]
+                ? [["Rechnung", <AdminDetailLink to={invoicePath(req.invoiceId)}>Rechnung #{req.invoiceId}</AdminDetailLink>]]
                 : []),
             ]} />
           </div>

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { AdminBackLink } from "../../components/admin/AdminBackLink";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { getAdminCancellationRequest, updateAdminCancellationRequest } from "../../api/adminApi";
 import { money } from "../../utils/formatters";
@@ -18,7 +19,7 @@ import {
   isNoOpResponse,
   normalizeCancellationRequest,
   readCancellationConflict,
-  applyConflictState,
+
   cancellationCustomerCell,
   cancellationShipmentCell,
   cancellationLabel,
@@ -27,6 +28,7 @@ import {
   CANCELLATION_DECISION_DIALOG,
   CANCELLATION_RESOLUTION_NOT_RECORDED,
   cancellationResolutionView,
+  cancellationStandView,
 } from "../../utils/adminCancellations.mjs";
 import { providerLabel } from "../../utils/adminReconciliation.mjs";
 
@@ -84,7 +86,7 @@ function fmtDateTime(v) {
   // Rohwert-Fallback für unparsbare Werte bleibt unverändert.
   return Number.isNaN(d.getTime())
     ? String(v)
-    : d.toLocaleString("de-DE", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("de-DE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 function routeOf(from, to) {
@@ -210,7 +212,7 @@ export default function AdminCancellationRequestDetailPage() {
             <button type="button" className="btn btn-primary btn-sm" onClick={load}>
               Erneut versuchen
             </button>
-            <Link className="btn btn-outline btn-sm" to="/admin/cancellation-requests">Zurück zu den Stornierungsanfragen</Link>
+            <AdminBackLink className="btn btn-outline btn-sm" to="/admin/cancellation-requests" label="Zurück zu den Stornierungsanfragen" />
           </div>
         </div>
       </div>
@@ -338,7 +340,7 @@ export default function AdminCancellationRequestDetailPage() {
       />
 
       {/* Scope-Trennung: unmissverständlich, dass dies KEINE echte Stornierung
-          beim Carrier/JUMiNGO ist und keine Erstattung/Gutschrift auslöst. */}
+          beim Anbieter ist und keine Erstattung/Gutschrift auslöst. */}
       <div className="adm-scope-note" role="note">
         <div>
           <strong>Nur intern:</strong> Das Bearbeiten ändert nur Status und Vermerk dieser Anfrage. Es wird
@@ -378,6 +380,27 @@ export default function AdminCancellationRequestDetailPage() {
 
 
       <div className="adm-cards">
+        {/* Stand der Stornierung: fünf getrennte Stufen, damit eine angenommene Anfrage nie wie eine Stornierung beim
+            Anbieter, eine Gutschrift oder eine Rückzahlung aussieht. */}
+        <section className="adm-card" aria-labelledby="cx-stand-titel">
+          <h2 className="adm-card-head" id="cx-stand-titel">Stand der Stornierung</h2>
+          <div className="adm-card-body">
+            <ol className="adm-folge">
+              {cancellationStandView(req).map((s) => (
+                <li key={s.key} className={`adm-folge-stufe adm-folge-stufe--${s.stand}`} data-stufe={s.key}>
+                  <span className="adm-folge-name">{s.title}</span>
+                  <span className={`badge ${s.badge}`}>{s.label}</span>
+                  {s.at && <span className="adm-folge-zeit">{fmtDateTime(s.at)}{s.by ? ` · ${s.by}` : ""}</span>}
+                  {s.text && <span className="adm-folge-text">{s.text}</span>}
+                  {s.key === "beleg" && req.invoice?.id != null && (
+                    <AdminDetailLink className="adm-folge-weg" to={`/admin/invoices/${encodeURIComponent(req.invoice.id)}`}>Rechnung öffnen</AdminDetailLink>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
         {/* 2) Kundenwunsch / Grund (voller Text, read-only) */}
         <div className="adm-card">
           <div className="adm-card-head">Kundenwunsch</div>
@@ -396,7 +419,7 @@ export default function AdminCancellationRequestDetailPage() {
               [NUMBER_LABELS.orderConfirmation, ship.known
                 ? <span className="adm-mono">{ship.primary}</span>
                 : <span className="adm-muted">{ship.primary}</span>],
-              ["Carrier", req.shipment?.carrier ? resolveCarrierName(req.shipment.carrier) : "—"],
+              ["Versanddienstleister", req.shipment?.carrier ? resolveCarrierName(req.shipment.carrier) : "—"],
               ["Serviceart", serviceLabel(req.shipment?.serviceType)],
               ["Sendungsstatus", (() => {
                 const sv = req.shipment?.status;
@@ -414,9 +437,9 @@ export default function AdminCancellationRequestDetailPage() {
             ]} />
             {sid != null && String(sid).trim() !== "" && (
               <div className="adm-track-link">
-                <Link className="btn btn-outline btn-sm" to={`/admin/shipments/${encodeURIComponent(sid)}`}>
+                <AdminDetailLink className="btn btn-outline btn-sm" to={`/admin/shipments/${encodeURIComponent(sid)}`}>
                   Sendung öffnen
-                </Link>
+                </AdminDetailLink>
               </div>
             )}
           </div>
@@ -434,9 +457,9 @@ export default function AdminCancellationRequestDetailPage() {
             ]} />
             {req.customer?.id != null && (
               <div className="adm-track-link">
-                <Link className="btn btn-outline btn-sm" to={`/admin/users/${encodeURIComponent(req.customer.id)}`}>
+                <AdminDetailLink className="btn btn-outline btn-sm" to={`/admin/users/${encodeURIComponent(req.customer.id)}`}>
                   Kundenkonto öffnen
-                </Link>
+                </AdminDetailLink>
               </div>
             )}
           </div>
@@ -503,7 +526,7 @@ export default function AdminCancellationRequestDetailPage() {
               )}
               {missingRevision && dirty && !saving && (
                 <span className="adm-support-hint" style={{ marginTop: 0, alignSelf: "center" }}>
-                  Speichern nicht möglich: keine Revision vom Server erhalten.
+                  Speichern ist gerade nicht möglich. Bitte laden Sie die Seite neu.
                 </span>
               )}
             </div>
@@ -556,7 +579,7 @@ export default function AdminCancellationRequestDetailPage() {
       </div>
 
       {/* Bestätigungsdialog für terminale Entscheidungen — benennt ausdrücklich,
-          dass KEINE Carrier-/JUMiNGO-Stornierung ausgelöst wird. */}
+          dass beim Versanddienstleister und Anbieter nichts storniert wird. */}
       {decision && (
         <ConfirmDialog
           danger={decision === "rejected"}

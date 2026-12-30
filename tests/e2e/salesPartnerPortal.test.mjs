@@ -36,6 +36,9 @@
 //      Kontodaten, Sicherheit.
 //  17. Team ohne Platzgrenze (2026-10-13): 1.000 Partner auf Ebene 2 bei 390 px —
 //      alle als Karten, kein seitliches Scrollen, keine Platztexte.
+//  19. Älterer Server ohne Stufen: die bisherige Anzeige bleibt, ohne Fehler.
+//  20. Filter: in der Adresse, einzeln entfernbar, nie auf die Monatssumme.
+//  21. Bewegung anhalten: im Fuß der Leiste, am Telefon im Konto.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -65,10 +68,19 @@ const OVERVIEW = {
   rates: { basePercent: "15.00", level1Percent: "5.00", level2Percent: "2.50" },
   levels: { month: "2026-10", measuredMonth: "2026-09", activeCustomers: 12, shippedPackages: 1530,
     customerLevel: 2, customerBonusPercent: "5.00", packageLevel: 3, packageBonusPercent: "7.50",
+    nextCustomerThreshold: 15, nextPackageThreshold: 2000,
     ownRatePercent: "27.50", capApplied: false },
   currentMonth: { month: "2026-10", commissionCents: 123456, payableCents: 45600, shipments: 80, packages: 95 },
+  // Alle Monate, überschneidungsfrei: 778,56 + 300 + 156 + 4.120 = 5.354,56 €; noch auszuzahlen 300 + 156 = 456 €.
+  balance: { waitingPaymentCents: 77856, readyCents: 30000, settledCents: 15600, paidOutCents: 412000, openCents: 45600 },
   customers: { assigned: 14 },
 };
+// Server vor den Geldstufen: dieselbe Übersicht ohne `balance` und ohne die Schwellen der nächsten Stufe.
+const OVERVIEW_ALT = (() => {
+  const { balance, ...rest } = OVERVIEW;
+  const { nextCustomerThreshold, nextPackageThreshold, ...levels } = OVERVIEW.levels;
+  return { ...rest, levels };
+})();
 // Öffentliche Konfiguration des Programms (wie salesPartnerRegistration.test.mjs):
 // Registrierung produktiv offen, Kundenzuordnung eingeschaltet.
 const CONFIG_OFFEN = {
@@ -80,16 +92,36 @@ const CONFIG_OFFEN = {
 const CUSTOMERS = { customers: [
   { ref: "K-1", companyName: "Acme GmbH", assignedSince: "2026-05-02", accountStatus: "active",
     currentMonth: { shipments: 3, packages: 4 }, previousMonth: { shipments: 5, packages: 6, active: true } },
+  { ref: "K-2", companyName: "Nordlicht Handel GmbH", assignedSince: "2026-07-14", accountStatus: "active",
+    currentMonth: { shipments: 1, packages: 1 }, previousMonth: { shipments: 1, packages: 1, active: false } },
+  { ref: "K-3", companyName: "Bäckerei Öttl KG", assignedSince: "2026-10-05", accountStatus: "pending",
+    currentMonth: { shipments: 0, packages: 0 }, previousMonth: { shipments: 0, packages: 0, active: false } },
 ] };
 const commissions = (month) => ({
   month,
-  totals: { accruedCents: 5000, payableCents: 2000, byLevel: { 0: 4000, 1: 800, 2: 200 } },
+  // Die Buchungen ergeben die Summen: 44 € eigene Kunden, 8 € und 2 € Team, −4 € Korrektur = 50 €.
+  totals: { accruedCents: 5000, payableCents: 600, byLevel: { 0: 4400, 1: 800, 2: 200 }, adjustmentCents: -400,
+    stages: { waitingPaymentCents: 4400, readyCents: 400, settledCents: 200, paidOutCents: 0 } },
   entries: [
-    { id: 1, reference: "CE-AB-1001", entryDate: `${month}-02`, level: 0, type: "accrual", basisCents: 10000,
-      ratePercent: "27.50", amountCents: 2750, payable: true, customerName: "Acme GmbH", teamMemberName: null, note: null },
-    { id: 2, reference: "CE-AB-1001", entryDate: `${month}-03`, level: 0, type: "reversal", basisCents: 10000,
-      ratePercent: "27.50", amountCents: -2750, payable: false, customerName: "Acme GmbH", teamMemberName: null, note: "Storniert" },
+    { id: 1, reference: "CE-AB-1001", entryDate: `${month}-02`, level: 0, type: "accrual", basisCents: 10000, basisKind: "full",
+      ratePercent: "27.50", amountCents: 2750, payable: true, state: "ready", customerName: "Acme GmbH", teamMemberName: null, note: null },
+    { id: 2, reference: "CE-AB-1001", entryDate: `${month}-03`, level: 0, type: "reversal", basisCents: 10000, basisKind: "full",
+      ratePercent: "27.50", amountCents: -2750, payable: true, state: "ready", customerName: "Acme GmbH", teamMemberName: null, note: "Storniert" },
+    { id: 3, reference: "CE-AB-1002", entryDate: `${month}-06`, level: 0, type: "accrual", basisCents: 16000, basisKind: "full",
+      ratePercent: "27.50", amountCents: 4400, payable: false, state: "waiting_payment", customerName: "Nordlicht Handel GmbH", teamMemberName: null, note: null },
+    { id: 4, reference: "CE-AB-1003", entryDate: `${month}-08`, level: 1, type: "accrual", basisCents: 16000, basisKind: "after_own",
+      ratePercent: "5.00", amountCents: 800, payable: true, state: "ready", customerName: null, teamMemberName: "Tom Team", note: null },
+    { id: 5, reference: "CE-AB-1004", entryDate: `${month}-09`, level: 2, type: "accrual", basisCents: 8000, basisKind: "after_own",
+      ratePercent: "2.50", amountCents: 200, payable: true, state: "settled", customerName: null, teamMemberName: "Tim Zwei", note: null },
+    { id: 6, reference: "CE-AB-1005", entryDate: `${month}-10`, level: null, type: "adjustment", basisCents: null, basisKind: null,
+      ratePercent: null, amountCents: -400, payable: true, state: "ready", customerName: null, teamMemberName: null, note: null },
   ],
+});
+// Server vor den Geldstufen: keine Stufen, keine Korrektursumme, keine Basisart.
+const commissionsAlt = (month) => ({
+  month,
+  totals: { accruedCents: 5000, payableCents: 2000, byLevel: { 0: 4000, 1: 800, 2: 200 } },
+  entries: commissions(month).entries.slice(0, 2).map(({ state, basisKind, ...e }) => ({ ...e, payable: e.type === "accrual" })),
 });
 // Betreiberentscheidung 2026-10-13: keine Platzgrenze je Ebene — der Server sendet weder `limits`
 // noch `rank`. Ebene 1 mit 13 Partnern: der 11. und 12. zählen wie der 1., der 13. ist inaktiv.
@@ -104,10 +136,12 @@ const TEAM_LEER = { level1: [], level2: [] };
 let server, browser;
 
 // Antworten des Passwortendpunkts in Aufrufreihenfolge (Standard: Erfolg).
+// `buchungen`: Antwort der Provisionen je Monat; `config` darf eine Liste sein (Aufrufreihenfolge, das letzte Element bleibt).
 async function setup(page, { user = PARTNER, team = TEAM, token = true, passwordResponses = [], overview = OVERVIEW, login = null,
-  config = CONFIG_OFFEN } = {}) {
+  config = CONFIG_OFFEN, buchungen = commissions } = {}) {
   const state = { kunde: [], commissionMonths: [], partnerCalls: [], other: [], password: [], emailChange: [], configCalls: 0 };
   const pwAntworten = [...passwordResponses];
+  const configs = Array.isArray(config) ? [...config] : [config];
   await page.route("**/api.confidaraexpress.de/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -146,12 +180,13 @@ async function setup(page, { user = PARTNER, team = TEAM, token = true, password
     if (p.endsWith("/api/sales-partner/me/commissions")) {
       const month = url.searchParams.get("month");
       state.commissionMonths.push(month);
-      return json(commissions(month || "2026-10"));
+      return json(buchungen(month || "2026-10"));
     }
     // Öffentliche Programmkonfiguration (UX-Paket 3: ob die Links wirken).
     if (p.endsWith("/api/sales-partner/public-config")) {
       state.configCalls += 1;
-      return config === "fehler" ? json({ error: "Fehler" }, 500) : json(config);
+      const c = configs.length > 1 ? configs.shift() : configs[0];
+      return c === "fehler" ? json({ error: "Fehler" }, 500) : json(c);
     }
     state.other.push(p);
     return json({});
@@ -161,6 +196,9 @@ async function setup(page, { user = PARTNER, team = TEAM, token = true, password
 }
 
 const pfad = (page) => new URL(page.url()).pathname;
+const glatt = (t) => t.replace(/\s+/g, " ").trim();
+const stufen = async (page, wurzel) => (await page.locator(`${wurzel} [data-stufe]:has(dt)`).evaluateAll((els) =>
+  els.map((e) => [e.querySelector("dt").textContent, e.querySelector("dd").textContent]))).map((z) => z.map(glatt));
 
 test.before(async () => {
   server = spawn("npx", ["vite", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], { ...DEV_SERVER_SPAWN, stdio: "ignore" });
@@ -191,7 +229,7 @@ test("1 — Login als Vertriebspartner führt ins Partnerportal, nie in den Kund
   await page.locator('[data-kpi="ownRate"]').waitFor({ state: "visible" });
   assert.match(await page.locator('[data-kpi="ownRate"]').innerText(), /27,50 %/);
   assert.match(await page.locator("#spp-month-amount").innerText(), /1\.234,56/);
-  assert.match(await page.locator("#spp-payable-note").innerText(), /Provision wird nach Zahlungseingang des Kunden auszahlbar\./);
+  assert.match(await page.locator("#spp-status").innerText(), /Ihr Partnerkonto:\s*Aktiv/);
   assert.match(await page.locator("#spp-link-customer").innerText(), /register\?ref=ABCD2345/);
   assert.equal(await page.locator("#spp-link-partner button", { hasText: "Kopieren" }).count(), 1);
   assert.equal(await page.locator("#spp-prelive-banner").count(), 0, "kein Testhinweis für ein echtes Konto");
@@ -200,14 +238,21 @@ test("1 — Login als Vertriebspartner führt ins Partnerportal, nie in den Kund
   // Bewusste Ankeränderung (Betreiberauftrag 2026-11-22, §4: der tatsächliche Verdienst am deutlichsten): der Verdienst
   // des Monats ist die Hauptzahl oben (vorher die vierte Kennzahl); darunter die drei übrigen Kennzahlen, jede mit Monat.
   assert.deepEqual(await page.locator(".spp-kpi").evaluateAll((els) => els.map((e) => e.dataset.kpi)),
-    ["customers", "packages", "ownRate"]);
+    ["customers", "packages", "ownRate", "team"]);
   const band = await page.locator(".spp-kpis").innerText();
   for (const t of ["Meine Kunden", "14", "aktuell zugeordnet", "Aktiv im September: 12", "Pakete im September", "1.530",
-    "zählen für Ihr Paket-Level im Oktober", "Meine Provision", "Ihr Satz im Oktober"]) {
+    "zählen für Ihr Paket-Level im Oktober", "Meine Provision", "Ihr Satz im Oktober", "Mein Team", "Ebene 1: 13, Ebene 2: 0"]) {
     assert.ok(band.includes(t), `Kennzahlen ohne „${t}“`);
   }
   const held = await page.locator('#spp-verdienst[data-kpi="earned"]').innerText();
-  for (const t of ["Im Oktober verdient", "davon auszahlbar"]) assert.ok(held.includes(t), `Verdienst ohne „${t}“`);
+  assert.ok(held.includes("Im Oktober verdient"));
+  // Bewusste Ankeränderung (Betreiberauftrag 2026-12-29): statt „davon auszahlbar“ der Stand über alle Monate in vier
+  // überschneidungsfreien Stufen. Ihre Summe ist der ganze Verdienst; „Noch auszuzahlen“ enthält nichts Ausgezahltes.
+  assert.doesNotMatch(held, /davon auszahlbar/);
+  assert.deepEqual(await stufen(page, "#spp-balance-stages"), [["Wartet auf Kundenzahlung", "778,56 €"], ["Bereit zur Abrechnung", "300,00 €"],
+    ["Abgerechnet", "156,00 €"], ["Ausgezahlt", "4.120,00 €"]]);
+  assert.equal(glatt(await page.locator("#spp-balance-total").innerText()), "5.354,56 €");
+  assert.equal(glatt(await page.locator("#spp-balance-open").innerText()), "456,00 €");
   // Die Hauptaktion: Kundenlink (primär) und Partnerlink — mit Zusage erst, wenn die Konfiguration sie trägt.
   await page.locator("#spp-link-customer", { hasText: "werden Ihnen zugeordnet" }).waitFor({ state: "visible" });
   assert.equal(await page.locator("#spp-link-customer button.btn-primary", { hasText: "Kundenlink kopieren" }).count(), 1);
@@ -219,10 +264,16 @@ test("1 — Login als Vertriebspartner führt ins Partnerportal, nie in den Kund
     els.map((e) => [e.querySelector("dt").textContent.trim(), e.querySelector("dd").textContent.trim()]));
   assert.deepEqual(teile, [["Grundprovision", "15,00 %"], ["Kundenbonus · Level 2", "+5,00 %"],
     ["Paketbonus · Level 3", "+7,50 %"], ["Ihr Satz im Oktober", "27,50 %"]]);
+  // Der Weg zur nächsten Stufe: Stand, Schwelle, Abstand — als Text, nicht nur als Balken.
+  const weg = await page.locator("#spp-composition").innerText();
+  for (const t of ["12 aktive Kunden im September", "Level 3 ab 15 aktiven Kunden, es fehlten 3", "Level 4 ab 2.000 Paketen, es fehlten 470"]) {
+    assert.ok(weg.includes(t), `Bonusfortschritt ohne „${t}“`);
+  }
   assert.equal(await page.locator("#spp-cap-note").count(), 0);
-  // Geldbegriffe aufklappbar: vier getrennte Stufen.
+  // Geldbegriffe aufklappbar: der Verdienst und die vier getrennten Stufen, benannt wie in der Aufstellung.
   await page.locator("#spp-money-terms summary").click();
-  assert.deepEqual(await page.locator("#spp-money-terms dt").allInnerTexts(), ["Verdient", "Auszahlbar", "Abgerechnet", "Ausgezahlt"]);
+  assert.deepEqual(await page.locator("#spp-money-terms dt").allInnerTexts(),
+    ["Verdient", "Wartet auf Kundenzahlung", "Bereit zur Abrechnung", "Abgerechnet", "Ausgezahlt"]);
   // Reihenfolge (2026-11-22): oben Verdienst und Links nebeneinander, darunter die Kennzahlen.
   const [heldTop, linksTop, kpiTop] = await page.evaluate(() => ["#spp-verdienst", "#spp-links", "#spp-kpi-section"]
     .map((s) => document.querySelector(s).getBoundingClientRect().top));
@@ -271,17 +322,24 @@ test("3 — Bereiche: Kunden, Provisionen mit Monatswechsel, Team; Rücknahme er
   // UX-Paket 6: Monat, verdient und auszahlbar zuerst — dann die Buchungen.
   assert.equal(await page.locator("#spp-commission-title").innerText(), "Verdient im Oktober 2026");
   assert.match(await page.locator("#spp-commission-earned").innerText(), /^50,00\s€$/);
-  assert.match(await page.locator("#spp-commission-payable").innerText(), /^davon auszahlbar: 20,00\s€$/);
+  // Stufen und Herkunft gehen beide in der Monatssumme auf; die Korrektur ohne Ebene steht für sich.
+  assert.deepEqual(await stufen(page, "#spp-commission-stages"), [["Wartet auf Kundenzahlung", "44,00 €"], ["Bereit zur Abrechnung", "4,00 €"],
+    ["Abgerechnet", "2,00 €"], ["Ausgezahlt", "0,00 €"]]);
+  assert.deepEqual((await page.locator("#spp-commission-origin > div").allInnerTexts()).map(glatt),
+    ["Eigene Kunden 44,00 €", "Team Ebene 1 8,00 €", "Team Ebene 2 2,00 €", "Korrekturen -4,00 €"]);
+  assert.equal(await page.locator("#spp-commission-payable").count(), 0);
   const [summeOben, tabelleOben] = await page.evaluate(() => ["#spp-commission-totals", "#spp-commission-table"]
     .map((s) => document.querySelector(s).getBoundingClientRect().top));
   assert.ok(summeOben < tabelleOben, "die Summe steht nicht vor den Buchungen");
   const buchungen = await page.locator("#spp-commission-table tbody").innerText();
   assert.match(buchungen, /Rücknahme/);
-  assert.match(buchungen, /Auszahlbar/);
-  assert.match(buchungen, /Noch nicht auszahlbar/);
+  for (const t of ["Bereit zur Abrechnung", "Wartet auf Kundenzahlung", "Abgerechnet", "Basis nach Direktprovision", "Keiner Ebene zugeordnet"]) {
+    assert.ok(buchungen.includes(t), `Buchungen ohne „${t}“`);
+  }
+  assert.doesNotMatch(buchungen, /—\s*·|Ebene —/);
   assert.match(await page.locator("#spp-tabpanel").innerText(), /Provisionsfähige Basis/);
   assert.doesNotMatch(await page.locator("#spp-tabpanel").innerText(), /Gewinn/);
-  assert.equal(await page.locator("#spp-commission-table tr.spp-row-correction").count(), 1, "die Rücknahme ist als Korrektur markiert");
+  assert.equal(await page.locator("#spp-commission-table tr.spp-row-correction").count(), 2, "Rücknahme und Korrektur sind markiert");
   await page.selectOption("#spp-month", "2026-09");
   await page.waitForFunction(() => document.querySelector("#spp-tabpanel")?.innerText.includes("02.09.2026"));
   assert.ok(state.commissionMonths.includes("2026-09"), `Monat nicht gesendet: ${JSON.stringify(state.commissionMonths)}`);
@@ -303,7 +361,7 @@ test("3 — Bereiche: Kunden, Provisionen mit Monatswechsel, Team; Rücknahme er
   assert.doesNotMatch(ebene1, /Rang|Platz|höchstens|von 10|die ersten/);
   assert.match(await page.locator("#spp-team-2").innerText(), /Weitere Partner \(Ebene 2\)[\s\S]*Partner, die Ihre direkt geworbenen Partner geworben haben\./);
   assert.match(await page.locator("#spp-team-explain").innerText(),
-    /^Für Ihre Teamprovision zählen alle berechtigten aktiven Partner auf Ebene 1 und Ebene 2\. Ihre Sätze: 5,00 % auf Ebene 1 · 2,50 % auf Ebene 2\.$/);
+    /^Für Ihre Teamprovision zählen alle berechtigten aktiven Partner auf Ebene 1 und Ebene 2\. Ihre Sätze: 5,00 % auf Ebene 1 und 2,50 % auf Ebene 2\.$/);
   assert.deepEqual(state.kunde, []);
   await page.close();
 });
@@ -323,8 +381,12 @@ test("4 — „Mein Team“ ist immer da: ohne Einträge mit Leerzustand, bei ei
   await page.locator("#spp-tab-credit-notes").waitFor({ state: "visible" });
   assert.equal(await page.locator("#spp-tab-commissions").count(), 1);
   await page.locator("#spp-tab-team").click();
-  await page.locator("#spp-team-1").waitFor({ state: "visible" });
-  assert.match(await page.locator("#spp-tabpanel").innerText(), /Auf dieser Ebene gibt es noch keine Vertriebspartner\./);
+  // Bewusste Ankeränderung (Betreiberauftrag 2026-12-29): ein leeres Team zeigt EINEN Leerzustand mit dem nächsten Schritt
+  // statt zweier leerer Ebenen; die Filterleiste erscheint erst mit Einträgen.
+  await page.locator("#spp-team-empty").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#spp-team-1, #spp-team-2, #spp-team-filter").count(), 0);
+  await page.locator("#spp-team-link").click();
+  await page.locator('#spp-tab-overview[aria-current="page"]').waitFor();
   await page.close();
 
   const fehler = await browser.newPage();
@@ -408,7 +470,7 @@ test("8 — Pre-Live-Testkonto: dauerhafter Hinweis über allen Bereichen", asyn
   const state = await setup(page, { overview: { ...OVERVIEW, preliveTest: true } });
   await page.goto(`${BASE}/partner`, { waitUntil: "networkidle" });
   await page.locator("#spp-prelive-banner").waitFor({ state: "visible" });
-  const text = "Pre-Live-Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.";
+  const text = "Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.";
   assert.equal(await page.locator("#spp-prelive-banner").innerText(), text);
   // Der Hinweis steht über den Bereichen und bleibt beim Wechsel stehen.
   const reihenfolge = await page.evaluate(() => {
@@ -495,12 +557,19 @@ test("11 — Empfehlungslinks nur einsatzbereit, wenn sie wirken (UX-Paket 3)", 
   assert.equal(await page.locator("#spp-link-customer button", { hasText: "Kundenlink kopieren" }).count(), 1);
   await page.close();
 
-  // Konfiguration nicht ladbar: Links bleiben nutzbar, aber ohne Zusage.
+  // Konfiguration nicht ladbar (bewusste Ankeränderung, Betreiberauftrag 2026-12-29): kein Link, den niemand geprüft hat —
+  // stattdessen der Hinweis und „Erneut versuchen“; gelingt es, sind beide Links da.
   page = await browser.newPage();
-  await setup(page, { config: "fehler" });
+  state = await setup(page, { config: ["fehler", CONFIG_OFFEN] });
   await page.goto(`${BASE}/partner`, { waitUntil: "networkidle" });
+  await page.locator("#spp-links-retry").waitFor({ state: "visible" });
+  assert.match(await page.locator("#spp-links-notice").innerText(), /ließ sich nicht prüfen/);
+  assert.equal(await page.locator("#spp-link-customer, #spp-link-partner").count(), 0);
+  assert.doesNotMatch(await page.locator("#spp-links").innerText(), /\?ref=|ABCD2345/);
+  await page.locator("#spp-links-retry").click();
   await page.locator("#spp-link-customer button", { hasText: "Kundenlink kopieren" }).waitFor({ state: "visible" });
-  assert.doesNotMatch(await page.locator("#spp-links").innerText(), /werden Ihnen zugeordnet|nach der Freigabe/);
+  assert.equal(await page.locator("#spp-link-partner button", { hasText: "Partnerlink kopieren" }).count(), 1);
+  assert.equal(state.configCalls, 2, "genau eine Wiederholung");
   await page.close();
 
   // Inaktives Konto: Folgen im Hinweis, ein Satz statt der Links.
@@ -520,7 +589,7 @@ test("11 — Empfehlungslinks nur einsatzbereit, wenn sie wirken (UX-Paket 3)", 
   await page.goto(`${BASE}/partner`, { waitUntil: "networkidle" });
   await page.locator("#spp-link-customer", { hasText: "Testkonto: Über den Kundenlink werden keine Kunden zugeordnet." })
     .waitFor({ state: "visible" });
-  assert.match(await page.locator("#spp-link-partner").innerText(), /Pre-Live-Testweg/);
+  assert.match(await page.locator("#spp-link-partner").innerText(), /Testkonto: Der Partnerlink wirkt nur im Testweg der Registrierung/);
   assert.equal(await page.locator("#spp-links button").count(), 0);
   await page.close();
 });
@@ -546,8 +615,8 @@ test("12 — erster Besuch: die Links stehen vorn; ohne Monatsbewertung Striche 
   await page.close();
 });
 
-// Bewusste Ankeränderung (2026-11-22, D4): fünf Bereiche in der festen Leiste unten statt sechs Reitern; die drei
-// Kennzahlen stehen am Telefon als Zeilen untereinander.
+// Bewusste Ankeränderung (2026-11-22, D4): fünf Bereiche in der festen Leiste unten statt sechs Reitern; die
+// Kennzahlen stehen am Telefon als Zeilen untereinander (seit 2026-12-29 vier: dazu „Mein Team“).
 test("13 — 390 px: alle fünf Bereiche ohne seitliches Scrollen, Kundenlink früh und in voller Breite (UX-Paket 3)", async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await setup(page);
@@ -571,8 +640,8 @@ test("13 — 390 px: alle fünf Bereiche ohne seitliches Scrollen, Kundenlink fr
     const r = e.getBoundingClientRect();
     return { oben: Math.round(r.top), links: r.left, rechts: r.right };
   }));
-  assert.equal(kpi.length, 3);
-  assert.ok(kpi[0].oben < kpi[1].oben && kpi[1].oben < kpi[2].oben, "die Kennzahlen stehen nicht untereinander");
+  assert.equal(kpi.length, 4);
+  assert.ok(kpi.every((k, i) => i === 0 || kpi[i - 1].oben < k.oben), "die Kennzahlen stehen nicht untereinander");
   for (const k of kpi) assert.ok(k.links >= 0 && k.rechts <= 390, "eine Kennzahl ragt aus dem Bildschirm");
   const knopf = await page.locator("#spp-link-customer button").evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -742,4 +811,87 @@ test("18 — Teilen auf Touchgeräten: „…teilen“ vorn, nur die Adresse, Ab
   assert.equal(await page.locator('#spp-link-partner [role="status"]').innerText(), "Teilen war nicht möglich. Bitte kopieren Sie den Link.");
   assert.equal(await page.evaluate(() => window.__geteilt[2].url), OVERVIEW.links.partner);
   await ctx.close();
+});
+
+test("19 — ein Server ohne Geldstufen: die bisherige Anzeige, keine leeren Stufen und keine Nullen", async () => {
+  const page = await browser.newPage();
+  await setup(page, { overview: OVERVIEW_ALT, buchungen: commissionsAlt });
+  await page.goto(`${BASE}/partner`, { waitUntil: "networkidle" });
+  await page.locator("#spp-payable-note").waitFor({ state: "visible" });
+  assert.match(await page.locator("#spp-month-payable").innerText(), /^davon auszahlbar: 456,00\s€$/);
+  assert.match(await page.locator("#spp-payable-note").innerText(), /Provision wird nach Zahlungseingang des Kunden auszahlbar\./);
+  assert.equal(await page.locator("#spp-balance").count(), 0);
+  // Ohne Schwellen kein geschätzter Weg zur nächsten Stufe.
+  assert.doesNotMatch(await page.locator("#spp-composition").innerText(), /es fehlte/);
+
+  await page.goto(`${BASE}/partner?page=commissions`, { waitUntil: "networkidle" });
+  assert.match(await page.locator("#spp-commission-payable").innerText(), /^davon auszahlbar: 20,00\s€$/);
+  assert.equal(await page.locator("#spp-commission-stages").count(), 0);
+  const buchungen = await page.locator("#spp-commission-table tbody").innerText();
+  assert.match(buchungen, /Auszahlbar[\s\S]*Noch nicht auszahlbar/);
+  assert.doesNotMatch(buchungen, /Basis nach Direktprovision/);
+  await page.close();
+});
+
+// Die Adresse wechselt vor dem nächsten Bild: auf die Zeilen warten statt sie sofort zu zählen.
+const zeilen = (page, tabelle, n) => page.waitForFunction(([t, soll]) => document.querySelectorAll(`${t} tbody tr`).length === soll, [tabelle, n]);
+
+test("20 — Filter: in der Adresse, einzeln entfernbar, „keine Treffer“ getrennt von „keine Einträge“; Summen bleiben", async () => {
+  const page = await browser.newPage();
+  await setup(page);
+  await page.goto(`${BASE}/partner?page=customers`, { waitUntil: "networkidle" });
+  await page.fill("#spp-customers-filter-q", "nordlicht");
+  await page.waitForURL(`${BASE}/partner?page=customers&q=nordlicht`);
+  await zeilen(page, "#spp-customers-table", 1);
+  assert.match(await page.locator("#spp-customers-filter .spp-filter-treffer").innerText(), /1 von 3/);
+
+  // Neuladen behält den Filter; der Chip entfernt ihn und gibt den Fokus an die Trefferzeile, nicht an den Seitenanfang.
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await page.inputValue("#spp-customers-filter-q"), "nordlicht");
+  await page.locator('#spp-customers-filter .spp-chip[data-filter="q"]').click();
+  await page.waitForURL(`${BASE}/partner?page=customers`);
+  await zeilen(page, "#spp-customers-table", 3);
+  assert.equal(await page.inputValue("#spp-customers-filter-q"), "");
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("spp-filter-stand")), true);
+
+  // Nichts gefunden ist nicht „noch keine Kunden“.
+  await page.fill("#spp-customers-filter-q", "gibt es nicht");
+  await page.locator("#spp-customers-gefiltert-leer").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#spp-customers-empty").count(), 0);
+
+  // Provisionen: der Filter wirkt auf die Buchungen, nie auf die Monatssumme.
+  await page.goto(`${BASE}/partner?page=commissions&q=Tom`, { waitUntil: "networkidle" });
+  assert.equal(await page.locator("#spp-commission-table tbody tr").count(), 1);
+  assert.equal(glatt(await page.locator("#spp-commission-earned").innerText()), "50,00 €");
+  // Beim Wechsel des Bereichs bleibt kein fremder Filter stehen.
+  await page.locator("#spp-tab-team").click();
+  await page.waitForURL(`${BASE}/partner?page=team`);
+  await page.close();
+});
+
+test("21 — Bewegung anhalten: ein Schalter im Fuß der Leiste, am Telefon im Konto; er gilt für jeden Bereich", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await setup(page);
+  await page.goto(`${BASE}/partner`, { waitUntil: "networkidle" });
+  const schalter = page.locator(".ce-bewegung-schalter:visible");
+  assert.equal(await schalter.count(), 1);
+  assert.equal(glatt(await schalter.innerText()), "Bewegung anhalten");
+  await schalter.click();
+  assert.equal(glatt(await schalter.innerText()), "Bewegung starten");
+  const laufend = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running"
+    && a.effect?.getComputedTiming().iterations === Infinity).length);
+  assert.equal(await laufend(), 0, "eine Dauerbewegung läuft trotz angehaltener Bewegung");
+  await page.locator("#spp-tab-team").click();
+  await page.waitForURL(`${BASE}/partner?page=team`);
+  assert.equal(glatt(await schalter.innerText()), "Bewegung starten");
+  assert.equal(await laufend(), 0, "im nächsten Bereich läuft die Bewegung wieder");
+  await page.close();
+
+  const telefon = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await setup(telefon);
+  await telefon.goto(`${BASE}/partner?page=account`, { waitUntil: "networkidle" });
+  const mobil = telefon.locator(".ce-bewegung-schalter:visible");
+  assert.equal(await mobil.count(), 1);
+  assert.ok((await mobil.boundingBox()).height >= 44, "der Schalter ist kleiner als 44 px");
+  await telefon.close();
 });

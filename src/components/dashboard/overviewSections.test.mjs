@@ -308,12 +308,19 @@ test("2e — Confidara Flow Signature (2026-11-01): Datenflächen ruhig und einh
   for (const d of ["border: 1px solid var(--ce-pr-hairline);", "border-radius: var(--ce-radius-full);"]) assert.ok(kapsel.includes(d), `Statuskapsel ohne ${d}`);
   assert.ok(!/background:/.test(kapsel), "die weiße Fläche überdeckt die Tönung der Ausnahmen");
   assert.match(editorial, /\.ov-page \.ov-list--sendungen \.badge:not\(\.badge--warning, \.badge-yellow, \.badge--overdue, \.badge--error, \.badge-red, \.badge--blocked\) \{\s*background: var\(--ce-color-surface\);/);
-  // Carrier-Logos optisch gleich groß — dieselben Faktoren wie auf der Bühne, die Marke kommt aus der Zuordnung.
+  // Originallogos optisch gleich groß — seit 2026-12-29 EIN Faktor je Marke für Bühne, Übersicht und Sendungsliste
+  // (kunde-arbeit.css) statt zweier Fassungen; die Marke kommt aus der Zuordnung.
   assert.match(modules, /<span className="ov-list-carrier" data-marke=\{c\.name\}>/, "die Logoangleichung braucht die Marke am Eintrag");
-  for (const [marke, faktor] of [["UPS", "1.3"], ["DPD", "1.15"], ["TNT", "1.25"]]) {
-    assert.ok(regel(`.ov-page .ov-list-carrier[data-marke="${marke}"] .ov-list-carrier-logo`).includes(`scale: ${faktor};`), `${marke}: Logo nicht angeglichen`);
-    assert.match(css, new RegExp(`\\.ov-carrier-eintrag\\[data-carrier="${marke.toLowerCase()}"\\] \\{ --ov-logo-optik: ${faktor.replace(".", "\\.")}; \\}`), `${marke}: Faktor weicht von der Bühne ab`);
+  const arbeit = src("../../styles/kunde-arbeit.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [marke, faktor] of [["UPS", "1.28"], ["DHL", "1.06"], ["GLS", "1.12"], ["TNT", "1.08"]]) {
+    const zeile = arbeit.split("\n").filter((z) => z.includes(`[data-marke="${marke}"]`));
+    assert.equal(zeile.length, 1, `${marke}: nicht genau ein Faktor`);
+    assert.ok(zeile[0].includes(`[data-carrier="${marke.toLowerCase()}"]`) && zeile[0].includes(`{ --ce-logo-optik: ${faktor}; }`), `${marke}: Bühne und Listen tragen nicht denselben Faktor`);
   }
+  for (const sel of [".ov-list-carrier-logo", ".shipment-versand-logo", ".ov-carrier-logo img"]) {
+    assert.ok(arbeit.split("}").some((r) => r.includes(sel) && r.includes("scale: var(--ce-logo-optik, 1);")), `${sel}: Logo nicht angeglichen`);
+  }
+  assert.ok(!/--ov-logo-optik|-logo \{ scale:/.test(css + editorial), "eine zweite Fassung der Logogrößen ist zurück");
   // „Neu“ als leise Signal-Marke (kein Navy-Block), Überfälligkeit deutlicher als Kapsel mit Kante.
   const neu = regel(".ov-ntf-new");
   assert.ok(neu.includes("background: var(--ce-pr-signal-soft);") && neu.includes("color: var(--ce-pr-signal-ink);"), "„Neu“ ist keine Signal-Marke");
@@ -432,14 +439,15 @@ test("5 — Letzte Sendungen: Nummer/Datum, Empfänger, Carrier, Status, Preis �
   assert.match(block, /recentShipments\(shipments, 4\)/, "die Auswahl der letzten vier Sendungen hat sich geändert");
   // Audit B.4 (2026-10-27): der Empfänger steht mit in der Zeile — aus recipient_address der Kundenliste
   // (utils/shipmentRecipientView.mjs), ohne Angabe „—“; der Carrier mit Logo (CarrierMarke).
-  for (const teil of ["orderConfirmationNumber", "<CarrierMarke raw={s.selected_carrier} />", "dateDE(s.created_at)",
-    "<ShipmentStatus shipment={s} />", "money(s.price_final)", "shipmentRecipient(s)", 'empfaenger?.name || "—"']) {
+  for (const teil of ["orderConfirmationNumber", "<CarrierMarke raw={s.selected_carrier} />", "sendungsdatum(s)",
+    "<ShipmentStatus shipment={s} />", "moneyOderOffen(s.price_final)", "shipmentRecipient(s)", 'empfaenger?.name || "—"']) {
     assert.ok(block.includes(teil), `${teil} fehlt in der Zeile`);
   }
   // Die frühere Zeilenaktion führte zur ganzen Liste — dasselbe Ziel wie
   // „Alle Sendungen". Sie ist entfallen (Audit P1 Aktionssemantik).
   assert.ok(!/Öffnen/.test(block), "die redundante „Öffnen“-Aktion ist zurück");
-  assert.ok(!/onOpen/.test(block), "eine Zeilenaktion ohne eigenes Ziel ist zurück");
+  // Die Zeile führt seit 2026-12-29 zu genau dieser Sendung — ein eigenes Ziel, nicht noch einmal die ganze Liste.
+  assert.match(block, /onClick=\{\(\) => onOpen\(s\.id\)\}/, "die Zeile führt nicht zu ihrer Sendung");
   assert.match(block, /actionLabel="Alle Sendungen"/, "„Alle Sendungen“ fehlt");
   // Kein eigener Empfängertext: die Zeile liest nur die gemeinsame Abbildung, nie die Rohfelder.
   assert.ok(!/recipient_address|recipientAddress/.test(block), "die Zeile liest die Empfängerfelder wieder direkt");
@@ -448,16 +456,18 @@ test("5 — Letzte Sendungen: Nummer/Datum, Empfänger, Carrier, Status, Preis �
 test("6 — Status und Betrag stehen als ganze Einheiten (kein Umbruch im Wort)", () => {
   assert.match(rule(".ov-list-status"), /flex:\s*none/, "der Status darf nicht gestaucht werden");
   assert.match(rule(".ov-list-num"), /flex:\s*none/, "der Betrag darf nicht gestaucht werden");
-  assert.match(modules, /className="ov-list-num ce-num"/, "der Betrag ist keine Zahlenspalte");
+  assert.match(modules, /className=\{`ov-list-num \$\{betragKlasse\(s\.price_final\)\}`\}/, "der Betrag ist keine Zahlenspalte");
+  assert.match(src("../../utils/formatters.js"), /betragKlasse = \(v\) => \(betragBekannt\(v\) \? "ce-num" : "ce-num ce-betrag-offen"\)/);
 });
 
 // ══════════ Offene Rechnungen und Meldungen ══════════
 
 test("7 — Offene Rechnungen kommen unverändert aus der Serversummary", () => {
   const block = modules.slice(modules.indexOf("export function OpenInvoices"), modules.indexOf("export function OverviewNotifications"));
-  assert.match(block, /overviewInvoiceFacts\(invoices, summary\)/, "die Rechnungsquelle wurde verändert");
+  assert.match(block, /overviewInvoiceFacts\(invoices, summary, status\)/, "die Rechnungsquelle wurde verändert");
+  assert.match(block, /onOpen\("open"\)[\s\S]*onOpen\("overdue"\)/, "die Zahlen führen nicht in ihre gefilterte Liste");
   assert.match(block, /actionLabel="Alle Rechnungen"/, "„Alle Rechnungen“ fehlt");
-  assert.match(block, /badge badge--overdue/, "Überfälligkeit ist nicht mehr als Status erkennbar");
+  assert.match(block, /className="badge badge--overdue"/, "Überfälligkeit ist nicht mehr als Status erkennbar");
 });
 
 test("8 — Meldungen: höchstens drei, ungelesen als Wort „Neu“, kein Punkt, keine Symbole", () => {
@@ -471,7 +481,8 @@ test("8 — Meldungen: höchstens drei, ungelesen als Wort „Neu“, kein Punkt
 // ══════════ Onboarding (nur ohne operative Daten) ══════════
 
 test("9 — Onboarding-Abschnitte erscheinen ausschließlich ohne operative Daten", () => {
-  assert.match(code, /const operational = hasOperationalData\(\{ shipments, invoices, ready \}\);/,
+  // Auch ein noch laufender oder gescheiterter Rechnungsabruf ist kein Beleg für „keine Daten“.
+  assert.match(code, /const operational = hasOperationalData\(\{ shipments, invoices, ready: ready && invoicesStatus === "ready" \}\);/,
     "die Sichtbarkeitsregel wurde verändert");
   for (const id of ["ov-sec-flow", "ov-sec-why"]) {
     const pos = code.indexOf(`id="${id}"`);
@@ -484,7 +495,7 @@ test("9 — Onboarding-Abschnitte erscheinen ausschließlich ohne operative Date
 });
 
 test("10 — alle vier Prozessschritte bleiben inhaltlich erhalten, als echte Reihenfolge", () => {
-  for (const t of ["Paketdaten eingeben", "Angebote vergleichen", "Versand buchen", "Tracking verfolgen"]) {
+  for (const t of ["Paketdaten eingeben", "Angebote vergleichen", "Versand buchen", "Sendung verfolgen"]) {
     assert.ok(STEPS.includes(`title: "${t}"`), `Schritt „${t}“ fehlt`);
   }
   assert.equal(zaehle(STEPS, /title:/g), 4);
@@ -552,7 +563,7 @@ test("14 — „Ihre Versanddienstleister“: Navy-Fläche mit Linien, nur aus G
   assert.match(block, /if \(!Array\.isArray\(carriers\) \|\| carriers\.length === 0\) return null;/,
     "ohne Serverliste darf keine Fläche stehen");
   assert.match(block, /resolvePublicCarrier\(c\.id\)\.logo/, "das Logo kommt nicht aus der öffentlichen Carrierzuordnung");
-  assert.match(block, /<span className="ov-carrier-name">\{c\.name\}<\/span>/, "der Name fehlt");
+  assert.match(block, /<span className="ov-carrier-name"><AnbieterName name=\{c\.name\} farbig=\{farbig\} \/><\/span>/, "der Name fehlt");
   assert.match(block, /data-carrier=\{c\.id\}/, "die optische Logoangleichung braucht die öffentliche Carrier-ID");
   assert.match(block, /onClick=\{onCompare\}>\s*\{CARRIER_PORTFOLIO_TEXT\.action\}/, "die Vergleichsaktion fehlt");
   assert.ok(!/service|Laufzeit|Tage|time/.test(block), "Laufzeiten oder Dienste in der Carrierfläche");
@@ -560,7 +571,7 @@ test("14 — „Ihre Versanddienstleister“: Navy-Fläche mit Linien, nur aus G
   // der Fläche und hinter dem Inhalt; die gerade Route durch die Kacheln bleibt daneben eine Ebene ohne Markup (Test 2d).
   const linien = modules.slice(modules.indexOf("function CarrierLinien"), modules.indexOf("export function CarrierPortfolio"));
   assert.match(linien, /<svg className="ov-carrier-linien" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">/);
-  assert.match(block, /<section className="ov-carrier-zeile" aria-labelledby="ov-car-title">\s*<CarrierLinien \/>/,
+  assert.match(block, /<section className="ov-carrier-zeile ce-anbieter-dunkel" aria-labelledby="ov-car-title">\s*<CarrierLinien \/>/,
     "die Linien stehen nicht als erstes, hinterstes Element in der Fläche");
   assert.equal((block.match(/<svg/g) || []).length, 0, "eine weitere Zeichnung steht im Inhalt der Fläche");
   assert.match(rule(".ov-carrier-zeile"), /background:\s*var\(--ce-pr-stage\)/, "die Fläche ist nicht Navy");
@@ -587,7 +598,7 @@ test("14b — Lager und Aufträge (G1/D7): Stand aus DashboardPage, Einstieg ohn
   const block = modules.slice(modules.indexOf("export function InventorySnapshot"), modules.indexOf("export function CarrierPortfolio"));
   assert.match(block, /export function InventorySnapshot\(\{ stand: standProp = null, onRetry = null, onNavigate \}\)/);
   for (const teil of ['stand.status === "laden"', 'stand.status === "fehler"', "isInventoryEmpty(stats)",
-    'gehe("orders", "open")', 'gehe("stock", "low")', 'gehe("inventory")']) {
+    'gehe("orders", "shippable")', 'gehe("stock", "low")', 'gehe("inventory")']) {
     assert.ok(block.includes(teil), `${teil} fehlt im Lagermodul`);
   }
   assert.match(code, /<InventorySnapshot stand=\{lagerStand\} onRetry=\{onLagerRetry\} onNavigate=\{onNavigate\} \/>/);

@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { packageLinesSummaryText, packageLinesTotalWeight } from "../../utils/packageLines.mjs";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const ohneKommentare = (code) => code
@@ -57,6 +58,14 @@ test("4 — Grenzen sichtbar: gesperrtes „Paket hinzufügen“ mit Hinweis, Su
   assert.match(editor, /aria-describedby=\{voll \? grenzeId : undefined\}/);
   assert.match(editor, /aria-live="polite"\s+data-field=\{PACKAGE_LINES_KEY\} tabIndex=\{-1\}/, "die Summe ist Ansage- und Sprungziel");
   assert.match(editor, /summenFehler && <p className="pkg-lines-sum-error field-error" id=\{summenFehlerId\}>/);
+});
+
+test("4a — eine Zeile mit mehreren gleichen Paketen zeigt dieselbe Summe neben „Paket hinzufügen“, nur mit Gewicht", () => {
+  assert.match(editor, /const summeEinerZeile = !mehrere && Number\(zeilen\[0\]\?\.packageCount\) > 1 && packageLinesTotalWeight\(zeilen\) !== null\s*\? packageLinesSummaryText\(zeilen\) : null;/);
+  assert.match(editor, /\{summeEinerZeile && <p className="pkg-lines-sum pkg-lines-sum--zeile">\{summeEinerZeile\}<\/p>\}/);
+  assert.equal(packageLinesSummaryText([{ packageCount: "3", weight: "4" }]).replace(/\s/g, " "), "3 Pakete · 12 kg gesamt");
+  assert.equal(packageLinesTotalWeight([{ packageCount: "3", weight: "" }]), null, "ohne Gewicht keine Summe");
+  for (const css of [appCss, pcCss]) assert.match(css, /\.pkg-lines-sum--zeile\s*\{/);
 });
 
 test("5 — Fokusführung nach dem Rendern: Anzahl der neuen Zeile, Gewicht der Kopie, nächste Zeile oder „hinzufügen“", () => {

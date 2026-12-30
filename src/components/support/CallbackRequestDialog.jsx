@@ -9,7 +9,7 @@ import {
   callbackFieldErrors, callbackPrefill, callbackSuccessMessage, mapCallbackError,
 } from "../../utils/callbackRequest.mjs";
 
-/* „Rückruf anfragen“ (Startklar, Betreiberentscheidung 2026-11-23) — der Dialog der Ansprechpartnerkarte.
+/* „Rückruf anfordern“ (Startklar, Betreiberentscheidung 2026-11-23) — der Dialog der Ansprechpartnerkarte.
 
    Ein Rückrufwunsch ist ein regulärer Supportvorgang (Kategorie `callback`): er steht in der Adminliste, lässt sich
    dort öffnen, bearbeiten und erledigen, und der Kunde findet ihn unter „Supportanfragen“. Keine zweite
@@ -23,7 +23,7 @@ import {
      • Ein Idempotenzschlüssel je Dialogsitzung: eine Wiederholung nach einem Netzwerkfehler legt keinen zweiten
        Vorgang an und löst keine zweite interne Meldung aus.
      • Erfolg zeigt die Vorgangsnummer aus der Serverantwort — keine Zusage einer Rückrufzeit.
-     • Beim Schließen kehrt der Fokus auf „Rückruf anfragen“ in der Karte zurück; die Karte bleibt, wie sie war. */
+     • Beim Schließen kehrt der Fokus auf „Rückruf anfordern“ in der Karte zurück; die Karte bleibt, wie sie war. */
 export function CallbackRequestDialog({ user, onClose, returnFocusTo }) {
   const [vorschlag] = useState(() => callbackPrefill(user));
   const [name, setName] = useState(vorschlag.name);

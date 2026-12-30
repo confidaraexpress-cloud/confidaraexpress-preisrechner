@@ -244,7 +244,7 @@ test("C — Sendungen aufklappen: höchstens eine offen, aria-expanded/-controls
     assert.deepEqual(await zustand(), ["true", "false", "false", "false", "false"]);
     const details = (await page.locator(`[id="${erste}"]`).innerText()).replace(/\s+/g, " ");
     for (const t of ["Letzter Trackingstand", "Unterwegs", "Trackingstand vom", "Von", "73207 Plochingen, DE", "Nach", "20457 Hamburg, DE",
-      "Trackingnummer", "00340434161094041", "Buchungsdatum", "Ihre Referenz", "PO-2026-118"]) {
+      "Trackingnummer", "00340434161094041", "Angelegt am", "Ihre Referenz", "PO-2026-118"]) {
       assert.ok(details.includes(t), `„${t}“ fehlt in den Angaben`);
     }
     assert.match((await page.locator(".kpf-zeile").first().innerText()).replace(/\s+/g, " "), /Liefertermin \d{2}\.\d{2}\.\d{4} überschritten/);

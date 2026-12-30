@@ -6,6 +6,7 @@ import { useCeBereich } from "../../hooks/useCeBereich";
 import { LegalLinks } from "./LegalLinks";
 import { ContentErrorBoundary } from "../common/ContentErrorBoundary";
 import { AppStatusNotice } from "../common/AppStatusNotice";
+import { BewegungSchalter } from "../common/BewegungSchalter";
 import { NavSymbol } from "./NavSymbol";
 import { ICON_SIZE } from "../ui/Icon";
 import { accountDisplayName, accountInitials } from "../../utils/accountIdentity.mjs";
@@ -50,7 +51,7 @@ export function PartnerLayout({ children, aktiverBereich = "overview" }) {
                 className={`spp-nitem${aktiv ? " spp-nitem-on" : ""}`}
                 aria-current={aktiv ? "page" : undefined}
               >
-                <span className={`spp-nitem-icon spp-nitem-icon--${b.icon}`} aria-hidden="true"><NavSymbol n={b.icon} s={ICON_SIZE.md} /></span>
+                <span className={`spp-nitem-icon spp-nitem-icon--${b.icon}`} aria-hidden="true"><NavSymbol n={b.icon} s={ICON_SIZE.lg} /></span>
                 {/* Genau einer der beiden Namen ist sichtbar (partner.css) — der unsichtbare zählt nicht zum Namen. */}
                 <span className="spp-nitem-text spp-nitem-lang">{b.label}</span>
                 <span className="spp-nitem-text spp-nitem-kurz">{b.kurz}</span>
@@ -66,6 +67,7 @@ export function PartnerLayout({ children, aktiverBereich = "overview" }) {
               <span className="spp-identity-role">Vertriebspartner</span>
             </span>
           </div>
+          <BewegungSchalter className="spp-foot-btn" />
           <button type="button" id="spp-logout" className="spp-foot-btn" onClick={handleLogout}>Abmelden</button>
         </div>
       </div>

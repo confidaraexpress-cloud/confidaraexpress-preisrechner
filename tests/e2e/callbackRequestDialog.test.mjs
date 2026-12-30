@@ -1,11 +1,11 @@
-// E2E: „Rückruf anfragen“ an der Ansprechpartnerkarte (Startklar, Betreiberentscheidung 2026-11-23, Teil C).
+// E2E: „Rückruf anfordern“ an der Ansprechpartnerkarte (Startklar, Betreiberentscheidung 2026-11-23, Teil C).
 //
 // Echter Dev-Server, echtes Chromium, GEMOCKTES Backend — kein echter Request, kein Vorgang, keine E-Mail. Geprüft
 // wird, was der Browser sendet und wie der Dialog antwortet; die Speicherung, die Adminliste und die interne Meldung
 // prüft das Backend (support-callback-pg).
 //
 //   R1  Öffnen und Schließen: Dialog mit Titel, Fokus im ersten Feld, Name und Kontakt-Telefonnummer vorausgefüllt;
-//       Escape schließt ohne Anfrage, der Fokus kehrt zu „Rückruf anfragen“ zurück, die Karte bleibt offen
+//       Escape schließt ohne Anfrage, der Fokus kehrt zu „Rückruf anfordern“ zurück, die Karte bleibt offen
 //   R2  Ungültig: Fehler am Feld (aria-invalid, Beschreibung), Fokus auf das erste fehlerhafte Feld, KEINE Anfrage;
 //       eine Korrektur nimmt nur den Fehler ihres Feldes zurück
 //   R3  Erfolg: genau EINE Anfrage auch bei Mehrfachklick, Body genau nach Vertrag, Idempotenzschlüssel und Anmeldung
@@ -16,7 +16,7 @@
 //       Netzwerkfehler trägt denselben Schlüssel (der Server legt höchstens einen Vorgang an)
 //   R6  Während des Sendens: Felder und Knöpfe gesperrt, „Wird gesendet …“, Escape und Klick daneben schließen nicht
 //   R7  Smartphone 390 und 360 px (Touch): Dialog vollständig im Fenster, kein Querüberlauf, Ziele 44 px; ein Tippen in
-//       den Dialog schließt die kompakte Karte nicht, nach dem Schließen ist sie weiter offen
+//       den Dialog schließt weder Menü noch Kontaktwege
 //   R8  Kundenservice ohne Zuordnung: derselbe Dialog
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -84,25 +84,30 @@ async function seite({ am = PATRICK, viewport = { width: 1440, height: 900 }, ko
   });
   await page.addInitScript(() => localStorage.setItem("ce_token", "e2e-token"));
   await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
-  await page.locator(".pp-ansprech-dock").waitFor({ state: "attached", timeout: 30000 });
+  await page.locator(".pp-ansprech").waitFor({ state: "attached", timeout: 30000 });
   return { context, page, zustand };
 }
 
-// Der Dialog heißt nach dem Erfolg „Rückruf angefragt“ (aria-labelledby folgt dem Titel) — deshalb ohne Namen.
+// Der Dialog heißt nach dem Erfolg „Rückruf angefordert“ (aria-labelledby folgt dem Titel) — deshalb ohne Namen.
 const dialog = (page) => page.getByRole("dialog");
 const nameFeld = (page) => dialog(page).getByLabel("Name", { exact: true });
 const telFeld = (page) => dialog(page).getByLabel("Telefonnummer", { exact: true });
 const grundFeld = (page) => dialog(page).getByLabel(/^Grund/);
-const absenden = (page) => dialog(page).getByRole("button", { name: /Rückruf anfragen|Wird gesendet/ });
+const absenden = (page) => dialog(page).getByRole("button", { name: /Rückruf anfordern|Wird gesendet/ });
 const fokus = (page) => page.evaluate(() => {
   const e = document.activeElement;
   return { tag: e.tagName.toLowerCase(), auto: e.getAttribute("autocomplete"), klasse: e.className, text: (e.textContent || "").trim().slice(0, 80) };
 });
 
 async function oeffnen(page, { tippen = false } = {}) {
-  const knopf = page.locator(".pp-ansprech-aktion--rueckruf");
+  const knopf = page.locator(".pp-ansprech-rueckruf");
   if (!(await knopf.isVisible())) {
-    if (tippen) await page.locator(".pp-ansprech-foto-knopf").tap(); else await page.locator(".pp-ansprech-foto-knopf").click();
+    if (tippen) {
+      await page.getByRole("button", { name: "Menü – Navigation öffnen" }).tap();
+      await page.waitForTimeout(400);
+      await page.locator(".pp-ansprech-zeile").scrollIntoViewIfNeeded();
+      await page.locator(".pp-ansprech-zeile").tap();
+    } else await page.locator(".pp-ansprech-zeile").click();
   }
   if (tippen) await knopf.tap(); else await knopf.click();
   await dialog(page).waitFor({ timeout: 10000 });
@@ -131,7 +136,7 @@ test.after(async () => {
 test("R1 — Öffnen und Schließen: Titel, Fokus im ersten Feld, Vorschlag aus dem Konto; Escape ohne Anfrage", async () => {
   const { context, page, zustand } = await seite();
   await oeffnen(page);
-  assert.equal(await page.getByRole("dialog", { name: "Rückruf anfragen" }).count(), 1, "Titel als Name des Dialogs");
+  assert.equal(await page.getByRole("dialog", { name: "Rückruf anfordern" }).count(), 1, "Titel als Name des Dialogs");
   assert.equal(await dialog(page).getAttribute("aria-modal"), "true");
   assert.match(await dialog(page).innerText(), /Sagen Sie uns, unter welcher Nummer wir Sie erreichen/);
   assert.equal((await fokus(page)).auto, "name", "der Fokus steht im Namensfeld");
@@ -141,13 +146,13 @@ test("R1 — Öffnen und Schließen: Titel, Fokus im ersten Feld, Vorschlag aus 
   assert.equal(await dialog(page).locator(".btn-primary").count(), 1);
   const ebenen = await page.evaluate(() => {
     const z = (s) => Number(getComputedStyle(document.querySelector(s)).zIndex) || 0;
-    return { dialog: z(".sup-dialog-overlay"), dock: z(".pp-ansprech-dock") };
+    return { dialog: z(".sup-dialog-overlay"), karte: z(".pp-side") };
   });
-  assert.ok(ebenen.dialog > ebenen.dock, JSON.stringify(ebenen));
+  assert.ok(ebenen.dialog > ebenen.karte, JSON.stringify(ebenen));
   await page.keyboard.press("Escape");
   await dialog(page).waitFor({ state: "detached" });
-  assert.match((await fokus(page)).klasse, /pp-ansprech-aktion--rueckruf/, "der Fokus kehrt zum Auslöser zurück");
-  assert.equal(await page.locator(".pp-ansprech-dock").getAttribute("data-offen"), "ja", "die Karte bleibt offen");
+  assert.match((await fokus(page)).klasse, /pp-ansprech-rueckruf/, "der Fokus kehrt zum Auslöser zurück");
+  assert.equal(await page.locator(".pp-ansprech").getAttribute("data-offen"), "ja", "die Karte bleibt offen");
   assert.equal(zustand.anfragen.length, 0);
   assert.deepEqual([zustand.fehler, zustand.fremd], [[], []]);
   await context.close();
@@ -194,15 +199,15 @@ test("R3 — Erfolg: genau eine Anfrage nach Vertrag, Vorgangsnummer aus der Ant
   assert.equal(a.anmeldung, "Bearer e2e-token");
   assert.equal(await erfolg.innerText(), "Ihr Rückrufwunsch ist bei uns eingegangen. Ihre Vorgangsnummer: CE-SUP26-00077");
   assert.equal(await erfolg.getAttribute("role"), "status");
-  assert.equal(await page.getByRole("dialog", { name: "Rückruf angefragt" }).count(), 1, "die Handlung trägt ihren Namen weiter");
+  assert.equal(await page.getByRole("dialog", { name: "Rückruf angefordert" }).count(), 1, "die Handlung trägt ihren Namen weiter");
   assert.match((await fokus(page)).klasse, /sup-dialog-success/, "der Fokus steht auf der Bestätigung");
   assert.match(await dialog(page).innerText(), /unter „Supportanfragen“/);
   assert.doesNotMatch(await dialog(page).innerText(), /Minute|Stunde|heute|sofort|umgehend|innerhalb/i, "keine Zusage einer Rückrufzeit");
   await dialog(page).getByRole("button", { name: "Schließen" }).click();
   await dialog(page).waitFor({ state: "detached" });
-  assert.match((await fokus(page)).klasse, /pp-ansprech-aktion--rueckruf/);
-  assert.equal(await page.locator(".pp-ansprech-dock").getAttribute("data-offen"), "ja");
-  assert.equal(await page.evaluate(() => localStorage.getItem("ce_ansprechpartner_karte")), null, "der gemerkte Kartenzustand bleibt unberührt");
+  assert.match((await fokus(page)).klasse, /pp-ansprech-rueckruf/);
+  assert.equal(await page.locator(".pp-ansprech").getAttribute("data-offen"), "ja");
+  assert.equal(await page.evaluate(() => localStorage.getItem("ce_ansprechpartner_karte")), "auf", "der gemerkte Kartenzustand (vom Öffnen durch den Nutzer) bleibt unberührt");
   // Ein neuer Dialog ist ein neuer Vorgang: neuer Schlüssel.
   await oeffnen(page);
   await absenden(page).click();
@@ -270,10 +275,10 @@ test("R6 — während des Sendens: gesperrt, „Wird gesendet …“, Escape und
   await context.close();
 });
 
-test("R7 — Smartphone 390 und 360 px: vollständig im Fenster, 44 px, die kompakte Karte bleibt offen", async () => {
+test("R7 — Smartphone 390 und 360 px: vollständig im Fenster, 44 px, die Kontaktwege bleiben offen", async () => {
   for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
     const { context, page, zustand } = await seite({ viewport, kontext: { hasTouch: true, isMobile: true, deviceScaleFactor: 3 } });
-    assert.equal(await page.locator(".pp-ansprech-dock").getAttribute("data-form"), "kompakt");
+    assert.equal(await page.locator(".pp-ansprech").getAttribute("data-offen"), "nein", "im Menü beginnt der Kontakt als eine Zeile");
     await oeffnen(page, { tippen: true });
     const m = await page.evaluate(() => {
       const d = document.querySelector('[role="dialog"]');
@@ -289,8 +294,8 @@ test("R7 — Smartphone 390 und 360 px: vollständig im Fenster, 44 px, die komp
     await page.keyboard.type("Sendung 4711");
     await dialog(page).getByRole("button", { name: "Abbrechen" }).tap();
     await dialog(page).waitFor({ state: "detached" });
-    assert.equal(await page.locator(".pp-ansprech-dock").getAttribute("data-offen"), "ja", `${viewport.width}: die kompakte Karte bleibt offen`);
-    assert.match((await fokus(page)).klasse, /pp-ansprech-aktion--rueckruf/);
+    assert.equal(await page.locator(".pp-ansprech").getAttribute("data-offen"), "ja", `${viewport.width}: die Kontaktwege bleiben offen`);
+    assert.match((await fokus(page)).klasse, /pp-ansprech-rueckruf/);
     assert.equal(zustand.anfragen.length, 0);
     assert.deepEqual(zustand.fehler, []);
     await context.close();

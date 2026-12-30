@@ -1,4 +1,4 @@
-// Rückrufwunsch (Startklar, Betreiberentscheidung 2026-11-23): reine Logik des Dialogs „Rückruf anfragen“ der
+// Rückrufwunsch (Startklar, Betreiberentscheidung 2026-11-23): reine Logik des Dialogs „Rückruf anfordern“ der
 // Ansprechpartnerkarte. Kein JSX, kein State, kein Fetch — testbar unter Node.
 //
 // Der Rückrufwunsch ist ein regulärer Supportvorgang der Kategorie `callback` über dieselbe Route wie jede
@@ -27,17 +27,17 @@ export const CALLBACK_REASON_MAX = 1000;
 // Festgelegter Wortlaut. Keine Zusage einer Rückrufzeit oder Antwortfrist — nur, was tatsächlich geschieht: ein
 // Vorgang mit Nummer entsteht, und er steht unter „Supportanfragen“.
 export const CALLBACK_TEXT = Object.freeze({
-  titel: "Rückruf anfragen",
+  titel: "Rückruf anfordern",
   beschreibung: "Sagen Sie uns, unter welcher Nummer wir Sie erreichen. Die Angaben aus Ihrem Konto sind vorausgefüllt – bitte prüfen Sie sie.",
   name: "Name",
   telefon: "Telefonnummer",
   grund: "Grund",
   optional: "(optional)",
   grundPlatzhalter: "Worum geht es? Zum Beispiel eine Sendung oder eine Rechnung.",
-  absenden: "Rückruf anfragen",
+  absenden: "Rückruf anfordern",
   sendet: "Wird gesendet …",
   abbrechen: "Abbrechen",
-  erfolgTitel: "Rückruf angefragt",
+  erfolgTitel: "Rückruf angefordert",
   erfolgBasis: "Ihr Rückrufwunsch ist bei uns eingegangen.",
   erfolgHinweis: "Den Vorgang finden Sie in Ihrem Konto unter „Supportanfragen“.",
   schliessen: "Schließen",

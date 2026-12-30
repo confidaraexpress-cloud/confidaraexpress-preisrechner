@@ -131,11 +131,11 @@ test("B7 der Seitentext kommt ohne Lagerfachsprache aus", () => {
   assert.match(listPage, /subtitle="Verwalten Sie Aufträge mit Artikeln und bereiten Sie daraus direkt Sendungen vor\."/);
 });
 
-test("B8 Suche und Statusfilter bleiben unverändert", () => {
-  assert.match(listPage, /placeholder="Auftragsnummer, Referenz oder Empfänger"/);
+test("B8 Suche und Statusfilter: „Noch zu versenden“ deckt genau die Zahl der offenen Aufträge", () => {
+  assert.match(listPage, /placeholder="Nummer, Referenz oder Empfänger"/);
   const optionen = [...listPage.matchAll(/<option value="([^"]*)">([^<]+)<\/option>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(optionen, [
-    ["", "Alle"], ["open", "Offen"], ["partially_shipped", "Teilweise versendet"],
+    ["", "Alle"], ["shippable", "Noch zu versenden"], ["open", "Offen"], ["partially_shipped", "Teilweise versendet"],
     ["shipped", "Versendet"], ["cancelled", "Storniert"],
   ]);
 });
@@ -194,7 +194,7 @@ test("C3 Grundstruktur und Positionstabelle bleiben erhalten", () => {
   // Redesign 2026-10: die SKU steht als sekundäre Zeile UNTER dem Artikelnamen
   // statt in einer eigenen schmalen Spalte — angezeigt bleibt sie unverändert
   // (in Tabelle UND Mobilkarte).
-  for (const spalte of ["Artikel", "Bestellt", "Reserviert", "Versendet", "Stückgewicht"]) {
+  for (const spalte of ["Artikel", "Bestellt", "Versendet", "Freigegeben", "Noch offen", "Stückgewicht"]) {
     assert.ok(detailPage.includes(`>${spalte}</th>`), `Positionsspalte ${spalte} fehlt`);
   }
   assert.ok((detailPage.match(/<span className="inv-cell-sku"><Werte>\{it\.sku\}<\/Werte><\/span>/g) || []).length >= 2,
@@ -210,7 +210,7 @@ test("C4 der Artikelname bleibt klickbar (gelöscht: ohne Link)", () => {
 });
 
 test("C5 der Hinweis unter den Positionen erklärt „reserviert“ ohne Jargon", () => {
-  assert.match(detailPage, /Reservierte Ware liegt weiterhin im Lager/);
+  assert.match(detailPage, /Noch offene Ware ist für diesen Auftrag reserviert und liegt weiterhin im Lager/);
   assert.match(detailPage, /Aus dem Lager entfernt wird sie erst mit der Buchung der Sendung/);
   assert.doesNotMatch(detailCode, /Ausgebucht/);
 });
@@ -248,9 +248,9 @@ test("D2 leerer Zustand ohne zweite Hauptaktion", () => {
 });
 
 test("D3 Auftragsstatus und Sendungsstatus bleiben getrennt", () => {
-  // Der Auftrag nutzt orderStatusView, die Sendung das BESTEHENDE StatusBadge.
-  assert.match(detailPage, /import \{ StatusBadge \}/);
-  assert.match(detailPage, /<StatusBadge status=\{s\.status\} \/>/);
+  // Der Auftrag nutzt orderStatusView, die Sendung das BESTEHENDE ShipmentStatus der Sendungsliste.
+  assert.match(detailPage, /import \{ ShipmentStatus \}/);
+  assert.match(detailPage, /<ShipmentStatus shipment=\{orderShipmentStatus\(s\)\} \/>/);
   assert.match(detailPage, /orderStatusView\(o\.status\)/);
   // Kein Trackingstatus als Auftragsstatus und keine dritte Statusabbildung.
   assert.doesNotMatch(detailCode, /trackingStatus/);

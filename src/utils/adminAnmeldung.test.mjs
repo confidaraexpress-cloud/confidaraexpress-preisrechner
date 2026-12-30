@@ -59,7 +59,7 @@ test("5 — Sitzungsende: Adminbereich → /admin/login, Partnerportal → /part
   for (const p of ["/dashboard", "/calculator", "/booking", "/partner-registrieren", "/partnervereinbarung", "/administration", "/", undefined]) {
     assert.equal(anmeldeseiteFuer(p), "/login", String(p));
   }
-  for (const p of ["/login", "/admin/login", "/partner/login", "/confirm-email-change"]) assert.equal(ohneSitzungsweiterleitung(p), true, p);
+  for (const p of ["/login", "/admin/login", "/partner/login", "/partner/vereinbarung", "/confirm-email-change"]) assert.equal(ohneSitzungsweiterleitung(p), true, p);
   for (const p of ["/admin", "/dashboard", "/register", "/partner"]) assert.equal(ohneSitzungsweiterleitung(p), false, p);
 });
 

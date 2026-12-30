@@ -77,6 +77,17 @@ export function offerRefreshExpired(offer, serverNowMs, fallbackMs = null) {
   return frist !== null && Number.isFinite(serverNowMs) && serverNowMs >= frist;
 }
 
+/**
+ * Darf eine vorhandene Liste bei unveränderten Angaben stehen bleiben? Nur, wenn sie vollständig ist und noch jedes Angebot gilt;
+ * eine leere Liste gilt bis zum nächsten Tagesbeginn. Sonst rechnet das nächste Absenden neu. `nowMs` ist die Geräteuhr.
+ */
+export function offerListReusable(offers, { quotedAt = null, receivedAtMs = null, nowMs = null, incomplete = false } = {}) {
+  if (incomplete || !Array.isArray(offers) || !Number.isFinite(nowMs)) return false;
+  const uhr = offerListClock({ quotedAt, receivedAtMs });
+  const jetzt = nowMs + uhr.offsetMs;
+  return offers.length === 0 ? !offerRefreshExpired(null, jetzt, uhr.fallbackMs) : !offers.some((o) => offerRefreshExpired(o, jetzt, uhr.fallbackMs));
+}
+
 /** Die früheste noch nicht erreichte Frist der Liste (Serverzeit) — der EINE Zeitgeber wartet genau bis dahin. */
 export function nextOfferRefreshAtMs(offers, serverNowMs, fallbackMs = null) {
   let naechste = null;

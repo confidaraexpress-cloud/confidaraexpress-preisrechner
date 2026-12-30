@@ -16,6 +16,7 @@ import { updateNoticeSuppressed } from "../../utils/appVersionCheck.mjs";
 import { dashboardRouteTarget } from "../../utils/dashboardRouteTarget.mjs";
 import { useCeBereich } from "../../hooks/useCeBereich";
 import { KundenSuche } from "./KundenSuche";
+import { KopfsucheKnopf } from "./KopfsucheKnopf";
 import { sucheUebergeben } from "../../utils/kundenSuche.mjs";
 
 // Seitenköpfe der beiden route-basierten Versandseiten (Paket B) — dasselbe
@@ -26,12 +27,12 @@ const ROUTE_HEADERS = {
   calculator: {
     eyebrow: "Versand",
     title: "Versandkostenrechner",
-    subtitle: "Berechnen Sie Versandkosten transparent auf Basis aktueller Carrier-Tarife.",
+    subtitle: "Preise der Versanddienstleister für Ihre Sendung vergleichen.",
   },
   booking: {
     eyebrow: "Versand",
     title: "Sendung buchen",
-    subtitle: "Schließen Sie Ihre Versandbuchung sicher und nachvollziehbar ab.",
+    subtitle: "Angaben prüfen, dann verbindlich buchen.",
     // Titel und Untertitel auf der Achse der zentrierten Buchungsspalte (Feinschliff 2026-10);
     // die Utility-Zeile bleibt am gemeinsamen Rahmen.
     className: "ce-page-header--booking",
@@ -77,7 +78,12 @@ export function DashboardLayout() {
     setSidebarOpen(false);
     navigate("/dashboard", { state: { page: ziel, sucheFokus: sucheUebergeben(fokus) } });
   };
-  const kopfSuche = <KundenSuche nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} />;
+  const kopfSuche = (
+    <>
+      <KundenSuche nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} />
+      <KopfsucheKnopf nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} ort="kopf" />
+    </>
+  );
 
   // EIN Abmeldeweg dieser Shell für Sidebar und Profilmenü — derselbe wie bisher (hier ist kein Verlassen-Schutz
   // registriert; „Neue Sendung“ lebt in DashboardPage).
@@ -118,6 +124,7 @@ export function DashboardLayout() {
           </button>
           <BrandLogo variant="signet" tone="standard" className="topbar-brand" />
           <div className="topbar-right">
+            <KopfsucheKnopf nutzerId={user?.id ?? null} onOeffnen={sucheOeffnen} ort="leiste" />
             <NotificationBell variant="topbar" navigateTo={navigateTo} />
           </div>
         </div>

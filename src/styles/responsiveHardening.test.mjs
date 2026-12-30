@@ -123,6 +123,8 @@ test("7 — der Seitenkopf kann schrumpfen, der Chip ellipsiert (R4)", () => {
   const aktionen = block("patterns.css", ".ce-page-header-actions");
   assert.match(aktionen, /max-width:\s*100%/, "die Aktionsgruppe ist nicht auf die Zeilenbreite gedeckelt");
   assert.match(aktionen, /flex-wrap:\s*wrap/, "die Aktionsgruppe kann nicht umbrechen");
+  assert.match(css["patterns.css"], /@media \(max-width: 600px\) \{\s*\.ce-page-header-actions \{[^}]*\}\s*\.ce-page-header-actions > \.btn \{[^}]*\}\s*\.ce-page-header-actions > \.btn-primary \{ order: -1; \}/,
+    "auf dem Telefon steht die Hauptaktion nicht oben");
   assert.match(block("patterns.css", ".ce-page-header-text"), /min-width:\s*0/,
     "dem Titeltext fehlt das Schrumpfglied");
   assert.match(block("patterns.css", ".ce-utility"), /min-width:\s*0/,
@@ -199,7 +201,7 @@ test("8 — keine globale min-width-0-, anywhere- oder break-all-Regel", () => {
     .filter(([f]) => f !== "auth.css")
     .reduce((n, [, t]) => n + (t.match(/overflow-wrap:\s*anywhere/g) || []).length, 0);
   //
-  // +1 (38) für `.pc-service-lines a` (UX-Korrektur A, 2026-10-27): die Support-E-Mail-Adresse im Fragenbereich des
+  // +1 (38) für `.pc-kontakt-mail` (zuvor `.pc-service-lines a`, UX-Korrektur A, 2026-10-27): die E-Mail-Adresse des
   // öffentlichen Preisrechners — der sanktionierte technische String ohne Trennstelle. Bei 200 % Browserschrift schob
   // sie die Spalte auf 360 px über den Rand. Lokal an EINEM Element (dem Link), nicht auf der Zeile; Überschriften und
   // Fließtext derselben Seite brechen mit break-word.

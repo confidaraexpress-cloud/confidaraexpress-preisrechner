@@ -54,7 +54,8 @@ let server, browser;
 // Zählt JEDEN abgesetzten /calculate-price-Request. Jede Antwort trägt eine
 // eigene ceShipmentId, damit ein wiederverwendetes Ergebnis von einem neu
 // berechneten unterscheidbar bleibt.
-function setupRoutes(page, zaehler) {
+// `antwort(n)` ergänzt oder ersetzt Felder der n-ten Antwort.
+function setupRoutes(page, zaehler, antwort = null) {
   return (async () => {
     // Browserzeit auf den Messzeitpunkt der Fixture fixieren. Ohne das hängt der
     // Lieferdatum-Kalender am REALEN Kalendermonat, und der Tag, den diese Suite
@@ -76,11 +77,13 @@ function setupRoutes(page, zaehler) {
       if (p.includes("/api/legal/booking-context")) return json({ enabled: false });
       if (p.includes("/api/jumingo/calculate-price")) {
         zaehler.n += 1;
+        zaehler.letzte = route.request().postDataJSON();
         return json({
           ceShipmentId: 4700 + zaehler.n, tariffs: TARIFE,
           availableShippingModes: ["express", "standard"],
           publicCarriers: [{ id: "ups", name: "UPS" }],
           customsRequired: false, fromCountryCode: "DE", toCountryCode: "DE", exportDeclaration: null,
+          ...(antwort ? antwort(zaehler.n) : null),
         });
       }
       return json({});
@@ -255,4 +258,105 @@ test("P6 — der Versandkostenrechner verhält sich identisch", async () => {
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   assert.equal(z.n, 2, "die geänderte Sendung wurde nicht neu berechnet");
   await page.close();
+});
+
+// ── Wann die vorhandenen Angebote NICHT stehen bleiben ──────────────────────────────────────────
+async function ersteBerechnungRechner(page) {
+  await page.goto(`${BASE}/calculator`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#calc-to-zip", { timeout: 20000 });
+  for (const [feld, wert] of [["from-zip", "97421"], ["to-zip", "63743"], ["from-city", "Schweinfurt"], ["to-city", "Aschaffenburg"],
+    ["weight", "3"], ["packageCount", "1"], ["length", "10"], ["width", "10"], ["height", "10"]]) await page.fill(`#calc-${feld}`, wert);
+  await cta(page).click();
+  await page.waitForSelector(".offer-card", { timeout: 20000 });
+}
+const SEITEN = [["Neue Sendung", ersteBerechnung], ["Versandkostenrechner", ersteBerechnungRechner]];
+
+for (const [name, ersteRechnung] of SEITEN) {
+  test(`P7 — ${name}: Teilantwort und abgelaufene Liste rechnen beim nächsten Klick genau einmal neu, nie von selbst`, async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
+    const z = { n: 0 };
+    const bis = (iso) => TARIFE.map((t) => ({ ...t, refreshRequiredAt: iso }));
+    await setupRoutes(page, z, (n) => ({ quotedAt: n < 3 ? "2026-08-28T10:00:00.000Z" : "2026-08-28T13:00:00.000Z",
+      tariffs: bis(n < 3 ? "2026-08-28T12:00:00.000Z" : "2026-08-28T22:00:00.000Z"), ...(n === 1 ? { sourceCoverage: "partial" } : null) }));
+    await ersteRechnung(page);
+    await page.waitForSelector(".offers-coverage-notice", { timeout: 5000 });
+    assert.equal(z.n, 1);
+    await klickUndAbwarten(page);
+    assert.equal(z.n, 2, "nach einer Teilantwort bleibt die unvollständige Liste stehen");
+    assert.equal(await page.locator(".offers-coverage-notice").count(), 0);
+    await klickUndAbwarten(page);
+    assert.equal(z.n, 2, "eine vollständige, gültige Liste wurde neu berechnet");
+
+    await page.clock.setFixedTime(new Date("2026-08-28T15:00:00+02:00"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(400);
+    assert.equal(z.n, 2, "der Ablauf hat von selbst neu gerechnet");
+    await klickUndAbwarten(page);
+    assert.equal(z.n, 3, "eine abgelaufene Liste bleibt stehen");
+    await klickUndAbwarten(page);
+    assert.equal(z.n, 3);
+    await page.close();
+  });
+
+  test(`P8 — ${name}: ein inzwischen vergangenes Versanddatum steht am Datumsfeld, ohne Anfrage; ein neues Datum rechnet`, async () => {
+    // Der Tageswechsel ist einer der Berliner Geschäftszeit; der Prüfrechner kann in einer anderen Zeitzone stehen.
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 }, timezoneId: "Europe/Berlin" });
+    const z = { n: 0 };
+    await setupRoutes(page, z);
+    await ersteRechnung(page);
+    assert.equal(z.letzte.shippingDate, "2026-08-28");
+    await page.clock.setFixedTime(new Date("2026-08-29T00:05:00+02:00"));
+    await klickUndAbwarten(page);
+    assert.equal(z.n, 1, "mit einem vergangenen Versanddatum ging eine Anfrage hinaus");
+    assert.equal(await anzahlKarten(page), 0, "die Angebote von gestern stehen noch da");
+    const datum = page.locator('[data-field="shippingDate"]');
+    assert.equal(await datum.getAttribute("aria-invalid"), "true");
+    assert.equal(await page.locator(`#${await datum.getAttribute("aria-describedby")}`).innerText(),
+      "Dieser Tag liegt in der Vergangenheit. Bitte wählen Sie ein neues Versanddatum.");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-field")), "shippingDate", "das Datumsfeld bekommt den Fokus nicht");
+
+    await datum.click();
+    await page.locator(".date-quick-btn", { hasText: "Heute" }).first().click();
+    assert.equal(await datum.getAttribute("aria-invalid"), null, "der Fehler bleibt nach der Wahl stehen");
+    await cta(page).click();
+    await page.waitForSelector(".offer-card", { timeout: 20000 });
+    assert.equal(z.n, 2);
+    assert.equal(z.letzte.shippingDate, "2026-08-29");
+    await page.close();
+  });
+}
+
+test("P8b — ein Gerät in einer anderen Zeitzone sperrt den laufenden Berliner Geschäftstag nicht", async () => {
+  for (const [name, ersteRechnung] of SEITEN) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 }, timezoneId: "Asia/Tokyo" });
+    const z = { n: 0 };
+    await setupRoutes(page, z);
+    await ersteRechnung(page);
+    assert.equal(z.letzte.shippingDate, "2026-08-28");
+    await page.clock.setFixedTime(new Date("2026-08-28T20:00:00+02:00"));   // in Tokio bereits der 29.
+    await klickUndAbwarten(page);
+    assert.equal(await page.locator('[data-field="shippingDate"]').getAttribute("aria-invalid"), null, `${name}: heute gilt als vergangen`);
+    assert.ok(await anzahlKarten(page) > 0, `${name}: die Angebote sind weg`);
+    await page.close();
+  }
+});
+
+test("P9 — Serverfehler am Versanddatum: am Datumsfeld, bis ein neues Datum gewählt ist", async () => {
+  for (const [name, ersteRechnung] of SEITEN) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
+    const z = { n: 0 };
+    await setupRoutes(page, z);
+    await ersteRechnung(page);
+    await page.route("**/api/jumingo/calculate-price**", (route) => route.fulfill({ status: 400, contentType: "application/json",
+      body: JSON.stringify({ error: "Versanddatum darf nicht in der Vergangenheit liegen.", code: "SHIPPING_DATE_IN_PAST", field: "shippingDate" }) }));
+    const datum = page.locator('[data-field="shippingDate"]');
+    await datum.click();
+    await page.locator(".date-quick-btn", { hasText: "Morgen" }).first().click();
+    await cta(page).click();
+    await page.waitForFunction(() => document.querySelector('[data-field="shippingDate"]')?.getAttribute("aria-invalid") === "true", null, { timeout: 10000 });
+    await datum.click();
+    await page.locator(".date-quick-btn", { hasText: "Übermorgen" }).first().click();
+    assert.equal(await datum.getAttribute("aria-invalid"), null, name);
+    await page.close();
+  }
 });

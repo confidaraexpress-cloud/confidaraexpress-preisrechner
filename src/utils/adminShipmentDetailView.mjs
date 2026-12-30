@@ -12,17 +12,18 @@ import { packageLineText, packageLinesTotalWeight } from "./packageLines.mjs";
 
 const firstDefined = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== "");
 
-// [badge-Klasse, Anzeigetext]. Farbe heuristisch nach Status-Schlüsselwort,
-// unbekannt → neutral. Angezeigt wird der minimierte Backend-Status als Text.
-// Ohne Status wird KEIN Status behauptet — der Badge benennt das Fehlen.
+// [badge-Klasse, Anzeigetext]. Die Farbe folgt ausschließlich dem exakten Transportstand, unbekannt → neutral: Aus einem
+// Teilwort entstünde bei „undelivered“ oder „nicht zugestellt“ eine grüne Zustellung. Angezeigt wird der minimierte
+// Backend-Status als Text. Ohne Status wird KEIN Status behauptet — der Badge benennt das Fehlen.
+const TRACK_STATUS_BADGE = Object.freeze({
+  delivered: "badge-green",
+  in_transit: "badge-blue", transit: "badge-blue", pickup: "badge-blue", out_for_delivery: "badge-blue", in_delivery: "badge-blue",
+  exception: "badge-yellow", undelivered: "badge-yellow",
+});
 function trackStatusMeta(status) {
   if (status === undefined || status === null || status === "") return ["badge-gray", "Kein Trackingstatus"];
-  const s = String(status).toLowerCase();
-  if (/deliver|zugestellt/.test(s)) return ["badge-green", String(status)];
-  if (/transit|unterwegs|zustellung|out.?for/.test(s)) return ["badge-blue", String(status)];
-  if (/delay|verzöger|verzoeger|exception|problem|hold/.test(s)) return ["badge-yellow", String(status)];
-  if (/fail|fehl|return|retoure|cancel|storn/.test(s)) return ["badge-red", String(status)];
-  return ["badge-gray", String(status)];
+  const s = String(status).trim().toLowerCase();
+  return [Object.hasOwn(TRACK_STATUS_BADGE, s) ? TRACK_STATUS_BADGE[s] : "badge-gray", String(status)];
 }
 
 // Selektiert AUSSCHLIESSLICH die minimierten Felder — nie Events/Steps oder ein
@@ -122,13 +123,13 @@ function fmtDateTime(v) {
   // Rohwert-Fallback für unparsbare Werte bleibt unverändert.
   return Number.isNaN(d.getTime())
     ? String(v)
-    : d.toLocaleString("de-DE", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("de-DE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 function fmtDate(v) {
   if (!v) return "—";
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE");
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 const asStr = (v) => (v != null && v !== "" ? String(v) : null);

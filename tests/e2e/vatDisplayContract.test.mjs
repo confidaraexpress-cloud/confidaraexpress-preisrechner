@@ -20,7 +20,7 @@
 //       bepreist nicht neu; ohne customerTotalNet keine Nettozeile und kein erfundener Betrag
 //   N10 Privatadresse + Abholung heute: Zuschlagskarten im Modus, Zuschlagshinweise unverändert brutto, keine
 //       Options- oder Bindungsanfrage durch das Umschalten
-//   N11 Fehlender Betrag: „—“ statt eines anderen Betrags; ein abweichender gebuchter Betrag steht allein
+//   N11 Fehlender Betrag: „Preis noch offen“ statt eines anderen Betrags; ein abweichender gebuchter Betrag steht allein
 //   N12 390 px: Umschalter und beide Beträge sichtbar, innerhalb der Fläche, ohne Überlauf
 //
 // Kein echtes Backend, keine Bestellung, kein Anbieter.
@@ -39,6 +39,7 @@ import {
   lieferadressOptionen, lieferadressWert, lieferadressZustand, mockeLieferadresse, schliesseLieferadresse,
   waehleLieferadresse, warteAufLieferadressAuswahl,
 } from "./helpers/residentialPriceInputs.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5444, BASE = `http://127.0.0.1:${PORT}`;
 const CE_ID = 4996;
@@ -264,6 +265,7 @@ async function zuDenAngeboten(page) {
 async function waehle(page, tarif) {
   await karteVon(page, tarif).locator("button.offer-cta-btn").click();
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
 }
 
@@ -720,7 +722,7 @@ test("N10 — Privatadresse + Abholung heute: Zuschlagskarten im Modus, Hinweise
   await page.close();
 });
 
-test("N11 — fehlender Betrag: „—“ statt eines anderen Betrags; ein abweichender gebuchter Betrag steht allein", async () => {
+test("N11 — fehlender Betrag: „Preis noch offen“ statt eines anderen Betrags; ein abweichender gebuchter Betrag steht allein", async () => {
   const { page, fehler } = await neueSeite();
   const p = await setup(page, { tariffs: [JM, OHNE_BRUTTO], betrag: () => 13 });
   await zuDenAngeboten(page);
@@ -730,8 +732,8 @@ test("N11 — fehlender Betrag: „—“ statt eines anderen Betrags; ein abwei
   assert.equal(await ohne.locator(".offer-price-alt").count(), 0, "ein fehlender Bruttobetrag erscheint als Zahl");
 
   await schalte(page, p, BRUTTO, "Liste");
-  assert.equal(await inhalt(ohne.locator(".offer-price")), "—", "der Nettobetrag steht als Bruttobetrag da");
-  assert.equal(await inhalt(ohne.locator(".offer-price-sub")), "inkl. MwSt.");
+  assert.equal(await inhalt(ohne.locator(".offer-price")), "Preis noch offen", "der Nettobetrag steht als Bruttobetrag da");
+  assert.equal(await ohne.locator(".offer-price-sub").count(), 0, "ein Steuerzusatz ohne Betrag");
   const details = await oeffneDetails(page, OHNE_BRUTTO);
   // Der vorhandene Nettobetrag bleibt in der Preisaufschlüsselung erreichbar; eine Bruttozeile entsteht nicht.
   assert.equal(await inhalt(betragIn(details, "Netto")), "9,99 €");

@@ -57,6 +57,9 @@ async function seite({ serverLehntAb = false, viewport = { width: 1440, height: 
       if (serverLehntAb) return json({ error: "Die USt-IdNr. hat kein gültiges Format. Sie beginnt mit dem Länderkürzel, für Deutschland DE und 9 Ziffern.", code: "VAT_ID_INVALID", field: "vat_id" }, 400);
       return json({ message: "Registrierung erfolgreich" });
     }
+    if (p.endsWith("/login")) return json({ message: "Erfolgreich angemeldet", token: "e2e-token" });
+    if (p.endsWith("/kundenbereich")) return json({ user: { id: 1, email: "neu@muster.example", company_name: "Muster GmbH", name: "Max Mustermann",
+      role: "customer", status: "approved", country: "DE", zip: "73207", customer_number: "CE-K-10030" } });
     if (p.includes("/api/shipping/launch-scope")) return json({ countries: [{ code: "DE", name: "Deutschland" }] });
     return json({});
   });
@@ -193,6 +196,13 @@ test("F — nach Auswahl eines öffentlichen Versandangebots: Registrierung mit 
   // Bestehender Vertrag (Preisrechner-Go-Live): das neue Konto wartet auf die Freischaltung, die Übernahme entfällt mit
   // Hinweis — P10 ändert daran nichts.
   await page.locator("#auth-handoff-dropped").waitFor({ timeout: 10000 });
+  // Inzwischen freigeschaltet, im selben Tab angemeldet: Es gibt nichts mehr zu übernehmen, der Kundenbereich beginnt mit
+  // der Übersicht und nicht mit der Übernahmeseite „Keine Tarifauswahl“.
+  await page.fill('input[type="email"]', "neu@muster.example");
+  await page.fill('input[type="password"]', "geheim-123");
+  await page.getByRole("button", { name: /^Anmelden$/ }).last().click();
+  await page.waitForURL(/\/dashboard/, { timeout: 20000 });
+  assert.equal(await page.locator("#handoff-page").count(), 0);
   assert.deepEqual(fehler, []);
   await page.close();
 });

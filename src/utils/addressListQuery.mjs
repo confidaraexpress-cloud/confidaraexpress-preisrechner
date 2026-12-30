@@ -85,9 +85,9 @@ export function toQueryString(params) {
 // Stabiler Cache-Schlüssel für den aktuellen Such-/Filterzustand. Ändert er
 // sich, muss der Aufrufer Cursor + geladene Items zurücksetzen (neue Suche);
 // bleibt er gleich, ist ein „Mehr laden" (nur Cursor ändert sich) korrekt.
-export function addressListStateKey({ tab, q, favoritesOnly }) {
+export function addressListStateKey({ tab, q, favoritesOnly, defaultOnly }) {
   const trimmedQ = typeof q === "string" ? q.trim() : "";
-  return JSON.stringify([tab, trimmedQ, !!favoritesOnly]);
+  return JSON.stringify([tab, trimmedQ, !!favoritesOnly, !!defaultOnly]);
 }
 
 // ── Pagination: Ergebnisse ohne Duplikate anfügen ───────────────────────────
@@ -98,12 +98,13 @@ export function appendPageResults(existingItems, newItems) {
 }
 
 // ── Empty-State-Unterscheidung ──────────────────────────────────────────────
-// „noch keine Adressen" vs. „keine Suchtreffer" vs. „keine Favoriten" — je nach
+// „noch keine Adressen" vs. „keine Suchtreffer" vs. „keine Favoriten" vs. „kein Standard festgelegt" — je nach
 // aktivem Filter, NUR wenn resultCount===0.
-export function resolveEmptyStateKind({ resultCount, hasQuery, favoritesOnly }) {
+export function resolveEmptyStateKind({ resultCount, hasQuery, favoritesOnly, defaultOnly }) {
   if (resultCount > 0) return null;
   if (hasQuery) return "no-results";
   if (favoritesOnly) return "no-favorites";
+  if (defaultOnly) return "no-default";
   return "none";
 }
 
@@ -127,7 +128,7 @@ export function applyAddressMutation(items, address, type, view = {}) {
   if (type === "update" || type === "favorite" || type === "defaultSender" || type === "defaultRecipient") {
     const neuerAbsender = address?.isDefaultSender === true;
     const neuerEmpfaenger = address?.isDefaultRecipient === true;
-    const { tab = null, favoritesOnly = false } = view || {};
+    const { tab = null, favoritesOnly = false, defaultOnly = false } = view || {};
     return list
       .map((a) => {
         if (a.id === address.id) return address;
@@ -141,7 +142,8 @@ export function applyAddressMutation(items, address, type, view = {}) {
         };
       })
       .filter((a) => a.id !== address.id
-        || ((!tab || belongsToTab(a, tab)) && (!favoritesOnly || a.favorite === true)));
+        || ((!tab || belongsToTab(a, tab)) && (!favoritesOnly || a.favorite === true)
+          && (!defaultOnly || isDefaultForTab(a, tab))));
   }
   return list;
 }

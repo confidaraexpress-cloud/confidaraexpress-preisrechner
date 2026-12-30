@@ -410,10 +410,10 @@ test("I — Glocke und Kennzahlfenster bleiben unberührt: das Fenster weicht de
   assert.equal(await page.locator(".kpf").count(), 0, "Kennzahlfenster und Profilmenü gleichzeitig offen");
 
   const glocke = page.locator(".ntf-bell:visible");
-  assert.match(await glocke.getAttribute("aria-label"), /Mitteilungen, 2 ungelesen/);
+  assert.match(await glocke.getAttribute("aria-label"), /Benachrichtigungen, 2 ungelesen/);
   await glocke.click();
   await page.locator(".ntf-panel").waitFor({ timeout: 5000 });
-  assert.equal(await menue(page).count(), 0, "Profilmenü und Mitteilungen gleichzeitig offen");
+  assert.equal(await menue(page).count(), 0, "Profilmenü und Benachrichtigungen gleichzeitig offen");
   await page.keyboard.press("Escape");
   await page.locator(".ntf-panel").waitFor({ state: "detached" });
 

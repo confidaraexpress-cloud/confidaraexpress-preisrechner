@@ -16,7 +16,7 @@ import { useCeBereich } from "../hooks/useCeBereich";
 // Vertriebspartner landen im Partnerportal; der Empfehlungscode des
 // Kundenlinks wird bei der Kundenregistrierung mitgesendet (nur Art „customer").
 import { isSalesPartner, landingPathFor } from "../utils/roleLanding.mjs";
-import { clearReferral, referralCodeFor } from "../utils/referralCapture.mjs";
+import { clearReferral, referralCandidatesFor, referralCodeFor } from "../utils/referralCapture.mjs";
 import { HANDOFF_PATH, clearPendingHandoff, hasPendingHandoff } from "../utils/publicQuoteHandoffStore.mjs";
 import { HANDOFF_AUTH_TEXT, PUBLIC_CALCULATOR_URL } from "../utils/publicQuoteHandoffView.mjs";
 // Die öffentliche Demo läuft als eigene Seitenladung (main.jsx erkennt den Pfad vor dem ersten Rendern) — deshalb ein
@@ -97,6 +97,8 @@ export default function AuthPage() {
   // Registrierung bleibt sie bis zur Freischaltung nicht erhalten — und auch das steht da.
   const [uebernahmeWartet, setUebernahmeWartet] = useState(() => hasPendingHandoff());
   const [uebernahmeVerworfen, setUebernahmeVerworfen] = useState(false);
+  // Ein noch nicht freigeschaltetes Konto bekommt keine Zusage „nach der Anmeldung übernehmen wir sie“.
+  const [wartetAufFreigabe, setWartetAufFreigabe] = useState(false);
   // Neutrale Erfolgsmeldung nach bestätigter E-Mail-Änderung (kommt über den
   // Navigations-State der öffentlichen Confirm-Seite; keine neue/alte E-Mail
   // wird vorausgefüllt).
@@ -104,7 +106,7 @@ export default function AuthPage() {
   // Rücksprungziel einer geschützten Adresse (ProtectedRoute/AdminRoute bzw.
   // zentraler 401-Handler). Einmal beim Mount gelesen und SOFORT über die
   // Allowlist geprüft — alles Übrige ergibt null und damit die Übersicht.
-  const [returnTarget] = useState(() => safeReturnTarget(location.state?.from));
+  const [returnTarget, setReturnTarget] = useState(() => safeReturnTarget(location.state?.from));
   const [rememberMe, setRememberMe] = useState(false);
   const [step, setStep] = useState("credentials");
   const [resetToken, setResetToken] = useState("");
@@ -205,7 +207,7 @@ export default function AuthPage() {
     try {
       const r = await fetch(`${API}/login`, { method: "POST", headers: jsonH, body: JSON.stringify({ ...loginForm, rememberMe }) });
       const d = await readJson(r);
-      if (!r.ok) { setError(mapLoginError(r.status, d)); setAdminWeg(istAdminAnmeldungVerweis(d)); setLoading(false); return; }
+      if (!r.ok) { setError(mapLoginError(r.status, d)); setAdminWeg(istAdminAnmeldungVerweis(d)); setWartetAufFreigabe(d?.code === "ACCOUNT_PENDING_APPROVAL"); setLoading(false); return; }
       if (!d?.token) { setError(LOGIN_SERVERFEHLER); setLoading(false); return; }
       localStorage.setItem("ce_token", d.token);
       // login() lädt /kundenbereich. Scheitert DAS, ist der Login nicht
@@ -260,7 +262,7 @@ export default function AuthPage() {
         // Code ist der Body exakt der bisherige. Dazu die beiden Erklärungen
         // und — falls angezeigt — der Schlüssel der gesehenen AGB-Fassung.
         body: JSON.stringify(withRegistrationDeclarations(
-          withReferralCode(buildRegistrationPayload(regForm), referralCodeFor("customer")),
+          withReferralCode(buildRegistrationPayload(regForm), referralCodeFor("customer"), referralCandidatesFor("customer")),
           regDeclarations, regLegal)),
       });
       let d = {};
@@ -292,6 +294,8 @@ export default function AuthPage() {
         clearPendingHandoff();
         setUebernahmeWartet(false);
         setUebernahmeVerworfen(true);
+        // Mit der Tarifwahl entfällt ihr Ziel: Die erste Anmeldung in diesem Tab beginnt mit der Übersicht.
+        setReturnTarget((ziel) => (ziel === HANDOFF_PATH ? null : ziel));
       }
       // Der Antrag ist gestellt: das Formular steht wieder leer am ersten Schritt — kein Passwort bleibt im Zustand.
       setRegForm(leeresRegFormular()); setRegPasswordRepeat(""); setRegDeclarations(emptyRegistrationDeclarations());
@@ -515,7 +519,7 @@ export default function AuthPage() {
                 </p>
               )}
               {success && <div className="auth-alert auth-alert-success" role="status">{success}</div>}
-              {uebernahmeWartet && (
+              {uebernahmeWartet && !(tab === "login" && wartetAufFreigabe) && (
                 <div className="auth-alert auth-alert-info" role="status" id="auth-handoff-pending">
                   {tab === "register" ? HANDOFF_AUTH_TEXT.pendingRegister : HANDOFF_AUTH_TEXT.pending}
                 </div>

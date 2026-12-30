@@ -218,9 +218,9 @@ test("11 — eine Dokumentaktion statt vieler; Tracking und Storno bleiben", () 
   assert.ok(!/s\.status === "booked" \|\| s\.status === "label_ready"/.test(listeCode),
     "die Liste leitet Dokumentverfügbarkeit wieder aus dem Status ab");
   // Was NICHT dokumentbezogen ist, bleibt unangetastet. Seit dem Redesign
-  // (2026-10) heißen die beiden Textaktionen „Tracking" und „Stornierung anfragen".
+  // (2026-10) heißt die eine Aktion „Stornierung anfragen", die andere seit 2026-12-29 „Verfolgen".
   assert.ok(/onTrack\(s\.id\)/.test(listeCode), "Tracking wurde entfernt");
-  assert.ok(/>Tracking</.test(liste), "der Trackingknopf wurde entfernt");
+  assert.ok(/>Verfolgen</.test(liste), "der Knopf zur Sendungsverfolgung wurde entfernt");
   assert.ok(/canRequestCancellation\(s\)/.test(listeCode) && /onCancel\(s\)/.test(listeCode),
     "die Stornoaktion wurde entfernt");
   assert.ok(/Stornierung anfragen/.test(liste) && /CancellationRequestDialog/.test(liste));

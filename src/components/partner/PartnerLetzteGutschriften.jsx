@@ -1,5 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { sammelrechnung } from "../ui/raumsymbole.mjs";
+import { PartnerKartentitel } from "./PartnerKopf";
 import { getPartnerCreditNotes } from "../../api/partnerApi";
 import { usePartnerData } from "../../hooks/usePartnerData";
 import { useGutschriftDownload } from "../../hooks/useGutschriftDownload";
@@ -9,10 +11,11 @@ import {
   creditNotePeriod,
   creditNoteStatusMeta,
   normalizeCreditNotes,
+  openSettlementHint,
   payoutText,
 } from "../../utils/salesPartnerCreditNotes.mjs";
 
-const ANZAHL = 2;
+const ANZAHL = 3;
 
 /* Zweite Zeile: Monat und Auszahlung. Sagt die Auszahlung nichts („—“: Storno, stornierte Gutschrift, kein Stand),
    steht dort der Status des Belegs („Storno“, „Storniert“) oder nur der Monat — nie ein hängender Strich. */
@@ -24,8 +27,9 @@ function unterzeile(cn) {
 }
 
 /* ── Übersicht · letzte Gutschriften (Betreiberauftrag 2026-11-22, BERICHT D.3: „Download direkt auf der Startseite“) ─
-   Die zwei neuesten Gutschriften aus GET /api/sales-partner/me/credit-notes (der Server sortiert nach Ausstellung,
-   neueste zuerst, und bindet die Abfrage an das Konto) mit Nummer, Monat, Auszahlung und PDF. Alles Weitere — Beträge,
+   Die drei neuesten Gutschriften aus GET /api/sales-partner/me/credit-notes (der Server sortiert nach Ausstellung,
+   neueste zuerst, und bindet die Abfrage an das Konto) mit Nummer, Monat, Auszahlung und PDF, dazu der Betrag der
+   nächsten Gutschrift. Alles Weitere — Beträge,
    Steuer, Korrekturen — steht im Bereich „Verdienst › Gutschriften“; dorthin führt der Verweis. */
 export function PartnerLetzteGutschriften() {
   const { loading, error, data, reload } = usePartnerData(
@@ -33,6 +37,7 @@ export function PartnerLetzteGutschriften() {
   );
   const { laedt, fehler, herunterladen } = useGutschriftDownload();
   const letzte = data ? data.creditNotes.slice(0, ANZAHL) : [];
+  const naechste = data ? openSettlementHint(data.openSettlement) : null;
 
   let inhalt;
   if (loading && !data) {
@@ -72,8 +77,9 @@ export function PartnerLetzteGutschriften() {
 
   return (
     <section className="ce-card spp-card spp-letzte" aria-labelledby="spp-letzte-titel" id="spp-letzte-gutschriften">
-      <h2 className="spp-card-title" id="spp-letzte-titel">Letzte Gutschriften</h2>
+      <PartnerKartentitel m={sammelrechnung} id="spp-letzte-titel">Letzte Gutschriften</PartnerKartentitel>
       {inhalt}
+      {naechste && <p className="spp-letzte-naechste" id="spp-letzte-naechste">{naechste}</p>}
       {fehler && <p className="field-error" role="alert">{fehler}</p>}
       <Link className="btn btn-link spp-letzte-alle" to={{ pathname: "/partner", search: partnerTabSearch("credit-notes") }} replace>
         Alle Gutschriften

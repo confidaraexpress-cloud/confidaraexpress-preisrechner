@@ -4,6 +4,7 @@ import "../styles/public-calculator.css";
 import { fetchPublicLaunchScope, preparePublicCalculator } from "../api/publicCalculatorApi.js";
 import { createShippingWarmupSignal } from "../utils/shippingWarmup.mjs";
 import { availabilityFromPrepare } from "../utils/publicCalculatorView.mjs";
+import { beobachteLebendiges } from "../utils/bewegung.mjs";
 import { ContentErrorBoundary } from "../components/common/ContentErrorBoundary";
 import { PublicCalculatorApp } from "./PublicCalculatorApp.jsx";
 import { DemoHinweisDialog } from "./DemoHinweisDialog.jsx";
@@ -48,6 +49,9 @@ const aktivitaet = () => { signal.onActivity(); };
 window.addEventListener("pointerdown", aktivitaet, { capture: true, passive: true });
 window.addEventListener("keydown", aktivitaet, { capture: true, passive: true });
 
+// Das Seitengerüst trägt eigene ruhig bewegte Teile (Kartensymbole, Ablauf): außerhalb des Sichtfelds ruhen sie.
+document.querySelectorAll("#pc-main [data-lebt]").forEach(beobachteLebendiges);
+
 const ziel = document.getElementById("pc-calculator");
 if (ziel) {
   createRoot(ziel).render(
@@ -57,6 +61,7 @@ if (ziel) {
         launchScope={laenderScope}
         resultsHost={document.getElementById("pc-results")}
         mapHost={document.getElementById("pc-hero-map-canvas")}
+        motionHost={document.getElementById("pc-bewegung")}
       />
       {/* Der Demo-Hinweis beim ersten Öffnen (P2): Geschwister des Rechners, per Portal am Ende von <body>. */}
       <DemoHinweisDialog />

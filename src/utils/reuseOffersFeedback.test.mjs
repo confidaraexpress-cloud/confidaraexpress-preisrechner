@@ -127,6 +127,22 @@ for (const [name, quelle] of SEITEN) {
     }
   });
 
+  test(`8b — ${name}: weder eine Teilantwort noch eine abgelaufene Liste bleibt stehen; beide Orte gehören zum Schlüssel`, () => {
+    const kopf = quelle.slice(ankerPosition(quelle, "calcInFlight.current) return;", `${name}: In-Flight-Guard (8b)`),
+      ankerPosition(quelle, "lastCalcKeyRef.current === calcKeyRef.current", `${name}: Guard-Ende (8b)`));
+    assert.match(kopf, /!coverageNotice && offerListReusable\(tariffs, \{ quotedAt: quotedAtRef\.current, receivedAtMs: calculatedAtRef\.current, nowMs: Date\.now\(\) \}\) &&/);
+    const key = quelle.match(/calcKeyRef\.current = JSON\.stringify\(\{[\s\S]*?\n  \}\);/);
+    assert.ok(key, `${name}: Schlüssel nicht gefunden`);
+    for (const ort of [/from_city|sender|s_city|buildParty\("s"\)/, /to_city|recipient|r_city|buildParty\("r"\)/]) assert.match(key[0], ort, `${name}: ein Ort fehlt im Schlüssel`);
+  });
+
+  test(`8c — ${name}: ein vergangenes Versanddatum steht am Datumsfeld, vor jeder Anfrage`, () => {
+    const rechnen = quelle.slice(ankerPosition(quelle, "const calculate = async () => {", `${name}: calculate (8c)`));
+    const pruefung = rechnen.indexOf("shippingDateAllowed(shippingDate, businessTodayISO())");
+    assert.ok(pruefung > 0 && pruefung < rechnen.indexOf("apiFetch("), `${name}: das vergangene Datum wird nicht vor der Anfrage geprüft`);
+    assert.match(quelle, /dateError=\{(fieldErrors|errors)\.shippingDate\}/, `${name}: der Fehler erreicht das Datumsfeld nicht`);
+  });
+
   test(`9 — ${name}: es gibt genau EINEN Anker für die Angebote`, () => {
     assert.equal((quelle.match(/ref=\{offersRef\}/g) || []).length, 1,
       `${name}: zwei Angebotsanker — dann entscheidet die Renderreihenfolge, wohin gescrollt wird`);

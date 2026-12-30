@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from "react";
-import { publicCarrierDisplay, publicServiceName } from "../utils/carrierMap.js";
+import { publicCarrierName, publicServiceName } from "../utils/publicCarrierNames.mjs";
 import { Werte } from "../components/ui/Werte.jsx";
+import { AnbieterName } from "../components/ui/AnbieterName.jsx";
+import { RaumSymbol } from "../components/ui/RaumSymbol.jsx";
+import { abholung as abholungSymbol, paketshop as paketshopSymbol, tagesabholung as tagesabholungSymbol } from "../components/ui/raumsymbole.mjs";
 import {
   PRICE_TEXT, handoffUrl, offerCanContinue, offerDeliveryView, offerHints, offerPickupView, offerPriceView,
   offerUnavailableText,
 } from "../utils/publicCalculatorView.mjs";
 import { OFFER_REFRESH_TEXT, offerDayIsToday } from "../utils/offerRefresh.mjs";
 import {
-  collectionChoiceText, collectionQuoteOf, isListToday, offerForHandover, ownChoiceText, readOwnPickupOffer,
+  collectionChoiceText, collectionQuoteOf, isListToday, offerForHandover, ownChoiceText, readOwnPickupOffer, showsOwnPickup,
 } from "../utils/ownPickupOffer.mjs";
 import { HandoverChoice } from "../components/offers/HandoverChoice.jsx";
 
@@ -21,8 +24,9 @@ import { HandoverChoice } from "../components/offers/HandoverChoice.jsx";
 // vollständigen Sendungsangaben als buchbar kennzeichnet; sie führt über die Übernahmeseite der Hauptdomain
 // direkt in die Registrierung (angemeldete Kundinnen und Kunden direkt in „Neue Sendung"). Sonst bleibt die Karte
 // sichtbar wie im Portal — an der Stelle der Aktion steht ihr Grund, nie eine leere Fläche. Keine Auszeichnung,
-// kein Rang. Kein Carrier-Logo (Betreiberentscheidung 2026-11-02): Carrier und Service stehen als Text; das Portal
-// zeigt seine Logos unverändert weiter.
+// kein Rang. Kein Carrier-Logo (Betreiberentscheidung 2026-11-02): Der Carrier steht als farbiger Name in der eigenen
+// Schrift, der Service als Text; das Portal zeigt seine Logos unverändert weiter. Das Symbol neben der Übergabeart
+// wiederholt nur, was das Wort sagt — nach derselben Regel wie die Angebotskarte im Kundenbereich.
 
 // Masteranalyse Angebotskarten 2026-11-20 (§5.3): `expired` — die Aussage dieses Angebots ist abgelaufen. Die Karte führt
 // dann nicht weiter, sondern bietet „Angebote aktualisieren" (`onRefresh`, dieselbe Anfrage ab dem heutigen Tag).
@@ -33,7 +37,7 @@ export function PublicOfferCard({ offer: angebot, index, shippingDate = null, ex
   const [wahl, setWahl] = useState(null);
   const offer = useMemo(() => offerForHandover(angebot, wahl), [angebot, wahl]);
   const zweiterWeg = readOwnPickupOffer(angebot);
-  const carrier = publicCarrierDisplay(offer);
+  const carrierName = publicCarrierName(offer);
   const service = publicServiceName(offer);
   const preis = offerPriceView(offer);
   const abholung = offerPickupView(offer, { shippingDate, todayISO, expired: expired === true });
@@ -56,11 +60,14 @@ export function PublicOfferCard({ offer: angebot, index, shippingDate = null, ex
       data-product-key={offer.productKey || undefined}>
       <header className="pc-offer-head">
         <div className="pc-offer-name">
-          <h3 className="pc-offer-carrier" id={titelId}>{carrier.name}</h3>
+          <h3 className="pc-offer-carrier" id={titelId}><AnbieterName name={carrierName} farbig /></h3>
           <p className="pc-offer-service">{service}</p>
         </div>
         {abholung.title && (
-          <span className={`pc-offer-tag${abgabe ? " pc-offer-tag--dropoff" : ""}`}>{abholung.title}</span>
+          <span className={`pc-offer-tag${abgabe ? " pc-offer-tag--dropoff" : ""}`}>
+            <RaumSymbol m={abgabe ? paketshopSymbol : showsOwnPickup(offer) ? tagesabholungSymbol : abholungSymbol} s={20} />
+            {abholung.title}
+          </span>
         )}
       </header>
 

@@ -2,17 +2,19 @@
 // ein gemocktes Backend. Kein echter Request: die API ist eine Attrappe, Aufrufe der Hauptdomain (Demo, Impressum)
 // beantwortet eine Platzhalterseite.
 //
-//   H1  1440 und 390 px: beim ersten Öffnen der Dialog — Titel als Name, zwei Aktionen, Fokus auf „Zum Preisrechner“,
-//       Tab bleibt im Dialog; Desktop mittig und höchstens 480 px breit, Telefon als Blatt unten mit 16 px Rand;
-//       Touch-Ziele ≥ 44 px, keine Animation, keine Verschiebung der Seite, kein Querscrollen.
+//   H1  1440 und 390 px: beim ersten Öffnen der Dialog — Titel als Name, zwei Aktionen, Fokus auf der Hauptaktion
+//       „Dashboard testen“, Tab bleibt im Dialog; Desktop mittig und höchstens 480 px breit, Telefon als Blatt unten mit
+//       16 px Rand; Touch-Ziele ≥ 44 px, Blatt ohne Animation, keine Verschiebung der Seite, kein Querscrollen.
 //   H2  „Zum Preisrechner“: Dialog zu, Fokus auf dem Rechnertitel, Merker gesetzt; Reload und Zurück-Taste zeigen ihn
 //       nicht erneut; ein neuer, unabhängiger Tab zeigt ihn wieder.
 //   H3  Escape und ein Klick auf den Schleier wirken wie „Zum Preisrechner“; ein Klick ins Blatt und ein Ziehen aus
 //       dem Blatt heraus schließen nicht.
-//   H4  „Demo ansehen“ öffnet https://confidaraexpress.de/demo im selben Tab; zurück steht der Rechner ohne Dialog.
+//   H4  „Dashboard testen“ öffnet https://confidaraexpress.de/demo im selben Tab; zurück steht der Rechner ohne Dialog.
 //   H5  Rückkehr aus der Demo (?von=demo): kein Dialog, die Adresse verliert den Parameter, ein Reload fragt nicht.
 //   H6  Formular und Preisabfrage: nach dem Schließen dieselben Felder (kein Neuaufbau), Eingabe und Preisabfrage
 //       wie ohne Dialog; der Dialog stellt keine eigene Anfrage.
+//   H7  Die Bühne: für Hilfstechnik verborgen, das 3D-Symbol in 64 px bewegt sich, die Seite dahinter ruht; bei
+//       reduzierter Bewegung steht alles still. Ganz im Bild von 1440 bis 320 px.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -45,14 +47,14 @@ const ANGEBOT = {
   insuranceAvailable: false, trackingAvailable: true, printerRequired: true, labelHandling: null,
   handoffToken: `h1.${"U".repeat(90)}`,
 };
-const TITEL = "Möchten Sie zuerst den Kundenbereich ansehen?";
+const TITEL = "Kunden-Dashboard kostenlos testen";
 
 let server, browser;
 const kurz = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Ein Browserkontext (ein Browserprofil) mit gemockter API und Platzhaltern für die Hauptdomain. */
-async function profil(viewport = { width: 1440, height: 900 }) {
-  const ctx = await browser.newContext({ viewport, locale: "de-DE", timezoneId: "Europe/Berlin" });
+async function profil(viewport = { width: 1440, height: 900 }, weitere = {}) {
+  const ctx = await browser.newContext({ viewport, locale: "de-DE", timezoneId: "Europe/Berlin", ...weitere });
   const anfragen = [];
   ctx.on("request", (r) => { anfragen.push(`${r.method()} ${r.url()}`); });
   await ctx.route(`${API}/**`, (route) => {
@@ -120,16 +122,17 @@ for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
       const { page, fehler } = await tab(ctx);
       await oeffne(page);
       await dialog(page).waitFor({ state: "visible", timeout: 10000 });
-      assert.equal(await page.getByRole("dialog", { name: TITEL }).count(), 1, "der Dialog heißt wie seine Frage");
+      assert.equal(await page.getByRole("dialog", { name: TITEL }).count(), 1, "der Dialog heißt wie sein Titel");
       assert.equal(await dialog(page).getAttribute("aria-modal"), "true");
-      assert.match(await page.locator("#pc-demo-hinweis-text").innerText(), /Beispieldaten.*ohne Anmeldung — nichts wird gebucht\./s);
-      assert.deepEqual(await dialog(page).locator("a, button").allInnerTexts(), ["Demo ansehen", "Zum Preisrechner"]);
+      assert.equal(await page.locator("#pc-demo-hinweis-text").innerText(),
+        "Probieren Sie Versand, Sendungsverfolgung und Lager mit Beispieldaten aus. Ohne Anmeldung. Es wird nichts gebucht.");
+      assert.deepEqual(await dialog(page).locator("a, button").allInnerTexts(), ["Dashboard testen", "Zum Preisrechner"]);
       assert.equal(await page.locator("#pc-demo-hinweis-demo").getAttribute("href"), `${HAUPT}/demo`);
 
-      // Tastatur: erster Fokus „Zum Preisrechner“, Tab und Umschalt+Tab laufen zwischen den zwei Aktionen um.
-      assert.equal(await fokusId(page), "pc-demo-hinweis-rechner");
-      for (const [taste, ziel] of [["Tab", "pc-demo-hinweis-demo"], ["Tab", "pc-demo-hinweis-rechner"],
-        ["Shift+Tab", "pc-demo-hinweis-demo"], ["Shift+Tab", "pc-demo-hinweis-rechner"]]) {
+      // Tastatur: erster Fokus auf der Hauptaktion, Tab und Umschalt+Tab laufen zwischen den zwei Aktionen um.
+      assert.equal(await fokusId(page), "pc-demo-hinweis-demo");
+      for (const [taste, ziel] of [["Tab", "pc-demo-hinweis-rechner"], ["Tab", "pc-demo-hinweis-demo"],
+        ["Shift+Tab", "pc-demo-hinweis-rechner"], ["Shift+Tab", "pc-demo-hinweis-demo"]]) {
         await page.keyboard.press(taste);
         assert.equal(await fokusId(page), ziel, `${taste} verlässt den Dialog`);
       }
@@ -260,7 +263,7 @@ test("H3 — Escape und Schleier wirken wie „Zum Preisrechner“; Klick ins Bl
   } finally { await ctx.close(); }
 });
 
-test("H4 — „Demo ansehen“ öffnet die Demo im selben Tab; zurück steht der Rechner ohne Dialog", async () => {
+test("H4 — „Dashboard testen“ öffnet die Demo im selben Tab; zurück steht der Rechner ohne Dialog", async () => {
   const { ctx } = await profil();
   try {
     const { page, fehler } = await tab(ctx);
@@ -343,4 +346,43 @@ test("H6 — nach dem Schließen dieselben Felder, Eingabe und Preisabfrage wie 
     assert.equal(mit.anfragen.filter((a) => a.startsWith(`POST ${API}/api/public/price-quote`) && !a.includes("prepare")).length, 1);
     assert.deepEqual([...vorher.fehler, ...fehler], []);
   } finally { await ohne.ctx.close(); await mit.ctx.close(); }
+});
+
+test("H7 — Bühne: verborgen für Hilfstechnik, das 64-px-Symbol lebt, die Seite dahinter ruht; reduziert steht alles still", async () => {
+  const lage = (page) => page.evaluate(() => {
+    const blatt = document.querySelector("#pc-demo-hinweis").getBoundingClientRect();
+    const buehne = document.querySelector(".pc-mini");
+    const symbol = buehne.querySelector("svg.rs");
+    const laeuft = (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length;
+    return {
+      verborgen: buehne.getAttribute("aria-hidden"), bilder: buehne.querySelectorAll("img").length,
+      symbol: [symbol.getAttribute("width"), symbol.getAttribute("height")],
+      symbolLaeuft: laeuft(symbol), seiteLaeuft: [...document.querySelectorAll("#pc-main [data-lebt]")].reduce((n, el) => n + laeuft(el), 0),
+      imBild: blatt.top >= 0 && blatt.left >= 0 && blatt.bottom <= innerHeight && blatt.right <= innerWidth,
+      quer: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      schalter: document.querySelectorAll("#pc-bewegung button").length,
+    };
+  });
+  for (const [width, height, reducedMotion] of [[1440, 900, "no-preference"], [834, 1112, "no-preference"], [320, 690, "no-preference"], [1440, 900, "reduce"]]) {
+    const { ctx } = await profil({ width, height }, { reducedMotion });
+    try {
+      const { page, fehler } = await tab(ctx);
+      await oeffne(page);
+      await dialog(page).waitFor({ state: "visible", timeout: 10000 });
+      await kurz(300);
+      const m = await lage(page);
+      const ort = `${width}px ${reducedMotion}`;
+      assert.equal(m.verborgen, "true");
+      assert.equal(m.bilder, 0);
+      assert.deepEqual(m.symbol, ["64", "64"]);
+      assert.ok(m.imBild, `${ort}: das Blatt ragt aus dem Bild`);
+      assert.ok(m.quer <= 0, `${ort}: Querscrollen`);
+      assert.equal(m.seiteLaeuft, 0, `${ort}: hinter dem Dialog bewegt sich die Seite`);
+      if (reducedMotion === "reduce") {
+        assert.equal(m.symbolLaeuft, 0, "das Symbol bewegt sich trotz reduzierter Bewegung");
+        assert.equal(m.schalter, 0, "ein Schalter ohne Wirkung");
+      } else assert.ok(m.symbolLaeuft > 0, `${ort}: das Symbol steht still`);
+      assert.deepEqual(fehler, []);
+    } finally { await ctx.close(); }
+  }
 });

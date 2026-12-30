@@ -953,7 +953,6 @@
      Gelesen ausschließlich von premium-editorial.css, die nur am Kundenbereich hängt. Anmeldung und
      Preisrechner tragen die Werte mit, verwenden sie aber nicht. Linien, Mulden und Tinte kommen aus den
      vorhandenen Tokens (--ce-pr-hairline, --ce-pr-inset, --ce-color-text-primary). */
-  --ce-pr-ed-mark-delivered: #5cd49a;           /* Grün auf Navy (Punkt des Ansprechpartners) */
   /* Kennzahlkarten der Übersicht (Betreiberentscheidungen 2026-11-01; Premium-Dashboard V2): reduzierte Palette ohne
      farbige Kanten — alle vier Zahlen in demselben dunklen Navy, auch „Verzögert“ (Betreiberauftrag 2026-11-02; bis dahin
      über 0 in Bernstein-Gold); die Bezeichnung in einer eigenen Tinte zwischen Text und Nebentext. */
@@ -1090,22 +1089,6 @@
      auslaufen. Spitze rund 28° je Bild bei 60 Hz — unter der Schwelle, ab der ein Plus rückwärts zu laufen scheint. */
   --ce-pr-ed-plus-dauer: 1150ms;
   --ce-pr-ed-plus-kurve: cubic-bezier(0.4, 0, 0.2, 1);
-  /* Persönlicher Ansprechpartner, schwebend unten rechts (Betreiberentscheidungen 2026-10-30, v2.90/v2.91): offene
-     Karte 24rem breit mit Foto 80 px — daneben passt die längere E-Mail-Adresse bei 14 px in eine Zeile (gemessen
-     203 von 222 px); eingeklappt ein rundes Foto 56 px. Der grüne Punkt — das Grün, das bis 2026-11-01 die Kennzahl „Zugestellt“ im Navy-Band trug: der Lichthof dehnt
-     sich ruhig aus und verblasst, danach eine Pause, ein Atemzug von 2,8 s, nie hektisch. Schmuck ohne Aussage über
-     Erreichbarkeit. */
-  --ce-pr-ed-ansprech-breite: 24rem;
-  --ce-pr-ed-ansprech-bild: 5rem;
-  --ce-pr-ed-ansprech-foto: 3.5rem;
-  --ce-pr-ed-ansprech-punkt: var(--ce-pr-ed-mark-delivered);
-  --ce-pr-ed-ansprech-punkt-ring: rgba(92, 212, 154, 0.32);
-  --ce-pr-ed-ansprech-puls-dauer: 2800ms;
-  --ce-pr-ed-ansprech-puls-kurve: cubic-bezier(0.22, 0.61, 0.36, 1);
-  /* Startklar (2026-11-23): die Lichtkante um das Porträt (Signalblau auf Navy, mit Abstand gesetzt) und die Fläche der
-     Handlungsknöpfe beim Zeigen. */
-  --ce-pr-ed-ansprech-ring: rgba(143, 176, 255, 0.55);
-  --ce-pr-ed-ansprech-aktion-hover: rgba(255, 255, 255, 0.13);
 
   /* ── Bediensystem (Premium Control System, Betreiberentscheidungen D1–D7, 2026-11-14) ──
      Eine Familie für Knöpfe, Auswahlfelder, Aktionsmenüs, Auswahlkarten, Schalter und Reiter des Kundenbereichs

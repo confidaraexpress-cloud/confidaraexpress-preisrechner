@@ -26,7 +26,7 @@
 // Datenbank- und Carrier-Rohmeldungen erreichen den Kunden nie.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { launchRouteBlockedText, ROUTE_NOT_SUPPORTED_TITLE } from "./launchRouteText.mjs";
+import { launchRouteBlockedText, launchRouteField, launchRouteFieldText, ROUTE_NOT_SUPPORTED_TITLE } from "./launchRouteText.mjs";
 import { creditLimitExceededText, CREDIT_LIMIT_EXCEEDED_CODE, CREDIT_TEXT } from "./creditLimitView.mjs";
 import { mapPackageLinesServerField } from "./packageLines.mjs";
 
@@ -246,9 +246,14 @@ const istBekannterSchluessel = (v) =>
  * kuratierten Text aufgelöst, sonst gilt `error`, sonst `message`. `null`, wenn die
  * Antwort nichts Verwertbares trägt — dann entscheidet der Aufrufer.
  */
+const AUSSTELLER_UNVOLLSTAENDIG = "Die Buchung ist derzeit nicht möglich. Es wurde nichts bestellt. Bitte wenden Sie sich an unseren Support.";
+
 export function customerText(body) {
   const d = body && typeof body === "object" ? body : {};
   if (istBekannterSchluessel(d.error)) {
+    // Fehlen Angaben des Rechnungsausstellers, kann der Kunde nichts ergänzen — sein Konto ist in Ordnung.
+    if (d.error.trim() === "invoice_data_incomplete" && Array.isArray(d.missingFields)
+      && d.missingFields.some((f) => /^(issuer|bank)\b/.test(String(f)))) return AUSSTELLER_UNVOLLSTAENDIG;
     const bekannt = CODE_MAP[d.error.trim()];
     return bekannt.message || (isText(d.message) ? d.message.trim() : null);
   }
@@ -272,7 +277,9 @@ export function normalizeApiError({ status, body, fieldMap } = {}) {
   // versehentlich zum Code werden.
   const code = isText(d.code) ? d.code.trim()
     : (istBekannterSchluessel(d.error) ? d.error.trim() : null);
-  const field = mapServerField(d.field, fieldMap);
+  // Eine gesperrte Strecke nennt nur die Seite; markiert wird ihr Land oder ihre PLZ (launchRouteText.mjs).
+  const strecke = code === "ROUTE_NOT_SUPPORTED" ? launchRouteField(d) : null;
+  const field = mapServerField(strecke || d.field, fieldMap);
 
   const known = code && CODE_MAP[code] ? CODE_MAP[code] : null;
   if (known) {
@@ -287,7 +294,7 @@ export function normalizeApiError({ status, body, fieldMap } = {}) {
       message: code === "ROUTE_NOT_SUPPORTED" ? launchRouteBlockedText(d)
         : code === CREDIT_LIMIT_EXCEEDED_CODE ? creditLimitExceededText(d)
         : (known.message || serverText || GENERIC_FALLBACK.message),
-      fieldMessage: known.fieldMessage || null,
+      fieldMessage: strecke && field ? launchRouteFieldText(d) : known.fieldMessage || null,
       field,
       retryable: known.retryable === true,
     };

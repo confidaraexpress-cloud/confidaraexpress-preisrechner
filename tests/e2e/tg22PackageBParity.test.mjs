@@ -30,6 +30,7 @@ import {
 } from "./helpers/newShipmentForm.mjs";
 import { mockeLieferadresse, lieferadressZustand, waehleLieferadresse } from "./helpers/residentialPriceInputs.mjs";
 import { MENUE, gewaehlterWert, waehleOption } from "./helpers/auswahlMenue.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5378, BASE = `http://127.0.0.1:${PORT}`;
 const CE_ID = 4790;
@@ -256,6 +257,7 @@ async function zuDenAngeboten(page) {
 async function waehle(page, tarif) {
   await karteVon(page, tarif).locator("button.offer-cta-btn").click();
   await page.waitForSelector(".steps-bar", { timeout: 20000 });
+  await optionenOeffnen(page);
   await page.waitForSelector("#booking-reference-toggle", { timeout: 20000 });
   // TG22 Residential: ein Angebot mit Art der Lieferadresse wird erst mit der Wahl buchbar.
   if (Array.isArray(tarif.requiredPriceInputs) && tarif.requiredPriceInputs.includes("deliveryIsResidential")) {
@@ -579,7 +581,7 @@ for (const [name, viewport] of [["390", { width: 390, height: 844 }], ["834", { 
     await page.goto(`${BASE}/dashboard?page=shipments`, { waitUntil: "domcontentloaded" });
     const karte = page.locator(".ce-list-card", { hasText: AB }).first();
     await karte.waitFor({ timeout: 20000 });
-    const knopf = karte.getByRole("button", { name: "Tracking", exact: true });
+    const knopf = karte.getByRole("button", { name: "Verfolgen", exact: true });
     assert.equal(await knopf.getAttribute("aria-expanded"), "false");
     await knopf.click();
     await karte.locator(".shipment-card-tracking .track-event").first().waitFor({ timeout: 15000 });

@@ -146,16 +146,19 @@ for (const anzahl of [1, 3, 5, 8]) {
         // keine Ebene davor oder dahinter, keine Zeichnung als Bild — ihre Verläufe und, seit der Betreiberentscheidung vom
         // 2026-11-04 wieder, genau eine Zeichnung im Markup: die feinen Linien, dekorativ, hinter dem Inhalt, nie klickbar.
         const vor = getComputedStyle(flaeche, "::before"), nach = getComputedStyle(flaeche, "::after");
-        const svg = flaeche.querySelectorAll("svg");
+        // Oberste Zeichnungen: Das Paket auf der Route (Betreiberauftrag 2026-12-29) ist ein Symbol IN den Linien, keine zweite.
+        const svg = [...flaeche.querySelectorAll("svg")].filter((e) => !e.parentElement.closest("svg"));
         const linien = flaeche.querySelector(":scope > svg.ov-carrier-linien");
         const lr = linien ? linien.getBoundingClientRect() : null;
         const lcs = linien ? getComputedStyle(linien) : null;
         return {
           hintergrund: getComputedStyle(flaeche).backgroundImage,
           ebenen: { vor: vor.content, nach: nach.content, bild: `${vor.backgroundImage} ${nach.backgroundImage}`, svg: svg.length },
-          linien: linien ? { versteckt: linien.getAttribute("aria-hidden"), pfade: linien.querySelectorAll("path").length,
-            knoten: linien.querySelectorAll("circle").length, lage: lcs.position, ebene: lcs.zIndex, zeiger: lcs.pointerEvents,
-            deckt: Math.abs(lr.left - f.left) <= 1.5 && Math.abs(lr.right - f.right) <= 1.5 && Math.abs(lr.top - f.top) <= 1.5 && Math.abs(lr.bottom - f.bottom) <= 1.5 } : null,
+          linien: linien ? { versteckt: linien.getAttribute("aria-hidden"), pfade: linien.querySelectorAll(".ov-carrier-routen > path").length,
+            knoten: linien.querySelectorAll("circle:not(.ov-carrier-fracht circle)").length, fracht: linien.querySelectorAll(":scope > .ov-carrier-fracht").length, lage: lcs.position, ebene: lcs.zIndex, zeiger: lcs.pointerEvents,
+            // Bis 720 px liegt die Zeichnung im freien Streifen unter den Kacheln, darüber deckt sie die ganze Fläche.
+            deckt: Math.abs(lr.left - f.left) <= 1.5 && Math.abs(lr.right - f.right) <= 1.5 && Math.abs(lr.bottom - f.bottom) <= 1.5
+              && (innerWidth <= 720 ? lr.top >= l.bottom - 1.5 - 9 * 16 && lr.top > f.top : Math.abs(lr.top - f.top) <= 1.5) } : null,
           namen: [...flaeche.querySelectorAll(".ov-carrier-name")].map((n) => n.textContent.trim()),
           titel: getComputedStyle(flaeche.querySelector(".ov-carrier-titel")).color,
           navy: getComputedStyle(document.documentElement).getPropertyValue("--ce-pr-navy-900").trim(),
@@ -170,8 +173,8 @@ for (const anzahl of [1, 3, 5, 8]) {
       assert.equal(m.ebenen.nach, "none", `die Navy-Bühne trägt eine zweite Ebene bei ${breite} px`);
       assert.doesNotMatch(m.ebenen.bild, /url\(/, "eine Ebene der Navy-Bühne trägt eine Zeichnung");
       assert.equal(m.ebenen.svg, 1, "außer den Linien steht eine Zeichnung im Markup der Fläche, oder die Linien fehlen");
-      assert.deepEqual(m.linien, { versteckt: "true", pfade: 3, knoten: 3, lage: "absolute", ebene: "-1", zeiger: "none", deckt: true },
-        `die Linien fehlen, sind nicht dekorativ oder liegen nicht hinter dem Inhalt der ganzen Fläche bei ${breite} px`);
+      assert.deepEqual(m.linien, { versteckt: "true", pfade: 3, knoten: 3, fracht: 1, lage: "absolute", ebene: "-1", zeiger: "none", deckt: true },
+        `die Linien fehlen, sind nicht dekorativ oder liegen nicht hinter dem Inhalt der Fläche bei ${breite} px`);
       // Confidara Premium Blue Light, Final Master Release (Betreiberentscheidung 2026-11-16): Die Bühne bleibt die
       // Navy-Bühne der Live-Fassung, auch unter der hellen Ebene kunde-obsidian.css. Der Titel steht weiß auf Navy;
       // geprüft wird zusätzlich der Kontrast zur Grundfarbe der Bühne (mindestens 7:1) und dass sie Navy ist.

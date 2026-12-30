@@ -289,15 +289,19 @@ test("11 — alle Admin-Dialoge laufen auf dem globalen Dialogsystem", () => {
 /* ══════════ 12 — Zustände ═══════════════════════════════════════════════ */
 
 test("12 — Lade-, Fehler- und Leerzustände kommen aus dem Zustandsmuster", () => {
-  const LISTEN = ["AdminUsersPage.jsx", "AdminShipmentsPage.jsx", "AdminInvoicesPage.jsx",
-                  "AdminCancellationRequestsPage.jsx", "AdminSupportRequestsPage.jsx",
-                  "AuditLogPage.jsx", "AdminBackfillPage.jsx",
-                  // Package C: die Liste der Buchungsklärung folgt demselben Zustandsmuster.
-                  "AdminReconciliationPage.jsx"];
-  for (const f of LISTEN) {
-    const src = seite(f);
+  // Seit 2026-12-29 teilen sich die Arbeitslisten EINEN Rahmen für alle Zustände; er selbst nutzt das Zustandsmuster
+  // (Verhalten: components/admin/adminListe.test.mjs). Protokoll und Vorschau-PDFs bringen es weiter selbst mit.
+  const GEMEINSAM = ["AdminUsersPage.jsx", "AdminShipmentsPage.jsx", "AdminInvoicesPage.jsx",
+                     "AdminCancellationRequestsPage.jsx", "AdminSupportRequestsPage.jsx", "AdminReconciliationPage.jsx",
+                     "AdminBillingModeRequestsPage.jsx", "AdminOperationsCasesPage.jsx"];
+  const quellen = [["AdminListe.jsx", stripJs(read("../components/admin/AdminListe.jsx"))],
+                   ...["AuditLogPage.jsx", "AdminBackfillPage.jsx"].map((f) => [f, seite(f)])];
+  for (const [f, src] of quellen) {
     assert.match(src, /<ListSkeleton\b/, `${f}: kein Skeleton für die bekannte Listenstruktur`);
     assert.match(src, /<ErrorState\b/, `${f}: kein gemeinsamer Fehlerzustand`);
+  }
+  for (const f of GEMEINSAM) assert.match(seite(f), /<ListenRahmen\b/, `${f}: nicht der gemeinsame Listenrahmen`);
+  for (const [f, src] of [...quellen, ...GEMEINSAM.map((g) => [g, seite(g)])]) {
     assert.equal(/className="loading-center"/.test(src), false, `${f}: eigener Ladeblock`);
     assert.equal(/className="adm-loaderr"/.test(src), false, `${f}: eigene Fehlerfläche`);
   }
@@ -378,7 +382,7 @@ test("16 — die Kundensuche bleibt ehrlich beschriftet", () => {
   const src = seite("AdminUsersPage.jsx");
   // Sie durchsucht ausschließlich die geladene Seite — das steht dran.
   assert.match(src, /Diese Seite durchsuchen/);
-  assert.match(src, /Durchsucht nur die aktuell angezeigte Seite/);
+  assert.match(src, /Suche und Buchungsrahmen wirken nur auf die angezeigte Seite/);
   // Und sie wurde nicht heimlich zu einer Serverabfrage erweitert.
   assert.match(src, /const filtered = useMemo\(\(\) => filterCustomerRows\(rows, filters\), \[rows, filters\]\);/);
   // Bewusste Ankeränderung (2026-11-22): einzig der Status filtert serverseitig (BE-1); ein Suchparameter kam nicht dazu
@@ -403,17 +407,15 @@ test("17 — die Übersicht zeigt nur belegte Werte und erfindet keine API", () 
   assert.match(modell, /state: "unavailable"/);
   assert.equal(/rows\.length|\.length \* |estimate|schätz/i.test(modell), false,
     "eine Kennzahl wird hochgerechnet statt gelesen");
-  // Offene Freischaltungen sind bewusst zurückgestellt (kein Serverfilter).
-  assert.match(read("../utils/adminOverview.mjs"), /offene Freischaltungen/i,
-    "die zurückgestellte Kennzahl ist nicht dokumentiert");
-  // GET /admin/users kennt laut Backend-Vertrag (USER_PARAMS) keinen
-  // Statusfilter — nur die customers-Kennzahl selbst darf das prüfen; ein
-  // anderer Metrik-Eintrag (z. B. cancellations) darf durchaus "pending" als
-  // eigenen, gültigen Statuswert tragen.
+  // Offene Freischaltungen (2026-12-29): der Serverzähler des Statusfilters (GET /admin/users?status=pending), nie aus
+  // der Kennzahl „Kunden“ oder geladenen Zeilen gebildet. Die Aufgabe öffnet dieselbe gefilterte Liste.
+  assert.match(seiteSrc, /accountsPending: \(p\) => listAdminUsers\(p\)/, "„Freischaltungen“ ohne eigenen Serverzähler");
+  assert.match(seiteSrc, /LOADERS\[m\.key\]\(\{ \.\.\.m\.params, page: 1, pageSize: 1 \}\)/);
+  assert.match(stripJs(read("../utils/adminTodo.mjs")),
+    /key: "accountsPending",[\s\S]*?to: "\/admin\/users\?status=pending",[\s\S]*?params: Object\.freeze\(\{ status: "pending" \}\)/);
   const customersBlock = modell.match(/\{\s*key: "customers",[\s\S]*?\n {2}\},/);
   assert.ok(customersBlock, "customers-Kennzahl nicht gefunden");
-  assert.equal(/status/.test(customersBlock[0]), false,
-    "es wird ein Statusfilter für /admin/users gesendet, den es nicht gibt");
+  assert.equal(/status/.test(customersBlock[0]), false, "„Kunden“ trägt einen Statusfilter");
 });
 
 /* ══════════ 18 — die Grenzen bleiben unangetastet ═══════════════════════ */

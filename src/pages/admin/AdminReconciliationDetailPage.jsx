@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { AdminBackLink } from "../../components/admin/AdminBackLink";
+import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import {
@@ -58,7 +59,7 @@ function fmtDateTime(v) {
   const d = new Date(v);
   return Number.isNaN(d.getTime())
     ? String(v)
-    : d.toLocaleString("de-DE", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("de-DE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 const dash = (v) => (v != null && String(v).trim() !== "" ? String(v) : "—");
 const moneyOrDash = (v) => (Number.isFinite(v) ? money(v) : "—");
@@ -209,7 +210,7 @@ export default function AdminReconciliationDetailPage() {
         <div className="table-card">
           <div className="empty">
             <div className="empty-title">Dieser Buchungsvorgang wurde nicht gefunden.</div>
-            <Link className="btn btn-outline btn-sm" to="/admin/reconciliation">Zurück zur Buchungsklärung</Link>
+            <AdminBackLink className="btn btn-outline btn-sm" to="/admin/reconciliation" label="Zurück zur Buchungsklärung" />
           </div>
         </div>
       </div>
@@ -512,7 +513,7 @@ export default function AdminReconciliationDetailPage() {
               ["Buchungsreferenz des Anbieters", a.providerBookingReference ? <span className="adm-mono">{a.providerBookingReference}</span> : "—"],
               ["Fehlerreferenz des Anbieters", a.providerFailReference ? <span className="adm-mono">{a.providerFailReference}</span> : "—"],
               ["Leistung (Anbieter)", a.providerServiceId ? <span className="adm-mono">{a.providerServiceId}</span> : "—"],
-              ["Carrier", a.carrierPublicId ? resolveCarrierName(a.carrierPublicId) : (a.shipmentCarrier ? resolveCarrierName(a.shipmentCarrier) : "—")],
+              ["Versanddienstleister", a.carrierPublicId ? resolveCarrierName(a.carrierPublicId) : (a.shipmentCarrier ? resolveCarrierName(a.shipmentCarrier) : "—")],
               ["Begonnen", fmtDateTime(a.createdAt)],
               ["Abgeschlossen", fmtDateTime(a.completedAt)],
             ]} />
@@ -551,7 +552,7 @@ export default function AdminReconciliationDetailPage() {
           <div className="adm-card-body">
             <KV items={[
               ["Sendung", a.shipmentId != null
-                ? <Link to={`/admin/shipments/${encodeURIComponent(a.shipmentId)}`}>Sendung #{a.shipmentId}</Link>
+                ? <AdminDetailLink to={`/admin/shipments/${encodeURIComponent(a.shipmentId)}`}>Sendung #{a.shipmentId}</AdminDetailLink>
                 : <span className="adm-muted">Nicht mehr vorhanden</span>],
               ["Sendungsstatus", <span className={`badge ${shipCls}`}>{shipLabel}</span>],
               ["Neuester Versuch der Sendung", jaNein(a.isLatest)],

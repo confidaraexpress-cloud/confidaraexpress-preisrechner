@@ -29,7 +29,8 @@ export const PARTNER_TEXTS = Object.freeze({
   inactive: "Ihr Partnerkonto ist derzeit inaktiv. Es entstehen keine neuen Provisionen, und Ihre Empfehlungslinks sind ausgeschaltet. Bisherige Provisionen und Abrechnungen bleiben sichtbar.",
   capApplied: "Obergrenze angewendet",
   // Pre-Live-Testkonto (unveränderliche Testkennzeichnung des Servers).
-  preliveBanner: "Pre-Live-Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.",
+  preliveBanner: "Testkonto – keine echten Provisionen, Gutschriften oder Auszahlungen.",
+  statusLabel: "Ihr Partnerkonto:",
 });
 
 // ── Grundformen ─────────────────────────────────────────────────────────────
@@ -41,6 +42,9 @@ const PROZENT = /^\d{1,3}(\.\d{1,4})?$/;
 const pct = (v) => (typeof v === "string" && PROZENT.test(v.trim()) ? v.trim() : null);
 const TAG = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONAT = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+// Fehlt ein Feld ganz (älterer Server), ist das „unbekannt" (undefined); null ist dagegen eine Aussage.
+const optInt = (o, feld) => (Object.prototype.hasOwnProperty.call(o, feld) ? int(o[feld]) : undefined);
 
 const MONATSNAMEN = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
   "September", "Oktober", "November", "Dezember"];
@@ -148,6 +152,45 @@ export const commissionLevelLabel = (level) =>
 /** „Level 3" für 0 … 5, sonst „—". */
 export const levelText = (level) => (Number.isInteger(level) && level >= 0 && level <= 5 ? `Level ${level}` : "—");
 
+// ── Geldstufen ──────────────────────────────────────────────────────────────
+// Jede Buchung steht beim Server in genau EINER Stufe; die vier Beträge ergeben deshalb zusammen den ganzen Verdienst.
+// Dieselben Namen im Portal, in der Buchungsliste und im Adminbereich.
+export const MONEY_STAGES = Object.freeze([
+  Object.freeze({ key: "waitingPayment", state: "waiting_payment", field: "waitingPaymentCents", label: "Wartet auf Kundenzahlung", badge: "badge-yellow",
+    text: "Der Kunde hat die Rechnung zu dieser Sendung noch nicht bezahlt." }),
+  Object.freeze({ key: "ready", state: "ready", field: "readyCents", label: "Bereit zur Abrechnung", badge: "badge-blue",
+    text: "Kommt auf Ihre nächste Gutschrift – Voraussetzung sind bestätigte Abrechnungsdaten unter „Konto“." }),
+  Object.freeze({ key: "settled", state: "settled", field: "settledCents", label: "Abgerechnet", badge: "badge--progress",
+    text: "Steht auf einer Gutschrift und ist noch nicht ausgezahlt; zu sehen unter „Gutschriften“." }),
+  Object.freeze({ key: "paidOut", state: "paid_out", field: "paidOutCents", label: "Ausgezahlt", badge: "badge-green",
+    text: "Die Auszahlung zu dieser Gutschrift ist vermerkt." }),
+]);
+const stageOf = (state) => MONEY_STAGES.find((s) => s.state === state) || null;
+
+/** Die vier Beträge des Servers — nur vollständig, sonst null (dann gilt die bisherige Anzeige). */
+export function normalizeStages(raw) {
+  const d = obj(raw);
+  const out = Object.fromEntries(MONEY_STAGES.map((s) => [s.key, int(d[s.field])]));
+  return Object.values(out).every((v) => v !== null) ? out : null;
+}
+
+/** Die vier Stufen zur Anzeige: { rows, bar, totalCents }. `bar` sind die Anteile für den Balken; ohne positiven
+ *  Gesamtbetrag oder mit einem negativen Teilbetrag gibt es keinen (null) — die Beträge stehen immer als Text. */
+export function moneyStages(stages) {
+  if (!stages) return null;
+  const rows = MONEY_STAGES.map((s) => ({ key: s.key, label: s.label, text: s.text, cents: stages[s.key], value: formatCents(stages[s.key]) }));
+  const totalCents = rows.reduce((summe, r) => summe + r.cents, 0);
+  const bar = totalCents > 0 && rows.every((r) => r.cents >= 0)
+    ? rows.map((r) => ({ key: r.key, share: r.cents / totalCents })) : null;
+  return { rows, bar, totalCents };
+}
+
+/** Status einer Buchung als [Badge-Klasse, Label] — null, wenn der Server keine Stufe nennt. */
+export function entryStageMeta(entry) {
+  const s = entry ? stageOf(entry.state) : null;
+  return s ? [s.badge, s.label] : null;
+}
+
 // ── Übersicht ───────────────────────────────────────────────────────────────
 export function normalizeOverview(raw) {
   const d = obj(raw);
@@ -169,6 +212,8 @@ export function normalizeOverview(raw) {
       customerBonusPercent: pct(lv.customerBonusPercent),
       packageLevel: int(lv.packageLevel),
       packageBonusPercent: pct(lv.packageBonusPercent),
+      nextCustomerThreshold: optInt(lv, "nextCustomerThreshold"),
+      nextPackageThreshold: optInt(lv, "nextPackageThreshold"),
       ownRatePercent: pct(lv.ownRatePercent),
       capApplied: lv.capApplied === true,
     } : null,
@@ -179,6 +224,8 @@ export function normalizeOverview(raw) {
       shipments: int(cm.shipments),
       packages: int(cm.packages),
     },
+    // Über alle Monate. openCents: abrechnungsreif und abgerechnet, aber noch nicht ausgezahlt.
+    balance: { stages: normalizeStages(d.balance), openCents: int(obj(d.balance).openCents) },
     customersAssigned: int(obj(d.customers).assigned),
     // Nur exakt true: ein Testkonto des Pre-Live-Testmodus.
     preliveTest: d.preliveTest === true,
@@ -240,11 +287,68 @@ export function commissionComposition(overview) {
       : gemessen && laufend
         ? `Die Level ergeben sich aus Ihren aktiven Kunden und versendeten Paketen im ${gemessen} und gelten im ${laufend}.`
         : null,
-    team: `Teamprovision: ${formatPercent(o.rates.level1Percent)} auf Ebene 1 · ${formatPercent(o.rates.level2Percent)} auf Ebene 2`,
+    team: `Teamprovision: ${formatPercent(o.rates.level1Percent)} auf Ebene 1 und ${formatPercent(o.rates.level2Percent)} auf Ebene 2`,
     // Nur bei aktivem Konto (der Server liefert das Datum ohnehin nur dann).
     activeSince: o.partner.status === "active" && formatIsoDate(o.partner.activeSince) !== "—"
       ? `Aktiv seit ${formatIsoDate(o.partner.activeSince)}` : null,
   };
+}
+
+export const BALANCE_TEXTS = Object.freeze({
+  total: "Insgesamt verdient",
+  open: "Noch auszuzahlen",
+  minus: "Der Minusbetrag stammt aus einer Korrektur. Er wird mit Ihrer nächsten Gutschrift verrechnet.",
+});
+
+/** Verdienst über alle Monate für die Übersicht: vier Stufen, ihre Summe und „Noch auszuzahlen" (Serverwert, enthält
+ *  nie Ausgezahltes). Ohne vollständige Angaben null. */
+export function overviewBalance(overview) {
+  const o = overview || normalizeOverview(null);
+  const stufen = moneyStages(o.balance.stages);
+  if (!stufen || o.balance.openCents === null) return null;
+  return { ...stufen, total: formatCents(stufen.totalCents), open: formatCents(o.balance.openCents), minus: o.balance.openCents < 0 };
+}
+
+const HOECHSTES_LEVEL = 5;
+const BONUS_ARTEN = Object.freeze({
+  customerBonus: { wert: "activeCustomers", schwelle: "nextCustomerThreshold", level: "customerLevel", eins: "aktiver Kunde", mehrere: "aktive Kunden", dativ: "aktiven Kunden" },
+  packageBonus: { wert: "shippedPackages", schwelle: "nextPackageThreshold", level: "packageLevel", eins: "Paket", mehrere: "Pakete", dativ: "Paketen" },
+});
+
+/** Bonusfortschritt je Bestandteil (customerBonus, packageBonus): Stand im Messmonat und was zur nächsten Stufe fehlte.
+ *  Der Messmonat ist abgeschlossen — deshalb Vergangenheit statt eines „noch", das ein Weiterzählen verspräche.
+ *  Ohne die Schwellen des Servers null; keine Stufe wird geschätzt. */
+export function bonusProgress(overview) {
+  const o = overview || normalizeOverview(null);
+  const lv = o.levels;
+  if (!lv) return null;
+  const { gemessen } = startMonate(o);
+  const im = gemessen ? `im ${gemessen}` : "im Vormonat";
+  const out = {};
+  for (const [key, a] of Object.entries(BONUS_ARTEN)) {
+    const wert = lv[a.wert];
+    const schwelle = lv[a.schwelle];
+    if (wert === null || schwelle === undefined) continue;
+    const stand = `${formatCount(wert)} ${wert === 1 ? a.eins : a.mehrere} ${im}`;
+    if (schwelle === null) {
+      if (lv[a.level] === HOECHSTES_LEVEL) out[key] = { stand, ziel: "Höchste Stufe erreicht", share: 1, top: true };
+      else out[key] = { stand, ziel: null, share: null, top: false };
+    } else if (schwelle > wert) {
+      const fehlt = schwelle - wert;
+      const level = lv[a.level] === null ? "Nächste Stufe" : `Level ${lv[a.level] + 1}`;
+      out[key] = { stand, ziel: `${level} ab ${formatCount(schwelle)} ${a.dativ}, es ${fehlt === 1 ? "fehlte" : "fehlten"} ${formatCount(fehlt)}`,
+        share: wert / schwelle, top: false };
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/** Größe des Teams für die Übersicht — gezählt aus der Teamliste des Servers; ohne sie „—". */
+export function teamKpi(team) {
+  if (!team) return { value: "—", hint: null };
+  const [e1, e2] = [arr(team.level1).length, arr(team.level2).length];
+  return { value: formatCount(e1 + e2),
+    hint: e1 + e2 === 0 ? "noch keine Partner geworben" : `Ebene 1: ${formatCount(e1)}, Ebene 2: ${formatCount(e2)}` };
 }
 
 // Empfehlungslinks der Startseite: utils/salesPartnerLinks.mjs (eigenes Modul,
@@ -258,15 +362,13 @@ export function isFirstVisit(overview) {
 }
 
 // ── Geldbegriffe (UX-Paket 3) ───────────────────────────────────────────────
-// Vier Stufen, nie zusammengelegt: verdient → auszahlbar → abgerechnet
-// (Gutschrift) → ausgezahlt. „Ausgezahlt" ist ein Vermerk zur Gutschrift, keine
-// Bankautomatik; ohne bestätigte Abrechnungsdaten entsteht keine Gutschrift.
+// Verdient und danach die vier Stufen, nie zusammengelegt. „Ausgezahlt" ist ein
+// Vermerk zur Gutschrift, keine Bankautomatik; ohne bestätigte Abrechnungsdaten
+// entsteht keine Gutschrift. Die Namen stammen aus MONEY_STAGES.
 export const MONEY_TERMS_TITLE = "So kommt die Provision zu Ihnen";
 export const MONEY_TERMS = Object.freeze([
   Object.freeze(["Verdient", "Alle Provisionsbuchungen eines Monats – aus Sendungen Ihrer Kunden und Ihres Teams, einschließlich Korrekturen."]),
-  Object.freeze(["Auszahlbar", "Sobald der Kunde seine Rechnung bezahlt hat."]),
-  Object.freeze(["Abgerechnet", "Mit Ihrer monatlichen Gutschrift unter „Gutschriften“ – Voraussetzung sind bestätigte Abrechnungsdaten unter „Konto“."]),
-  Object.freeze(["Ausgezahlt", "Sobald die Auszahlung zu einer Gutschrift vermerkt ist; zu sehen unter „Gutschriften“."]),
+  ...MONEY_STAGES.map((s) => Object.freeze([s.label, s.text])),
 ]);
 
 // ── Meine Kunden ────────────────────────────────────────────────────────────
@@ -311,7 +413,19 @@ export const CUSTOMER_TEXTS = Object.freeze({
   emptyAction: "Zum Kundenlink",
 });
 
-/** Die zwei Begriffe über der Kundenliste, mit den Monaten der Übersicht. */
+/** Kopf der Kundenliste: Zahl der zugeordneten Kunden und wie viele davon für das Kunden-Level zählen. */
+export function customersSummary(customers, overview) {
+  const liste = arr(customers);
+  const n = liste.length;
+  const zaehlen = liste.filter((c) => c.previous.active === true).length;
+  const { laufend } = partnerMonths(overview);
+  const level = laufend ? `für Ihr Kunden-Level im ${laufend}` : "für Ihr Kunden-Level";
+  if (n === 1) return { titel: "1 Kunde ist Ihnen zugeordnet", text: `Er zählt ${zaehlen === 1 ? "" : "noch nicht "}${level}.` };
+  const davon = zaehlen === 0 ? "zählt derzeit keiner" : zaehlen === 1 ? "zählt 1" : `zählen ${formatCount(zaehlen)}`;
+  return { titel: `${formatCount(n)} Kunden sind Ihnen zugeordnet`, text: `Davon ${davon} ${level}.` };
+}
+
+/** Die zwei Begriffe zur Kundenliste, mit den Monaten der Übersicht. */
 export function customerTerms(months) {
   const vormonat = months && months.vormonat ? `im ${months.vormonat}` : "im Vormonat";
   const laufend = months && months.laufend ? `im ${months.laufend}` : "im laufenden Monat";
@@ -343,6 +457,18 @@ export function shipmentsPackagesText(m) {
 export const customerLevelText = (c) => (c && c.previous && c.previous.active === true ? "Ja" : "Nein");
 
 // ── Provisionen ─────────────────────────────────────────────────────────────
+const BASIS_ARTEN = Object.freeze(["full", "after_own"]);
+export const BASIS_TEXTS = Object.freeze({
+  afterOwn: "Basis nach Direktprovision",
+  afterOwnExplain: "Bei Teambuchungen mit „Basis nach Direktprovision“ wird zuerst die Direktprovision des Partners abgezogen, der den Kunden geworben hat. Ihr Teamsatz gilt für den Rest. Teambuchungen ohne diesen Hinweis rechnen mit der vollen Basis.",
+});
+/** Stufe und Rechenbasis einer Buchung — nur bekannte Werte des Servers, sonst null. „after_own": Basis nach Abzug der
+ *  Direktprovision (Teambuchungen ab der neuen Regel). */
+export const entryState = (raw) => (stageOf(raw) ? raw : null);
+export const entryBasisKind = (raw) => (BASIS_ARTEN.includes(raw) ? raw : null);
+/** Trägt die Buchung eine Basis nach Abzug der Direktprovision? Nur Teambuchungen, nur auf Aussage des Servers. */
+export const isAfterOwnBasis = (entry) => !!entry && entry.basisKind === "after_own" && (entry.level === 1 || entry.level === 2);
+
 function normalizeCommissionEntry(raw) {
   const e = obj(raw);
   if (Object.keys(e).length === 0) return null;
@@ -353,26 +479,35 @@ function normalizeCommissionEntry(raw) {
     level: [0, 1, 2].includes(e.level) ? e.level : null,
     type: str(e.type),
     basisCents: int(e.basisCents),
+    basisKind: entryBasisKind(e.basisKind),
     ratePercent: pct(e.ratePercent),
     amountCents: int(e.amountCents),
     payable: e.payable === true,
+    state: entryState(e.state),
     customerName: str(e.customerName),
     teamMemberName: str(e.teamMemberName),
     note: str(e.note),
   };
 }
 
-export function normalizeCommissions(raw) {
-  const d = obj(raw);
-  const t = obj(d.totals);
+/** Summen eines Monats — dieselbe Lesart im Portal und in der Partnerakte des Adminbereichs. */
+export function normalizeCommissionTotals(raw) {
+  const t = obj(raw);
   const by = obj(t.byLevel);
   return {
+    accruedCents: int(t.accruedCents),
+    payableCents: int(t.payableCents),
+    byLevel: { 0: int(by["0"]), 1: int(by["1"]), 2: int(by["2"]) },
+    adjustmentCents: int(t.adjustmentCents),
+    stages: normalizeStages(t.stages),
+  };
+}
+
+export function normalizeCommissions(raw) {
+  const d = obj(raw);
+  return {
     month: str(d.month),
-    totals: {
-      accruedCents: int(t.accruedCents),
-      payableCents: int(t.payableCents),
-      byLevel: { 0: int(by["0"]), 1: int(by["1"]), 2: int(by["2"]) },
-    },
+    totals: normalizeCommissionTotals(d.totals),
     entries: arr(d.entries).map(normalizeCommissionEntry).filter(Boolean),
   };
 }
@@ -391,8 +526,16 @@ export function commissionCounterpart(entry) {
 /** Rücknahmen und Korrekturen sind sichtbar markiert. */
 export const isCorrectionEntry = (entry) => !!entry && (entry.type === "reversal" || entry.type === "adjustment");
 
+/** Herkunft einer Buchung: [Kunde bzw. Teammitglied, Ebene]. Unbekanntes entfällt; eine Korrektur ohne Kunde und Ebene
+ *  sagt genau das, statt zweimal „—" zu zeigen. */
+export function commissionOrigin(entry) {
+  const teile = [commissionCounterpart(entry), commissionLevelLabel(entry ? entry.level : null)].filter((t) => t !== "—");
+  return teile.length > 0 ? teile : ["Keiner Ebene zugeordnet"];
+}
+
 // UX-Paket 6: ein Satz statt „Ja/Nein" — dieselben Geldbegriffe wie MONEY_TERMS.
-export const payableLabel = (entry) => (entry && entry.payable === true ? "Auszahlbar" : "Noch nicht auszahlbar");
+// Nennt der Server die Stufe der Buchung, gilt sie; sonst die bisherige Unterscheidung.
+export const payableLabel = (entry) => entryStageMeta(entry)?.[1] || (entry && entry.payable === true ? "Auszahlbar" : "Noch nicht auszahlbar");
 
 /** „100,00 € · Satz 27,50 %" — ein unbekannter Teil entfällt (eine Korrektur hat
  *  oft weder Basis noch Satz), fehlt beides: „—". Nichts wird nachgerechnet. */
@@ -402,17 +545,22 @@ export function commissionBasisText(entry) {
   return [basis, satz].filter(Boolean).join(" · ") || "—";
 }
 
-/** Kopf der Provisionen (UX-Paket 6): Monat, verdient, davon auszahlbar — zuerst;
- *  die Aufteilung nach Ebenen darunter. Alles Summen des Servers. */
+/** Kopf der Provisionen (UX-Paket 6): Monat und verdienter Betrag zuerst, darunter die Aufteilung nach Ebenen und — nur
+ *  bei einem Betrag ungleich 0 — die Korrekturen, damit die Aufteilung sichtbar aufgeht (100 € und −10 € ergeben 90 €).
+ *  Dazu die vier Geldstufen des Monats; ohne sie „davon auszahlbar". Alles Summen des Servers. */
 export function commissionSummary(data) {
   const d = data || normalizeCommissions(null);
   return {
     title: d.month ? `Verdient im ${formatMonth(d.month)}` : "Verdient",
     earned: formatCents(d.totals.accruedCents),
     payable: `davon auszahlbar: ${formatCents(d.totals.payableCents)}`,
-    breakdown: [0, 1, 2].map((level) => ({
-      key: `level${level}`, label: commissionLevelLabel(level), value: formatCents(d.totals.byLevel[level]),
-    })),
+    breakdown: [
+      ...[0, 1, 2].map((level) => ({
+        key: `level${level}`, label: commissionLevelLabel(level), value: formatCents(d.totals.byLevel[level]),
+      })),
+      ...(d.totals.adjustmentCents ? [{ key: "adjustment", label: "Korrekturen", value: formatCents(d.totals.adjustmentCents) }] : []),
+    ],
+    stages: moneyStages(d.totals.stages),
   };
 }
 
@@ -451,6 +599,9 @@ export const TEAM_TEXTS = Object.freeze({
   level2Title: "Weitere Partner (Ebene 2)",
   level2Note: "Partner, die Ihre direkt geworbenen Partner geworben haben.",
   emptyLevel: "Auf dieser Ebene gibt es noch keine Vertriebspartner.",
+  emptyTitle: "Noch keine Partner in Ihrem Team",
+  emptyText: "Teilen Sie Ihren Partnerlink. Wer sich darüber als Vertriebspartner bewirbt, gehört nach der Freigabe zu Ihrem Team und erscheint hier.",
+  emptyAction: "Zum Partnerlink",
   countsLabel: "Zählt für Ihre Teamprovision",
   rule: "Für Ihre Teamprovision zählen alle berechtigten aktiven Partner auf Ebene 1 und Ebene 2.",
   ruleByMember: "Ob ein Partner für Ihre Teamprovision zählt, steht bei jedem Partner.",
@@ -467,6 +618,9 @@ export function relevanceLabel(member) {
 /** Name einer Ebene: „Direkt geworben (Ebene 1)" / „Weitere Partner (Ebene 2)". */
 export const teamLevelTitle = (level) => (level === 1 ? TEAM_TEXTS.level1Title : TEAM_TEXTS.level2Title);
 
+/** „13 Partner in Ihrem Team" — gezählt aus beiden Ebenen der Serverliste. */
+export const teamTitle = (team) => `${formatCount(arr(team?.level1).length + arr(team?.level2).length)} Partner in Ihrem Team`;
+
 /** Belegung einer Ebene: „3 Partner · 2 zählen für Ihre Teamprovision" — gezählt werden nur
  *  die Kennzeichen des Servers, ohne Obergrenze. */
 export function teamLevelSummary(level, team) {
@@ -482,7 +636,7 @@ export function teamExplanation(team, overview) {
   const regel = team && team.serverReportsLimit ? TEAM_TEXTS.ruleByMember : TEAM_TEXTS.rule;
   const r = overview && overview.rates ? overview.rates : null;
   const saetze = r && r.level1Percent && r.level2Percent
-    ? ` Ihre Sätze: ${formatPercent(r.level1Percent)} auf Ebene 1 · ${formatPercent(r.level2Percent)} auf Ebene 2.` : "";
+    ? ` Ihre Sätze: ${formatPercent(r.level1Percent)} auf Ebene 1 und ${formatPercent(r.level2Percent)} auf Ebene 2.` : "";
   return `${regel}${saetze}`;
 }
 
@@ -521,11 +675,11 @@ export const visiblePartnerTabs = () => PARTNER_TABS;
 // gültig (Rücksprung nach dem Login, Lesezeichen, Verweise).
 export const PARTNER_BEREICHE = Object.freeze([
   // label: Seitenleiste und Seitentitel; kurz: untere Leiste am Telefon (fünf Ziele in 360 px).
-  Object.freeze({ id: "overview", label: "Übersicht", kurz: "Übersicht", icon: "dashboard", ansichten: Object.freeze(["overview"]) }),
-  Object.freeze({ id: "customers", label: "Meine Kunden", kurz: "Kunden", icon: "user", ansichten: Object.freeze(["customers"]) }),
-  Object.freeze({ id: "earnings", label: "Verdienst", kurz: "Verdienst", icon: "euro", ansichten: Object.freeze(["commissions", "credit-notes"]) }),
-  Object.freeze({ id: "team", label: "Mein Team", kurz: "Team", icon: "layers", ansichten: Object.freeze(["team"]) }),
-  Object.freeze({ id: "account", label: "Konto", kurz: "Konto", icon: "idcard", ansichten: Object.freeze(["account"]) }),
+  Object.freeze({ id: "overview", label: "Übersicht", kurz: "Übersicht", icon: "uebersicht", ansichten: Object.freeze(["overview"]) }),
+  Object.freeze({ id: "customers", label: "Meine Kunden", kurz: "Kunden", icon: "kunden", ansichten: Object.freeze(["customers"]) }),
+  Object.freeze({ id: "earnings", label: "Verdienst", kurz: "Verdienst", icon: "provision", ansichten: Object.freeze(["commissions", "credit-notes"]) }),
+  Object.freeze({ id: "team", label: "Mein Team", kurz: "Team", icon: "team", ansichten: Object.freeze(["team"]) }),
+  Object.freeze({ id: "account", label: "Konto", kurz: "Konto", icon: "konto", ansichten: Object.freeze(["account"]) }),
 ]);
 
 /** Bereich einer Ansicht (Kennung aus PARTNER_TABS) — unbekannt → Übersicht. */

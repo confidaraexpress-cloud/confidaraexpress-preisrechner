@@ -7,24 +7,14 @@
 // „DEMO", jedes Dokument den Aufdruck „SIMULATION".
 import { DEMO_TEXTE } from "./demoModus.mjs";
 import { demoPdf } from "./demoPdf.mjs";
+import { geschehen, isoDatum, tagVerschoben, uhrzeit, werktag, werktagStempel, werktagZuvor, zeitstempel } from "./demoZeit.mjs";
+import {
+  artikelListe, auftragAnlegen, auftragStornieren, auftragZu, auftragsDetail, auftragsListe, bestandBuchen,
+  bestandsListe, bewegungsListe, lagerAnlegen, lagerUebersicht, versandAbgang, versandVorlage,
+} from "./demoLager.mjs";
 
 const EU27 = ["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"];
 
-// ── Zeit ─────────────────────────────────────────────────────────────────────────────────────────────────────
-const zwei = (n) => String(n).padStart(2, "0");
-const isoDatum = (d) => `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
-function tagVerschoben(tage, stunde = 10) {
-  const d = new Date();
-  d.setHours(stunde, 0, 0, 0);
-  d.setDate(d.getDate() + tage);
-  return d;
-}
-function werktag(ab = 0) {
-  const d = tagVerschoben(ab);
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
-  return d;
-}
-const zeitstempel = (tage, stunde = 10) => tagVerschoben(tage, stunde).toISOString();
 const runde = (n) => Math.round(n * 100) / 100;
 
 // ── Das erfundene Konto ──────────────────────────────────────────────────────────────────────────────────────
@@ -105,130 +95,118 @@ function adresseAlsApi(a) {
 }
 
 // ── Sendungen ────────────────────────────────────────────────────────────────────────────────────────────────
+// Empfänger aus dem Adressbuch der Demo.
+function empfaengerAus(id) {
+  const a = ADRESSEN().find((x) => x.id === id);
+  return { company: a.company, firstName: a.firstName, lastName: a.lastName, fullName: `${a.firstName} ${a.lastName}`, streetAndNumber: a.streetAndNumber,
+    addressAddition: a.addressAdd || null, postalCode: a.postalCode, city: a.city, country: a.country, phone: a.phone, email: a.email };
+}
+
+const ereignis = (status, description, location, wann) => ({ status, description, location, wann });
+const ANGEKUENDIGT = "Die Sendung wurde elektronisch angekündigt.";
+const ABGEHOLT = "Die Sendung wurde vom Absender abgeholt.";
+const STARTZENTRUM = "Die Sendung wurde im Start-Paketzentrum bearbeitet.";
+const ZIELZENTRUM = "Die Sendung ist im Ziel-Paketzentrum eingetroffen.";
+const ZUSTELLUNG = "Die Sendung wurde in das Zustellfahrzeug geladen.";
+const ZUGESTELLT = "Die Sendung wurde erfolgreich zugestellt.";
+
+/** Weg einer Beispielsendung: am Buchungstag abgeholt und bearbeitet, danach die Schritte der Zielregion. */
+const unterwegs = (tag, buchung, ...weitere) => [
+  ereignis("pending", ANGEKUENDIGT, "Stuttgart", buchung),
+  ereignis("in_transit", ABGEHOLT, "Stuttgart", werktagZuvor(tag, 15, 20)),
+  ereignis("in_transit", STARTZENTRUM, "Kornwestheim", werktagZuvor(tag, 19, 48)),
+  ...weitere,
+];
+
 function sendungen() {
-  // `szenario` beschreibt den Verlauf der Demo-Sendung; die Zeile selbst trägt dieselben Felder wie die Serverantwort:
-  // gebuchter Status, Trackingstand, Liefertermin und seit E1–E4 (2026-11-06) den Kundenstand (customer_status, is_delayed,
-  // tracking_stale, is_test_booking).
-  const s = (id, tage, szenario, carrier, preis, gewicht, ab, tracking, extra = {}) => {
-    const trackingStatus = szenario === "delivered" ? "delivered" : szenario === "in_transit" || szenario === "delayed" ? "in_transit" : "pending";
-    const status = szenario === "booked" ? "booked" : "label_ready";
+  // `stand` ist der Kundenstand. Die Zeile trägt dieselben Felder wie die Serverantwort; der Verlauf (_verlauf) bleibt in der
+  // Demo und speist Sendungsverfolgung, Zustellzeit und Trackingstand aus einer Quelle.
+  const s = (id, stand, gebucht, an, angebot, tracking, verlauf, extra = {}) => {
+    const empfaenger = empfaengerAus(an);
+    const weg = verlauf(gebucht);
+    const zugestellt = stand === "delivered" ? weg[weg.length - 1].wann : null;
+    const trackingStatus = stand === "delivered" ? "delivered" : stand === "in_transit" ? "in_transit" : "pending";
+    const tarif = demoAngebote({ to_country: empfaenger.country, weight: angebot.gewicht }).tariffs.find((t) => t.publicCarrierId === angebot.carrier);
     return {
-      id, status, selected_carrier: carrier, price_final: preis, weight: gewicht, created_at: zeitstempel(tage, 9 + (id % 6)),
-      order_number: null, order_confirmation_number: ab, tracking_number: tracking, tracking_references: tracking ? [tracking] : [],
-      tracking_status: trackingStatus,
-      requested_shipping_date: isoDatum(tagVerschoben(tage + 1)), cancellation_status: null, reference_number: null, package_lines: null,
-      // Zustellung: wie der Server mit Zeitpunkt und dem Kennzeichen „im laufenden Monat".
-      delivered_at: szenario === "delivered" ? zeitstempel(tage + 2, 14) : null,
-      delivered_this_month: szenario === "delivered" && tagVerschoben(tage + 2).getMonth() === new Date().getMonth(),
-      // Voraussichtlicher Liefertermin: die verzögerte Sendung liegt zwei Tage darüber.
-      delivery_date_max: szenario === "delayed" ? isoDatum(tagVerschoben(-2)) : szenario === "delivered" ? null : isoDatum(tagVerschoben(2)),
-      // Zeitpunkt des letzten erfolgreichen Trackingabrufs (Kennzahl-Detailfenster, 2026-11-07) — wie im Server nur, wo ein
-      // Trackingstand vorliegt; die Zustellung wurde beim Abruf ihres Zeitpunkts gemeldet.
-      last_tracked_at: szenario === "delivered" ? zeitstempel(tage + 2, 14) : trackingStatus === "in_transit" ? zeitstempel(0, 8) : null,
-      // Absender wie in der echten Liste (sender_address): das erfundene Konto selbst.
-      sender_address: { company: "Muster Logistik GmbH", postalCode: "70173", city: "Stuttgart", country: "DE" },
-      customer_status: szenario === "delivered" ? "delivered" : trackingStatus === "in_transit" ? "in_transit" : status,
-      is_active: szenario !== "delivered",
-      is_delayed: szenario === "delayed",
-      tracking_stale: false,
-      is_test_booking: false,
-      ...extra,
+      id, status: stand === "booked" ? "booked" : "label_ready", selected_carrier: angebot.carrier, applied_tariff_display_name: tarif.publicServiceName,
+      price_final: tarif.finalPrice, weight: angebot.gewicht, created_at: gebucht.toISOString(), booked_at: gebucht.toISOString(),
+      order_number: null, order_confirmation_number: `SIM-AB26-${String(id - 6960).padStart(5, "0")}`, tracking_number: tracking, tracking_references: [tracking],
+      tracking_status: trackingStatus, requested_shipping_date: isoDatum(gebucht), cancellation_status: null, reference_number: null, package_lines: null,
+      // Zustellung: wie der Server mit Zeitpunkt und dem Kennzeichen „im laufenden Monat“.
+      delivered_at: zugestellt ? zugestellt.toISOString() : null,
+      delivered_this_month: Boolean(zugestellt) && zugestellt.getMonth() === new Date().getMonth(),
+      delivery_date_max: null,
+      // Letzter erfolgreicher Trackingabruf — nur, wo ein Trackingstand vorliegt.
+      last_tracked_at: zugestellt ? zugestellt.toISOString() : trackingStatus === "in_transit" ? new Date(Date.now() - 22 * 60000).toISOString() : null,
+      sender_address: empfaengerAus(1), recipient_address: empfaenger,
+      customer_status: stand, is_active: stand !== "delivered", is_delayed: false, tracking_stale: false, is_test_booking: false,
+      _verlauf: weg, ...extra,
     };
   };
-  // Empfänger wie in der echten Liste (recipient_address) — aus dem Adressbuch der Demo.
-  const an = (id) => {
-    const a = ADRESSEN().find((x) => x.id === id);
-    return { recipient_address: { company: a.company, fullName: `${a.firstName} ${a.lastName}`, streetAndNumber: a.streetAndNumber,
-      postalCode: a.postalCode, city: a.city, country: a.country } };
-  };
+  const nurAngekuendigt = (gebucht) => [ereignis("pending", ANGEKUENDIGT, "Stuttgart", gebucht)];
   return [
-    s(7007, 0, "label_ready", "ups", 22.02, 4.2, "SIM-AB26-00047", "1ZDEMO000000004711", { reference_number: "PO-2026-118", ...an(2) }),
-    s(7006, -1, "in_transit", "dhl", 14.28, 2.5, "SIM-AB26-00046", "DEMO00340434161094041", an(4)),
-    s(7005, -1, "booked", "dpd", 11.19, 1.6, "SIM-AB26-00045", "DEMO01505512340", an(5)),
-    s(7004, -3, "delayed", "gls", 16.07, 6.0, "SIM-AB26-00044", "DEMO7120034567", { reference_number: "Lieferschein 2231", ...an(3) }),
-    s(7003, -6, "delivered", "dhl", 13.09, 1.2, "SIM-AB26-00043", "DEMO00340434161090001", an(2)),
-    s(7002, -9, "delivered", "ups", 38.66, 12.0, "SIM-AB26-00042", "1ZDEMO000000004702", an(4)),
-    s(7001, -14, "delivered", "dhlexpress", 49.03, 3.0, "SIM-AB26-00041", "DEMO4501234567", an(5)),
+    s(7007, "label_ready", geschehen(tagVerschoben(0, 8, 10)), 2, { carrier: "ups", gewicht: 4.2 }, "1ZDEMO000000004711", nurAngekuendigt,
+      { reference_number: "PO-2026-118", requested_shipping_date: isoDatum(werktag(1)), delivery_date_max: isoDatum(werktag(4)) }),
+    s(7006, "in_transit", werktagZuvor(1, 11, 24), 4, { carrier: "dhl", gewicht: 2.5 }, "DEMO00340434161094041",
+      (g) => unterwegs(1, g, ereignis("in_transit", ZIELZENTRUM, "Hamburg", tagVerschoben(0, 5, 35))), { delivery_date_max: isoDatum(werktag(1)) }),
+    s(7005, "booked", werktagZuvor(1, 9, 12), 5, { carrier: "dpd", gewicht: 1.6 }, "DEMO01505512340", nurAngekuendigt,
+      { requested_shipping_date: isoDatum(werktag(1)), delivery_date_max: isoDatum(werktag(4)) }),
+    s(7004, "in_transit", werktagZuvor(3, 10, 24), 3, { carrier: "gls", gewicht: 6 }, "DEMO7120034567",
+      (g) => unterwegs(3, g, ereignis("in_transit", "Die Zustellung verzögert sich. Die Sendung wird weiter befördert.", "Paris", werktagZuvor(1, 11, 40))),
+      { reference_number: "Lieferschein 2231", is_delayed: true, delivery_date_max: isoDatum(werktagZuvor(1)) }),
+    s(7003, "delivered", werktagZuvor(6, 9, 40), 2, { carrier: "dhl", gewicht: 1.2 }, "DEMO00340434161090001",
+      (g) => unterwegs(6, g, ereignis("in_transit", ZIELZENTRUM, "Wien", werktagZuvor(4, 4, 55)), ereignis("in_transit", ZUSTELLUNG, "Wien", werktagZuvor(4, 7, 12)),
+        ereignis("delivered", ZUGESTELLT, "Wien", werktagZuvor(4, 13, 26)))),
+    s(7002, "delivered", werktagZuvor(8, 14, 5), 4, { carrier: "ups", gewicht: 12 }, "1ZDEMO000000004702",
+      (g) => unterwegs(8, g, ereignis("in_transit", ZUSTELLUNG, "Hamburg", werktagZuvor(7, 8, 5)), ereignis("delivered", ZUGESTELLT, "Hamburg", werktagZuvor(7, 14, 38)))),
+    s(7001, "delivered", werktagZuvor(11, 9, 5), 5, { carrier: "dhlexpress", gewicht: 3 }, "DEMO4501234567",
+      (g) => unterwegs(11, g, ereignis("in_transit", ZUSTELLUNG, "Mailand", werktagZuvor(10, 8, 20)), ereignis("delivered", ZUGESTELLT, "Mailand", werktagZuvor(10, 10, 42)))),
   ];
 }
 
-function rechnungen() {
-  const r = (id, nummer, status, betrag, ausgestellt, faellig, extra = {}) => ({
-    id, invoice_number: nummer, status, is_overdue: false, gross_amount: betrag, currency: "EUR",
-    issued_at: zeitstempel(ausgestellt), due_date: isoDatum(tagVerschoben(faellig)), document_status: "ready", download_available: true,
-    ...extra,
+/** Zu jeder Beispielsendung ihre Rechnung: derselbe Betrag, ausgestellt am Buchungstag, fällig nach sieben Tagen. */
+const RECHNUNGSSTAND = { 7003: { bezahltVor: 3 }, 7002: { ueberfaellig: true }, 7001: { bezahltVor: 8 } };
+function rechnungen(liste) {
+  return liste.map((s) => {
+    const stand = RECHNUNGSSTAND[s.id] || {};
+    const faellig = new Date(s.booked_at);
+    faellig.setDate(faellig.getDate() + 7);
+    return {
+      id: s.id - 7000, invoice_number: `SIM-RE26-${s.order_confirmation_number.slice(-5)}`, status: stand.bezahltVor ? "paid" : "open",
+      is_overdue: stand.ueberfaellig === true, gross_amount: s.price_final, currency: "EUR", issued_at: s.booked_at, due_date: isoDatum(faellig),
+      document_status: "ready", download_available: true, ...(stand.bezahltVor ? { paid_at: werktagStempel(stand.bezahltVor, 10) } : {}),
+    };
   });
-  return [
-    r(4, "SIM-RE26-00047", "open", 26.20, 0, 7),
-    r(3, "SIM-RE26-00046", "open", 25.47, -1, 6),
-    r(2, "SIM-RE26-00044", "open", 19.12, -10, -3, { is_overdue: true }),
-    r(1, "SIM-RE26-00041", "paid", 58.35, -14, -7, { paid_at: zeitstempel(-9) }),
-  ];
 }
 
-function mitteilungen() {
+function mitteilungen(rechnungsliste) {
+  const neueste = rechnungsliste[0];
+  const faellig = rechnungsliste.find((r) => r.is_overdue);
+  const meldung = (id, type, createdAt, extra) => ({ id, type, readAt: null, createdAt, updatedAt: createdAt, ...extra });
   return [
-    { id: 31, type: "invoice_ready", readAt: null, invoiceId: 4, invoiceNumber: "SIM-RE26-00047", createdAt: zeitstempel(0, 9), updatedAt: zeitstempel(0, 9) },
-    { id: 30, type: "invoice_overdue", readAt: null, invoiceId: 2, invoiceNumber: "SIM-RE26-00044", createdAt: zeitstempel(-1, 8), updatedAt: zeitstempel(-1, 8) },
-    { id: 29, type: "support_reply", readAt: zeitstempel(-2, 15), ticketId: 12, ticketNumber: "SIM-SUP26-00012", newReplies: 1, createdAt: zeitstempel(-2, 14), updatedAt: zeitstempel(-2, 14) },
+    meldung(31, "invoice_ready", neueste.issued_at, { invoiceId: neueste.id, invoiceNumber: neueste.invoice_number }),
+    meldung(30, "invoice_overdue", zeitstempel(-1, 8), { invoiceId: faellig.id, invoiceNumber: faellig.invoice_number }),
+    meldung(29, "support_reply", werktagStempel(1, 15, 40), { readAt: werktagStempel(1, 16, 5), ticketId: 12, ticketNumber: "SIM-SUP26-00012", newReplies: 1 }),
   ];
 }
 
 function tickets() {
+  const frage = werktagStempel(1, 13, 5);
+  const antwort = werktagStempel(1, 15, 40);
   return [
-    { id: 12, ticketNumber: "SIM-SUP26-00012", subject: "Abholung am Freitag möglich?", category: "pickup", status: "in_progress",
-      createdAt: zeitstempel(-3, 11), updatedAt: zeitstempel(-2, 14), shipmentId: 7004,
+    { id: 12, ticketNumber: "SIM-SUP26-00012", subject: "Zustellung verzögert sich", category: "tracking", status: "in_progress",
+      createdAt: frage, updatedAt: antwort, shipmentId: 7004,
       messages: [
-        { id: 121, authorRole: "customer", body: "Guten Tag, kann die Sendung SIM-AB26-00044 auch am Freitag abgeholt werden?", createdAt: zeitstempel(-3, 11) },
-        { id: 122, authorRole: "admin", body: "Guten Tag Herr Mustermann, ja — die Abholung ist für Freitag zwischen 9 und 17 Uhr eingeplant. Viele Grüße", createdAt: zeitstempel(-2, 14) },
+        { id: 121, authorRole: "customer", body: "Guten Tag, die Sendung SIM-AB26-00044 ist verspätet. Wann ist mit der Zustellung zu rechnen?", createdAt: frage },
+        { id: 122, authorRole: "admin", body: "Guten Tag Herr Mustermann, die Sendung ist wieder unterwegs. Die Zustellung ist für einen der nächsten Werktage vorgesehen. Viele Grüße", createdAt: antwort },
       ] },
     { id: 9, ticketNumber: "SIM-SUP26-00009", subject: "Rechnungskopie für die Buchhaltung", category: "invoice", status: "resolved",
-      createdAt: zeitstempel(-12, 10), updatedAt: zeitstempel(-11, 9), shipmentId: null,
+      createdAt: werktagStempel(9, 10), updatedAt: werktagStempel(8, 9), shipmentId: null,
       messages: [
-        { id: 91, authorRole: "customer", body: "Bitte senden Sie uns eine Kopie der Rechnung SIM-RE26-00041.", createdAt: zeitstempel(-12, 10) },
-        { id: 92, authorRole: "admin", body: "Die Rechnung steht im Bereich Rechnungen zum Herunterladen bereit.", createdAt: zeitstempel(-11, 9) },
+        { id: 91, authorRole: "customer", body: "Bitte senden Sie uns eine Kopie der Rechnung SIM-RE26-00041.", createdAt: werktagStempel(9, 10) },
+        { id: 92, authorRole: "admin", body: "Die Rechnung steht im Bereich Rechnungen zum Herunterladen bereit.", createdAt: werktagStempel(8, 9) },
       ] },
   ];
-}
-
-// ── Lager ────────────────────────────────────────────────────────────────────────────────────────────────────
-function lager() {
-  const warehouse = { id: "10", name: "Hauptlager Stuttgart", code: "STR", status: "active", isDefault: true, notes: null,
-    createdAt: zeitstempel(-90), updatedAt: zeitstempel(-90) };
-  const produkt = (id, sku, name, gewicht, wert, bestand, reserviert, mindest, extra = {}) => ({
-    id, sku, name, description: null, ean: null, weightKg: gewicht, lengthCm: 30, widthCm: 20, heightCm: 10, unitValue: wert,
-    hsCode: "84719000", countryOfOrigin: "DE", customsDescription: name, defaultWarehouseId: "10", defaultLocationId: null,
-    minStock: mindest, status: "active", createdAt: zeitstempel(-80), updatedAt: zeitstempel(-2),
-    stock: { onHand: bestand, reserved: reserviert, blocked: 0, available: bestand - reserviert }, ...extra,
-  });
-  const produkte = [
-    produkt("101", "ML-1001", "Barcode-Scanner Pro", 0.4, 129, 64, 4, 20),
-    produkt("102", "ML-1002", "Etikettendrucker 4 Zoll", 2.1, 289, 12, 2, 15),
-    produkt("103", "ML-1003", "Thermoetiketten 100 × 150 mm", 1.2, 18.5, 340, 40, 100),
-    produkt("104", "ML-1004", "Versandkarton M (Bündel)", 3.5, 24, 48, 0, 30),
-  ];
-  const empfaenger = { company: "Alpen Handels GmbH", fullName: "Lukas Huber", streetAndNumber: "Mariahilfer Straße 88", addressAddition: null,
-    postalCode: "1070", city: "Wien", country: "AT", phone: null, email: null };
-  const auftraege = [
-    { id: "501", orderNumber: "SIM-AU26-00007", status: "open", warehouseId: "10", warehouseName: warehouse.name, customerReference: "WEB-4471",
-      recipient: empfaenger, notes: null, itemCount: 2, totalQuantity: 6, openQuantity: 6, shippedQuantity: 0,
-      createdAt: zeitstempel(-1), updatedAt: zeitstempel(-1), cancelledAt: null },
-    { id: "500", orderNumber: "SIM-AU26-00006", status: "shipped", warehouseId: "10", warehouseName: warehouse.name, customerReference: "WEB-4459",
-      recipient: { ...empfaenger, company: "Nordhafen Technik GmbH", fullName: "Jana Petersen", streetAndNumber: "Am Sandtorkai 4", postalCode: "20457", city: "Hamburg", country: "DE" },
-      notes: null, itemCount: 1, totalQuantity: 2, openQuantity: 0, shippedQuantity: 2, createdAt: zeitstempel(-6), updatedAt: zeitstempel(-5), cancelledAt: null },
-  ];
-  const bewegungen = [
-    { id: "9004", type: "RECEIPT", quantity: 200, onHandAfter: 340, productId: "103", sku: "ML-1003", productName: "Thermoetiketten 100 × 150 mm",
-      warehouseId: "10", warehouseName: warehouse.name, referenceType: null, referenceId: null, note: "Lieferung Etikettenpartner", createdBy: "9001",
-      createdByName: "Max Mustermann", createdAt: zeitstempel(-2, 9) },
-    { id: "9003", type: "SHIPMENT", quantity: -2, onHandAfter: 12, productId: "102", sku: "ML-1002", productName: "Etikettendrucker 4 Zoll",
-      warehouseId: "10", warehouseName: warehouse.name, referenceType: "order", referenceId: "500", note: null, createdBy: "9001",
-      createdByName: "Max Mustermann", createdAt: zeitstempel(-5, 14) },
-    { id: "9002", type: "ADJUSTMENT", quantity: -1, onHandAfter: 64, productId: "101", sku: "ML-1001", productName: "Barcode-Scanner Pro",
-      warehouseId: "10", warehouseName: warehouse.name, referenceType: null, referenceId: null, note: "Inventur", createdBy: "9001",
-      createdByName: "Max Mustermann", createdAt: zeitstempel(-8, 16) },
-  ];
-  return { warehouses: [warehouse], produkte, auftraege, bewegungen };
 }
 
 // ── Angebote (Preisberechnung) ────────────────────────────────────────────────────────────────────────────────
@@ -307,7 +285,7 @@ export function demoAngebote(body) {
     angebot("DEMO0000000000000000000000000003", "gls", "GLS", "BusinessParcel", preis(6.4, 0.33), ausland ? [2, 4] : [1, 3],
       { bookable: false, unavailableReason: "price_inputs_required", priceCompleteness: "indicative", requiredPriceInputs: ["deliveryIsResidential"] }),
     angebot("DEMO0000000000000000000000000004", "dpd", "DPD", "Classic", preis(7.1, 0.35), ausland ? [2, 3] : [1, 2]),
-    angebot("DEMO0000000000000000000000000005", "dhlexpress", "DHL Express", "Domestic Express 12:00", preis(24.5, 0.9), [1, 1],
+    angebot("DEMO0000000000000000000000000005", "dhlexpress", "DHL Express", ausland ? "Express Worldwide" : "Domestic Express 12:00", preis(24.5, 0.9), [1, 1],
       { deliveryProjection: { kind: "estimated", dateMin: isoDatum(zustellung(1)), dateMax: isoDatum(zustellung(1)), timeUntil: ausland ? null : "12:00" },
         referenceOnLabel: "printed", referenceLabelVerifiedLength: 17 }),
   ];
@@ -363,16 +341,18 @@ export function demoVergleich(anfrage) {
 let zustand = null;
 function z() {
   if (!zustand) {
+    const sendungsliste = sendungen();
+    const rechnungsliste = rechnungen(sendungsliste);
     zustand = {
       konto: konto(),
       adressen: ADRESSEN(),
       absicherung: new Map(),
       lieferadresse: new Map(),
-      sendungen: sendungen(),
-      rechnungen: rechnungen(),
-      mitteilungen: mitteilungen(),
+      sendungen: sendungsliste,
+      rechnungen: rechnungsliste,
+      mitteilungen: mitteilungen(rechnungsliste),
       tickets: tickets(),
-      lager: lager(),
+      lager: lagerAnlegen(empfaengerAus),
       formEntwuerfe: [
         formEntwurf(501, -1, 1, 3, { packageCount: 2, weight: 6.5, length: 40, width: 30, height: 25 }),
         formEntwurf(502, -4, 1, 4, { packageCount: 1, weight: 12, length: 60, width: 40, height: 40 }),
@@ -393,6 +373,7 @@ export function demoZuruecksetzen() {
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
+const ausLager = ({ status, body }) => json(body, status);
 function pdf(titel, nummer, zeilen) {
   return new Response(demoPdf({ titel, nummer, zeilen }), {
     status: 200,
@@ -432,28 +413,29 @@ function statistik(liste) {
 }
 
 function rechnungsSumme(liste) {
-  const offen = liste.filter((r) => r.status !== "paid");
+  const offen = liste.filter(RECHNUNGSFILTER.open);
   const faellig = offen.map((r) => r.due_date).sort();
   return { open_count: offen.length, open_amount: runde(offen.reduce((s, r) => s + r.gross_amount, 0)),
-    overdue_count: offen.filter((r) => r.is_overdue).length, next_due_date: faellig[0] || null, currency: "EUR" };
+    overdue_count: offen.filter(RECHNUNGSFILTER.overdue).length, next_due_date: faellig[0] || null, currency: "EUR" };
 }
+
+// Rechnungsfilter wie am Server: überfällig ist ein Teil von offen.
+const RECHNUNGSFILTER = {
+  open: (r) => r.status !== "paid",
+  overdue: (r) => r.status !== "paid" && r.is_overdue,
+  paid: (r) => r.status === "paid",
+};
 
 const CARRIER_NAME = { dhl: "DHL", ups: "UPS", dpd: "DPD", gls: "GLS", dhlexpress: "DHL Express" };
 
+/** Sendungszeile ohne den internen Verlauf der Demo. */
+const alsZeile = ({ _verlauf, ...zeile }) => zeile;
+
 function trackingAntwort(sendung) {
-  const ev = (status, beschreibung, ort, tage, zeit) => ({ status, description: beschreibung, location: ort, dateTime: { date: isoDatum(tagVerschoben(tage)), time: zeit } });
-  const basis = Math.min(0, Math.round((new Date(sendung.created_at) - new Date()) / 86400000));
-  const ereignisse = [ev("pending", "Die Sendung wurde elektronisch angekündigt.", "Stuttgart", basis, "16:42:00")];
-  if (sendung.tracking_status === "in_transit" || sendung.tracking_status === "delivered") {
-    ereignisse.push(ev("in_transit", "Die Sendung wurde vom Absender abgeholt.", "Stuttgart", basis + 1, "11:05:00"));
-    ereignisse.push(ev("in_transit", "Die Sendung wurde im Start-Paketzentrum bearbeitet.", "Kornwestheim", basis + 1, "19:48:00"));
-  }
-  if (sendung.tracking_status === "delivered") {
-    ereignisse.push(ev("in_transit", "Die Sendung wurde in das Zustellfahrzeug geladen.", "Zielregion", basis + 2, "07:12:00"));
-    ereignisse.push(ev("delivered", "Die Sendung wurde erfolgreich zugestellt.", "Zielort", basis + 2, "13:26:00"));
-  }
-  const stand = sendung.tracking_status === "delivered" ? "delivered" : ereignisse.length > 1 ? "in_transit" : "pending";
-  const carrier = CARRIER_NAME[sendung.selected_carrier] || "DHL";
+  const ereignisse = sendung._verlauf.filter((e) => e.wann.getTime() <= Date.now())
+    .map(({ wann, ...e }) => ({ ...e, dateTime: { date: isoDatum(wann), time: uhrzeit(wann) } }));
+  const stand = sendung.tracking_status;
+  const carrier = CARRIER_NAME[sendung.selected_carrier];
   return {
     shipmentId: sendung.id, tracking: null, trackingAvailable: true, trackingNumber: sendung.tracking_number,
     trackingReferences: [sendung.tracking_number], trackingStatus: stand, trackingStatusText: ereignisse[ereignisse.length - 1].description,
@@ -506,7 +488,7 @@ function lieferscheinZeile(s) {
   const gilt = [...roh].reverse().find((v) => !v.withdrawnAt) || null;
   const effective = gilt
     ? { source: "own", origin: gilt.origin, version: gilt.version, number: gilt.number, date: gilt.createdAt, createdVia: gilt.createdVia }
-    : b.confidara ? { source: "confidara", origin: "confidara", version: null, number: b.confidara, date: zeitstempel(-1, 16), createdVia: "customer" }
+    : b.confidara ? { source: "confidara", origin: "confidara", version: null, number: b.confidara, date: s.booked_at, createdVia: "customer" }
       : null;
   const platz = roh.length < LS_GRENZEN.maxVersions;
   return {
@@ -527,7 +509,7 @@ function lieferscheinUebersicht(query) {
   const items = z().sendungen.map((s) => {
     const zl = lieferscheinZeile(s);
     return {
-      shipmentId: String(s.id), status: s.status, bookedAt: s.created_at, orderConfirmationNumber: s.order_confirmation_number || null,
+      shipmentId: String(s.id), status: s.status, bookedAt: s.booked_at, orderConfirmationNumber: s.order_confirmation_number || null,
       orderNumber: null, recipient: lieferscheinEmpfaenger(s), externalDeliveryNoteNumber: null, effective: zl.effective,
       hasConfidara: Boolean(zl.b.confidara), confidaraNumber: zl.b.confidara || null, versionCount: zl.versionen.length, actions: zl.actions,
     };
@@ -547,10 +529,10 @@ function lieferscheinUebersicht(query) {
 function lieferscheinVerlauf(s) {
   const zl = lieferscheinZeile(s);
   return {
-    shipment: { id: String(s.id), status: s.status, bookedAt: s.created_at, orderConfirmationNumber: s.order_confirmation_number || null,
+    shipment: { id: String(s.id), status: s.status, bookedAt: s.booked_at, orderConfirmationNumber: s.order_confirmation_number || null,
       orderNumber: null, recipient: lieferscheinEmpfaenger(s), externalDeliveryNoteNumber: null },
     effective: zl.effective,
-    confidara: zl.b.confidara ? { number: zl.b.confidara, issuedAt: zeitstempel(-1, 16), createdVia: "customer",
+    confidara: zl.b.confidara ? { number: zl.b.confidara, issuedAt: s.booked_at, createdVia: "customer",
       effective: Boolean(zl.effective && zl.effective.source === "confidara") } : null,
     versions: zl.versionen,
     actions: zl.actions,
@@ -665,39 +647,91 @@ function sendungZu(id) {
   return z().sendungen.find((s) => String(s.id) === String(id)) || null;
 }
 
+/** Beispieladresse aus dem Adressbuch (Startzustand der Demo-Ziele). */
+export const demoBeispieladresse = (id) => ({ ...z().adressen.find((a) => a.id === id) });
+
+/** Preisberechnung der Demo: merkt sich die Angebote dieser Anfrage; eine frühere Auswahl gilt damit nicht mehr. */
+export function demoBerechnen(anfrage) {
+  const st = z();
+  const antwort = demoAngebote(anfrage);
+  st.lieferadresse.clear();
+  st.absicherung.clear();
+  st.angebote = new Map(antwort.tariffs.map((t) => [t.offerId, t]));
+  st.anfrage = anfrage;
+  return antwort;
+}
+
+const DEMO_KENNUNG = /^DEMO\d{28}$/;
+const istBetrag = (n) => typeof n === "number" && Number.isFinite(n) && n > 0 && n < 100000;
+
+/**
+ * Das Angebot, das die Buchungsseite gerade zeigt, gilt auch nach dem Neuladen: die Seite trägt es in ihrem
+ * Verlaufseintrag, die Beispieldaten entstehen dagegen neu. Übernommen wird es unverändert, samt gebundener Art der
+ * Lieferadresse — aber nur ein stimmiges Demo-Angebot. Sonst bleibt es unbekannt und die Buchung wird abgelehnt.
+ */
+export function demoAngebotMerken(tarif) {
+  if (!tarif || typeof tarif !== "object" || !DEMO_KENNUNG.test(String(tarif.offerId)) || !Object.hasOwn(CARRIER_NAME, String(tarif.publicCarrierId))) return false;
+  if (![tarif.netPrice, tarif.vatAmount, tarif.finalPrice].every(istBetrag) || runde(tarif.netPrice + tarif.vatAmount) !== runde(tarif.finalPrice)) return false;
+  const st = z();
+  const bekannt = st.angebote.get(tarif.offerId);
+  if (bekannt && bekannt.finalPrice === tarif.finalPrice && bekannt.publicServiceName === tarif.publicServiceName) return true;
+  const grund = Array.isArray(tarif.priceComponents) ? tarif.priceComponents.find((k) => k && k.type === "shipping_base") : null;
+  const wahl = tarif.priceInputs && typeof tarif.priceInputs.deliveryIsResidential === "boolean" ? tarif.priceInputs.deliveryIsResidential : null;
+  st.angebote.set(tarif.offerId, { ...tarif, ...(grund ? { basisNet: grund.net, basisVat: grund.vat, basisGross: grund.gross } : {}) });
+  st.lieferadresse.set(tarif.offerId, { revision: Number.isSafeInteger(tarif.offerRevision) ? tarif.offerRevision : 0, optionsId: null, bound: wahl });
+  st.absicherung.delete(tarif.offerId);
+  return true;
+}
+
+/** Eine Buchung nimmt immer das gewählte Angebot zum gezeigten Preis — oder sie wird abgelehnt, nie ein Ersatzpreis. */
 function buchen(body) {
   const st = z();
   const angebot = st.angebote.get(body.offerId) || null;
+  if (!angebot || angebot.bookable !== true) {
+    return json({ error: "Dieses Angebot ist nicht mehr verfügbar. Bitte berechnen Sie die Preise erneut.", code: "OFFER_NOT_BOOKABLE" }, 409);
+  }
+  if (typeof body.price_final === "number" && Math.abs(body.price_final - angebot.finalPrice) >= 0.005) {
+    return json({ error: "Der Preis hat sich geändert.", code: "PRICE_CHANGED", oldPrice: body.price_final, newPrice: angebot.finalPrice }, 409);
+  }
   const nr = st.naechsteNummer++;
   const id = 7000 + nr;
-  const ab = `SIM-AB26-000${nr}`;
+  const laufend = String(nr).padStart(5, "0");
+  const ab = `SIM-AB26-${laufend}`;
   const tracking = `DEMO${String(Date.now()).slice(-12)}`;
   // Zusatzversicherung nur, wo das Angebot sie trägt — dieselbe Bedingung wie die Neubepreisung oben.
   const zusatzTyp = body.insuranceSelection && body.insuranceSelection.type;
-  const zusatz = angebot && angebot.insuranceAvailable === true && typeof DEMO_ZUSATZVERSICHERUNG[zusatzTyp] === "number"
-    ? DEMO_ZUSATZVERSICHERUNG[zusatzTyp] : 0;
-  const brutto = runde((angebot ? angebot.finalPrice : 14.28) + zusatz);
-  st.sendungen.unshift({
-    id, status: "label_ready", selected_carrier: angebot ? angebot.publicCarrierId : "dhl", price_final: brutto, weight: 2,
-    created_at: new Date().toISOString(), order_number: null, order_confirmation_number: ab, tracking_number: tracking,
+  const zusatz = angebot.insuranceAvailable === true && typeof DEMO_ZUSATZVERSICHERUNG[zusatzTyp] === "number" ? DEMO_ZUSATZVERSICHERUNG[zusatzTyp] : 0;
+  const brutto = runde(angebot.finalPrice + zusatz);
+  const jetzt = new Date();
+  const partei = (p) => (p && typeof p === "object" ? { ...p } : null);
+  const sendung = {
+    id, status: "label_ready", selected_carrier: angebot.publicCarrierId, applied_tariff_display_name: angebot.publicServiceName || null,
+    price_final: brutto, weight: zahl(body.weight) || null, created_at: jetzt.toISOString(), booked_at: jetzt.toISOString(),
+    order_number: null, order_confirmation_number: ab, tracking_number: tracking,
     tracking_references: [tracking], tracking_status: "pending", requested_shipping_date: isoDatum(werktag(1)),
     cancellation_status: null, reference_number: typeof body.referenceNumber === "string" && body.referenceNumber ? body.referenceNumber : null,
-    package_lines: null,
-    recipient_address: body.recipient && typeof body.recipient === "object" ? { ...body.recipient } : null,
-    delivered_at: null, delivered_this_month: false, delivery_date_max: null,
+    package_lines: null, sender_address: partei(body.sender), recipient_address: partei(body.recipient),
+    delivered_at: null, delivered_this_month: false, delivery_date_max: angebot.deliveryProjection ? angebot.deliveryProjection.dateMax : null, last_tracked_at: null,
     customer_status: "label_ready", is_active: true, is_delayed: false, tracking_stale: false, is_test_booking: false,
-  });
-  st.rechnungen.unshift({ id: 100 + nr, invoice_number: `SIM-TB26-000${nr}`, status: "open", is_overdue: false, gross_amount: brutto, currency: "EUR",
-    issued_at: new Date().toISOString(), due_date: isoDatum(tagVerschoben(7)), document_status: "ready", download_available: true,
+    _verlauf: [ereignis("pending", ANGEKUENDIGT, (body.sender && body.sender.city) || "Stuttgart", jetzt)],
+  };
+  st.sendungen.unshift(sendung);
+  if (st.anfrage && st.anfrage.inventory) {
+    versandAbgang(st.lager, st.anfrage.inventory, sendung);
+    st.anfrage = { ...st.anfrage, inventory: null };
+  }
+  const rechnungsnummer = `SIM-TB26-${laufend}`;
+  st.rechnungen.unshift({ id: 100 + nr, invoice_number: rechnungsnummer, status: "open", is_overdue: false, gross_amount: brutto, currency: "EUR",
+    issued_at: jetzt.toISOString(), due_date: isoDatum(tagVerschoben(7)), document_status: "ready", download_available: true,
     is_test_document: true, invoice_test_phase: true });
-  return {
+  return json({
     message: "Sendung gebucht (Simulation)", ceShipmentId: id, trackingNumber: tracking, labelUrl: null,
-    invoiceNumber: `SIM-TB26-000${nr}`, invoicingPhase: "test_phase", amount: brutto, billingMode: "single", testBooking: true,
+    invoiceNumber: rechnungsnummer, invoicingPhase: "test_phase", amount: brutto, billingMode: "single", testBooking: true,
     labelStatus: "available", labelRetrievable: true, orderConfirmation: { number: ab },
     shippingDocuments: [
       { type: "LABEL", ordinal: 1, label: "Versandlabel (A4)", downloadPath: `/api/shipments/${id}/documents/1/download`, carrierReference: tracking, labelSize: "a4" },
     ],
-  };
+  }, 201);
 }
 
 // ── Der Router ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -779,6 +813,12 @@ function route(methode, pfad, query, optionen) {
     // Kennzahlfilter wie im Server: nur die vier Schlüssel, sonst 400; Trefferzahl = Zahl der Karte. Die Seite hat höchstens
     // `limit` Zeilen (1–100, Standard 50) — das Detailfenster fragt mit limit=5 nur die neuesten an.
     const kpi = query.get("kpi");
+    // Genau eine Sendung (Verknüpfung aus einem Auftrag): wie der Server ohne weitere Filter, unbekannt = leere Liste.
+    if (query.has("id")) {
+      if (!/^[1-9][0-9]{0,14}$/.test(query.get("id")) || kpi || query.get("cursor")) return json({ error: "id: ungültiger Filter", code: "SHIPMENTS_ID_INVALID" }, 400);
+      const treffer = st.sendungen.filter((s) => String(s.id) === query.get("id"));
+      return json({ shipments: treffer.map(alsZeile), stats: statistik(st.sendungen), nextCursor: null, filter: { id: Number(query.get("id")), total: treffer.length } });
+    }
     if (kpi) {
       if (!Object.prototype.hasOwnProperty.call(DEMO_KENNZAHLEN, kpi)) return json({ error: "kpi: unbekannter Filter", code: "SHIPMENTS_KPI_INVALID" }, 400);
       // Wie der Server (lib/keysetCursor.js): fehlt `limit`, gilt 50; sonst nur eine Ganzzahl von 1 bis 100, alles andere 400.
@@ -786,9 +826,9 @@ function route(methode, pfad, query, optionen) {
       const limit = roh === null || roh === "" ? 50 : /^\d{1,4}$/.test(roh) ? Number(roh) : NaN;
       if (!(limit >= 1 && limit <= 100)) return json({ error: "limit: muss zwischen 1 und 100 liegen", code: "SHIPMENTS_LIMIT_INVALID" }, 400);
       const treffer = st.sendungen.filter(DEMO_KENNZAHLEN[kpi]);
-      return json({ shipments: treffer.slice(0, limit), stats: statistik(st.sendungen), nextCursor: null, filter: { kpi, total: treffer.length } });
+      return json({ shipments: treffer.slice(0, limit).map(alsZeile), stats: statistik(st.sendungen), nextCursor: null, filter: { kpi, total: treffer.length } });
     }
-    return json({ shipments: st.sendungen, stats: statistik(st.sendungen), nextCursor: null });
+    return json({ shipments: st.sendungen.map(alsZeile), stats: statistik(st.sendungen), nextCursor: null });
   }
   if ((m = pfad.match(/^\/api\/shipments\/(\d+)\/tracking$/))) {
     const s = sendungZu(m[1]);
@@ -822,7 +862,12 @@ function route(methode, pfad, query, optionen) {
   if ((m = pfad.match(/^\/api\/shipments\/(\d+)\/commercial-invoice$/))) return json({ present: false, document: null });
 
   // Rechnungen
-  if (pfad === "/kunde/invoices") return json({ invoices: st.rechnungen, summary: rechnungsSumme(st.rechnungen), nextCursor: null });
+  if (pfad === "/kunde/invoices") {
+    const status = query.get("status") || "";
+    if (status && !Object.hasOwn(RECHNUNGSFILTER, status)) return json({ error: "status: unbekannter Filter", code: "INVOICES_STATUS_INVALID" }, 400);
+    const treffer = status ? st.rechnungen.filter(RECHNUNGSFILTER[status]) : st.rechnungen;
+    return json({ invoices: treffer, summary: rechnungsSumme(st.rechnungen), nextCursor: null, ...(status ? { filter: { status, total: treffer.length } } : {}) });
+  }
   if ((m = pfad.match(/^\/kunde\/invoices\/(\d+)\/pdf$/))) {
     const r = st.rechnungen.find((x) => String(x.id) === m[1]);
     return pdf("Rechnung (Beispiel)", r ? r.invoice_number : "", [
@@ -867,9 +912,14 @@ function route(methode, pfad, query, optionen) {
   }
 
   // Adressbuch
+  // Eine neue Standardadresse löst die bisherige ab.
+  const standardAbloesen = () => ["isDefaultSender", "isDefaultRecipient"].forEach((feld) => {
+    if (body?.[feld] === true) st.adressen.forEach((a) => { a[feld] = false; });
+  });
   if (pfad === "/api/kunde/addresses") {
     if (methode === "POST") {
-      const neu = adresse(Math.max(0, ...st.adressen.map((a) => a.id)) + 1, { ...body, isDefaultSender: false, isDefaultRecipient: false });
+      standardAbloesen();
+      const neu = adresse(Math.max(0, ...st.adressen.map((a) => a.id)) + 1, body);
       st.adressen.push(neu);
       return json({ address: adresseAlsApi(neu) }, 201);
     }
@@ -889,7 +939,7 @@ function route(methode, pfad, query, optionen) {
     const i = st.adressen.findIndex((a) => String(a.id) === m[1]);
     if (i < 0) return json({ error: "Nicht gefunden" }, 404);
     if (methode === "DELETE") { st.adressen.splice(i, 1); return new Response(null, { status: 204 }); }
-    if (methode === "PUT" || methode === "PATCH") st.adressen[i] = { ...st.adressen[i], ...body };
+    if (methode === "PUT" || methode === "PATCH") { standardAbloesen(); st.adressen[i] = { ...st.adressen[i], ...body, id: st.adressen[i].id }; }
     return json({ address: adresseAlsApi(st.adressen[i]) });
   }
 
@@ -918,33 +968,18 @@ function route(methode, pfad, query, optionen) {
 
   // Lager und Aufträge
   const lg = st.lager;
-  if (pfad === "/api/kunde/inventory/overview") {
-    const bestand = lg.produkte.reduce((s, p) => s + p.stock.onHand, 0);
-    const reserviert = lg.produkte.reduce((s, p) => s + p.stock.reserved, 0);
-    const offene = lg.auftraege.filter((a) => a.status === "open");
-    const knapp = lg.produkte.filter((p) => p.stock.available < p.minStock);
-    // Dieselbe Form wie der Server (Vorschauzeilen je Kennzahl, backend inventory-overview-previews) — sonst nennt die
-    // Übersicht eine Zahl ohne die Einträge dahinter.
-    return json({ activeProducts: lg.produkte.length, activeWarehouses: lg.warehouses.length, onHandUnits: bestand, availableUnits: bestand - reserviert,
-      reservedUnits: reserviert, lowStockCount: knapp.length, openOrders: offene.length, shippedToday: 0,
-      previews: {
-        openOrders: offene.map((a) => ({ orderId: a.id, orderNumber: a.orderNumber, recipientCompany: a.recipient.company,
-          recipientName: a.recipient.fullName, createdAt: a.createdAt, itemCount: a.itemCount })),
-        lowStockProducts: knapp.map((p) => ({ productId: p.id, name: p.name, sku: p.sku, warehouseName: lg.warehouses[0].name,
-          available: p.stock.available, minStock: p.minStock, missing: p.minStock - p.stock.available })),
-      } });
-  }
+  if (pfad === "/api/kunde/inventory/overview") return ausLager(lagerUebersicht(lg));
   if (pfad === "/api/kunde/warehouses") return methode === "GET" ? json({ warehouses: lg.warehouses, nextCursor: null }) : nichtVerfuegbar();
   if ((m = pfad.match(/^\/api\/kunde\/warehouses\/(\d+)(\/locations)?$/))) {
     if (m[2]) return methode === "GET" ? json({ locations: [], nextCursor: null }) : nichtVerfuegbar();
     return methode === "GET" ? json({ warehouse: lg.warehouses[0] }) : nichtVerfuegbar();
   }
-  if (pfad === "/api/kunde/products") return methode === "GET" ? json({ products: lg.produkte, nextCursor: null }) : nichtVerfuegbar();
+  if (pfad === "/api/kunde/products") return methode === "GET" ? ausLager(artikelListe(lg, query)) : nichtVerfuegbar();
   if ((m = pfad.match(/^\/api\/kunde\/products\/(\d+)$/))) {
     const p = lg.produkte.find((x) => x.id === m[1]);
     if (!p) return json({ error: "Nicht gefunden" }, 404);
     if (methode !== "GET") return nichtVerfuegbar();
-    return json({ product: p, balances: [{ warehouseId: "10", warehouseName: lg.warehouses[0].name, ...p.stock, updatedAt: zeitstempel(-2) }],
+    return json({ product: p, balances: [{ warehouseId: "10", warehouseName: lg.warehouses[0].name, ...p.stock, updatedAt: p.updatedAt }],
       movements: lg.bewegungen.filter((b) => b.productId === p.id) });
   }
   // Artikel löschen (v2.91): die Prüfung beantwortet die Demo aus den Beispieldaten — nach derselben Regel wie der
@@ -961,33 +996,21 @@ function route(methode, pfad, query, optionen) {
       onHand: s.onHand, reserved: s.reserved, blocked: s.blocked, orders: [], shipments: 0,
     } });
   }
-  if (pfad === "/api/kunde/inventory/balances") {
-    return json({ balances: lg.produkte.map((p) => ({ productId: p.id, warehouseId: "10", sku: p.sku, productName: p.name, productStatus: p.status,
-      warehouseName: lg.warehouses[0].name, onHand: p.stock.onHand, reserved: p.stock.reserved, blocked: p.stock.blocked, available: p.stock.available,
-      minStock: p.minStock, lowStock: p.stock.available < p.minStock, updatedAt: zeitstempel(-2) })), nextCursor: null });
-  }
-  if (pfad === "/api/kunde/inventory/movements") return json({ movements: lg.bewegungen, nextCursor: null });
-  if (/^\/api\/kunde\/inventory\/(receipt|adjustment|block|unblock)$/.test(pfad)) return nichtVerfuegbar();
+  if (pfad === "/api/kunde/inventory/balances") return ausLager(bestandsListe(lg, query));
+  if (pfad === "/api/kunde/inventory/movements") return ausLager(bewegungsListe(lg, query));
+  // Einbuchen, Korrigieren, Sperren und Freigeben wirken im Demo-Speicher — mit denselben Prüfungen wie am Server.
+  if ((m = pfad.match(/^\/api\/kunde\/inventory\/(receipt|adjustment|block|unblock)$/)) && methode === "POST") return ausLager(bestandBuchen(lg, m[1], body));
   // Artikelimport: die Datei wird im Browser gelesen und zugeordnet; der Serverschritt (Prüfen,
   // Übernehmen) ist eine Lagerbuchung und in der Demo nicht verfügbar. Kein offener Vorgang.
   if (pfad === "/api/kunde/inventory/imports") return methode === "GET" ? json({ import: null, imports: [] }) : nichtVerfuegbar();
   if (pfad.startsWith("/api/kunde/inventory/imports/")) return methode === "GET" ? json({ error: "Import nicht gefunden", code: "IMPORT_NOT_FOUND" }, 404) : nichtVerfuegbar();
-  if (pfad === "/api/kunde/orders") return methode === "GET" ? json({ orders: lg.auftraege, nextCursor: null }) : nichtVerfuegbar();
+  if (pfad === "/api/kunde/orders") return ausLager(methode === "GET" ? auftragsListe(lg, query) : auftragAnlegen(lg, body));
   if ((m = pfad.match(/^\/api\/kunde\/orders\/(\d+)(\/cancel|\/shipping-prefill)?$/))) {
-    const a = lg.auftraege.find((x) => x.id === m[1]);
-    if (!a) return json({ error: "Nicht gefunden" }, 404);
-    if (m[2] === "/cancel") return nichtVerfuegbar();
-    const positionen = [
-      { id: `${a.id}1`, productId: "101", productStatus: "active", quantity: a.status === "open" ? 4 : 2, sku: "ML-1001", name: "Barcode-Scanner Pro", unitWeightKg: 0.4,
-        unitValue: 129, hsCode: "84719000", countryOfOrigin: "DE", customsDescription: "Barcode-Scanner", reservedQuantity: a.status === "open" ? 4 : 0,
-        shippedQuantity: a.status === "open" ? 0 : 2, releasedQuantity: 0 },
-    ];
-    if (m[2] === "/shipping-prefill") {
-      return json({ order: { id: a.id, orderNumber: a.orderNumber, customerReference: a.customerReference }, recipient: a.recipient, warehouseId: "10",
-        suggestedWeightKg: 1.6, weightComplete: true, items: positionen.map((p) => ({ orderItemId: p.id, productId: p.productId, quantity: p.quantity, sku: p.sku,
-          name: p.name, unitWeightKg: p.unitWeightKg, unitValue: p.unitValue, hsCode: p.hsCode, countryOfOrigin: p.countryOfOrigin, customsDescription: p.customsDescription })) });
-    }
-    return json({ order: a, items: positionen, shipments: [] });
+    const auftrag = auftragZu(lg, m[1]);
+    if (!auftrag) return json({ error: "Auftrag nicht gefunden", code: "ORDER_NOT_FOUND" }, 404);
+    if (m[2] === "/cancel") return ausLager(auftragStornieren(lg, auftrag));
+    if (m[2] === "/shipping-prefill") return ausLager(versandVorlage(lg, auftrag));
+    return ausLager(auftragsDetail(lg, auftrag, sendungZu, (s) => lieferscheinZeile(s).effective));
   }
 
   // Versand: Länder, Angebote, Buchung
@@ -998,10 +1021,7 @@ function route(methode, pfad, query, optionen) {
   }
   if (pfad === "/api/offers/prepare") return new Response(null, { status: 204 });
   if (pfad === "/api/jumingo/calculate-price") {
-    const antwort = demoAngebote(body);
-    for (const t of antwort.tariffs) st.angebote.set(t.offerId, t);
-    st.anfrage = body;
-    return json(antwort);
+    return json(demoBerechnen(body));
   }
   if (pfad === "/api/jumingo/draft/pickup-window") {
     if (methode === "POST") return json({ pickupWindow: { from: body.pickupTimeFrom, until: body.pickupTimeUntil } });
@@ -1014,7 +1034,7 @@ function route(methode, pfad, query, optionen) {
   if (pfad === "/api/shipment-plans" && methode === "GET") return json({ plans: [] });
   if (pfad === "/api/offers/own-pickup/status") return json({ offered: false });
   if (pfad === "/api/jumingo/cart-total") return json({ voucher: { applied: false }, totals: null });
-  if (pfad === "/api/jumingo/book") return json(buchen(body), 201);
+  if (pfad === "/api/jumingo/book") return buchen(body);
   if (pfad === "/api/insurance/reprice") return methode === "POST" ? neubepreisung(body) : nichtVerfuegbar();
   if (pfad === "/api/offers/price-input-options") return methode === "POST" ? preisangabeOptionen(body) : nichtVerfuegbar();
   if (pfad === "/api/offers/price-inputs") return methode === "POST" ? preisangabeBinden(body) : nichtVerfuegbar();

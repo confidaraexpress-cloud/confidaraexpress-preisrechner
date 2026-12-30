@@ -2,10 +2,13 @@ import React, { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api/client";
 import { EmptyState } from "../components/ui/StateView";
+import { AnbieterName } from "../components/ui/AnbieterName";
 import { resolveCarrierName } from "../utils/carrierMap";
+import { carrierLogoAnzeige } from "../utils/carrierLogoView.mjs";
 import { TRACKING_NOT_FOUND } from "../utils/trackingMessages";
-import { STATUS_STEPS, buildTrackingView } from "./trackingView";
+import { STATUS_STEPS, buildTrackingView, heroTimeLegs } from "./trackingView";
 import { TRACKING_QUICKPICK_TEXT } from "../utils/trackingQuickPick.mjs";
+import { revealOffers } from "../utils/revealOffers.mjs";
 import {
   trackingLegsOf, trackingLegEventCount, latestTrackingLegEvent, eventWhenText, trackingLegHeading,
   trackingEventTone, TRACKING_LEGS_TEXT,
@@ -29,42 +32,54 @@ function nachTagen(liste) {
   return gruppen;
 }
 
-export default function TrackingPage({ utility = null, schnellwahl = null } = {}) {
+export default function TrackingPage({ utility = null, schnellwahl = null, startNummer = null } = {}) {
   const [id, setId] = useState("");
   const [searchedKey, setSearchedKey] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Die eine aktuelle Abfrage { key, controller }. Nur sie setzt Ergebnis, Fehler und Laden; eine abgelöste Abfrage ändert
+  // nichts mehr. Der Abbruch allein genügt nicht: Eine schon eingetroffene Antwort bricht er nicht mehr ab.
+  const laufend = useRef(null);
+  useEffect(() => () => {
+    if (laufend.current) laufend.current.controller.abort();
+    laufend.current = null;
+  }, []);
+
   // trackingKey wird explizit übergeben, wenn die Suche aus dem Deep-Link kommt:
   // der State ist im selben Commit noch nicht gesetzt, ein Rückgriff auf `id`
   // würde dort ins Leere laufen.
   const track = async (keyArg) => {
     const trackingKey = String(keyArg ?? id).trim();
-    if (!trackingKey) return;
+    if (!trackingKey || laufend.current?.key === trackingKey) return;
+    if (laufend.current) laufend.current.controller.abort();
+    const anfrage = { key: trackingKey, controller: new AbortController() };
+    laufend.current = anfrage;
+    const beende = (fehler, daten) => {
+      if (laufend.current !== anfrage) return;
+      laufend.current = null;
+      setError(fehler); setResult(daten); setLoading(false);
+    };
     setError(""); setLoading(true); setResult(null); setSearchedKey(trackingKey);
     let r;
     try {
       // Über den zentralen Zugang (öffentlich, ohne Zeitlimit wie bisher): so beantwortet in der Kundenbereich-Demo
       // die Datenquelle des Browsers die Abfrage, und keine Anfrage verlässt die Demo.
-      r = await apiFetch(`/api/tracking/public/${encodeURIComponent(trackingKey)}`, { timeoutMs: 0 });
+      r = await apiFetch(`/api/tracking/public/${encodeURIComponent(trackingKey)}`, { timeoutMs: 0, signal: anfrage.controller.signal });
     } catch {
-      setError("Tracking aktuell nicht verfügbar.");
-      setLoading(false);
+      beende(ERROR_MESSAGES[500], null);
       return;
     }
     if (!r.ok) {
-      setError(ERROR_MESSAGES[r.status] || "Tracking aktuell nicht verfügbar.");
-      setLoading(false);
+      beende(ERROR_MESSAGES[r.status] || ERROR_MESSAGES[500], null);
       return;
     }
-    try {
-      const d = await r.json();
-      setResult(d);
-    } catch {
-      setError("Tracking aktuell nicht verfügbar.");
-    }
-    setLoading(false);
+    let d = null;
+    try { d = await r.json(); } catch { /* unlesbar: unten ein Fehler */ }
+    // Nur ein Objekt ist eine Trackingantwort. Alles andere ist ein Fehler, keine Sendung ohne Ereignisse.
+    if (d && typeof d === "object" && !Array.isArray(d)) beende("", d);
+    else beende(ERROR_MESSAGES[500], null);
   };
 
   /* Deep-Link „/tracking?nummer=…" — der Trackinglink aus den Versand-E-Mails.
@@ -73,15 +88,26 @@ export default function TrackingPage({ utility = null, schnellwahl = null } = {}
      (oder ein Parameterwechsel) die Suche des Nutzers überschreibt. Ohne
      Parameter bleibt die Seite exakt wie bisher — ein leeres Suchfeld. */
   const [searchParams] = useSearchParams();
+  // Aus der Schnellwahl geöffnet liegt das Ergebnis auf schmalen Breiten über dem Finger — dann rückt es ins Bild.
+  const ergebnisRef = useRef(null);
+  const ausSchnellwahl = useRef(false);
+  useEffect(() => {
+    const oben = ausSchnellwahl.current && result && ergebnisRef.current?.getBoundingClientRect().top;
+    if (typeof oben !== "number") return;
+    ausSchnellwahl.current = false;
+    if (oben < 0 || oben > window.innerHeight / 2) revealOffers(ergebnisRef.current);
+  }, [result]);
+
   const ranOnce = useRef(false);
   useEffect(() => {
     if (ranOnce.current) return;
-    const key = (searchParams.get("nummer") || "").trim();
+    // Im Kundenbereich reicht der Bereichswechsel die Nummer weiter, nachdem er die Adresse bereinigt hat.
+    const key = (searchParams.get("nummer") || startNummer || "").trim();
     if (!key) return;
     ranOnce.current = true;
     setId(key);
     track(key);
-  }, [searchParams]);
+  }, [searchParams, startNummer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Transportabschnitte (providerneutral) ─────────────────────────────────────────────────
   // Die öffentliche Trackingantwort hat für jeden Einkaufsweg DIESELBE Form: Ereignisse, Orte und
@@ -98,10 +124,13 @@ export default function TrackingPage({ utility = null, schnellwahl = null } = {}
   // Statusquelle ist AUSSCHLIESSLICH der Transportstatus result.trackingStatus. Ohne Events UND
   // ohne explizites Carrier-„delivered" bleibt die Timeline auf Stufe 0 — so entsteht nie
   // „Zugestellt" + „Keine Ereignisse" zugleich; ein echtes delivered bleibt auch bei leerer Liste sichtbar.
-  const { heroStatus, heroDesc, stepIndex } = buildTrackingView(result, { hasEvents: eventCount > 0 });
+  const { heroStatus, heroDesc, stepIndex, isDelivered } = buildTrackingView(result, { hasEvents: eventCount > 0 });
 
-  // Zeitpunkt des neuesten Ereignisses, wie er geliefert wurde — ohne Zone.
-  const heroWhen = eventWhenText(latestTrackingLegEvent(legs));
+  // Zeitpunkt des neuesten Ereignisses, wie er geliefert wurde — ohne Zone. Unter „Zugestellt“ nur die Zeit der Zustellung selbst.
+  const heroWhen = eventWhenText(latestTrackingLegEvent(heroTimeLegs(legs, isDelivered)));
+
+  // Dieselbe laufende Nummer lässt sich nicht noch einmal absenden, eine andere jederzeit.
+  const laedt = (nummer) => loading && searchedKey === String(nummer).trim();
   // Carrier nur als reiner Name ("UPS", "DHL Express", …) — resolveCarrierName
   // normalisiert Werte wie "UPS shipment tracking" auf den bekannten Namen.
   const carrierDisplay = carrierName ? resolveCarrierName(carrierName) : null;
@@ -130,6 +159,7 @@ export default function TrackingPage({ utility = null, schnellwahl = null } = {}
      Barrierefreiheit (Auditbefund P1): das sichtbare Label ist über htmlFor/id mit dem Feld
      verbunden, der erklärende Satz darüber über aria-describedby. Abfrage, Autofokus,
      Enter-Verhalten und Deep-Link sind unverändert. */
+  const farbig = carrierLogoAnzeige(null).farbig;   // nur in der Demo (utils/carrierLogoView.mjs)
   const FELD_ID = "tracking-number-input";
   const HINWEIS_ID = "tracking-number-hint";
 
@@ -160,8 +190,8 @@ export default function TrackingPage({ utility = null, schnellwahl = null } = {}
             {/* `() => track()` statt `track`: als Handler übergeben bekäme `track` das
                 Klickereignis als `keyArg` — gesucht würde dann „[object Object]" statt der
                 eingegebenen Nummer. */}
-            <button type="button" className="btn btn-primary tracking-search-btn" onClick={() => track()} disabled={loading || !id.trim()}>
-              {loading ? <><span className="spinner" /> Suche…</> : "Verfolgen"}
+            <button type="button" className="btn btn-primary tracking-search-btn" onClick={() => track()} disabled={laedt(id) || !id.trim()}>
+              {laedt(id) ? <><span className="spinner" /> Suche…</> : "Verfolgen"}
             </button>
           </div>
           {error && (
@@ -171,36 +201,8 @@ export default function TrackingPage({ utility = null, schnellwahl = null } = {}
           )}
         </div>
 
-        {/* Kundenbereich (Audit B.7): die eigenen laufenden Sendungen als Schnellwahl — aus der bereits geladenen
-            Sendungsliste (utils/trackingQuickPick.mjs). Ein Klick verfolgt genau deren Trackingnummer über dieselbe
-            Abfrage wie das Feld. Öffentlich (/tracking) gibt es diese Liste nicht. */}
-        {Array.isArray(schnellwahl) && schnellwahl.length > 0 && (
-          <aside className="ce-card tracking-schnellwahl" aria-labelledby="tracking-schnellwahl-title">
-            <h2 className="tracking-schnellwahl-title" id="tracking-schnellwahl-title">{TRACKING_QUICKPICK_TEXT.title}</h2>
-            <p className="tracking-schnellwahl-hint">{TRACKING_QUICKPICK_TEXT.hint}</p>
-            <ul className="tracking-schnellwahl-liste">
-              {schnellwahl.map((e) => (
-                <li key={e.id}>
-                  <button
-                    type="button"
-                    className="tracking-schnellwahl-eintrag"
-                    aria-current={searchedKey === e.trackingNumber ? "true" : undefined}
-                    disabled={loading}
-                    onClick={() => { setId(e.trackingNumber); track(e.trackingNumber); }}
-                  >
-                    <span className="tracking-schnellwahl-nummer">{e.title}</span>
-                    <span className="tracking-schnellwahl-detail">
-                      {[e.detail, e.carrierRaw ? resolveCarrierName(e.carrierRaw) : ""].filter(Boolean).join(" — ")}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
-        )}
-
         {result && (
-          <section className="ce-card tracking-result" aria-labelledby="tracking-result-title">
+          <section className="ce-card tracking-result" ref={ergebnisRef} aria-labelledby="tracking-result-title">
             <h2 className="tracking-result-title" id="tracking-result-title">Sendungsverfolgung</h2>
 
             {/* ── Status zuerst (wichtigste Information), Meta darunter ── */}
@@ -220,7 +222,7 @@ export default function TrackingPage({ utility = null, schnellwahl = null } = {}
               {carrierDisplay && (
                 <div className="tracking-hero-meta-item">
                   <dt className="tracking-hero-meta-label">Versanddienstleister</dt>
-                  <dd className="tracking-hero-meta-value">{carrierDisplay}</dd>
+                  <dd className="tracking-hero-meta-value"><AnbieterName name={carrierDisplay} farbig={farbig} /></dd>
                 </div>
               )}
             </dl>
@@ -281,6 +283,37 @@ export default function TrackingPage({ utility = null, schnellwahl = null } = {}
               />
             )}
           </section>
+        )}
+
+        {/* Kundenbereich (Audit B.7): die eigenen laufenden Sendungen als Schnellwahl — aus der bereits geladenen
+            Sendungsliste (utils/trackingQuickPick.mjs). Ein Klick verfolgt genau deren Trackingnummer über dieselbe
+            Abfrage wie das Feld. Öffentlich (/tracking) gibt es diese Liste nicht.
+            Sie steht nach dem Ergebnis: Auf dem Telefon folgt die Antwort direkt auf die Suche. */}
+        {Array.isArray(schnellwahl) && schnellwahl.length > 0 && (
+          <aside className="ce-card tracking-schnellwahl" aria-labelledby="tracking-schnellwahl-title">
+            <h2 className="tracking-schnellwahl-title" id="tracking-schnellwahl-title">{TRACKING_QUICKPICK_TEXT.title}</h2>
+            <p className="tracking-schnellwahl-hint">{TRACKING_QUICKPICK_TEXT.hint}</p>
+            <ul className="tracking-schnellwahl-liste">
+              {schnellwahl.map((e) => (
+                <li key={e.id}>
+                  <button
+                    type="button"
+                    className="tracking-schnellwahl-eintrag"
+                    aria-current={searchedKey === e.trackingNumber ? "true" : undefined}
+                    disabled={laedt(e.trackingNumber)}
+                    onClick={() => { ausSchnellwahl.current = true; setId(e.trackingNumber); track(e.trackingNumber); }}
+                  >
+                    <span className="tracking-schnellwahl-nummer">{e.title}</span>
+                    <span className="tracking-schnellwahl-detail">
+                      {e.detail}
+                      {e.detail && e.carrierRaw ? " — " : ""}
+                      {e.carrierRaw && <AnbieterName name={resolveCarrierName(e.carrierRaw)} farbig={farbig} />}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
         )}
       </div>
     </div>

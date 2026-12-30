@@ -198,6 +198,6 @@ test("10 — Rahmen: auf der Erfolgsseite keine Schrittleiste und genau eine h1"
   assert.doesNotMatch(hero, /T\.newShipment|documentsLabel|booking-success-documents-link/);
   const schritt = lies("../components/booking/BookingSuccessStep.jsx");
   assert.ok(schritt.indexOf('className="bsx-fuss"') > schritt.indexOf("<BookingSuccessDetails"), "die Wege stehen nicht am Ende");
-  // Die Ansprechpartnerkarte steht auf der Erfolgsseite kompakt (sie verdeckte offen ab 1280 px den Beleg).
-  assert.match(schritt, /^\s*useAnsprechKarteKompakt\(\);$/m);
+  // Der Ansprechpartner steht seit 2026-12-29 in der Seitenleiste und kann den Beleg nicht mehr verdecken.
+  assert.doesNotMatch(schritt, /AccountManagerCard|useAnsprechKarteKompakt/);
 });

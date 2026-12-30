@@ -24,7 +24,7 @@ test("vier Karten in fester Reihenfolge — Schlüssel = Filter = stats-Felder d
   assert.deepEqual(SHIPMENT_KPIS.map((k) => k.label), ["Aktive Sendungen", "Unterwegs", "Zugestellt", "Verzögert"]);
   assert.deepEqual(SHIPMENT_KPIS.map((k) => k.context), [
     "Gebucht, noch nicht zugestellt",
-    "Beim Versanddienstleister unterwegs",
+    "Aktive Sendungen beim Versanddienstleister",
     "Im aktuellen Monat",
     "Voraussichtlicher Liefertermin überschritten",
   ]);

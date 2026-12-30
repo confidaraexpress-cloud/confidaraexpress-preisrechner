@@ -13,6 +13,7 @@ import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fuelleVersandformular } from "./helpers/newShipmentForm.mjs";
+import { optionenOeffnen } from "./helpers/bookingOptions.mjs";
 
 const PORT = 5259, BASE = `http://127.0.0.1:${PORT}`;
 
@@ -93,6 +94,7 @@ async function zurBuchung(page) {
   await page.locator(".offers-calc-cta button").first().click();
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
+  await optionenOeffnen(page);
   await page.waitForSelector(TRACK_TOGGLE, { timeout: 20000 });
 }
 
@@ -152,9 +154,9 @@ test("1 — beide Optionen sind aus, kein Feld im DOM", async () => {
   const texte = await page.locator(".addopt-panel .ce-switch-label").allInnerTexts();
   assert.deepEqual(texte, [
     "Eigene Referenznummer hinzufügen",
-    "Tracking-Link an weitere E-Mail-Adresse senden",
-    "Versandlabel & Tracking-Link an weitere E-Mail-Adresse senden",
-    "Versandlabel-Format ändern",
+    "Link zur Sendungsverfolgung an weitere E-Mail-Adresse senden",
+    "Versandlabel und Link zur Sendungsverfolgung an weitere E-Mail-Adresse senden",
+    "Druckformat des Versandlabels ändern",
   ]);
   await page.close();
 });
@@ -342,6 +344,7 @@ test("12 — Szenario 7: Optionen und Werte überleben die Zurücknavigation", a
   await page.getByRole("button", { name: /Zurück/ }).first().click();
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
+  await optionenOeffnen(page);
   await page.waitForSelector(TRACK_TOGGLE, { timeout: 20000 });
 
   assert.equal(await page.locator(TRACK_TOGGLE).isChecked(), true);
@@ -364,6 +367,7 @@ test("13 — eine ausgeschaltete Option bleibt nach der Rückkehr ausgeschaltet"
   await page.getByRole("button", { name: /Zurück/ }).first().click();
   await page.waitForSelector(".offer-card", { timeout: 20000 });
   await page.locator(".offer-card:not(.offer-card--unavailable)").first().locator("button.offer-cta-btn").click();
+  await optionenOeffnen(page);
   await page.waitForSelector(TRACK_TOGGLE, { timeout: 20000 });
 
   assert.equal(await page.locator(TRACK_TOGGLE).isChecked(), false,
@@ -390,9 +394,9 @@ test("14 — beide Schalter sind per Tastatur und per Labelklick bedienbar", asy
     // Fokus sichtbar auf der Spur (die Eingabe selbst ist versteckt).
     assert.equal(await page.locator(`${sel} ~ .ce-switch-track`).evaluate(el => getComputedStyle(el).outlineStyle), "solid");
   }
-  // exact: true ist nötig — „Versandlabel & Tracking-Link an weitere E-Mail-Adresse
+  // exact: true ist nötig — „Versandlabel und Link zur Sendungsverfolgung an weitere E-Mail-Adresse
   // senden" enthält den kürzeren Text vollständig.
-  await page.getByText("Tracking-Link an weitere E-Mail-Adresse senden", { exact: true }).click();
+  await page.getByText("Link zur Sendungsverfolgung an weitere E-Mail-Adresse senden", { exact: true }).click();
   assert.equal(await page.locator(TRACK_TOGGLE).isChecked(), true, "Labelklick muss schalten");
   await page.close();
 });

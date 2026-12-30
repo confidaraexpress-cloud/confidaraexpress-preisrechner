@@ -1,97 +1,59 @@
-// Navigationssymbole in Bewegung (Premium Control System 2.0, Betreiberauftrag 2026-11-14): Jedes Symbol der ersten
-// Ebene bewegt sich beim Zeigen und beim Tastaturfokus auf seine Art. Diese Tests halten die Zusagen fest:
-// dieselbe Geometrie wie <Icon>, die Bewegungen treffen nur vorhandene Teile, nur Transform und Deckkraft,
-// Zeigen nur mit echtem Zeiger, nie bei reduzierter Bewegung.
+// Navigationssymbole aus der gemeinsamen 3D-Familie (Betreiberauftrag 2026-12-29): in allen drei Portalen dieselbe
+// Zeichnung für dieselbe Sache, dekorativ vor dem Text, mit eigener Bewegung beim Zeigen und beim Tastaturfokus.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as MOTIVE from "../ui/raumsymbole.mjs";
+import { ADMIN_TABS } from "../../utils/adminMobilNavigation.mjs";
+import { PARTNER_BEREICHE } from "../../utils/salesPartnerView.mjs";
 
 const lies = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const icon = lies("../ui/Icon.jsx");
-const symbol = lies("./NavSymbol.jsx");
-const sidebar = lies("./DashboardSidebar.jsx");
-const css = lies("../../styles/premium-editorial.css");
+const css = lies("../../styles/symbole.css");
+const eintraege = (src) => [...src.matchAll(/label: "([^"]+)",\s*icon: "([A-Za-z]+)"/g)].map((m) => ({ name: m[1], icon: m[2] }));
+const KUNDE = eintraege(lies("./DashboardSidebar.jsx"));
+const ADMIN = eintraege(lies("./AdminSidebar.jsx"));
+const PARTNER = PARTNER_BEREICHE.map((b) => ({ name: b.label, icon: b.icon }));
+const TABS = ADMIN_TABS.map((t) => ({ name: t.label, icon: t.icon }));
 
-const NAV = ["dashboard", "plus", "truck", "routeArrow", "idcard", "invoice", "package", "user"];
-const pfad = (n) => icon.match(new RegExp(`\\b${n}:\\s*"([^"]+)"`))?.[1] ?? null;
-// Dieselbe Zerlegung wie iconTeile() in Icon.jsx (dort per Anker geprüft, Test 1).
-const teile = (d) => d.split(/(?=M)/).filter(Boolean);
-
-const abschnitt = css.slice(css.indexOf("29 · NAVIGATIONSSYMBOLE IN BEWEGUNG"));
-
-test("1 — iconTeile zerlegt genau an jedem absoluten M und ist die einzige Quelle der Teilpfade", () => {
-  assert.match(icon, /return typeof d === "string" \? d\.split\(\/\(\?=M\)\/\)\.filter\(Boolean\) : \[\];/);
-  assert.match(symbol, /const teile = n === "truck" \? \[\] : iconTeile\(n\);/);
-  assert.doesNotMatch(symbol, /\sd="M/, "NavSymbol trägt eigene Pfaddaten");
+test("1 — jeder Eintrag der ersten Ebene trägt ein vorhandenes Motiv", () => {
+  assert.equal(KUNDE.length, 8);
+  assert.equal(ADMIN.length, 12);
+  assert.equal(PARTNER.length, 5);
+  for (const { name, icon } of [...KUNDE, ...ADMIN, ...PARTNER, ...TABS]) assert.equal(typeof MOTIVE[icon]?.flaechen, "function", `${name}: Motiv ${icon} fehlt`);
 });
 
-test("2 — die acht Hauptpunkte tragen genau diese Symbole, und jedes außer dem Lieferwagen hat Pfaddaten", () => {
-  const imCode = [...sidebar.matchAll(/icon: "([A-Za-z]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(imCode, [...NAV].sort());
-  for (const n of NAV.filter((x) => x !== "truck")) {
-    const d = pfad(n);
-    assert.ok(d, `Pfad für ${n} fehlt in Icon.jsx`);
-    // Jeder Teil beginnt mit einem absoluten M (der erste darf mit m beginnen: am Pfadanfang gilt es absolut).
-    teile(d).forEach((t, i) => assert.ok(i === 0 ? /^[Mm]/.test(t) : /^M/.test(t), `${n}, Teil ${i + 1}: ${t}`));
-    assert.equal(teile(d).join(""), d, `${n}: die Teile ergeben nicht wieder das ganze Symbol`);
+test("2 — ein Motiv steht je Navigation einmal und bedeutet überall dasselbe", () => {
+  for (const nav of [KUNDE, ADMIN, PARTNER, TABS]) assert.equal(new Set(nav.map((e) => e.icon)).size, nav.length);
+  const BEDEUTUNG = { "Meine Kunden": "Kunden", "Mein Team": "Team" };
+  const bedeutungen = new Map();
+  for (const { name, icon } of [...KUNDE, ...ADMIN, ...PARTNER, ...TABS]) {
+    const sache = BEDEUTUNG[name] ?? name;
+    assert.equal(bedeutungen.get(icon) ?? sache, sache, `${icon} steht für „${bedeutungen.get(icon)}“ und „${sache}“`);
+    bedeutungen.set(icon, sache);
   }
-  // Die Übersicht besteht aus vier Kacheln mit absoluten M (vorher relativ „m11 0“ — nicht zerlegbar).
-  assert.equal(teile(pfad("dashboard")).length, 4);
+  const iconVon = (nav, name) => nav.find((e) => e.name === name).icon;
+  assert.notEqual(iconVon(KUNDE, "Adressbuch"), iconVon(KUNDE, "Konto"));
+  assert.equal(iconVon(PARTNER, "Konto"), iconVon(KUNDE, "Konto"));
 });
 
-test("3 — die Bewegungen treffen nur vorhandene Teile", () => {
-  for (const n of NAV.filter((x) => x !== "truck")) {
-    const anzahl = teile(pfad(n)).length;
-    const re = new RegExp(`\\.nav-sym--${n}[^{]*?\\.nav-sym-teil--(\\d+)`, "g");
-    for (const m of abschnitt.matchAll(re)) {
-      const sel = m[0];
-      for (const k of sel.matchAll(/nav-sym-teil--(\d+)/g)) {
-        assert.ok(Number(k[1]) <= anzahl, `${n}: Teil ${k[1]} angesprochen, das Symbol hat nur ${anzahl}`);
-      }
-    }
+test("3 — alle Navigationen zeichnen in der Navigationsgröße und nur über NavSymbol", () => {
+  for (const datei of ["./DashboardSidebar.jsx", "./AdminSidebar.jsx", "./PartnerLayout.jsx", "./AdminLayout.jsx"]) {
+    const src = lies(datei);
+    for (const [, groesse] of src.matchAll(/<NavSymbol n=\{[^}]+\} s=\{ICON_SIZE\.(\w+)\}/g)) assert.equal(groesse, "lg", datei);
+    assert.match(src, /aria-hidden="true"><NavSymbol /, `${datei}: Symbol nicht dekorativ`);
   }
+  assert.match(lies("./NavSymbol.jsx"), /<RaumSymbol m=\{MOTIVE\[n\]\} s=\{s\} className="nav-sym" \/>/);
 });
 
-test("4 — nur Transform und Deckkraft in den Bewegungen", () => {
-  const keyframes = [...abschnitt.matchAll(/@keyframes (nav-sym-[a-z]+) \{([^\n]*)\}/g)];
-  assert.ok(keyframes.length >= 9, `nur ${keyframes.length} Bewegungen gefunden`);
-  for (const [, name, koerper] of keyframes) {
-    for (const p of koerper.matchAll(/([a-z-]+)\s*:/g)) {
-      assert.ok(["translate", "rotate", "scale", "transform", "opacity"].includes(p[1]), `${name}: ${p[1]} ist keine Transform-/Deckkrafteigenschaft`);
-    }
+test("4 — jedes Navigationssymbol antwortet auf Fokus und Zeigen, ohne von selbst zu laufen", () => {
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*:is\(a, button, summary, \[data-rs-wirt\]\):focus-visible \.rs-t \{ animation: var\(--rs-b\)/);
+  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) and \(prefers-reduced-motion: no-preference\) \{\s*:is\(a, button, summary, \[data-rs-wirt\]\):hover \.rs-t \{ animation: var\(--rs-b\)/);
+  for (const { icon } of [...KUNDE, ...ADMIN, ...PARTNER]) {
+    const teile = new Set(MOTIVE[icon].flaechen(1).map((f) => f[2] ?? 0));
+    const bewegt = teile.has(2) || new RegExp(`\\.rs--${icon}\\)? \\.rs-t1?\\b`).test(css) || new RegExp(`\\.rs--${icon}[,)][^{]*\\.rs-t1 \\{`).test(css);
+    assert.ok(bewegt, `${icon}: kein bewegtes Teil`);
   }
-});
-
-test("5 — Zeigen nur mit echtem Zeiger, Tastaturfokus immer, bei reduzierter Bewegung nichts", () => {
-  const ende = abschnitt.indexOf("\n}\n", abschnitt.indexOf("@media (hover: hover) and (prefers-reduced-motion: no-preference)"));
-  const teil = abschnitt.slice(0, ende);
-  // Jede Animationsregel steht in einem der beiden Medienblöcke.
-  const bloecke = [
-    "@media (prefers-reduced-motion: no-preference) {",
-    "@media (hover: hover) and (prefers-reduced-motion: no-preference) {",
-  ];
-  for (const b of bloecke) assert.ok(teil.includes(b), `Medienblock fehlt: ${b}`);
-  const ausserhalb = teil.slice(0, teil.indexOf(bloecke[0]));
-  assert.doesNotMatch(ausserhalb, /animation:/, "eine Bewegung läuft außerhalb der Medienblöcke");
-  const fokus = teil.slice(teil.indexOf(bloecke[0]), teil.indexOf(bloecke[1]));
-  const zeigen = teil.slice(teil.indexOf(bloecke[1]));
-  assert.doesNotMatch(fokus, /:hover/, "Zeigen gehört in den (hover: hover)-Block");
-  assert.doesNotMatch(zeigen, /:focus-visible/);
-  // Beide Blöcke bewegen alle acht Symbole.
-  for (const n of NAV) {
-    assert.match(fokus, new RegExp(`\\.nav-sym--${n}\\b`), `${n}: keine Bewegung bei Tastaturfokus`);
-    assert.match(zeigen, new RegExp(`\\.nav-sym--${n}\\b`), `${n}: keine Bewegung beim Zeigen`);
+  for (const datei of ["./DashboardSidebar.jsx", "./AdminSidebar.jsx", "./PartnerLayout.jsx", "./AdminLayout.jsx", "./NavSymbol.jsx"]) {
+    assert.doesNotMatch(lies(datei), /<NavSymbol[^>]*lebt/, `${datei}: Navigationssymbol in Dauerbewegung`);
   }
-  // Kein Dauerlauf: keine Wiederholung.
-  assert.doesNotMatch(teil, /infinite/, "eine Bewegung läuft dauerhaft");
-});
-
-test("6 — das Symbol bleibt dekorativ und in Ruhe deckungsgleich", () => {
-  assert.match(symbol, /aria-hidden="true"/);
-  assert.match(symbol, /focusable="false"/);
-  assert.match(symbol, /strokeWidth="1\.75"/, "dieselbe Strichstärke wie <Icon>");
-  assert.match(icon, /strokeWidth="1\.75"/);
-  // In Ruhe kein Versatz: die Teile bekommen ihre Verschiebung nur in den Keyframes, nie als Grundzustand.
-  assert.doesNotMatch(abschnitt.slice(0, abschnitt.indexOf("@keyframes")), /(?<![-\w])(translate|rotate|scale)\s*:/,
-    "ein Teil steht in Ruhe verschoben");
 });

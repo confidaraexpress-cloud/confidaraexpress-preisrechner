@@ -35,10 +35,13 @@ import { isSafeApiPath, documentDownloadMessage, DOCUMENT_DOWNLOAD_TEXT, DEFAULT
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Der geprüfte Abruf eines Dokuments — für den Download und für die Vorschau.
+ *
  * @param {string} downloadPath  relativer API-Pfad aus der Dokumentliste
  * @param {{fallbackFilename?: string, message?: (status:number, code:string|null)=>string, errorText?: {netz:string, allgemein:string}}} opts
+ * @returns {Promise<{ blob: Blob, filename: string }>}
  */
-export async function downloadDocument(downloadPath, opts = {}) {
+export async function fetchDocument(downloadPath, opts = {}) {
   const rückfallname = typeof opts.fallbackFilename === "string" && opts.fallbackFilename
     ? opts.fallbackFilename : DEFAULT_DOCUMENT_FILENAME;
   const meldung = typeof opts.message === "function" ? opts.message : documentDownloadMessage;
@@ -77,12 +80,17 @@ export async function downloadDocument(downloadPath, opts = {}) {
   if (!roh || roh.size === 0) throw new Error(texte.allgemein);
   const blob = roh.type === "application/pdf" ? roh : new Blob([roh], { type: "application/pdf" });
 
-  const dateiname = filenameFromContentDisposition(r.headers.get("content-disposition"), rückfallname);
+  return { blob, filename: filenameFromContentDisposition(r.headers.get("content-disposition"), rückfallname) };
+}
+
+/** Speichert das Dokument als Datei. */
+export async function downloadDocument(downloadPath, opts = {}) {
+  const { blob, filename } = await fetchDocument(downloadPath, opts);
   const url = URL.createObjectURL(blob);
   try {
     const a = document.createElement("a");
     a.href = url;
-    a.download = dateiname;
+    a.download = filename;
     a.click();
   } finally {
     URL.revokeObjectURL(url);

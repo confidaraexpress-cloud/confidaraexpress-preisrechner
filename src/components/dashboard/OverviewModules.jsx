@@ -1,7 +1,7 @@
 import React from "react";
 import { ShipmentStatus } from "../ui/ShipmentStatus";
-import { EmptyState } from "../ui/StateView";
-import { money, dateDE } from "../../utils/formatters";
+import { EmptyState, ErrorState } from "../ui/StateView";
+import { money, moneyOderOffen, betragKlasse, dateDE } from "../../utils/formatters";
 import { resolveCarrier, resolvePublicCarrier } from "../../utils/carrierMap";
 import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
 import { customerShipmentNumbers, NO_ORDER_CONFIRMATION_TEXT } from "../../utils/businessNumbers.mjs";
@@ -12,6 +12,12 @@ import { shipmentRecipient } from "../../utils/shipmentRecipientView.mjs";
 import { CARRIER_PORTFOLIO_TEXT } from "../../utils/carrierPortfolioView.mjs";
 import { formatUnits, overviewPreviewRows, isInventoryEmpty } from "../../utils/inventoryView.mjs";
 import { Werte } from "../ui/Werte";
+import { AnbieterName } from "../ui/AnbieterName";
+import { RaumSymbol } from "../ui/RaumSymbol";
+import { paket, adressbuch, auftraege, dokumente, rechnung, sendungsverfolgung, team } from "../ui/raumsymbole.mjs";
+import { sendungsdatum } from "../../utils/shipmentDateView.mjs";
+import { useLebendig } from "../../hooks/useLebendig";
+import { LOADING_TEXT, LOAD_ERROR_TEXT, SUMMARY_UNKNOWN_TEXT } from "../../utils/customerInvoiceView.mjs";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    OPERATIVE ÜBERSICHTSMODULE (Paket D, Redesign 2026-10)
@@ -23,11 +29,9 @@ import { Werte } from "../ui/Werte";
    Geschäftswert nach. Alles kommt als Prop herein; Sortierung und Auswahl
    liefert utils/overviewModules.mjs (rein und getestet).
 
-   Seit dem Redesign ohne Symbole: der Modulkopf trägt genau eine Textaktion,
-   die Zeilen der letzten Sendungen tragen KEINE eigene „Öffnen"-Aktion mehr —
-   sie führte nur zur ganzen Sendungsliste, also zum selben Ziel wie „Alle
-   Sendungen" (Auditbefund P1 · Aktionssemantik). Eine echte Einzelansicht
-   wäre eine Funktionsänderung und ist bewusst nicht Teil des Redesigns.
+   Der Modulkopf trägt genau eine Textaktion. Eine Zeile der letzten Sendungen
+   führt zu GENAU dieser Sendung (Liste mit ?id=), nie nur zur ganzen Liste —
+   dafür steht „Alle Sendungen" (Auditbefund P1 · Aktionssemantik).
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* Gemeinsamer Modulkopf: Titel links, genau eine optionale Textaktion rechts. */
@@ -52,18 +56,18 @@ function ModuleHead({ title, actionLabel, onAction }) {
    Status, Preis. Fehlt der Empfänger (ältere Sendung), steht „—“. In der Demo nur der
    Name, ohne Logo (utils/carrierLogoView.mjs). */
 function CarrierMarke({ raw }) {
-  if (!raw) return <span className="ov-list-carrier ov-quiet">Carrier offen</span>;
+  if (!raw) return <span className="ov-list-carrier ov-quiet">Versanddienstleister noch offen</span>;
   const c = resolveCarrier(raw);
-  const { logo } = carrierLogoAnzeige(c.logo);
+  const { logo, farbig } = carrierLogoAnzeige(c.logo);
   return (
     <span className="ov-list-carrier" data-marke={c.name}>
       {logo && <img className="ov-list-carrier-logo" src={logo} alt="" />}
-      <span>{c.name}</span>
+      <span><AnbieterName name={c.name} farbig={farbig} /></span>
     </span>
   );
 }
 
-export function RecentShipments({ shipments, loading, onAll }) {
+export function RecentShipments({ shipments, loading, onAll, onOpen = null, error = "", onRetry = null }) {
   const rows = recentShipments(shipments, 4);
   return (
     <section className="ov-mod" aria-labelledby="ov-ship-title">
@@ -77,6 +81,12 @@ export function RecentShipments({ shipments, loading, onAll }) {
           <div className="loading-center" role="status" aria-live="polite">
             <span className="spinner spinner-dark" /> Sendungen werden geladen …
           </div>
+        ) : rows.length === 0 && error ? (
+          // Ein Ladefehler ist kein Leerzustand.
+          <ErrorState
+            title={error}
+            action={onRetry && <button type="button" className="btn btn-outline btn-sm" onClick={() => onRetry()}>Erneut versuchen</button>}
+          />
         ) : rows.length === 0 ? (
           <EmptyState
             title="Noch keine Sendungen"
@@ -87,14 +97,20 @@ export function RecentShipments({ shipments, loading, onAll }) {
             {rows.map((s) => {
               const nums = customerShipmentNumbers(s);
               const empfaenger = shipmentRecipient(s);
+              const datum = sendungsdatum(s);
+              const nummer = nums.orderConfirmationNumber;
               return (
-                <li className="ov-list-row" key={s.id}>
+                <li className={`ov-list-row${onOpen ? " ov-list-row--ziel" : ""}`} key={s.id}>
                   <div className="ov-list-main">
                     {/* Die Nummer und das Datum sind Werte und brechen nie; der Hinweis ohne Nummer ist Text. */}
-                    {nums.orderConfirmationNumber
-                      ? <span className="ov-list-primary mono ce-wert">{nums.orderConfirmationNumber}</span>
-                      : <span className="ov-list-primary ov-list-primary--ohne">{NO_ORDER_CONFIRMATION_TEXT}</span>}
-                    <span className="ov-list-secondary ce-wert">{dateDE(s.created_at)}</span>
+                    {onOpen ? (
+                      <button type="button" className={`ov-list-primary ov-list-ziel${nummer ? " mono ce-wert" : " ov-list-primary--ohne"}`} onClick={() => onOpen(s.id)}>
+                        <span className="sr-only">Sendung </span>{nummer || NO_ORDER_CONFIRMATION_TEXT}<span className="sr-only"> anzeigen</span>
+                      </button>
+                    ) : (
+                      <span className={`ov-list-primary${nummer ? " mono ce-wert" : " ov-list-primary--ohne"}`}>{nummer || NO_ORDER_CONFIRMATION_TEXT}</span>
+                    )}
+                    {datum && <span className="ov-list-secondary ce-wert" title={datum.label}><span className="sr-only">{datum.label} </span>{datum.wert}</span>}
                   </div>
                   <div className="ov-list-empfaenger">
                     <span className="ov-list-empfaenger-name">{empfaenger?.name || "—"}</span>
@@ -103,7 +119,7 @@ export function RecentShipments({ shipments, loading, onAll }) {
                   <CarrierMarke raw={s.selected_carrier} />
                   {/* E4 (2026-11-06): der Kundenstand des Servers wie in „Sendungen“ — mit TEST-Marke. */}
                   <span className="ov-list-status"><ShipmentStatus shipment={s} /></span>
-                  <span className="ov-list-num ce-num">{money(s.price_final)}</span>
+                  <span className={`ov-list-num ${betragKlasse(s.price_final)}`}>{moneyOderOffen(s.price_final)}</span>
                 </li>
               );
             })}
@@ -148,8 +164,19 @@ export function CreditFrame({ credit }) {
   );
 }
 
-export function OpenInvoices({ invoices, summary, onAll, credit = null }) {
-  const facts = overviewInvoiceFacts(invoices, summary);
+// Lädt, Fehler und „keine offenen“ sind drei verschiedene Aussagen. Beide Zahlen führen in genau ihre Liste.
+const RECHNUNGSSTAND_TEXT = {
+  empty: "Es liegen noch keine Rechnungen vor.",
+  noOpen: "Aktuell sind keine Forderungen offen.",
+  loading: LOADING_TEXT,
+  error: LOAD_ERROR_TEXT,
+  unknown: SUMMARY_UNKNOWN_TEXT,
+};
+
+export function OpenInvoices({ invoices, summary, status = "ready", onAll, onOpen = null, onRetry = null, credit = null }) {
+  const facts = overviewInvoiceFacts(invoices, summary, status);
+  const wiederholen = (facts.state === "error" || facts.state === "unknown") && onRetry;
+  const offen = `${facts.openCount} ${facts.openCount === 1 ? "offene Rechnung" : "offene Rechnungen"}`;
   return (
     <section className="ov-mod" aria-labelledby="ov-inv-title">
       <ModuleHead
@@ -160,25 +187,28 @@ export function OpenInvoices({ invoices, summary, onAll, credit = null }) {
       <div className="ce-card ov-card ov-card--pad">
         {!facts.showModule ? (
           <>
-            <p className="ov-quiet">
-              {facts.state === "empty"
-                ? "Es liegen noch keine Rechnungen vor."
-                : "Aktuell sind keine Forderungen offen."}
-            </p>
+            <p className="ov-quiet" role={facts.state === "loading" ? "status" : undefined}>{RECHNUNGSSTAND_TEXT[facts.state]}</p>
+            {wiederholen && <button type="button" className="btn btn-outline btn-sm ov-inv-retry" onClick={() => onRetry()}>Erneut versuchen</button>}
             <CreditFrame credit={credit} />
           </>
         ) : (
           <>
             <div className="ov-inv-amount">{money(facts.openAmount)}</div>
             <div className="ov-inv-meta">
-              <span>{facts.openCount} {facts.openCount === 1 ? "offene Rechnung" : "offene Rechnungen"}</span>
+              {onOpen
+                ? <button type="button" className="btn-link ov-inv-ziel" onClick={() => onOpen("open")}>{offen}</button>
+                : <span>{offen}</span>}
               {facts.nextDueDate && <span>Nächste Fälligkeit: {dateDE(facts.nextDueDate)}</span>}
             </div>
             {facts.overdueCount > 0 && (
               <p className="ov-inv-overdue">
-                <span className="badge badge--overdue">
-                  {facts.overdueCount} {facts.overdueCount === 1 ? "überfällig" : "überfällig"}
-                </span>
+                {onOpen ? (
+                  <button type="button" className="badge badge--overdue ov-inv-ueberfaellig" onClick={() => onOpen("overdue")}>
+                    {facts.overdueCount} überfällig<span className="sr-only">, Rechnungen anzeigen</span>
+                  </button>
+                ) : (
+                  <span className="badge badge--overdue">{facts.overdueCount} überfällig</span>
+                )}
               </p>
             )}
             {facts.mixedCurrency && (
@@ -191,6 +221,36 @@ export function OpenInvoices({ invoices, summary, onAll, credit = null }) {
         )}
       </div>
     </section>
+  );
+}
+
+/* ── Schnellzugriffe ────────────────────────────────────────────────────────
+   Sechs häufige Wege in einem Schritt, auch vom Telefon aus, wo die Navigation im Menü liegt. Alle Ziele gibt es in der
+   Seitenleiste; „Standardabsender“ öffnet das Adressbuch mit genau dieser Adresse. */
+const SCHNELLZUGRIFFE = [
+  { ziel: "addressbook", name: "Adressbuch", motiv: adressbuch },
+  { ziel: "addressbook", filter: "standard", name: "Standardabsender", motiv: team },
+  { ziel: "drafts", name: "Entwürfe", motiv: dokumente },
+  { ziel: "orders", name: "Aufträge", motiv: auftraege },
+  { ziel: "tracking", name: "Sendungsverfolgung", motiv: sendungsverfolgung },
+  { ziel: "invoices", name: "Rechnungen", motiv: rechnung },
+];
+
+export function QuickAccess({ onNavigate }) {
+  if (!onNavigate) return null;
+  return (
+    <nav className="ov-schnell" aria-label="Schnellzugriff">
+      <ul className="ov-schnell-liste">
+        {SCHNELLZUGRIFFE.map((z) => (
+          <li key={z.name}>
+            <button type="button" className="ov-schnell-ziel" onClick={() => onNavigate(z.ziel, z.filter || null)}>
+              <RaumSymbol m={z.motiv} s={28} />
+              <span>{z.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -303,7 +363,7 @@ export function InventorySnapshot({ stand: standProp = null, onRetry = null, onN
                 anzahl={stats.openOrders}
                 zeilen={snapshotRows(overviewPreviewRows("openOrders", previews))}
                 leer={T.openOrdersEmpty}
-                onAlle={gehe("orders", "open")}
+                onAlle={gehe("orders", "shippable")}
                 alleLabel="Alle offenen Aufträge"
               />
               <SnapshotSpalte
@@ -317,8 +377,16 @@ export function InventorySnapshot({ stand: standProp = null, onRetry = null, onN
               />
             </div>
             <dl className="ov-lager-fakten">
-              <div><dt>{T.available}</dt><dd>{formatUnits(stats.availableUnits)}</dd></div>
-              <div><dt>{T.shippedToday}</dt><dd>{formatUnits(stats.shippedToday)}</dd></div>
+              {[[T.available, stats.availableUnits, "stock", null], [T.shippedToday, stats.shippedToday, "movements", "shipmentsToday"]].map(([name, wert, ziel, filter]) => (
+                <div key={ziel}>
+                  <dt>{name}</dt>
+                  <dd>
+                    <button type="button" className="btn-link ov-lager-ziel" onClick={gehe(ziel, filter)}>
+                      {formatUnits(wert)}<span className="sr-only">, {name} anzeigen</span>
+                    </button>
+                  </dd>
+                </div>
+              ))}
             </dl>
           </>
         )}
@@ -348,6 +416,18 @@ export function InventorySnapshot({ stand: standProp = null, onRetry = null, onN
    (overview.css). Die Kacheln sind keine Aktion. Ohne Logodatei steht der Name
    selbst in der Kachel — kein Symbol, nichts doppelt. In der Demo (P2, 2026-11-04)
    steht so jeder Carrier: der Name in der Kachel, kein Logo (utils/carrierLogoView.mjs). */
+/* Das Paket auf der hellen Route: ein wiederkehrender Lauf, dem drei Lichtpunkte folgen (Bahn, Takt und Ruhe in
+   kunde-arbeit.css). Rein dekorativ; die Linien selbst bleiben unbewegt. */
+function CarrierFracht() {
+  const lebendig = useLebendig();
+  return (
+    <g className="ov-carrier-fracht rs-nacht" ref={lebendig} data-lebt="">
+      {[3, 2, 1].map((n) => <g key={n} className={`ov-fracht-spur ov-fracht-spur--${n}`}><circle r={5 - n} /></g>)}
+      <g className="ov-fracht-paket"><g transform="translate(-17 -27)"><RaumSymbol m={paket} s={34} /></g></g>
+    </g>
+  );
+}
+
 function CarrierLinien() {
   return (
     <svg className="ov-carrier-linien" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
@@ -361,6 +441,7 @@ function CarrierLinien() {
         <circle cx="700" cy="300" r="3" />
         <circle cx="780" cy="250" r="3.5" />
       </g>
+      <CarrierFracht />
     </svg>
   );
 }
@@ -368,7 +449,7 @@ function CarrierLinien() {
 export function CarrierPortfolio({ carriers, onCompare }) {
   if (!Array.isArray(carriers) || carriers.length === 0) return null;
   return (
-    <section className="ov-carrier-zeile" aria-labelledby="ov-car-title">
+    <section className="ov-carrier-zeile ce-anbieter-dunkel" aria-labelledby="ov-car-title">
       <CarrierLinien />
       <div className="ov-carrier-kopf">
         <div className="ov-carrier-intro">
@@ -381,11 +462,11 @@ export function CarrierPortfolio({ carriers, onCompare }) {
       </div>
       <ul className="ov-carrier-liste">
         {carriers.map((c) => {
-          const { logo } = carrierLogoAnzeige(resolvePublicCarrier(c.id).logo);
+          const { logo, farbig } = carrierLogoAnzeige(resolvePublicCarrier(c.id).logo);
           return (
             <li className={`ov-carrier-eintrag${logo ? "" : " ov-carrier-eintrag--ohne-logo"}`} key={c.id} data-carrier={c.id}>
               {logo && <span className="ov-carrier-logo" aria-hidden="true"><img src={logo} alt="" /></span>}
-              <span className="ov-carrier-name">{c.name}</span>
+              <span className="ov-carrier-name"><AnbieterName name={c.name} farbig={farbig} /></span>
             </li>
           );
         })}

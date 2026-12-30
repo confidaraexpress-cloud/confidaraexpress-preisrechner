@@ -217,7 +217,7 @@ test("die Kartenansicht zeigt Sendung, Kunde, Versand, Status, Preis vollständi
   await setupRoutes(page, { rows: [ROW_LABEL_READY] });
   await openList(page);
   const text = await page.locator(".adm-scard").first().innerText();
-  for (const erwartet of ["CE-AB26-00042", "Muster Logistik und Spedition GmbH", "CE-K-10002", "UPS", "Paketshop", "Label bereit", "8,90"]) {
+  for (const erwartet of ["CE-AB26-00042", "Muster Logistik und Spedition GmbH", "CE-K-10002", "UPS", "Paketshop", "Versandlabel bereit", "8,90"]) {
     assert.ok(text.includes(erwartet), `Kartenansicht ohne „${erwartet}"`);
   }
   // Gegenprobe: die Zeile trägt beide Nummern. Sichtbar ist ausschließlich CE-AB —
@@ -234,11 +234,14 @@ test("genau eine Seite (5 Sendungen) zeigt nur die Gesamtanzahl, keine Buttons",
   const fuenf = Array.from({ length: 5 }, (_, i) => ({ ...ROW_BOOKED, id: 800 + i }));
   await setupRoutes(page, { rows: fuenf, total: 5 });
   await openList(page);
+  // Die Anzahl steht im Listenkopf — einmal, nicht noch einmal am Fuß.
   const m = await page.evaluate(() => ({
-    text: document.querySelector(".adm-page-ind")?.textContent,
+    text: document.querySelector(".adm-liste-zahl")?.textContent,
+    fuss: document.querySelectorAll(".adm-page-ind").length,
     buttons: document.querySelectorAll(".adm-pagination button").length,
   }));
   assert.equal(m.text, "5 Sendungen");
+  assert.equal(m.fuss, 0, "die Anzahl steht doppelt");
   assert.equal(m.buttons, 0, "bei einer einzigen Seite dürfen keine Buttons stehen");
   await page.close();
 });
@@ -247,7 +250,7 @@ test("genau ein Datensatz zeigt „1 Sendung“ (Singular)", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await setupRoutes(page, { rows: [ROW_BOOKED], total: 1 });
   await openList(page);
-  const text = await page.locator(".adm-page-ind").textContent();
+  const text = await page.locator(".adm-liste-zahl").textContent();
   assert.equal(text, "1 Sendung");
   await page.close();
 });

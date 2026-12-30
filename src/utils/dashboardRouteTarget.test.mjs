@@ -24,8 +24,20 @@ test("2 — ungültige Ticket-IDs fallen weg, die Liste öffnet wie bisher", () 
 test("3 — übrige Ziele unverändert; keine weiteren Angaben in der Adresse", () => {
   assert.equal(dashboardRouteTarget("calculator"), "/calculator");
   assert.equal(dashboardRouteTarget("profile"), "/dashboard?page=profile");
-  assert.equal(dashboardRouteTarget("invoices", { invoice: 9 }), "/dashboard?page=invoices");
+  assert.equal(dashboardRouteTarget("tracking", { invoice: 9 }), "/dashboard?page=tracking", "invoice nur bei Rechnungen");
   assert.equal(dashboardRouteTarget("overview", { ticket: 5 }), "/dashboard?page=overview", "ticket nur beim Support");
+});
+
+test("3b — Rechnungen: Meldung und Zahl führen zu genau dieser Rechnung oder diesem Filter", () => {
+  assert.equal(dashboardRouteTarget("invoices", { invoice: 9 }), "/dashboard?page=invoices&invoice=9");
+  assert.equal(dashboardRouteTarget("invoices", { status: "overdue" }), "/dashboard?page=invoices&status=overdue");
+  assert.equal(dashboardRouteTarget("invoices"), "/dashboard?page=invoices");
+  for (const invoice of [0, -3, 1.5, "abc", "9&page=profile", "", null]) {
+    assert.equal(dashboardRouteTarget("invoices", { invoice }), "/dashboard?page=invoices", `invoice=${invoice}`);
+  }
+  for (const status of ["alles", "open&x=1", "", null, 7]) {
+    assert.equal(dashboardRouteTarget("invoices", { status }), "/dashboard?page=invoices", `status=${status}`);
+  }
 });
 
 test("4 — DashboardLayout nutzt den Helfer, DashboardPage liest ?ticket= wie zuvor", () => {

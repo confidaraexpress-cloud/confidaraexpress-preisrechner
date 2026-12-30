@@ -183,12 +183,18 @@ for (const [breite, hoehe] of [[1440, 1000], [390, 844]]) {
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["ce_token"]);
     assert.ok(!p.pfade.some((x) => /\/book\b|\/booking/.test(x)), `gebucht: ${p.pfade.filter((x) => /book/.test(x))}`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Querscrollen in „Neue Sendung“");
+    // Zurück bleibt in der Anwendung, Vor zeigt dieselben Werte ohne zweite Übernahme.
+    await page.goBack();
+    await page.goForward();
+    await page.waitForSelector("#ns-weight", { timeout: 20000 });
+    assert.deepEqual([await wert("ns-s-zip"), await wert("ns-r-zip"), await wert("ns-weight")], ["70173", "10115", "2"]);
+    assert.equal(p.pruefungen.length, 1);
     assert.deepEqual(fehler, []);
     await page.close();
   });
 }
 
-test("P — ausstehende Freischaltung: Meldung unverändert, die Übernahme wartet weiter", async () => {
+test("P — ausstehende Freischaltung: Meldung ohne Zusage zur Übernahme, die Auswahl wartet weiter", async () => {
   const { page, fehler } = await neueSeite();
   const p = await setup(page, { login: (json) => json({ error: "Konto noch nicht freigeschaltet", code: "ACCOUNT_PENDING_APPROVAL" }, 403) });
   await page.goto(`${BASE}/preisrechner-uebernahme#t=${TOKEN}`, { waitUntil: "domcontentloaded" });
@@ -197,6 +203,9 @@ test("P — ausstehende Freischaltung: Meldung unverändert, die Übernahme wart
   await anmelden(page);
   await page.waitForSelector(".auth-alert-error", { timeout: 10000 });
   assert.match(norm(await page.locator(".auth-alert-error").innerText()), /noch nicht freigeschaltet/);
+  // „Nach der Anmeldung übernehmen wir sie“ stünde sonst neben der Absage. Verworfen ist die Auswahl nicht.
+  assert.equal(await page.locator("#auth-handoff-pending").count(), 0);
+  await page.locator(".auth-tab", { hasText: "Registrieren" }).click();
   assert.equal(await page.locator("#auth-handoff-pending").count(), 1);
   assert.match(page.url(), /\/register$/);
   assert.equal(p.pruefungen.length, 0);

@@ -14,6 +14,8 @@
 // Framework-frei (.mjs), damit `node --test` es ohne DOM prüfen kann.
 
 import { formatCents, formatCount, formatMonth, formatPercent } from "./salesPartnerView.mjs";
+import { partnerLinkStates } from "./salesPartnerLinks.mjs";
+import { REVIEW_TEXTS } from "./adminPartnerReview.mjs";
 import {
   CAP_TEXTS,
   capLimitText,
@@ -48,6 +50,7 @@ export const DETAIL_TEXTS = Object.freeze({
   linksInactive: "Die Empfehlungslinks wirken nur bei aktivem Partnerkonto.",
   agreementTest: `Testkonto (${PRELIVE_TEXTS.testBadge}) – ohne Partnervereinbarung`,
   agreementMissing: "Keine Zustimmung hinterlegt",
+  agreementOpen: "Freigeben ist erst möglich, wenn der Bewerber der Vertriebspartnervereinbarung zugestimmt hat. Sobald eine Fassung veröffentlicht ist, stimmt er hier zu:",
   newVersion: "Neue Version anlegen",
   ratesEffect: "Die neue Version gilt ab dem gewählten Tag. Bestehende Versionen bleiben unverändert.",
   ratesPrefill: "Vorbelegt mit den aktuell gültigen Sätzen.",
@@ -150,9 +153,11 @@ export function showExcludedPackagesColumn(assessments) {
   return arr(assessments).some((x) => x && Number.isInteger(x.excludedInvalidPackageCount) && x.excludedInvalidPackageCount > 0);
 }
 
-/** Provisionen des gewählten Monats (normalizeAdminCommissions) — Summen des Servers. */
+/** Provisionen des gewählten Monats (normalizeAdminCommissions) — Summen des Servers. Mit den Geldstufen steht hier,
+ *  was auf die nächste Gutschrift kommt; „auszahlbar" enthielte auch bereits Abgerechnetes. */
 export function commissionsSummary(data) {
   const t = obj(obj(data).totals);
+  if (t.stages) return `${formatMonth(obj(data).month)}: ${formatCents(t.accruedCents)} · bereit zur Abrechnung ${formatCents(t.stages.ready)}`;
   return `${formatMonth(obj(data).month)}: ${formatCents(t.accruedCents)} · davon auszahlbar ${formatCents(t.payableCents)}`;
 }
 
@@ -177,8 +182,22 @@ export function agreementSummary(partner) {
   return DETAIL_TEXTS.agreementMissing;
 }
 
+/** Fehlt einem Antrag die Zustimmung, die der Server vor der Freigabe verlangt? Testkonten brauchen keine. */
+export function agreementOpen(partner) {
+  const p = obj(partner);
+  return p.preliveTest !== true && !(typeof p.agreementAcceptedAt === "string" && p.agreementAcceptedAt.trim() !== "");
+}
+
 /** Codes und Links in einer Zeile: der eigene Empfehlungscode des Partners. */
 export const codesSummary = (partner) => (obj(partner).referralCode ? `Empfehlungscode ${obj(partner).referralCode}` : "Kein Empfehlungscode");
+
+/** Kunden- und Partnerlink der Partnerakte: dieselbe Prüfung wie im Portal (partnerLinkStates). `links` sind die
+ *  Adressen aus dem Empfehlungscode; einen Link gibt es nur, wenn er gerade wirkt. */
+export function adminLinkStates(partner, links, publicConfig) {
+  const p = obj(partner);
+  const zustand = partnerLinkStates({ partner: { status: p.status }, preliveTest: p.preliveTest === true, links: obj(links) }, publicConfig);
+  return p.status === "active" ? zustand : { ...zustand, notice: DETAIL_TEXTS.linksInactive };
+}
 
 // ── Status ───────────────────────────────────────────────────────────────────
 
@@ -193,18 +212,23 @@ export function statusSince(status, statusHistory) {
 
 /** Die wichtigste offene Verwaltungsaktion eines freigegebenen Partners — nur
  *  aus gemeldeten Zuständen: eingereichte Abrechnungsdaten (prüfen) vor einem
- *  fehlgeschlagenen Gutschriftdokument (neu erzeugen). Solange ein Stand fehlt,
- *  steht dort, dass er fehlt — nie „nichts zu erledigen“. `billing` und
- *  `creditNotes` sind die Zustände ({ loading, error, data }) der Bereiche. */
-export function partnerNextStep({ billing = null, creditNotes = null } = {}) {
+ *  fehlgeschlagenen Gutschriftdokument (neu erzeugen) vor offenen
+ *  Provisionsfällen. Solange ein Stand fehlt, steht dort, dass er fehlt — nie
+ *  „nichts zu erledigen“. Übergeben werden die Zustände ({ loading, error,
+ *  data }) der Bereiche; `review.absent` = ein Server ohne Klärliste. */
+export function partnerNextStep({ billing = null, creditNotes = null, review } = {}) {
+  const klaerliste = review !== undefined && !(review && review.absent === true);
   if (bekannt(billing) && billingReviewable(billing.data)) {
     return { key: "billing", text: DETAIL_TEXTS.billingReview, action: DETAIL_TEXTS.billingReviewAction, target: "adm-sp-billing-card" };
   }
   if (bekannt(creditNotes) && arr(creditNotes.data.creditNotes).some((cn) => cn && cn.documentStatus === "failed")) {
     return { key: "document", text: DETAIL_TEXTS.documentFailed, action: DETAIL_TEXTS.documentFailedAction, target: "adm-sp-credit-notes-card" };
   }
-  if (laedtNoch(billing) || laedtNoch(creditNotes)) return { key: "loading", text: DETAIL_TEXTS.stepLoading, action: null, target: null };
-  if (!bekannt(billing) || !bekannt(creditNotes)) return { key: "unknown", text: DETAIL_TEXTS.stepUnknown, action: null, target: null };
+  if (klaerliste && bekannt(review) && review.data.total > 0) {
+    return { key: "review", text: REVIEW_TEXTS.stepText(review.data.total), action: REVIEW_TEXTS.stepAction, target: "adm-sp-review-card" };
+  }
+  if (laedtNoch(billing) || laedtNoch(creditNotes) || (klaerliste && laedtNoch(review))) return { key: "loading", text: DETAIL_TEXTS.stepLoading, action: null, target: null };
+  if (!bekannt(billing) || !bekannt(creditNotes) || (klaerliste && !bekannt(review))) return { key: "unknown", text: DETAIL_TEXTS.stepUnknown, action: null, target: null };
   return { key: "none", text: DETAIL_TEXTS.nothingToDo, action: null, target: null };
 }
 

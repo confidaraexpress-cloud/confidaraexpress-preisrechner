@@ -5,7 +5,7 @@ import {
 } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { normalizeThrownError } from "../../utils/apiError.mjs";
-import { money } from "../../utils/formatters";
+import { moneyOderOffen } from "../../utils/formatters";
 import {
   BILLING_MODES, BILLING_MODE_TEXT, billingMode, buildBillingModePatch,
   consolidatedPeriodView, billingModeOptionSelectable, consolidatedBillingAvailable,
@@ -297,7 +297,7 @@ export function BillingModeCard({ user }) {
                 </div>
                 <div className="summary-detail-row summary-detail-row-border">
                   <span className="text-sm text-muted summary-detail-key">{BILLING_MODE_TEXT.periodAmountLabel}</span>
-                  <span className="text-sm font-bold summary-detail-val">{money(period.grossAmount)}</span>
+                  <span className="text-sm font-bold summary-detail-val">{moneyOderOffen(period.grossAmount)}</span>
                 </div>
                 {period.invoiceDateLabel && (
                   <div className="summary-detail-row summary-detail-row-border">

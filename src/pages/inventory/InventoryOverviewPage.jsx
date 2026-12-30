@@ -108,7 +108,7 @@ export default function InventoryOverviewPage({ utility, onNavigate, onNewShipme
     <div className="page-body">
       <PageHeader
         title="Lagerübersicht"
-        subtitle="Bestand, Reservierungen und offene Aufträge auf einen Blick."
+        subtitle="Bestand, Reservierungen und offene Aufträge."
         utility={utility}
         actions={schnellaktionen && (
           <>
@@ -314,7 +314,7 @@ function OperationalPanels({ previews, onOpen, onNavigate }) {
             </button>
           </div>
           <InventoryPreviewList rows={auftraege} emptyText="" />
-          <button type="button" className="btn btn-link btn-sm inv-ops-all" onClick={() => onNavigate("orders", "open")}>
+          <button type="button" className="btn btn-link btn-sm inv-ops-all" onClick={() => onNavigate("orders", "shippable")}>
             Alle anzeigen
           </button>
         </section>

@@ -207,8 +207,8 @@ test("8 — die Haupttabelle zeigt genau die sechs Übersichtsspalten", () => {
 test("9 — die interne Sendungs-ID ist nicht mehr die Navigation", () => {
   assert.equal(/adm-idlink/.test(listSrc), false, "der kleine ID-Link ist entfallen");
   // Navigation über Bestellnummer UND einen sichtbaren Details-Button.
-  assert.match(listSrc, /<Link className=\{`adm-ship-no\$\{muted \? " adm-ship-no-muted" : ""\}`\} to=\{detailPath\(f\.id\)\}>/);
-  assert.match(listSrc, /<Link className="btn btn-outline btn-sm" to=\{detailPath\(f\.id\)\}>Details<\/Link>/);
+  assert.match(listSrc, /<AdminDetailLink className=\{`adm-ship-no\$\{muted \? " adm-ship-no-muted" : ""\}`\} to=\{detailPath\(f\.id\)\}>/);
+  assert.match(listSrc, /<AdminDetailLink className="btn btn-outline btn-sm" to=\{detailPath\(f\.id\)\}>Details<\/AdminDetailLink>/);
   assert.match(listSrc, /const detailPath = \(id\) => `\/admin\/shipments\/\$\{encodeURIComponent\(id\)\}`;/);
   // Der Kunde verlinkt ins Kundendetail.
   assert.match(listSrc, /to=\{`\/admin\/users\/\$\{encodeURIComponent\(f\.userId\)\}`\}/);
@@ -322,9 +322,10 @@ test("14 — der Datumsbereich wird validiert", () => {
   assert.equal(validateShipmentFilters({ user_id: "42" }).valid, true);
   // Die Seite prüft VOR dem Anwenden und setzt die Pagination zurück.
   assert.match(listSrc, /const v = validateShipmentFilters\(draft\);\s*if \(!v\.valid\) \{ setFilterError\(v\.error\); return; \}/);
-  assert.match(listSrc, /setPage\(1\);\s*setApplied\(draft\);/);
-  // Kein Doppel-Request: Buttons sind während des Ladens gesperrt.
-  assert.match(listSrc, /className="btn btn-primary btn-sm" disabled=\{loading\}/);
+  // `setzen` schreibt in die Adresse und beginnt auf Seite 1 (components/admin/adminListe.test.mjs, 5).
+  assert.match(listSrc, /setzen\(draft, andererKunde \?/);
+  // Kein Doppel-Request: dieselbe Adresse löst kein zweites Laden aus.
+  assert.match(read("components/admin/useListenAdresse.js"), /if \(search === jetzt\.current\.search && state === jetzt\.current\.state\) return;/);
 });
 
 test("15 — aktive Filter sind sichtbar und zurücksetzbar", () => {
@@ -334,8 +335,8 @@ test("15 — aktive Filter sind sichtbar und zurücksetzbar", () => {
   const chips = activeShipmentFilterChips({ ...EMPTY_SHIPMENT_FILTERS, status: "booked", carrier: "ups", has_tracking: "no" });
   assert.deepEqual(chips.map((c) => c.key), ["status", "carrier", "has_tracking"]);
   assert.equal(chips[0].label, "Status: Gebucht");
-  assert.equal(chips[2].label, "Ohne Tracking");
-  assert.match(listSrc, /Filter zurücksetzen/);
+  assert.equal(chips[2].label, "Ohne Trackingnummer");
+  assert.match(listSrc, /<AktiveFilter chips=\{chips\}/);
   assert.match(listSrc, /const resetFilters = \(\) => \{/);
 });
 
@@ -347,18 +348,13 @@ test("16 — Leerzustände unterscheiden „keine Sendungen“ von „keine Tref
   const noHit = shipmentEmptyState({ count: 0, filters: { ...EMPTY_SHIPMENT_FILTERS, status: "booked" } });
   assert.equal(noHit.title, "Für diese Filter wurden keine Sendungen gefunden.");
   assert.equal(shipmentEmptyState({ count: 3 }).show, false);
-  assert.match(listSrc, /\{emptyState\.title\}/);
-  assert.match(listSrc, /\{emptyState\.text\}/);
+  assert.match(listSrc, /leer=\{shipmentEmptyState\(/);
 });
 
 test("17 — Lade- und Fehlerzustand der Liste sind eindeutig und wiederholbar", () => {
-  // Ladezustand über das gemeinsame Listen-Skeleton (Paket E); die Beschriftung
-  // wandert in dessen label-Attribut und bleibt vorlesbar.
-  assert.match(listSrc, /<ListSkeleton rows=\{6\} label="Sendungen werden geladen …" \/>/);
+  // Laden, Fehler mit Wiederholung und Leerzustand kommen aus dem gemeinsamen Rahmen (components/admin/adminListe.test.mjs).
+  assert.match(listSrc, /<ListenRahmen\s+liste=\{liste\}\s+ladeText="Sendungen werden geladen …"/);
   assert.match(listSrc, /Die Sendungen konnten nicht geladen werden\. Bitte versuchen Sie es erneut\./);
-  assert.match(listSrc, /Erneut versuchen/);
-  // Während des Ladens werden weder Daten noch ein falscher Leerzustand gezeigt.
-  assert.match(listSrc, /\{loading \? \([\s\S]{0,400}\) : error \? \(/);
   assert.equal(/JSON\.stringify\(\s*(err|error|d)\b/.test(listSrc), false, "kein rohes Backendobjekt");
 });
 
@@ -376,7 +372,7 @@ test("18 — das Detail unterscheidet 404, Ladefehler und Auth sauber", () => {
   assert.equal(shipmentDetailError(403), null);
   // Die Seite bietet Retry UND den Rückweg an — keine Sackgasse.
   assert.match(detailSrc, /Erneut versuchen/);
-  assert.match(detailSrc, /<Link className="btn btn-outline btn-sm" to="\/admin\/shipments">Zurück zur Sendungsliste<\/Link>/);
+  assert.match(detailSrc, /<AdminBackLink className="btn btn-outline btn-sm" to="\/admin\/shipments" label="Zurück zur Sendungsliste" \/>/);
   assert.match(detailSrc, /Die Sendung wurde nicht gefunden\./);
   // Keine technischen Details an den Nutzer.
   assert.equal(/\.stack|JSON\.stringify\(\s*(err|error)\b/.test(detailSrc), false);
@@ -494,7 +490,7 @@ test("27 — Live-Trackingdaten sind ein zweiter, davon unabhängiger Zustand", 
   assert.equal(empty.hasData, false);
   assert.equal(empty.number, "");
   assert.equal(empty.status, "");
-  assert.match(empty.hint, /noch keine Live-Trackingdaten/);
+  assert.match(empty.hint, /noch keine Verfolgungsdaten/);
   // Der Hinweis stellt ausdrücklich klar, dass die gespeicherte Nummer davon
   // unberührt bleibt — das ist die Auflösung des Widerspruchs.
   assert.match(empty.hint, /gespeicherte Trackingnummer bleibt davon unberührt/);
@@ -525,7 +521,7 @@ test("28 — der Carrier-Link kommt ausschließlich vom Backend und wird nie geb
   assert.equal(/ups\.com|dhl\.de|dpd\.|gls-|fedex\.com/i.test(detailSrc), false, "Carrier-URL auf der Seite hinterlegt");
   // Fehlt der Link, wird das benannt statt ersetzt — aber erst nach der Abfrage.
   assert.equal(trackingView(S683, null).link.hint, "", "ohne Abfrage keine Aussage über den Link");
-  assert.match(trackingView(S683, LIVE_EMPTY).link.hint, /keine Tracking-URL selbst zusammengesetzt/);
+  assert.equal(trackingView(S683, LIVE_EMPTY).link.hint, "Für diese Sendung liegt kein Link zur Sendungsverfolgung vor.");
   assert.equal(trackingView(S683, LIVE_FULL).link.available, true);
 });
 
@@ -562,9 +558,9 @@ test("30 — der Widerspruch von Sendung 683 ist aufgelöst", () => {
   // Die drei Zustände sind getrennt benannt und nicht mehr verwechselbar.
   assert.equal(TRACKING_LABELS.storedBadge, "Trackingnummer vorhanden");
   assert.equal(TRACKING_LABELS.storedNumber, "Trackingnummer (gespeichert)");
-  assert.equal(TRACKING_LABELS.liveNumber, "Trackingnummer (Carrier)");
-  assert.equal(TRACKING_LABELS.liveTitle, "Live-Trackingdaten");
-  assert.equal(TRACKING_LABELS.carrierLink, "Carrier-Link");
+  assert.equal(TRACKING_LABELS.liveNumber, "Trackingnummer (Versanddienstleister)");
+  assert.equal(TRACKING_LABELS.liveTitle, "Aktuelle Sendungsverfolgung");
+  assert.equal(TRACKING_LABELS.carrierLink, "Sendungsverfolgung");
   const labels = Object.values(TRACKING_LABELS);
   assert.equal(new Set(labels).size, labels.length, "keine zwei Zustände tragen denselben Text");
   // Die alten, mehrdeutigen Texte existieren nicht mehr.
@@ -723,9 +719,11 @@ test("36 — ungültige Seitenzahl fällt sicher auf 1 zurück", () => {
 });
 
 test("37 — die Seite rendert Zurück/Weiter NUR wenn showNav true ist — kein natives confirm, keine dritte Quelle", () => {
-  // Zwei Stellen: Zurück-Button und Weiter-Button, beide hinter pagination.showNav.
-  const navGuards = (listSrc.match(/\{pagination\.showNav && \(/g) || []).length;
-  assert.equal(navGuards, 2, "erwartet je einen showNav-Guard für Zurück und Weiter");
+  // Die ganze Fußzeile hängt an showNav: ohne zweite Seite nennt allein der Listenkopf die Anzahl.
+  assert.match(listSrc, /fuss=\{pagination\.showNav && \(rows\.length > 0 \|\| page > 1\) \? seitenleiste : null\}/);
+  const leiste = listSrc.slice(listSrc.indexOf("const seitenleiste = ("), listSrc.indexOf("<PageHeader"));
+  assert.equal((leiste.match(/<button\b/g) || []).length, 2, "erwartet genau Zurück und Weiter in der Fußzeile");
+  assert.equal((listSrc.match(/className="adm-pagination"/g) || []).length, 1, "eine zweite Seitennavigation");
   assert.match(listSrc, /shipmentPaginationView\(\{ page, pageSize: PAGE_SIZE, total \}\)/,
     "die Seite berechnet die Pagination-Ansicht nicht über den zentralen Helfer");
   // Die alte, mehrdeutige Formulierung ist vollständig verschwunden.
@@ -844,4 +842,22 @@ test("TP — Admin: Testphasen-Buchung strikt erkannt und im Detail eigens geken
   const fs = await import("node:fs");
   const detail = fs.readFileSync(new URL("../pages/admin/AdminShipmentDetailPage.jsx", import.meta.url), "utf8");
   assert.ok(detail.includes('{isTestPhaseShipment(s) && <span className="badge badge-yellow" id="adm-ship-testphase-badge">Testdokument statt Rechnung</span>}'));
+});
+
+/* ══════════ Transportstand und Sendungswechsel ══════════ */
+
+test("Trackingmarke: Die Farbe folgt dem exakten Stand; „undelivered“ und Sätze mit „zugestellt“ sind nie grün", async () => {
+  const { trackStatusMeta } = await import("./adminShipmentDetailView.mjs");
+  assert.deepEqual(trackStatusMeta("delivered"), ["badge-green", "delivered"]);
+  for (const s of ["in_transit", "transit", "pickup", "out_for_delivery", "in_delivery"]) assert.deepEqual(trackStatusMeta(s), ["badge-blue", s]);
+  for (const s of ["exception", "undelivered"]) assert.deepEqual(trackStatusMeta(s), ["badge-yellow", s]);
+  for (const s of ["nicht zugestellt", "not delivered", "partially delivered", "Teilweise zugestellt", "delivery failed", "pending", "unknown", "constructor"]) {
+    assert.deepEqual(trackStatusMeta(s), ["badge-gray", s]);
+  }
+  for (const s of [undefined, null, ""]) assert.deepEqual(trackStatusMeta(s), ["badge-gray", "Kein Trackingstatus"]);
+});
+
+test("Sendungswechsel: Der Adminrahmen hängt jede Adresse neu ein, eine alte Antwort hat danach kein Ziel mehr", () => {
+  // Verhalten im Browser: tests/e2e/liveTrackingLegs.test.mjs (5).
+  assert.match(stripComments(read("components/layout/AdminLayout.jsx")), /<ContentErrorBoundary key=\{pathname\}[^>]*>\s*<Outlet \/>/);
 });

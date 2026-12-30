@@ -12,7 +12,7 @@
 import { ADMIN_HOME, ADMIN_LOGIN_PATH } from "./roleLanding.mjs";
 import { adminReturnTarget } from "./loginReturnTarget.mjs";
 import { LOGIN_SERVERFEHLER, AUTH_GENERISCH } from "./authErrors.mjs";
-import { PARTNER_LOGIN_PATH, istPartnerPortalPfad } from "./partnerAnmeldung.mjs";
+import { PARTNER_LOGIN_PATH, ZUSTIMMUNG_PATH, istPartnerPortalPfad } from "./partnerAnmeldung.mjs";
 
 export const ADMIN_ANMELDUNG_TEXT = Object.freeze({
   titel: "Adminbereich",
@@ -93,7 +93,7 @@ export function anmeldeseiteFuer(pathname) {
 
 /** Auf diesen Seiten leitet ein Sitzungsende nicht weiter (man ist schon dort bzw. die Seite arbeitet ohne Sitzung). */
 export function ohneSitzungsweiterleitung(pathname) {
-  return pathname === "/login" || pathname === ADMIN_LOGIN_PATH || pathname === PARTNER_LOGIN_PATH || pathname === "/confirm-email-change";
+  return pathname === "/login" || pathname === ADMIN_LOGIN_PATH || pathname === PARTNER_LOGIN_PATH || pathname === ZUSTIMMUNG_PATH || pathname === "/confirm-email-change";
 }
 
 /** Einmallink aus der Adresse (…?reset=<token>): nur die Form eines Tokens, sonst null. Ob er gilt, prüft der Server. */

@@ -132,6 +132,15 @@ test("1 — auf 390 px erreicht jedes Bedienelement der App-Shell 44 px", async 
          der Regel und an einer Stelle strenger. */
       const bedienflaeche = (el) => {
         const eigen = el.getBoundingClientRect();
+        /* Dritte Bauart: Der Knopf einer Listenzeile legt sein ::after über die ganze Zeile. Getroffen wird dann die
+           Zeile — der nächste positionierte Vorfahr, sofern der Knopf selbst nicht positioniert ist. */
+        const nach = getComputedStyle(el, "::after");
+        if (nach.content !== "none" && nach.position === "absolute" && nach.pointerEvents !== "none"
+          && ["top", "right", "bottom", "left"].every((s) => nach[s] === "0px") && getComputedStyle(el).position === "static") {
+          let traeger = el.parentElement;
+          while (traeger && getComputedStyle(traeger).position === "static") traeger = traeger.parentElement;
+          if (traeger) return { r: traeger.getBoundingClientRect(), ueber: "die Zeile" };
+        }
         const label = el.id
           ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) || el.closest("label")
           : el.closest("label");

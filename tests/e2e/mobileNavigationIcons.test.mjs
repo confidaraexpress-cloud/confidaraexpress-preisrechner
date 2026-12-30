@@ -1,7 +1,7 @@
 // Browser-Smokes: Hamburger, Glocke und Navigations-Drawer (Auftrag 1, P6, 2026-10-17).
 //
 // Betreiberentscheidung: auf mobilen Ansichten links oben wieder das Hamburger-Symbol, rechts oben
-// die Glocke (vorher die Textknöpfe „Menü" und „Mitteilungen"). Zugleich
+// die Glocke (vorher die Textknöpfe „Menü" und „Benachrichtigungen"). Zugleich
 // behoben: Escape schließt den Drawer, der Fokus wandert hinein und kehrt zurück, ein geschlossener
 // Drawer ist per Tab nicht erreichbar, aria-expanded und aria-controls sind verdrahtet.
 // Der Desktop behält die Textnavigation. Seit Paket G (Betreiberentscheidung D9, 2026-10-23) steht
@@ -76,15 +76,15 @@ test.after(async () => {
 test("1 — Kunde 390 px: Hamburger links, Glocke rechts, Punkt an der Glocke, Namen unverändert", async () => {
   const { ctx, page, fehler } = await neueSeite("/dashboard");
   const menue = page.locator('.mobile-topbar button[aria-label="Menü – Navigation öffnen"]');
-  const glocke = page.locator('.mobile-topbar button[aria-label^="Mitteilungen"]');
+  const glocke = page.locator('.mobile-topbar button.ntf-bell');
   await menue.waitFor({ state: "visible", timeout: 20000 });
   assert.equal((await menue.innerText()).trim(), "", "der Menüknopf zeigt Text statt des Symbols");
   assert.equal(await menue.locator("svg").count(), 1, "kein Hamburger-Symbol");
-  assert.equal(await glocke.getAttribute("aria-label"), "Mitteilungen, 3 ungelesen");
+  assert.equal(await glocke.getAttribute("aria-label"), "Benachrichtigungen, 3 ungelesen");
   assert.equal(await glocke.locator("svg").count(), 1, "keine Glocke");
   assert.equal(await glocke.locator(".ntf-dot").count(), 1, "der Punkt fehlt");
   assert.equal((await glocke.innerText()).trim(), "", "an der Glocke steht sichtbarer Text oder eine Zahl");
-  assert.equal(await glocke.getAttribute("title"), "Mitteilungen, 3 ungelesen", "der Tooltip nennt die Zahl nicht");
+  assert.equal(await glocke.getAttribute("title"), "Benachrichtigungen, 3 ungelesen", "der Tooltip nennt die Zahl nicht");
   const lage = await page.evaluate(() => {
     const m = document.querySelector(".mobile-topbar .hamburger-btn").getBoundingClientRect();
     const g = document.querySelector(".mobile-topbar .ntf-bell").getBoundingClientRect();
@@ -130,7 +130,7 @@ test("2 — Kunde: Drawer mit aria-expanded/aria-controls, Fokus hinein, Escape 
 
 test("3 — Glocke: öffnet das Mitteilungsfenster mit aria-controls, Escape schließt", async () => {
   const { ctx, page } = await neueSeite("/dashboard");
-  const glocke = page.locator('.mobile-topbar button[aria-label^="Mitteilungen"]');
+  const glocke = page.locator('.mobile-topbar button.ntf-bell');
   await glocke.waitFor({ state: "visible", timeout: 20000 });
   assert.equal(await glocke.getAttribute("aria-expanded"), "false");
   await glocke.click();
@@ -173,8 +173,8 @@ test("5 — Desktop 1440 px: Textnavigation bleibt, Glocke als Symbol mit Punkt,
   assert.equal((await desktopGlocke.innerText()).trim(), "", "der Desktop zeigt Text statt des Symbols");
   assert.equal(await desktopGlocke.locator("svg").count(), 1, "keine Glocke");
   assert.equal(await desktopGlocke.locator(".ntf-dot").count(), 1, "der Punkt fehlt");
-  assert.equal(await desktopGlocke.getAttribute("aria-label"), "Mitteilungen, 3 ungelesen");
-  assert.equal(await desktopGlocke.getAttribute("title"), "Mitteilungen, 3 ungelesen");
+  assert.equal(await desktopGlocke.getAttribute("aria-label"), "Benachrichtigungen, 3 ungelesen");
+  assert.equal(await desktopGlocke.getAttribute("title"), "Benachrichtigungen, 3 ungelesen");
   const mass = await desktopGlocke.evaluate((b) => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height }; });
   assert.deepEqual(mass, { w: 40, h: 40 }, "die Desktop-Glocke ist kein 40-px-Knopf");
   await ctx.close();
@@ -191,7 +191,7 @@ test("5b — keine ungelesene Meldung: kein Punkt, Name ohne Zahl; zwölf ungele
       // Der Zähler kommt per Abfrage; erst nach deren Antwort ist „kein Punkt“ eine Aussage.
       await page.waitForTimeout(600);
       assert.equal(await glocke.locator(".ntf-dot").count(), 0, `${breite} px: Punkt trotz null ungelesener Meldungen`);
-      assert.equal(await glocke.getAttribute("aria-label"), "Mitteilungen", `${breite} px: Name ohne Zahl erwartet`);
+      assert.equal(await glocke.getAttribute("aria-label"), "Benachrichtigungen", `${breite} px: Name ohne Zahl erwartet`);
       assert.deepEqual(fehler, []);
       await ctx.close();
     }
@@ -200,7 +200,7 @@ test("5b — keine ungelesene Meldung: kein Punkt, Name ohne Zahl; zwölf ungele
       const glocke = page.locator(sel).first();
       await glocke.waitFor({ state: "visible", timeout: 20000 });
       await glocke.locator(".ntf-dot").waitFor({ state: "visible", timeout: 10000 });
-      assert.equal(await glocke.getAttribute("aria-label"), "Mitteilungen, 12 ungelesen");
+      assert.equal(await glocke.getAttribute("aria-label"), "Benachrichtigungen, 12 ungelesen");
       assert.equal((await glocke.innerText()).trim(), "", `${breite} px: eine Zahl steht sichtbar an der Glocke`);
       assert.equal(await page.locator(".ntf-badge").count(), 0, "der alte Zähler ist zurück");
       assert.deepEqual(fehler, []);

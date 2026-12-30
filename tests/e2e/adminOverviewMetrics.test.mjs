@@ -24,7 +24,9 @@
 //     Teilmenge. Ein regressiertes status:"open" würde hier keinen Fehler
 //     werfen, sondern eine falsche (zu hohe) Zahl anzeigen — deshalb prüft
 //     dieser Test den KONKRETEN Wert, nicht nur den Response-Status.
-//   • GET /admin/support-requests: status=open ist der echte Initialstatus.
+//   • GET /admin/support-requests: status=needs_action ist die Menge der Aufgabe (offen oder auf unsere Antwort wartend);
+//     ein Backend ohne diesen Wert antwortet 400, dann zählt status=open.
+//   • GET /admin/users?status=pending: der Zähler der Aufgabe „Freischaltungen“.
 //   • „Kunden“: eigener Zähler GET /admin/metrics/customer-accounts (nur echte
 //     Kundenkonten); das total von GET /admin/users ist bewusst eine andere Zahl.
 //
@@ -54,8 +56,8 @@ const CANCELLATION_VALID_STATUSES = new Set(["open", "pending", "in_review", "ac
 // Feste, voneinander verschiedene Zähler je Filter — so beweist ein Test, dass
 // eine Kennzahl tatsächlich den zu IHREM Filter gehörenden Wert zeigt und
 // nicht zufällig einen benachbarten (z. B. den ungefilterten Rechnungsbestand).
-const TOTALS = { users: 11, customerAccounts: 9, invoicesUnpaid: 6, invoicesOverdue: 2, invoicesUnfiltered: 19,
-  cancellationsPending: 4, cancellationsOpen: 7, support: 5,
+const TOTALS = { users: 11, usersPending: 1, customerAccounts: 9, invoicesUnpaid: 6, invoicesOverdue: 2, invoicesUnfiltered: 19,
+  cancellationsPending: 4, cancellationsOpen: 7, support: 5, supportOpen: 3,
   // UX-Paket 2: offene Partneranträge und die Versandnachweis-Queue; der
   // ungefilterte Partnerbestand ist bewusst eine andere Zahl.
   partnersPending: 3, partnersUnfiltered: 23, dispatchEvidence: 8 };
@@ -85,7 +87,7 @@ async function setupRoutes(page, initial = {}) {
 
     if (p.endsWith("/admin/users")) {
       state.calls.users.push(url.search);
-      return json({ users: [], pagination: { total: TOTALS.users } });
+      return json({ users: [], pagination: { total: url.searchParams.get("status") === "pending" ? TOTALS.usersPending : TOTALS.users } });
     }
 
     if (p.endsWith("/admin/invoices")) {
@@ -116,7 +118,9 @@ async function setupRoutes(page, initial = {}) {
 
     if (p.endsWith("/admin/support-requests")) {
       state.calls.support.push(url.search);
-      return json({ supportRequests: [], pagination: { total: TOTALS.support } });
+      const status = url.searchParams.get("status");
+      if (initial.ohneNeedsAction && status === "needs_action") return json({ error: "Ungültiger Status." }, 400);
+      return json({ supportRequests: [], pagination: { total: status === "needs_action" ? TOTALS.support : TOTALS.supportOpen } });
     }
 
     // Wie das echte Backend: Statusfilter nur für bekannte Werte, `total` am Wurzelobjekt.
@@ -205,7 +209,11 @@ test("alle fünf Requests treffen den realen Vertrag; die Werte stammen aus der 
   // „Kunden“ zeigt den eigenen Zähler (9), nicht das total der Kundenliste (11) — und fragt die Liste
   // dafür gar nicht erst ab.
   assert.notEqual(werte[0], String(TOTALS.users));
-  assert.equal(state.calls.users.length, 0, "die Kennzahl liest wieder die Kundenliste");
+  // Die Kundenliste wird genau einmal gefragt: für die Aufgabe „Freischaltungen“, nur mit ihrem Filter und ihrem Zähler.
+  assert.equal(state.calls.users.length, 1, "die Kennzahl liest wieder die Kundenliste");
+  const konten = new URLSearchParams(state.calls.users[0]);
+  assert.deepEqual([konten.get("status"), konten.get("limit")], ["pending", "1"]);
+  assert.equal(await aufgabenWert(page, "accountsPending", "Freischaltungen"), String(TOTALS.usersPending));
   // Kunden und offene Rechnungen sind Bestand (Kennzahlen), der Rest Aufgaben.
   assert.equal(await page.locator(".adm-metric-value").count(), 2);
 
@@ -227,10 +235,61 @@ test("alle fünf Requests treffen den realen Vertrag; die Werte stammen aus der 
     `cancellations sendete nicht status=open: ${state.calls.cancellations}`);
   assert.ok(state.calls.invoices.some((qs) => qs.includes("status=unpaid")),
     "invoices sendete nie status=unpaid");
-  // Support bleibt bewusst bei "open" — das ist dort der korrekte Wert.
-  assert.ok(state.calls.support.some((qs) => qs.includes("status=open")),
-    "support sendete nie status=open");
+  // Support zählt genau die Menge, die der Klick öffnet: Anfragen mit Handlungsbedarf — in einem Abruf.
+  assert.equal(state.calls.support.length, 1);
+  assert.equal(new URLSearchParams(state.calls.support[0]).get("status"), "needs_action");
 
+  // Jede Aufgabe ist EIN Link über die ganze Karte; ihr Ziel trägt den Filter, der gezählt wurde.
+  const ziele = Object.fromEntries(await page.locator("#adm-todo .adm-todo > li").evaluateAll((els) => els.map((li) => {
+    const a = li.querySelectorAll("a, button");
+    const [k, l] = [li.getBoundingClientRect(), a[0]?.getBoundingClientRect()];
+    return [li.dataset.task || li.dataset.queue,
+      { links: a.length, href: a[0]?.getAttribute("href"), ganz: l ? l.width >= k.width - 4 && l.height >= k.height - 4 : false }];
+  })));
+  for (const [key, z] of Object.entries(ziele)) {
+    assert.equal(z.links, 1, `${key}: nicht genau ein Ziel`);
+    assert.ok(z.ganz, `${key}: der Link füllt die Karte nicht`);
+  }
+  assert.deepEqual(["accountsPending", "invoicesOverdue", "cancellations", "support", "partnerApplications"].map((k) => ziele[k]?.href),
+    ["/admin/users?status=pending", "/admin/invoices?overdue=true", "/admin/cancellation-requests?status=open",
+      "/admin/support-requests?status=needs_action", "/admin/partners?status=pending"]);
+
+  // Die Zielseite liest den Filter, zeigt ihn als entfernbaren Hinweis und fragt den Server nach derselben Menge.
+  await page.locator('#adm-todo [data-task="invoicesOverdue"] a').click();
+  await page.waitForURL(`${BASE}/admin/invoices?overdue=true`);
+  const hinweis = page.locator('.adm-chip[data-filter="overdue"]');
+  await hinweis.waitFor({ state: "visible" });
+  assert.match(state.calls.invoices.at(-1), /overdue=true/);
+  await hinweis.click();
+  await page.waitForURL(`${BASE}/admin/invoices`);
+  await hinweis.waitFor({ state: "detached" });
+  await page.close();
+});
+
+test("Support an einem Backend ohne „Handlungsbedarf“: der bisherige Zähler, kein Fehlerbanner", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const state = await setupRoutes(page, { ohneNeedsAction: true });
+  await openOverview(page);
+  assert.equal(await aufgabenWert(page, "support", "Supportanfragen"), String(TOTALS.supportOpen));
+  assert.deepEqual(state.calls.support.map((qs) => new URLSearchParams(qs).get("status")), ["needs_action", "open"]);
+  assert.equal(await page.locator(".adm-inline-error").count(), 0);
+  await page.close();
+});
+
+test("gescheiterte Aktualisierung: die letzten Zahlen bleiben mit „Stand … Uhr“ und „Erneut versuchen“", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const state = await setupRoutes(page);
+  await openOverview(page);
+  state.invoicesStatus = 500;
+  state.cancellationsStatus = 500;
+  await page.getByRole("button", { name: "Aktualisieren" }).click();
+  const banner = page.locator(".adm-inline-error");
+  await banner.waitFor({ state: "visible" });
+  await warteAufZahlen(page);
+  assert.deepEqual(await fuenfWerte(page), ["9", "6", "2", "7", "5"], "eine gescheiterte Aktualisierung löscht Zahlen");
+  assert.match(await page.locator('#adm-todo [data-task="cancellations"]').textContent(), /Stand \d{2}:\d{2} Uhr/);
+  assert.equal(await page.locator("#adm-todo-empty").count(), 0);
+  assert.equal(await banner.getByRole("button", { name: "Erneut versuchen" }).isEnabled(), true);
   await page.close();
 });
 
@@ -288,7 +347,7 @@ test("Stornierungen scheitert (500), die anderen vier bleiben real sichtbar — 
   }
   // Der Weg zur Liste bleibt: der Admin kann selbst nachsehen.
   assert.equal(await page.locator("#adm-todo-unavailable a", { hasText: "Stornierungsanfragen" }).getAttribute("href"),
-    "/admin/cancellation-requests");
+    "/admin/cancellation-requests?status=open");
 
   // Die Kennzahlen bleiben vollständig sichtbar — keine volle Fehlerkarte.
   assert.equal(await page.locator(".adm-metrics").count(), 1);
@@ -402,7 +461,7 @@ test("Partneranträge und Versandnachweise: Zähler der vorhandenen Listen mit p
   assert.equal(await page.locator('[data-task="dispatchEvidence"] a').getAttribute("href"), "/admin/partners/dispatch-evidence");
 
   // Der Weg führt direkt in die gefilterte Liste der offenen Anträge.
-  await page.locator('[data-task="partnerApplications"] a', { hasText: "Anträge prüfen" }).click();
+  await page.locator('[data-task="partnerApplications"] a', { hasText: "Anträge prüfen" }).click(); // die Karte ist der Link
   await page.waitForURL(`${BASE}/admin/partners?status=pending`);
   await page.close();
 });

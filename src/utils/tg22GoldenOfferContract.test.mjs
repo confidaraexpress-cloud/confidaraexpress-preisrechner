@@ -238,7 +238,7 @@ test("B6 — die Preiszusammenfassung nennt bei offener Preisänderung keinen al
   assert.match(summe, /const shipNet\s+= changed \? null :/);
   assert.match(summe, /const shipGross = changed \? null :/);
   assert.match(summe, /insState = \{ kind: "error", text: PRICE_CHANGED_SUMMARY, id: "booking-price-changed-state" \};/);
-  assert.match(summe, /betragOderStrich\(shipNet\)/, "ein fehlender Betrag erschiene als 0,00 €");
+  assert.match(summe, /moneyOderOffen\(shipNet\)/, "ein fehlender Betrag erschiene als 0,00 €");
 });
 
 /* ══════════ §C  DRIFT OHNE NEUBINDUNG → NUR NEU BERECHNEN ════════════════════════ */
@@ -469,8 +469,9 @@ test("G3 — die A4/A6-Auswahl eines Angebots mit Formatwahl bleibt unverändert
 /* ══════════ §H  LEISTUNGSNAME, TARIF-ID, WHITE LABEL ═════════════════════════════ */
 
 test("H1 — der Leistungsname kommt aus dem Angebot („Standardversand“), ohne Providerzweig", () => {
-  const karte = lies("utils/carrierMap.js");
-  const fn = karte.slice(karte.indexOf("export function publicServiceName"), karte.indexOf("export function publicCarrierChipLabel"));
+  const karte = lies("utils/publicCarrierNames.mjs");
+  const fn = karte.slice(karte.indexOf("export function publicServiceName"));
+  assert.match(lies("utils/carrierMap.js"), /export \{ publicServiceName \} from "\.\/publicCarrierNames\.mjs";/);
   assert.match(fn, /const s = tariff\?\.publicServiceName;\s*if \(typeof s === "string" && s\.trim\(\)\) return s\.trim\(\);/);
   assert.ok(!/transglobal|jumingo|provider/i.test(ohneKommentar(fn)));
   assert.match(karte, /standard: "Standardversand"/);

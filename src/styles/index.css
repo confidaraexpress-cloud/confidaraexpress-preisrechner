@@ -11,6 +11,10 @@
    Sonderfälle (Sidebar-Fokus, Preisrechner-CTA, Danger-Zone) bleiben damit
    unverändert wirksam. */
 @import './primitives.css';
+/* 3D-Symbole und die Ruheregeln für wiederkehrende Bewegung (rs- Prefix) — vor den Bereichsdateien. */
+@import './symbole.css';
+/* Farbige Anbieternamen der Demo — gemeinsam mit dem öffentlichen Rechner. */
+@import './anbieter.css';
 @import './auth.css';
 @import './calculator.css';
 @import './date-calendar.css';
@@ -127,6 +131,11 @@
    einem Bereich der Familie; als letzte Ebene gewinnt sie bei gleicher Spezifität gegen premium-editorial.css. */
 @import './kunde-schriften.css';
 @import './kunde-obsidian.css';
+/* Arbeitsebene des Kundenbereichs (Betreiberauftrag 2026-12-29), nur am Kundenbereich. Grenzen: kundeObsidian.test.mjs. */
+@import './kunde-arbeit.css';
+/* Arbeitsebene des Adminpanels (Betreiberauftrag 2026-12-29): Aufgabenkarten, Listen, Fallliste, Stand der Stornierung.
+   Jede Regel hängt an einer .adm-Klasse; das Licht dazu setzt admin-nacht.css. Grenzen: adminNacht.test.mjs. */
+@import './admin-arbeit.css';
 /* Confidara Leitstand Nacht · Partnerportal (Betreiberauftrag 2026-11-22, D3): dieselbe Nachtwelt mit Violett als
    Rollenakzent. Jede Regel hängt an :root[data-ce-bereich="partner"]; der öffentliche Preisrechner lädt sie nicht.
    Grenzen: partnerNacht.test.mjs. */

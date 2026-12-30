@@ -33,7 +33,7 @@ test("1 — keine unbelegte Werbeaussage in Übersicht, Angebotsliste und Anmeld
 test("2 — die Ersatzaussagen beschreiben vorhandene Funktionen", () => {
   const offers = quelle("offers/OffersList.jsx");
   assert.match(offers, /title: "Abholung oder Abgabe",\s+desc: "Je nach Tarif mit Abholung oder Abgabe im Paketshop"/);
-  assert.match(offers, /desc: "SSL-verschlüsselte Übertragung"/);
+  assert.match(offers, /title: "Verschlüsselt",\s+desc: "Ihre Angaben werden verschlüsselt übertragen"/);
   assert.match(offers, /title: "Persönlicher Support",\s+desc: "Per E-Mail und Telefon"/);
   assert.ok(!fs.existsSync(path.join(here, "auth/TrustBar.jsx")), "die Vertrauensleiste ist entfallen");
   // Betreiberentscheidung 2026-11-06: die Anmeldung nennt keinen Ansprechpartner mehr (den persönlichen zeigt seit v2.90

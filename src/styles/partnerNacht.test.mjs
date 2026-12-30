@@ -129,7 +129,7 @@ test("P1 — jede Regel hängt am Partnerbereich und gilt nur am Bildschirm; die
   assert.doesNotMatch(NACHT, /@media[^{]*\bprint\b/, "eigene Druckregel");
   const hook = read("../hooks/useCeBereich.js");
   assert.match(hook, /BLUE_LIGHT_FAMILIE = Object\.freeze\(\["kunde", "oeffentlich"\]\)/);
-  for (const seite of ["../components/layout/PartnerLayout.jsx", "../pages/PartnerAnmeldungPage.jsx"]) {
+  for (const seite of ["../components/layout/PartnerLayout.jsx", "../pages/PartnerAnmeldungPage.jsx", "../pages/PartnerVereinbarungPage.jsx"]) {
     assert.match(read(seite), /useCeBereich\("partner"\)/, seite);
   }
   assert.doesNotMatch(ohneKommentare(read("./kunde-obsidian.css")), /data-ce-bereich="partner"|\.spp-/,
@@ -184,11 +184,16 @@ test("P3 — Tiefe, Glas und Licht nur über Token; kein Schleier und kein Dialo
   }
 });
 
-test("P4 — diese Ebene bewegt nichts von selbst; Übergänge nur auf Farbe, Schatten, Deckkraft und Lage", () => {
-  assert.equal(REGELN.filter((r) => r.selektor.startsWith("@keyframes")).length, 0, "eigene Keyframes");
+test("P4 — Bewegung nur an gekennzeichneten Elementen und nur mit Wunschabfrage; Übergänge nur auf Farbe, Schatten, Deckkraft und Lage", () => {
+  // Wiederkehrende Bewegung trägt data-lebt (Pausenregeln in symbole.css); nie Schaltflächen, Beträge oder Tabellen.
   const animiert = STILREGELN.filter((r) => /(?:^|[;\s])animation(?:-name)?\s*:\s*(?!none)/.test(r.rumpf));
   for (const r of animiert) {
     assert.ok(r.kontext.includes("@media (prefers-reduced-motion: no-preference)"), `${r.selektor}: Animation ohne Wunschabfrage`);
+    assert.match(r.selektor, /\[data-lebt\]|dialog|modal/, `${r.selektor}: Bewegung ohne Kennzeichen data-lebt`);
+    assert.doesNotMatch(r.selektor, /\.(?:btn|spp-nitem|spp-betrag)\b|\b(?:tr|td|table)\b/, `${r.selektor}: hier bewegt sich nichts von selbst`);
+  }
+  for (const k of REGELN.filter((r) => r.selektor.startsWith("@keyframes"))) {
+    for (const [, eigenschaft] of k.rumpf.matchAll(/([a-z-]+)\s*:/g)) assert.ok(["transform", "opacity"].includes(eigenschaft), `${k.selektor}: ${eigenschaft}`);
   }
   for (const r of STILREGELN) {
     const t = deklarationen(r.rumpf).get("transition");

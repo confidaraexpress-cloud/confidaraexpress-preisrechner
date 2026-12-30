@@ -1,0 +1,1353 @@
+/* ── Preisrechner: die Seite unter dem Rechner und der Demo-Hinweis ──────────
+   Eingebunden aus public-calculator.css (dort stehen Raster, Kopf, Hero, Rechner, Ergebnisse und die gemeinsamen
+   Knöpfe). Hier: Kundenbereich mit großer Vorschau und neun Zielkarten · Ablauf in drei Schritten · Fragen und
+   Ansprechpartner · Fuß · Demo-Hinweis.
+
+     Rangfolge   Ein Weg führt durch die Seite: ansehen (Vorschau), gezielt ausprobieren (Karten), beantragen (Ablauf),
+                 nachfragen (Fragen und Ansprechpartner). Je Abschnitt höchstens eine gefüllte Aktion.
+     Fläche      Ein durchgehender heller Grund; Abschnitte trennt Abstand, keine Bänder.
+     Bewegung    Von selbst bewegen sich hier nur die Kartensymbole (immer genau eines, reihum), das Licht auf der
+                 Verbindung der drei Schritte und das Symbol im Demo-Hinweis. Alle hängen an data-lebt: Sie ruhen außerhalb
+                 des Sichtfelds, im Hintergrund-Tab, nach „Bewegung anhalten“ und bei reduzierter Bewegung (symbole.css). */
+
+/* ── Kundenbereich: Einleitung ───────────────────────────────────────────── */
+.pc-platform {
+  padding-block: var(--ce-space-9);
+  border-top: 1px solid var(--ce-color-border-subtle);
+  background: linear-gradient(180deg, var(--ce-pr-signal-soft) 0, var(--ce-color-surface) 46rem);
+}
+
+.pc-platform-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ce-space-3) var(--ce-space-8);
+}
+
+.pc-page .pc-platform-lead {
+  max-width: 36rem;
+  color: var(--ce-color-text-secondary);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+/* ── Vorschau des Kundenbereichs ─────────────────────────────────────────────
+   Eine Miniatur der echten Übersicht aus HTML und CSS: kein Bild, kein Skript, scharf in jeder Pixeldichte. Alle Maße
+   stehen in em auf einer Grundgröße in cqw — die Miniatur skaliert als Ganzes mit ihrer Breite. Die Zahlen sind die der
+   Demo (publicCalculatorIsland.test.mjs vergleicht sie). Rahmen, Miniatur und Einstiegsleiste sind ein Link. */
+.pc-page .pc-vorschau-figur {
+  margin-top: var(--ce-space-6);
+}
+
+.pc-vorschau {
+  container: pc-vorschau / inline-size;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--ce-pr-navy-850);
+  border-radius: var(--ce-pr-radius-card);
+  background: var(--ce-pr-navy-900);
+  box-shadow: var(--ce-pr-ed-shadow-fenster);
+}
+
+.pc-page .pc-vorschau {
+  color: var(--ce-color-text-primary);
+  text-decoration: none;
+}
+
+.pc-page .pc-vorschau:focus-visible {
+  outline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .pc-vorschau:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--ce-pr-ed-shadow-buehne);
+  }
+}
+
+/* Einstiegsleiste: sagt, was folgt, und trägt die Aktion in voller Deutlichkeit — auch auf Touch ohne Zeigen. */
+.pc-vorschau-einstieg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ce-space-3) var(--ce-space-5);
+  padding: var(--ce-space-4);
+  border-top: 1px solid var(--ce-pr-on-navy-line);
+  background: var(--ce-pr-navy-900);
+}
+
+.pc-vorschau-hinweis {
+  flex: 1 1 16rem;
+  color: var(--ce-pr-on-navy-2);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.pc-vorschau-oeffnen {
+  display: inline-flex;
+  flex: 1 0 auto;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ce-space-3);
+  min-height: 48px;
+  padding-inline: var(--ce-space-6);
+  border-radius: var(--ce-pr-radius-control);
+  background: var(--ce-pr-signal);
+  box-shadow: var(--ce-pr-btn-shadow);
+  color: var(--ce-color-text-inverse);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+.pc-vorschau-oeffnen::after,
+.pc-ziel::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.pc-vorschau:focus-visible .pc-vorschau-oeffnen {
+  background: var(--ce-pr-signal-hover);
+}
+
+@media (hover: hover) {
+  .pc-vorschau:hover .pc-vorschau-oeffnen {
+    background: var(--ce-pr-signal-hover);
+  }
+}
+
+/* Schmal: Kopfleiste, Begrüßung, vier Kennzahlen, drei Sendungen. */
+.pcv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 3.5cqw;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.pcv-leiste {
+  display: flex;
+  align-items: center;
+  padding: 0.9em 1.1em;
+  background: linear-gradient(180deg, var(--ce-pr-navy-850), var(--ce-pr-navy-900));
+  color: var(--ce-pr-on-navy);
+}
+
+.pcv-marke {
+  display: block;
+  width: 5.4em;
+  height: auto;
+}
+
+.pcv-nav {
+  display: none;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.62em 0.8em;
+  border: 1px solid transparent;
+  border-radius: var(--ce-radius-sm);
+  color: var(--ce-pr-on-navy);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pcv-nav > .rs {
+  width: 1.35em;
+  height: 1.35em;
+}
+
+.pcv-nav--aktiv {
+  border-color: var(--ce-pr-on-navy-line);
+  background: linear-gradient(180deg, var(--ce-pr-navy-700), var(--ce-pr-navy-800));
+  color: var(--ce-color-text-inverse);
+}
+
+.pcv-haupt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.1em;
+  padding: 1.2em 1.1em 1.4em;
+  background:
+    radial-gradient(ellipse 46% 60% at 96% 0, rgba(0, 74, 252, 0.20), transparent 72%),
+    linear-gradient(180deg, var(--ce-pr-signal-soft-hover), var(--ce-pr-signal-soft));
+}
+
+.pcv-kopf {
+  display: none;
+}
+
+.pcv-titelzeile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+
+.pcv-titel {
+  color: var(--ce-pr-navy-800);
+  font-family: var(--ce-pr-font-display);
+  font-size: 1.5em;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+}
+
+.pcv-knopf {
+  flex: none;
+  padding: 0.62em 1.05em;
+  border-radius: var(--ce-radius-sm);
+  background: var(--ce-pr-signal);
+  box-shadow: var(--ce-pr-btn-shadow);
+  color: var(--ce-color-text-inverse);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pcv-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75em;
+}
+
+.pcv-kpi,
+.pcv-blatt {
+  border: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-radius-lg);
+  background-color: var(--ce-color-surface);
+  box-shadow: var(--ce-pr-shadow-card);
+}
+
+.pcv-kpi {
+  --pcv-ton: var(--ce-pr-navy-800);
+  --pcv-schein: transparent;
+  display: grid;
+  gap: 0.2em;
+  padding: 0.85em 1em;
+  background-image: radial-gradient(ellipse 70% 80% at 100% 0, var(--pcv-schein), transparent 72%);
+}
+
+.pcv-kpi--unterwegs { --pcv-ton: var(--ce-pr-signal); --pcv-schein: rgba(0, 74, 252, 0.18); }
+.pcv-kpi--zugestellt { --pcv-ton: #12a160; --pcv-schein: rgba(18, 161, 96, 0.16); }
+.pcv-kpi--verzoegert { --pcv-ton: #e08600; --pcv-schein: rgba(224, 134, 0, 0.17); }
+
+.pcv-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--ce-color-text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pcv-kpi-label::before {
+  content: "";
+  flex: none;
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: var(--pcv-ton);
+}
+
+.pcv-kpi-wert,
+.pcv-summe {
+  color: var(--ce-pr-navy-800);
+  font-family: var(--ce-font-numeric);
+  font-size: 2em;
+  font-weight: 500;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.pcv-kpi-text {
+  display: none;
+}
+
+.pcv-text,
+.pcv-kpi-text,
+.pcv-ort {
+  color: var(--ce-color-text-secondary);
+  font-size: 0.92em;
+}
+
+.pcv-raster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1em;
+}
+
+.pcv-blatt {
+  display: grid;
+  align-content: start;
+  padding: 0.9em 1em;
+}
+
+.pcv-blatt-titel {
+  padding-bottom: 0.45em;
+  color: var(--ce-color-text-primary);
+  font-weight: 650;
+}
+
+.pcv-zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.9em;
+  margin-inline: -0.5em;
+  padding: 0.55em 0.5em;
+  border-top: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-radius-xs);
+}
+
+.pcv-sendungen .pcv-zeile:nth-child(5),
+.pcv-nummer,
+.pcv-status,
+.pcv-spalte {
+  display: none;
+}
+
+.pcv-empf {
+  display: grid;
+  min-width: 0;
+}
+
+.pcv-name,
+.pcv-ort {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pcv-name {
+  font-weight: 600;
+}
+
+.pcv-carrier {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-self: end;
+}
+
+.pcv-betrag,
+.pcv-fakt-wert {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.pcv-zeile > .pcv-betrag {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+}
+
+/* Eine Zeile antwortet auf Zeigen und Fokus: Die Vorschau reagiert wie die Oberfläche, die sie zeigt. */
+.pc-vorschau:focus-visible .pcv-zeile:nth-child(3) {
+  background-color: var(--ce-pr-signal-soft);
+}
+
+@media (hover: hover) {
+  .pc-vorschau:hover .pcv-zeile:nth-child(3) {
+    background-color: var(--ce-pr-signal-soft);
+  }
+}
+
+.pcv-status {
+  align-items: center;
+  justify-self: start;
+  gap: 0.45em;
+  padding: 0.22em 0.75em;
+  border: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-radius-full);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pcv-status::before {
+  content: "";
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: var(--pcv-punkt);
+}
+
+.pcv-status--bereit { --pcv-punkt: var(--ce-color-status-info-fg); }
+.pcv-status--gebucht { --pcv-punkt: var(--ce-pr-navy-800); }
+.pcv-status--unterwegs { --pcv-punkt: var(--ce-pr-signal); }
+.pcv-status--verzoegert { --pcv-punkt: #e08600; }
+
+/* Ab 600 px: die Übersicht mit Seitenleiste, wie auf einem Schreibtisch. */
+@container pc-vorschau (min-width: 600px) {
+  .pcv {
+    grid-template-columns: 14.5em minmax(0, 1fr);
+    font-size: clamp(11px, 1.62cqw, 13px);
+  }
+  .pcv-leiste {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.2em;
+    padding: 1.3em 1em;
+  }
+  .pcv-marke {
+    width: 8.4em;
+    margin: 0 0 1.1em 0.3em;
+  }
+  .pcv-nav { display: flex; }
+  .pcv-haupt {
+    gap: 1.25em;
+    padding: 1.1em 1.6em 1.8em;
+  }
+  .pcv-kopf {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1.4em;
+  }
+  .pcv-suche {
+    width: 18em;
+    padding: 0.55em 1em;
+    border: 1px solid var(--ce-pr-hairline);
+    border-radius: var(--ce-radius-sm);
+    background: var(--ce-color-surface);
+    color: var(--ce-color-text-muted);
+  }
+  .pcv-konto {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+    font-weight: 600;
+  }
+  .pcv-nutzer {
+    display: grid;
+    place-items: center;
+    width: 2.2em;
+    height: 2.2em;
+    border-radius: var(--ce-radius-sm);
+    background: var(--ce-pr-signal);
+    color: var(--ce-color-text-inverse);
+  }
+  .pcv-titel { font-size: 2.15em; }
+  .pcv-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.95em;
+  }
+  .pcv-kpi { padding: 0.95em 0.75em 1.05em; }
+  .pcv-kpi-label { gap: 0.4em; font-size: 0.9em; }
+  .pcv-kpi-wert { font-size: 2.3em; }
+  .pcv-sendungen .pcv-zeile:nth-child(n) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 5.4em 8.6em 5em;
+  }
+  .pcv-carrier,
+  .pcv-zeile > .pcv-betrag {
+    grid-column: auto;
+    grid-row: auto;
+    align-self: center;
+  }
+  .pcv-carrier { justify-self: start; }
+  .pcv-status { display: inline-flex; }
+}
+
+/* Ab 920 px: zusätzlich Rechnungen und Lager in der rechten Spalte. */
+@container pc-vorschau (min-width: 920px) {
+  .pcv { font-size: clamp(12px, 1.09cqw, 15px); }
+  .pcv-haupt { padding: 1.2em 2em 2.1em; }
+  .pcv-kpi { padding-inline: 1.1em; }
+  .pcv-kpi-label { gap: 0.5em; font-size: 1em; }
+  .pcv-kpi-text { display: block; }
+  .pcv-raster { grid-template-columns: minmax(0, 1fr) 19em; }
+  .pcv-spalte {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 1em;
+  }
+  .pcv-fakt {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+    padding-block: 0.5em;
+    border-top: 1px solid var(--ce-pr-hairline);
+    color: var(--ce-color-text-secondary);
+  }
+  .pcv-fakt-wert { color: var(--ce-color-text-primary); }
+  .pcv-fakt-wert--hinweis { color: var(--ce-color-status-warning-fg); }
+}
+
+/* Ab 1060 px ist neben Rechnungen und Lager Platz für die Sendungsnummern, ohne einen Empfänger zu kürzen. */
+@container pc-vorschau (min-width: 1060px) {
+  .pcv-sendungen .pcv-zeile:nth-child(n) { grid-template-columns: 9.6em minmax(0, 1fr) 5em 8.8em 4.8em; }
+  .pcv-nummer {
+    display: block;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+}
+
+/* ── Neun Ziele: jede Karte ein Link an ihre Stelle der Demo ─────────────── */
+.pc-ziele {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ce-space-6) var(--ce-space-4);
+  margin-top: var(--ce-space-8);
+}
+
+.pc-ziele-gruppe {
+  min-width: 0;
+}
+
+/* Der Gruppentitel: ein Wort über einer feinen Linie — keine Versalien, keine Kapsel. */
+.pc-page .pc-gruppe-titel {
+  display: flex;
+  align-items: center;
+  gap: var(--ce-space-3);
+  color: var(--ce-pr-navy-800);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5rem;
+}
+
+.pc-gruppe-titel::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--ce-pr-hairline);
+}
+
+.pc-ziele-liste {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+  gap: var(--ce-space-3);
+}
+
+.pc-page .pc-ziele-liste {
+  margin-top: var(--ce-space-3);
+}
+
+.pc-ziele-liste > li {
+  display: grid;
+  min-width: 0;
+}
+
+.pc-ziel {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ce-space-4);
+  min-height: 84px;
+  padding: var(--ce-space-3) var(--ce-space-5) var(--ce-space-3) var(--ce-space-4);
+  border: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-pr-radius-card);
+  background: var(--ce-color-surface);
+  box-shadow: var(--ce-pr-shadow-card);
+}
+
+.pc-page .pc-ziel {
+  color: var(--ce-color-text-primary);
+  text-decoration: none;
+}
+
+.pc-ziel::after {
+  color: var(--ce-pr-signal-ink);
+}
+
+.pc-ziel-titel {
+  overflow-wrap: break-word;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.4375rem;
+}
+
+.pc-ziel-satz {
+  overflow-wrap: break-word;
+  color: var(--ce-color-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+}
+
+.pc-page .pc-ziel-satz {
+  margin-top: 2px;
+}
+
+.pc-page .pc-ziel:focus-visible,
+.pc-ziel:active {
+  border-color: var(--ce-pr-signal);
+  background: var(--ce-pr-signal-soft);
+}
+
+@media (hover: hover) {
+  .pc-ziel:hover {
+    border-color: var(--ce-pr-signal);
+    background: linear-gradient(180deg, var(--ce-color-surface), var(--ce-pr-signal-soft));
+    box-shadow: var(--ce-pr-shadow-card-hover);
+    transform: translateY(-2px);
+  }
+  .pc-ziel:hover::after {
+    transform: translateX(3px) rotate(45deg);
+  }
+}
+
+/* Reihum hebt sich genau ein Symbol: 20 s für neun Karten, je rund eine Sekunde, dazwischen Ruhe. */
+@keyframes pc-ziel-gruss {
+  0%, 6%, 100% { transform: none; }
+  2% { transform: translateY(-6px) rotate(-3deg); }
+  4% { transform: translateY(1px) rotate(1deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pc-ziele[data-lebt] .pc-ziel > .rs { animation: pc-ziel-gruss 20s ease-in-out var(--pc-ziel-start, 1s) infinite; }
+}
+.pc-ziele-gruppe--versand li:nth-child(1) { --pc-ziel-start: 1s; }
+.pc-ziele-gruppe--versand li:nth-child(2) { --pc-ziel-start: 3.2s; }
+.pc-ziele-gruppe--logistik li:nth-child(1) { --pc-ziel-start: 5.4s; }
+.pc-ziele-gruppe--versand li:nth-child(3) { --pc-ziel-start: 7.6s; }
+.pc-ziele-gruppe--versand li:nth-child(4) { --pc-ziel-start: 9.8s; }
+.pc-ziele-gruppe--logistik li:nth-child(2) { --pc-ziel-start: 12s; }
+.pc-ziele-gruppe--versand li:nth-child(5) { --pc-ziel-start: 14.2s; }
+.pc-ziele-gruppe--versand li:nth-child(6) { --pc-ziel-start: 16.4s; }
+.pc-ziele-gruppe--logistik li:nth-child(3) { --pc-ziel-start: 18.6s; }
+
+/* ── Ablauf: drei verbundene Schritte ────────────────────────────────────── */
+.pc-ablauf {
+  padding-block: 0 var(--ce-space-9);
+  background: var(--ce-color-surface);
+}
+
+.pc-ablauf-blatt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ce-space-6);
+  padding: var(--ce-space-6) var(--ce-space-5);
+  border: 1px solid var(--ce-color-brand-border-soft);
+  border-radius: var(--ce-pr-radius-card);
+  background: linear-gradient(135deg, var(--ce-pr-signal-soft), var(--ce-color-surface) 70%);
+}
+
+.pc-ablauf-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ce-space-4) var(--ce-space-7);
+}
+
+.pc-ablauf-kopf .pc-section-title {
+  flex: 1 1 18rem;
+}
+
+.pc-ablauf-aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ce-space-1) var(--ce-space-5);
+}
+
+.pc-page .pc-ablauf-aktionen .pc-button {
+  color: var(--ce-color-text-inverse);
+}
+
+.pc-ablauf-konto {
+  color: var(--ce-color-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.pc-page .pc-ablauf-konto a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Schmal läuft die Verbindung senkrecht neben den Texten, ab 900 px waagerecht über ihnen. */
+.pc-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pc-step {
+  position: relative;
+  padding: 0 0 var(--ce-space-6) 56px;
+}
+
+.pc-step:last-child {
+  padding-bottom: 0;
+}
+
+.pc-step-number {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ce-radius-full);
+  background: var(--ce-pr-navy-800);
+  box-shadow: 0 0 0 5px var(--ce-pr-signal-soft);
+  color: var(--ce-color-text-inverse);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.pc-step-linie {
+  position: absolute;
+  left: 19px;
+  top: 40px;
+  bottom: 0;
+  width: 2px;
+  overflow: hidden;
+  background: var(--ce-color-brand-border);
+}
+
+/* Ein echtes Element, kein ::after: Die gemeinsamen Ruheregeln (symbole.css) greifen nur an Elementen. */
+.pc-step-licht {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent, var(--ce-pr-signal), transparent);
+  transform: translateY(-101%);
+}
+
+.pc-step-title {
+  overflow-wrap: break-word;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.4375rem;
+}
+
+.pc-step-text {
+  overflow-wrap: break-word;
+  color: var(--ce-color-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.pc-page .pc-step-text {
+  margin-top: var(--ce-space-1);
+}
+
+/* Das Licht läuft vom ersten zum zweiten, dann vom zweiten zum dritten Schritt; danach Ruhe. */
+@keyframes pc-schritt-senkrecht {
+  0% { transform: translateY(-101%); }
+  16%, 100% { transform: translateY(101%); }
+}
+@keyframes pc-schritt-waagerecht {
+  0% { transform: translateX(-101%); }
+  16%, 100% { transform: translateX(101%); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pc-steps[data-lebt] .pc-step-licht { animation: pc-schritt-senkrecht 8s ease-in-out 1s infinite both; }
+  .pc-steps[data-lebt] .pc-step:nth-child(2) .pc-step-licht { animation-delay: 2.1s; }
+}
+
+/* ── Fragen und Ansprechpartner ──────────────────────────────────────────── */
+.pc-fragen {
+  padding-block: 0 var(--ce-space-9);
+  background: var(--ce-color-surface);
+  /* Große Browserschrift auf schmalen Telefonen: lange Wörter brechen im Notfall (UX-Korrektur A). */
+  overflow-wrap: break-word;
+}
+
+/* Einspaltig minmax(0, 1fr): eine implizite auto-Spalte wüchse bei großer Schrift mit dem längsten Wort über den Rand. */
+.pc-fragen-raster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ce-space-8);
+}
+
+.pc-fragen-teil {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--ce-space-5);
+  min-width: 0;
+}
+
+.pc-faq {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ce-space-2);
+}
+
+.pc-faq-item {
+  border: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-pr-radius-panel);
+  background: var(--ce-color-surface);
+}
+
+.pc-faq-item[open] {
+  border-color: var(--ce-color-brand-border);
+  background: var(--ce-color-surface-subtle);
+}
+
+.pc-faq-item summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: var(--ce-space-3) var(--ce-space-9) var(--ce-space-3) var(--ce-space-4);
+  border-radius: var(--ce-pr-radius-panel);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pc-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.pc-faq-item summary::after {
+  content: "";
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -6px;
+  border-right: 2px solid var(--ce-color-brand-ink);
+  border-bottom: 2px solid var(--ce-color-brand-ink);
+  transform: rotate(45deg);
+}
+
+.pc-faq-item[open] summary::after {
+  margin-top: -2px;
+  transform: rotate(-135deg);
+}
+
+@media (hover: hover) {
+  .pc-faq-item:not([open]):hover {
+    border-color: var(--ce-color-brand-border);
+  }
+}
+
+.pc-faq-item p {
+  max-width: 66ch;
+  padding: 0 var(--ce-space-4) var(--ce-space-4);
+  color: var(--ce-color-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+
+/* Zwei gleich große Karten ohne Rang: auf dem Telefon untereinander, ab 560 px nebeneinander. */
+.pc-kontakte {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+  gap: var(--ce-space-3);
+}
+
+.pc-kontakt {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  column-gap: var(--ce-space-3);
+  padding: var(--ce-space-4);
+  border: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-pr-radius-card);
+  background: var(--ce-color-surface);
+  box-shadow: var(--ce-pr-shadow-card);
+}
+
+/* Die Initialen liegen unter dem Porträt: Lädt es nicht, bleiben sie stehen — ohne Skript. */
+.pc-kontakt-bild {
+  position: relative;
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--ce-radius-full);
+  background: linear-gradient(150deg, var(--ce-pr-navy-700), var(--ce-pr-navy-900));
+  box-shadow: 0 0 0 3px var(--ce-color-surface), 0 0 0 4px var(--ce-color-brand-border);
+}
+
+.pc-kontakt-initialen {
+  color: var(--ce-pr-on-navy);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pc-page .pc-kontakt-foto {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pc-kontakt-name {
+  align-self: end;
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.5rem;
+}
+
+.pc-kontakt-mail {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: var(--ce-weight-medium);
+  line-height: 1.375rem;
+}
+
+.pc-kontakt-mail > .rs {
+  flex: none;
+}
+
+/* Die E-Mail-Adresse trennt nach dem @ (wbr), bei großer Schrift im Notfall überall (UX-Korrektur A). */
+.pc-kontakt-mail > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── Fuß ─────────────────────────────────────────────────────────────────── */
+.pc-footer {
+  background: var(--ce-color-surface-inverse);
+  color: var(--ce-color-text-inverse-soft);
+}
+
+.pc-footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--ce-space-3);
+  padding-block: var(--ce-space-6);
+}
+
+.pc-footer-brand {
+  width: 112px;
+  height: auto;
+}
+
+.pc-footer-note,
+.pc-footer-kontakt {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.pc-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ce-space-5);
+}
+
+.pc-page .pc-footer a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--ce-color-text-inverse);
+  font-size: 0.875rem;
+}
+
+/* Große Browserschrift auf schmalen Telefonen: Die Adresse trennt nach dem @, im Notfall innerhalb des Worts. */
+.pc-page .pc-footer-kontakt a { max-width: 100%; }
+.pc-footer-kontakt span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.pc-page .pc-footer a:focus-visible {
+  outline-color: var(--ce-color-text-inverse);
+}
+
+/* ── Demo-Hinweis beim ersten Öffnen ─────────────────────────────────────────
+   „Kunden-Dashboard kostenlos testen“ (DemoHinweisDialog.jsx): ein Blatt auf dem Navy-Schleier, oben eine kleine Bühne
+   mit der Oberfläche als schräg stehendem Fenster und dem bewegten Paketsymbol davor, darunter Text und zwei Aktionen.
+   „Dashboard testen“ ist die Hauptaktion und bekommt den ersten Fokus. Bis 599 px ein Blatt am unteren Rand, die Aktionen
+   untereinander. Blatt und Schleier erscheinen ohne Bewegung; bei großer Schrift scrollt das Blatt. */
+.pc-page .pc-dialog-schleier {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ce-z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ce-space-4);
+  background: var(--ce-color-overlay-drawer);
+}
+
+/* Beim Verlassen der Seite verborgen (der Verlaufscache bewahrt die Seite ohne Dialog). */
+.pc-page .pc-dialog-schleier[hidden] {
+  display: none;
+}
+
+/* Solange der Hinweis offen ist, ruht die Seite dahinter: bewegt ist nur sein eigenes Symbol. */
+.pc-page:has(> .pc-dialog-schleier) #pc-main [data-lebt],
+.pc-page:has(> .pc-dialog-schleier) #pc-main [data-lebt] * {
+  animation-play-state: paused;
+}
+
+.pc-page .pc-dialog {
+  width: 100%;
+  max-width: 30rem;
+  max-height: calc(100dvh - 2 * var(--ce-space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--ce-pr-radius-card);
+  background-color: var(--ce-color-surface);
+  box-shadow: var(--ce-pr-shadow-sheet);
+  color: var(--ce-color-text-primary);
+}
+
+/* Fokus auf dem Blatt selbst entsteht nur durch einen Klick auf seinen Text — Escape und Tab bleiben im Dialog. */
+.pc-page .pc-dialog:focus {
+  outline: none;
+}
+
+.pc-dialog-koerper {
+  padding: var(--ce-space-6) var(--ce-space-7) var(--ce-space-7);
+}
+
+.pc-page .pc-dialog-titel {
+  font-family: var(--ce-pr-font-display);
+  font-size: 1.5rem;
+  font-weight: 650;
+  font-stretch: var(--ce-pr-display-stretch);
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.pc-page .pc-dialog-text {
+  margin-top: var(--ce-space-3);
+  color: var(--ce-color-text-secondary);
+}
+
+.pc-page .pc-dialog-aktionen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ce-space-3);
+  margin-top: var(--ce-space-6);
+}
+
+/* „Dashboard testen“ ist ein Link: in der gefüllten Hauptaktion mit heller Schrift. */
+.pc-page .pc-dialog-aktionen a.pc-button--primary {
+  color: var(--ce-color-text-inverse);
+}
+
+/* Die Bühne: eine Miniatur der Oberfläche in em, schräg im Raum, davor das Symbol in 64 px. */
+.pc-mini {
+  position: relative;
+  display: block;
+  height: 216px;
+  overflow: hidden;
+  background: var(--ce-pr-stage);
+}
+
+.pc-mini-fenster {
+  position: absolute;
+  left: 48%;
+  top: 24px;
+  display: grid;
+  grid-template-columns: 5.4em minmax(0, 1fr);
+  width: 33em;
+  height: 19em;
+  overflow: hidden;
+  border: 1px solid var(--ce-pr-on-navy-line);
+  border-radius: var(--ce-radius-lg);
+  background: linear-gradient(180deg, var(--ce-pr-signal-soft-hover), var(--ce-pr-signal-soft));
+  box-shadow: var(--ce-pr-shadow-sheet);
+  color: var(--ce-pr-navy-800);
+  font-size: 13px;
+  line-height: 1.3;
+  transform: translateX(-50%) perspective(900px) rotateX(16deg) rotateY(-13deg) rotateZ(2deg);
+  transform-origin: 50% 0;
+}
+
+.pc-mini-leiste {
+  display: grid;
+  align-content: start;
+  gap: 0.75em;
+  padding: 0.9em 0.7em;
+  background: linear-gradient(180deg, var(--ce-pr-navy-850), var(--ce-pr-navy-900));
+}
+
+/* Platz der Marke: zwei helle Balken, kein nachgebauter Schriftzug. */
+.pc-mini-marke {
+  width: 70%;
+  height: 1.5em;
+  margin-bottom: 0.4em;
+  background: linear-gradient(var(--ce-pr-on-navy), var(--ce-pr-on-navy)) 0 0 / 100% 0.55em no-repeat,
+    linear-gradient(var(--ce-pr-on-navy), var(--ce-pr-on-navy)) 0 100% / 68% 0.55em no-repeat;
+}
+
+.pc-mini-punkt {
+  display: block;
+  width: 78%;
+  height: 0.5em;
+  border-radius: var(--ce-radius-full);
+  background: var(--ce-pr-on-navy-line);
+}
+
+.pc-mini-punkt--aktiv {
+  width: 100%;
+  height: 1.5em;
+  border-radius: var(--ce-radius-xs);
+  background: var(--ce-pr-signal);
+}
+
+.pc-mini-punkt--kurz { width: 56%; }
+
+.pc-mini-flaeche {
+  display: grid;
+  align-content: start;
+  gap: 0.8em;
+  padding: 1em;
+}
+
+.pc-mini-karten {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6em;
+}
+
+.pc-mini-karte,
+.pc-mini-strecke {
+  border: 1px solid var(--ce-pr-hairline);
+  border-radius: var(--ce-radius-sm);
+  background: var(--ce-color-surface);
+  box-shadow: var(--ce-pr-shadow-card);
+}
+
+.pc-mini-karte {
+  --pc-mini-ton: var(--ce-pr-navy-800);
+  display: grid;
+  padding: 0.6em 0.7em;
+  border-top: 2px solid var(--pc-mini-ton);
+  font-size: 0.86em;
+  font-weight: 600;
+}
+
+.pc-mini-karte:nth-child(2) { --pc-mini-ton: var(--ce-pr-signal); }
+.pc-mini-karte:nth-child(3) { --pc-mini-ton: #12a160; }
+.pc-mini-karte:nth-child(4) { --pc-mini-ton: #e08600; }
+
+.pc-mini-wert {
+  font-family: var(--ce-font-numeric);
+  font-size: 2em;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.pc-mini-strecke {
+  display: block;
+  padding: 0.5em 0.8em;
+}
+
+.pc-mini-strecke svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pc-mini-bogen {
+  fill: none;
+  stroke: var(--ce-pr-signal);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.pc-mini-bogen--rest {
+  stroke: var(--ce-color-brand-border);
+  stroke-dasharray: 1 6;
+}
+
+.pc-mini-ort { fill: var(--ce-pr-navy-800); }
+.pc-mini-ort--ziel { fill: var(--ce-color-surface); stroke: var(--ce-pr-navy-800); stroke-width: 2.4; }
+.pc-mini-name { fill: var(--ce-color-text-secondary); font-family: var(--ce-font-sans); font-size: 13px; font-weight: 600; }
+
+.pc-mini > .rs {
+  position: absolute;
+  right: 34px;
+  bottom: 18px;
+}
+
+@media (max-width: 599px) {
+  .pc-page .pc-dialog-schleier {
+    align-items: flex-end;
+    padding-bottom: calc(var(--ce-space-4) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pc-page .pc-dialog {
+    max-height: calc(100dvh - 2 * var(--ce-space-4) - env(safe-area-inset-bottom, 0px));
+  }
+
+  .pc-dialog-koerper {
+    padding: var(--ce-space-5);
+  }
+
+  .pc-page .pc-dialog-titel {
+    font-size: 1.375rem;
+    line-height: 1.25;
+  }
+
+  .pc-page .pc-dialog-aktionen {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ce-space-2);
+    margin-top: var(--ce-space-5);
+  }
+
+  .pc-mini { height: 160px; }
+  /* Schmal ragt die Oberfläche rechts aus dem Bild, statt unleserlich zu schrumpfen. */
+  .pc-mini-fenster {
+    left: 20px;
+    top: 20px;
+    transform: perspective(900px) rotateX(14deg) rotateY(-11deg) rotateZ(1.5deg);
+    transform-origin: 0 0;
+  }
+  .pc-mini > .rs { right: 20px; bottom: 12px; }
+}
+
+/* Sehr niedriges Fenster (Telefon quer): Text und Aktionen gehen vor, die Bühne entfällt. */
+@media (max-height: 460px) {
+  .pc-mini { display: none; }
+}
+
+@media print {
+  .pc-page .pc-dialog-schleier {
+    display: none;
+  }
+}
+
+/* ── Breiten ─────────────────────────────────────────────────────────────────
+   In em (1em = 16 px): Bei großer Browserschrift wechselt die Anordnung später, statt Wörter in schmalen Spalten zu
+   brechen. */
+/* Unter 360 px: „Sendungsverfolgung“ und „Versanddokumente“ bleiben in einer Zeile. */
+@media (max-width: 22.4375em) {
+  .pc-ziel {
+    gap: var(--ce-space-3);
+    padding-inline: var(--ce-space-3) var(--ce-space-4);
+  }
+  .pc-ziel > .rs {
+    width: 48px;
+    height: 48px;
+  }
+  .pc-ziel-titel { font-size: 1rem; }
+}
+
+/* Telefon mit großer Schrift: Porträt über Namen und Adresse, knappere Ränder. */
+@media (max-width: 19em) {
+  .pc-kontakt { grid-template-columns: minmax(0, 1fr); }
+  .pc-kontakt-bild { grid-row: auto; margin-bottom: var(--ce-space-2); }
+  .pc-ablauf-blatt { padding-inline: var(--ce-space-4); }
+  .pc-step { padding-left: 52px; }
+}
+
+@media (min-width: 40em) {
+  .pc-kontakte { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Tablet: drei Karten je Reihe, das Symbol über dem Text — sechs und drei ergeben volle Reihen. */
+@media (min-width: 43.75em) and (max-width: 67.4375em) {
+  .pc-ziele-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pc-ziel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    align-items: start;
+    row-gap: var(--ce-space-3);
+    padding: var(--ce-space-4);
+  }
+  .pc-ziel-text { grid-column: 1 / -1; grid-row: 2; }
+  .pc-ziel::after { grid-column: 2; grid-row: 1; margin: 6px 4px 0 0; }
+}
+
+@media (min-width: 45em) {
+  .pc-vorschau-oeffnen { flex: none; }
+  .pc-vorschau-einstieg { padding: var(--ce-space-4) var(--ce-space-5); }
+  .pc-footer-inner { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--ce-space-6); }
+  .pc-ablauf-blatt { padding: var(--ce-space-7); gap: var(--ce-space-7); }
+}
+
+@media (min-width: 56.25em) {
+  .pc-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--ce-space-7); }
+  .pc-step { padding: 56px 0 0; }
+  .pc-step-linie {
+    left: 52px;
+    right: calc(-1 * var(--ce-space-7) + 12px);
+    top: 19px;
+    bottom: auto;
+    width: auto;
+    height: 2px;
+  }
+  .pc-step-licht {
+    background: linear-gradient(90deg, transparent, var(--ce-pr-signal), transparent);
+    transform: translateX(-101%);
+  }
+}
+
+@media (min-width: 56.25em) and (prefers-reduced-motion: no-preference) {
+  .pc-steps[data-lebt] .pc-step-licht { animation-name: pc-schritt-waagerecht; }
+}
+
+@media (min-width: 67.5em) {
+  .pc-platform { padding-block: var(--ce-space-10); }
+  .pc-platform-intro { grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr); align-items: end; }
+  .pc-page .pc-vorschau-figur { margin-top: var(--ce-space-7); }
+  /* Neun Karten in einem Feld von drei mal drei: zwei Spalten Versand, eine Spalte Logistik. */
+  .pc-ziele { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .pc-ziele-gruppe--versand .pc-ziele-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pc-ziele-liste { gap: var(--ce-space-4); }
+  .pc-ablauf { padding-bottom: var(--ce-space-10); }
+  .pc-fragen { padding-bottom: var(--ce-space-10); }
+  .pc-fragen-raster { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); column-gap: var(--ce-space-9); }
+  .pc-kontakt {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    row-gap: var(--ce-space-1);
+    padding: var(--ce-space-6) var(--ce-space-3) var(--ce-space-4);
+    text-align: center;
+  }
+  .pc-kontakt-bild { grid-row: auto; width: 104px; height: 104px; margin-bottom: var(--ce-space-3); }
+  .pc-kontakt-mail { justify-self: center; gap: var(--ce-space-2); font-size: 0.9375rem; }
+}
+
+/* ── Übergänge: Antworten auf Zeigen, Fokus und Öffnen ───────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .pc-vorschau {
+    transition: transform var(--ce-motion-standard) var(--ce-motion-ease-standard), box-shadow var(--ce-motion-standard) ease;
+  }
+  .pc-vorschau-oeffnen,
+  .pcv-zeile {
+    transition: background-color var(--ce-motion-fast) ease;
+  }
+  .pc-ziel {
+    transition:
+      transform var(--ce-motion-standard) var(--ce-motion-ease-standard),
+      border-color var(--ce-motion-fast) ease,
+      box-shadow var(--ce-motion-standard) ease;
+  }
+  .pc-ziel::after,
+  .pc-faq-item summary::after {
+    transition: transform var(--ce-motion-standard) var(--ce-motion-ease-standard);
+  }
+}

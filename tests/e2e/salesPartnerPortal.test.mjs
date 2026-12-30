@@ -860,7 +860,11 @@ test("20 — Filter: in der Adresse (vom Suchtext nur eine Kennung), einzeln ent
   await page.locator('#spp-customers-filter .spp-chip[data-filter="q"]').click();
   await page.waitForURL(`${BASE}/partner?page=customers`);
   await zeilen(page, "#spp-customers-table", 3);
+  // Das Feld leert sich mit dem nächsten Bildaufbau und bleibt leer: Der entfernte Suchtext kehrt nicht zurück.
+  await page.waitForFunction(() => document.querySelector("#spp-customers-filter-q").value === "");
+  await page.waitForTimeout(500);
   assert.equal(await page.inputValue("#spp-customers-filter-q"), "");
+  assert.equal(page.url(), `${BASE}/partner?page=customers`);
   assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("spp-filter-stand")), true);
 
   // Nichts gefunden ist nicht „noch keine Kunden“.

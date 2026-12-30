@@ -358,6 +358,8 @@ test("1 — Sidebar-Eintrag und Liste mit serverseitigem Status- und Suchfilter"
   // Der Statusfilter wirkt sofort, die Suche mit „Suchen". In der Adresse steht der Status und nur eine Kennung der Suche.
   await page.selectOption("#sp-filter-status", "pending");
   await page.waitForURL(`${BASE}/admin/partners?status=pending`);
+  // Solange die Liste nach dem Statuswechsel lädt, ist „Suchen“ gesperrt; ein Klick in diesem Moment bliebe ohne Wirkung.
+  await page.waitForFunction(() => document.querySelectorAll(".adm-sp-table tbody tr").length === 1 && !document.querySelector("#sp-filter-apply").disabled);
   await page.fill("#sp-filter-q", "petra");
   // Gewartet wird auf genau die Antwort mit der Suche — die Zeilenzahl ist schon nach dem
   // Statusfilter 1 und taugt deshalb nicht als Signal.

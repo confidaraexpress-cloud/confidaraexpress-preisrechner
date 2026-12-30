@@ -244,7 +244,8 @@ for (const [breite, hoehe] of [[1440, 900], [834, 1112], [390, 844]]) {
     assert.equal(await page.locator("#recon-confirm-booked").isDisabled(), true, "„gebucht“ vor Ablauf freigegeben");
     assert.equal(await page.locator("#recon-confirm-not-booked").isDisabled(), true, "„nicht gebucht“ vor Ablauf freigegeben");
     // Die Wartezeit läuft sichtbar herunter — ohne dass etwas gesendet wird.
-    await page.waitForTimeout(2300);
+    // Gewartet wird auf den neuen Stand; läuft die Frist ab, entscheidet die Zusage dahinter.
+    await page.waitForFunction((alt) => document.querySelector("#recon-countdown")?.textContent !== alt, erster, { timeout: 15000 }).catch(() => {});
     assert.notEqual(await countdown.textContent(), erster, "die Wartezeit läuft nicht herunter");
     assert.equal(state.calls.actions.length, 0, "vor Ablauf der Wartezeit wurde eine Aktion gesendet");
     await keinUeberlauf(page, `Detail ${breite}px`);

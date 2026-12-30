@@ -97,6 +97,8 @@ export default function AuthPage() {
   // Registrierung bleibt sie bis zur Freischaltung nicht erhalten — und auch das steht da.
   const [uebernahmeWartet, setUebernahmeWartet] = useState(() => hasPendingHandoff());
   const [uebernahmeVerworfen, setUebernahmeVerworfen] = useState(false);
+  // Ein noch nicht freigeschaltetes Konto bekommt keine Zusage „nach der Anmeldung übernehmen wir sie“.
+  const [wartetAufFreigabe, setWartetAufFreigabe] = useState(false);
   // Neutrale Erfolgsmeldung nach bestätigter E-Mail-Änderung (kommt über den
   // Navigations-State der öffentlichen Confirm-Seite; keine neue/alte E-Mail
   // wird vorausgefüllt).
@@ -205,7 +207,7 @@ export default function AuthPage() {
     try {
       const r = await fetch(`${API}/login`, { method: "POST", headers: jsonH, body: JSON.stringify({ ...loginForm, rememberMe }) });
       const d = await readJson(r);
-      if (!r.ok) { setError(mapLoginError(r.status, d)); setAdminWeg(istAdminAnmeldungVerweis(d)); setLoading(false); return; }
+      if (!r.ok) { setError(mapLoginError(r.status, d)); setAdminWeg(istAdminAnmeldungVerweis(d)); setWartetAufFreigabe(d?.code === "ACCOUNT_PENDING_APPROVAL"); setLoading(false); return; }
       if (!d?.token) { setError(LOGIN_SERVERFEHLER); setLoading(false); return; }
       localStorage.setItem("ce_token", d.token);
       // login() lädt /kundenbereich. Scheitert DAS, ist der Login nicht
@@ -215,12 +217,13 @@ export default function AuthPage() {
       if (!ok) { setError(KUNDENBEREICH_NACH_LOGIN_FEHLER); setLoading(false); return; }
       // Öffentlicher Preisrechner: eine wartende Tarifwahl entscheidet die Übernahmeseite für JEDE Rolle
       // (Kundenkonto: Übernahme; Admin und Vertriebspartner: Hinweis und die eigene Startseite).
-      if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH); setLoading(false); return; }
+      if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH, { replace: true }); setLoading(false); return; }
       // Ein Vertriebspartner hat keinen Kundenbereich: sein Ziel ist immer das
       // Partnerportal — auf Wunsch der zuletzt geöffnete Bereich (UX-Paket 6),
       // nie ein (für ihn gesperrtes) Kunden-Rücksprungziel.
       if (isSalesPartner(ok)) navigate(partnerReturnTarget(returnTarget) || landingPathFor(ok));
-      else navigate(returnTarget || landingPathFor(ok));
+      // Die beim Antrag verworfene Tarifwahl hat kein Ziel mehr: dann beginnt der Kundenbereich mit der Übersicht.
+      else navigate((returnTarget === HANDOFF_PATH && uebernahmeVerworfen ? null : returnTarget) || landingPathFor(ok));
     } catch (e) { setError(mapAuthThrownError(e)); }
     setLoading(false);
   };
@@ -515,7 +518,7 @@ export default function AuthPage() {
                 </p>
               )}
               {success && <div className="auth-alert auth-alert-success" role="status">{success}</div>}
-              {uebernahmeWartet && (
+              {uebernahmeWartet && !(tab === "login" && wartetAufFreigabe) && (
                 <div className="auth-alert auth-alert-info" role="status" id="auth-handoff-pending">
                   {tab === "register" ? HANDOFF_AUTH_TEXT.pendingRegister : HANDOFF_AUTH_TEXT.pending}
                 </div>

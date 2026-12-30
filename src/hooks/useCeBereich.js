@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useInsertionEffect } from "react";
 import { bleibtImAdminbereich, bleibtImKundenbereich } from "../utils/kundenBereichPfad.mjs";
 
 /* ── Bereichs-Scope (Premium-Redesign Etappe 1, 2026-10; Blue-Light-Familie 2026-11-16) ──
@@ -21,8 +21,10 @@ import { bleibtImAdminbereich, bleibtImKundenbereich } from "../utils/kundenBere
    Vergleichs, Dialoge und Kartenpopups rendern als Portal außerhalb der Shell und
    müssen den Bereich trotzdem erben.
 
-   useLayoutEffect setzt die Attribute vor dem ersten Zeichnen, es gibt also
-   keinen sichtbaren Wechsel. Beim Verlassen des Bereichs werden sie entfernt,
+   useInsertionEffect setzt die Attribute vor jedem Layout-Effekt der Seite. Mit
+   useLayoutEffect konnte ein Kind vorher messen: Der Browser hatte die Felder dann
+   schon ohne Bereich berechnet und blendete ihre Farben sichtbar über (Anmeldung
+   und Registrierung, 2026-12-30). Beim Verlassen des Bereichs werden sie entfernt,
    aber nur, wenn das Bereichsattribut noch diesem Bereich gehört. Beim direkten
    Wechsel zwischen zwei Bereichen räumt der alte nicht den neuen ab. Führt die
    Navigation auf einen anderen Pfad des Kundenbereichs, bleibt „kunde“ stehen —
@@ -33,7 +35,7 @@ import { bleibtImAdminbereich, bleibtImKundenbereich } from "../utils/kundenBere
 export const BLUE_LIGHT_FAMILIE = Object.freeze(["kunde", "oeffentlich"]);
 
 export function useCeBereich(bereich) {
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-ce-bereich", bereich);
     if (BLUE_LIGHT_FAMILIE.includes(bereich)) root.setAttribute("data-ce-familie", "blue-light");

@@ -7,6 +7,14 @@ import { confirmedSingleShipment } from "../utils/shipmentIdFilter.mjs";
 // ungefilterten Liste unter dem Filterhinweis.
 const LEER = Object.freeze({ id: null, status: "idle", shipments: [] });
 
+/** Genau diese Zeile frisch vom Server, oder null — nie eine andere und nie eine Meldung (Hintergrundabruf). */
+export async function holeSendungszeile(id) {
+  try {
+    const r = await apiFetch(`/kunde/shipments?id=${encodeURIComponent(id)}`, { auth: true });
+    return r.ok ? confirmedSingleShipment(await r.json(), String(id))?.[0] ?? null : null;
+  } catch { return null; }
+}
+
 export function useEinzelneSendung(id) {
   const lauf = useRef(0);
   const [stand, setStand] = useState(LEER);

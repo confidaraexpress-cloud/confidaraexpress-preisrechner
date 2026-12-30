@@ -83,7 +83,7 @@ export function sucheRechnungen(liste, begriff) {
     if (!r || r.id == null) continue;
     const nummer = invoiceNumberOf(r);
     if (!nummer || !enthaelt([nummer], begriff)) continue;
-    treffer.push({ art: "rechnung", id: r.id, titel: nummer, betrag: r.gross_amount ?? null, objekt: r });
+    treffer.push({ art: "rechnung", id: r.id, titel: nummer, betrag: r.gross_amount ?? r.amount ?? null, objekt: r });
   }
   return treffer;
 }

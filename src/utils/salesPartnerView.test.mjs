@@ -393,6 +393,8 @@ test("9a — Geldstufen: vier Beträge ergeben den Verdienst, die Buchung nennt 
   const minus = overviewBalance(normalizeOverview({ ...OVERVIEW, balance: { ...stages, readyCents: -1500, openCents: -1000 } }));
   assert.equal(minus.bar, null);
   assert.equal(minus.rows[1].value, euro(-15));
+  // Ein Minus bei „Noch auszuzahlen“ bekommt einen erklärenden Satz, ein Guthaben nicht.
+  assert.deepEqual([minus.minus, b.minus, fertig.minus], [true, false, false]);
   // Ohne die Felder oder unvollständig: bisherige Anzeige (null), nie eine Teilsumme.
   for (const balance of [undefined, null, {}, { ...stages }, { ...stages, settledCents: "500", openCents: 2000 }]) {
     assert.equal(overviewBalance(normalizeOverview({ ...OVERVIEW, balance })), null, JSON.stringify(balance));

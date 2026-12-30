@@ -297,6 +297,7 @@ export function commissionComposition(overview) {
 export const BALANCE_TEXTS = Object.freeze({
   total: "Insgesamt verdient",
   open: "Noch auszuzahlen",
+  minus: "Der Minusbetrag stammt aus einer Korrektur. Er wird mit Ihrer nächsten Gutschrift verrechnet.",
 });
 
 /** Verdienst über alle Monate für die Übersicht: vier Stufen, ihre Summe und „Noch auszuzahlen" (Serverwert, enthält
@@ -305,7 +306,7 @@ export function overviewBalance(overview) {
   const o = overview || normalizeOverview(null);
   const stufen = moneyStages(o.balance.stages);
   if (!stufen || o.balance.openCents === null) return null;
-  return { ...stufen, total: formatCents(stufen.totalCents), open: formatCents(o.balance.openCents) };
+  return { ...stufen, total: formatCents(stufen.totalCents), open: formatCents(o.balance.openCents), minus: o.balance.openCents < 0 };
 }
 
 const HOECHSTES_LEVEL = 5;

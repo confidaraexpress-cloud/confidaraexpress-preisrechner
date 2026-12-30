@@ -11,6 +11,7 @@ import { carrierLogoAnzeige } from "../../utils/carrierLogoView.mjs";
 import { AnbieterName } from "../ui/AnbieterName";
 import { shipmentRecipient } from "../../utils/shipmentRecipientView.mjs";
 import { getTracking, requestShipmentCancellation } from "../../api/client";
+import { holeSendungszeile } from "../../hooks/useEinzelneSendung";
 import { TRACKING_NOT_FOUND } from "../../utils/trackingMessages";
 import { CancellationRequestDialog } from "./CancellationRequestDialog";
 import { ShipmentDocumentsDrawer } from "./ShipmentDocumentsDrawer";
@@ -304,10 +305,17 @@ function EinzelFilterLeiste({ filter, sendung, onClear }) {
   );
 }
 
+// Trackingstände, die der Kundenstand einer Zeile unter demselben Namen führt.
+const TRACKING_STAENDE = Object.freeze(["in_transit", "exception", "delivered"]);
+
 export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShipment, onCancellationRequested, hasMore, loadingMore, loadMoreError, onLoadMore, fokus = null, kpiFilter = null, onClearKpi = null, hinweis = null, startDokumente = null, onStartDokumenteZu = null, einzelFilter = null, onClearEinzel = null }) {
   // Kopfsuche (Premium-Redesign): der gesuchte Eintrag steht hervorgehoben in der Liste — stand er nicht in den
   // geladenen Seiten, vorn. Zeile und Karte tragen data-suche-fokus; die sichtbare scrollt in den Blick.
-  const anzeige = React.useMemo(() => listeMitFokus(shipments, fokus), [shipments, fokus]);
+  const grundliste = React.useMemo(() => listeMitFokus(shipments, fokus), [shipments, fokus]);
+  // Meldet „Verfolgen“ einen neueren Stand als die geladene Zeile, kommt genau diese Zeile frisch vom Server — der
+  // Kundenstand wird nur dort abgeleitet (customerShipmentStatus.mjs). Sie gilt, bis die Liste neu geladen ist.
+  const [frisch, setFrisch] = React.useState({});
+  const anzeige = React.useMemo(() => grundliste.map((s) => (frisch[s.id]?.basis === s ? frisch[s.id].zeile : s)), [grundliste, frisch]);
   const fokusId = fokus && fokus.id != null ? String(fokus.id) : null;
   React.useEffect(() => {
     if (!fokusId) return;
@@ -362,6 +370,13 @@ export function ShipmentsList({ shipments, loading, loadError, onRetry, onNewShi
           setTracking({ error: TRACKING_ERROR_MESSAGES[res?.status] || TRACKING_ERROR_MESSAGES[500] });
       } else {
         setTracking(res);
+        const basis = grundliste.find((s) => s.id === id);
+        const gezeigt = anzeige.find((s) => s.id === id)?.customer_status;
+        if (basis && gezeigt && TRACKING_STAENDE.includes(res.trackingStatus) && gezeigt !== res.trackingStatus) {
+          holeSendungszeile(id).then((zeile) => {
+            if (zeile && mountedRef.current) setFrisch((f) => ({ ...f, [id]: { basis, zeile } }));
+          });
+        }
       }
     } catch {
       if (!aktuell()) return;

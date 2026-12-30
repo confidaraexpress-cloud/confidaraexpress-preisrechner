@@ -863,6 +863,12 @@ test("P1 — 2 kg berechnet, 12 kg eingegeben: kein altes Angebot mehr, Hinweis 
     await page.fill("#pc-weight", "12");
     await nichtsAltes(page, "Gewicht");
     await pruefeHinweis(page, HINWEIS.paket, "Gewicht");
+    const lage = await page.evaluate(() => {
+      const r = document.getElementById("pc-changed").getBoundingClientRect(), feld = document.getElementById("pc-weight").getBoundingClientRect();
+      return { oben: r.top, unten: r.bottom, bild: window.innerHeight, frei: feld.bottom <= r.top || feld.top >= r.bottom };
+    });
+    if (width < 860) assert.ok(lage.oben >= 0 && lage.unten <= lage.bild, `Hinweis außerhalb des Bildes: ${JSON.stringify(lage)}`);
+    assert.ok(lage.frei, "der Hinweis verdeckt das geänderte Feld");
     assert.equal(await page.inputValue("#pc-weight"), "12", "die neue Eingabe bleibt stehen");
     assert.equal(await page.inputValue("#pc-to-city"), "Berlin");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Querscrollen");

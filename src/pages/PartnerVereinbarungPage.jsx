@@ -70,6 +70,8 @@ export default function PartnerVereinbarungPage() {
   const gueltig = fassung ? agreementValidityLabel(fassung) : null;
   const idFehler = `${uid}-fehler`;
   const beschreibt = (feld) => (fehler && (fehler.feld === feld || (feld !== "zustimmung" && fehler.feld === null)) ? idFehler : undefined);
+  // Eine Korrektur nimmt die Meldung ihres Felds weg; eine Meldung zur ganzen Zustimmung bleibt bis zum nächsten Absenden.
+  const korrigiert = (feld) => setFehler((f) => (f?.feld === feld ? null : f));
   const melden = (f) => {
     setFehler(f);
     if (f.feld) felder[f.feld].current?.focus();
@@ -125,14 +127,14 @@ export default function PartnerVereinbarungPage() {
         <label className="spp-anmeldung-label" htmlFor="spp-zustimmung-email">{T.email}</label>
         <input id="spp-zustimmung-email" ref={felder.email} className="spp-anmeldung-input" type="email" inputMode="email"
           autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} value={email} required
-          onChange={(e) => setEmail(e.target.value)} aria-describedby={beschreibt("email")} />
+          onChange={(e) => { setEmail(e.target.value); korrigiert("email"); }} aria-describedby={beschreibt("email")} />
         <label className="spp-anmeldung-label" htmlFor="spp-zustimmung-passwort">{T.passwort}</label>
         <input id="spp-zustimmung-passwort" ref={felder.password} className="spp-anmeldung-input" type="password"
           autoComplete="current-password" maxLength={128} value={passwort} required
-          onChange={(e) => setPasswort(e.target.value)} aria-describedby={beschreibt("password")} />
+          onChange={(e) => { setPasswort(e.target.value); korrigiert("password"); }} aria-describedby={beschreibt("password")} />
         <label className="spp-zustimmung-satz">
           <input id="spp-zustimmung-haken" ref={felder.zustimmung} type="checkbox" checked={zugestimmt} required
-            onChange={(e) => setZugestimmt(e.target.checked)} aria-invalid={fehler?.feld === "zustimmung" ? "true" : undefined}
+            onChange={(e) => { setZugestimmt(e.target.checked); korrigiert("zustimmung"); }} aria-invalid={fehler?.feld === "zustimmung" ? "true" : undefined}
             aria-describedby={beschreibt("zustimmung")} />
           <span>{zustimmungsSatz(fassung.version)}</span>
         </label>

@@ -937,10 +937,12 @@
   .inv-warehouses-head, .inv-section-head) {
   border-bottom: 1px solid var(--ce-ob-kante-stark);
 }
-:root[data-ce-familie="blue-light"] :is(.ce-list-cards, .inv-summary, .abk-desktop-list, .sup-list, .inv-stat-band,
+:root[data-ce-familie="blue-light"] :is(.ce-list-cards, .abk-desktop-list, .sup-list, .inv-stat-band,
   .inv-cards, .abk-cards) {
   border-top: 1px solid var(--ce-ob-kante-stark);
 }
+/* Direkt unter dem Seitenkopf: dessen Linie genügt (vorher zwei Linien im Abstand von 16 px). */
+:root[data-ce-familie="blue-light"] .inv-summary { border-top: 0; padding-top: 0; }
 
 /* Offene Schrittmarke der Buchung: weiße Scheibe mit Ring (die dunkle Münze der Obsidian-Fassung entfällt) */
 :root[data-ce-bereich="kunde"] .bk-schritt--offen .bk-marke { background: var(--ce-ob-flaeche-1); }

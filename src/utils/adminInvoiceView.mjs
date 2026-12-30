@@ -187,7 +187,7 @@ export function documentState(row) {
 // Statt eines irreführenden „Versand ausstehend" zeigt die Oberfläche das
 // ehrlich an. Ohne fertiges Dokument steht ebenfalls kein Versand an.
 const EMAIL_STATUS_META = Object.freeze({
-  pending: Object.freeze({ cls: "badge-gray", label: "Versand nach Dokumenterstellung" }),
+  pending: Object.freeze({ cls: "badge-gray", label: "Noch nicht versendet" }),
   sending: Object.freeze({ cls: "badge-blue", label: "Versand läuft" }),
   sent:    Object.freeze({ cls: "badge-green", label: "Versendet" }),
   failed:  Object.freeze({ cls: "badge-red", label: "Versand fehlgeschlagen" }),

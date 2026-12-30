@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  normalizeApiError, normalizeThrownError, mapServerField, summaryMessage,
+  customerText, normalizeApiError, normalizeThrownError, mapServerField, summaryMessage,
   ERROR_TYPE, GENERIC_FALLBACK,
 } from "./apiError.mjs";
 import {
@@ -350,4 +350,16 @@ test("29 — Paket F: 409 CREDIT_LIMIT_EXCEEDED nennt Betrag, Spielraum und Rahm
   const alt = normalizeApiError({ status: 409, body: { code: "CREDIT_LIMIT_EXCEEDED", error: "SERVERTEXT" } });
   assert.match(alt.message, /^Diese Buchung überschreitet Ihren verfügbaren Buchungsrahmen\./);
   assert.doesNotMatch(alt.message, /SERVERTEXT/);
+});
+
+test("fehlende Ausstellerangaben: kein Hinweis auf das Kundenkonto, keine Feldnamen", () => {
+  const koerper = (missingFields) => ({ error: "invoice_data_incomplete", message: "Rechnung kann nicht erstellt werden.", missingFields });
+  for (const felder of [["issuer.registerNumber"], ["bank.iban"], ["recipient.city", "issuer.legalName"]]) {
+    const text = customerText(koerper(felder));
+    assert.match(text, /derzeit nicht möglich.*nichts bestellt.*Support/);
+    assert.doesNotMatch(text, /Kontoeinstellungen|issuer|bank\./);
+  }
+  // Angaben des Kunden bleiben bei der Handlung im Konto.
+  assert.match(customerText(koerper(["recipient.city"])), /Kontoeinstellungen/);
+  assert.match(customerText(koerper(undefined)), /Kontoeinstellungen/);
 });

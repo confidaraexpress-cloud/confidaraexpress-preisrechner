@@ -1329,6 +1329,13 @@
   color: var(--ce-color-status-error-fg);
 }
 
+/* Schmal steht der Hinweis weit unter dem geänderten Feld: Er haftet am unteren Bildrand, bis sein Platz unter dem
+   Knopf ins Bild kommt. Nichts verschiebt sich, und der Tastaturfokus rückt darüber (WCAG 2.4.11). */
+@media (max-width: 860px) {
+  #pc-changed { position: sticky; bottom: calc(var(--ce-space-3) + env(safe-area-inset-bottom, 0px)); z-index: 2; box-shadow: var(--ce-elevation-2); }
+  :root:has(#pc-changed) { scroll-padding-bottom: 6.5rem; }
+}
+
 .pc-notice-title {
   font-size: 0.9375rem;
   font-weight: 600;

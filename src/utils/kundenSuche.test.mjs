@@ -50,6 +50,8 @@ test("3 — Rechnungen nach Belegnummer; Adressen aus der Adressbuchsuche", () =
   const rechnungen = [{ id: 7, invoice_number: "CE-RE26-00012", gross_amount: 13.19 }, { id: 8, invoice_number: "CE-TEST-RE26-00003" }, { id: 9 }];
   assert.deepEqual(sucheRechnungen(rechnungen, suchbegriff("re26-0001")).map((t) => t.id), [7]);
   assert.equal(sucheRechnungen(rechnungen, suchbegriff("re26-0001"))[0].betrag, 13.19);
+  // Ältere Rechnungen führen den Betrag nur in `amount` — wie in der Rechnungsliste, nie „Preis noch offen“.
+  assert.equal(sucheRechnungen([{ id: 5, invoice_number: "CE-RE26-00019", gross_amount: null, amount: 41.6 }], suchbegriff("00019"))[0].betrag, 41.6);
   assert.deepEqual(sucheRechnungen(rechnungen, suchbegriff("test")).map((t) => t.id), [8]);
   const adressen = adressTreffer([{ id: 4, company: "Nordhafen Technik GmbH", firstName: "Jana", lastName: "Petersen", city: "Hamburg" },
     { id: 5, firstName: "Max", lastName: "Muster", city: "Köln" }, null]);

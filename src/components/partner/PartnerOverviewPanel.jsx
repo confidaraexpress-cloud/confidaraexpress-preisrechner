@@ -137,6 +137,7 @@ export function PartnerOverviewPanel({ state, onRetry, team = null }) {
             <div><dt>{BALANCE_TEXTS.total}</dt><dd id="spp-balance-total">{stand.total}</dd></div>
             <div className="spp-konto-offen"><dt>{BALANCE_TEXTS.open}</dt><dd id="spp-balance-open">{stand.open}</dd></div>
           </dl>
+          {stand.minus && <p className="spp-hint" id="spp-balance-minus">{BALANCE_TEXTS.minus}</p>}
           <PartnerGeldstufen stufen={stand} id="spp-balance-stages" />
         </div>
       ) : (

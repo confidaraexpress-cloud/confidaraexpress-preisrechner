@@ -251,6 +251,8 @@ test("9 — E-Mail: Test/Vorschau ohne Aktion, sonst statusabhängig", () => {
   // Produktiv: pending → senden, failed → erneut versuchen, sent → resend.
   assert.deepEqual(emailState({ ...PROD_OPEN, email_status: "pending" }).action,
     { kind: "send", label: "Rechnung per E-Mail senden" });
+  // Das Dokument liegt vor: Der Versand wartet nicht mehr darauf.
+  assert.equal(emailState({ ...PROD_OPEN, email_status: "pending" }).label, "Noch nicht versendet");
   assert.deepEqual(emailState({ ...PROD_OPEN, email_status: "failed" }).action,
     { kind: "send", label: "Versand erneut versuchen" });
   assert.deepEqual(emailState({ ...PROD_OPEN, email_status: "sent" }).action,

@@ -480,7 +480,7 @@ test("D — TG-Preisänderung: geschlossen bleibt gesperrt; übernommen aktualis
   assert.equal(await buchenKnopf(page).count(), 0, "nach Escape ist der alte Preis wieder buchbar");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "booking-price-change-review");
   let f = await preisflaechen(page);
-  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "— brutto", netto: null });
+  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "Preis noch offen", netto: null });
   assert.deepEqual(f.sticky, f.kopf);
   assert.equal(await page.locator("#booking-price-changed-state").count(), 1);
   assert.doesNotMatch(await inhalt(page.locator(".booking-confirm-box")), /28,24|18,24|15,33/,
@@ -618,10 +618,10 @@ test("F — Vergleichsangebot ohne Absicherung + Drift: Hintergrund schließt, d
   await page.locator("#booking-price-change-pending").waitFor({ timeout: 5000 });
   assert.equal(await buchenKnopf(page).count(), 0, "der Hintergrund hat den alten Preis wieder freigegeben");
   f = await preisflaechen(page);
-  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "— brutto", netto: null });
+  assert.deepEqual(f.kopf, { label: "Preis geändert", brutto: "Preis noch offen", netto: null });
   assert.deepEqual(f.sticky, f.kopf);
   assert.equal(await page.locator("#booking-price-changed-state").count(), 1);
-  assert.match(await inhalt(page.locator(".booking-confirm-box")), /Versand netto\s*—/);
+  assert.match(await inhalt(page.locator(".booking-confirm-box")), /Versand netto\s*Preis noch offen/);
   await kurz(500);
   assert.equal(protokoll.book.length, 1, "es wurde still erneut gebucht");
   assert.deepEqual(fehler, []);

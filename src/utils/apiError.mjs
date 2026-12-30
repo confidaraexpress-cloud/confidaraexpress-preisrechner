@@ -246,9 +246,14 @@ const istBekannterSchluessel = (v) =>
  * kuratierten Text aufgelöst, sonst gilt `error`, sonst `message`. `null`, wenn die
  * Antwort nichts Verwertbares trägt — dann entscheidet der Aufrufer.
  */
+const AUSSTELLER_UNVOLLSTAENDIG = "Die Buchung ist derzeit nicht möglich. Es wurde nichts bestellt. Bitte wenden Sie sich an unseren Support.";
+
 export function customerText(body) {
   const d = body && typeof body === "object" ? body : {};
   if (istBekannterSchluessel(d.error)) {
+    // Fehlen Angaben des Rechnungsausstellers, kann der Kunde nichts ergänzen — sein Konto ist in Ordnung.
+    if (d.error.trim() === "invoice_data_incomplete" && Array.isArray(d.missingFields)
+      && d.missingFields.some((f) => /^(issuer|bank)\b/.test(String(f)))) return AUSSTELLER_UNVOLLSTAENDIG;
     const bekannt = CODE_MAP[d.error.trim()];
     return bekannt.message || (isText(d.message) ? d.message.trim() : null);
   }

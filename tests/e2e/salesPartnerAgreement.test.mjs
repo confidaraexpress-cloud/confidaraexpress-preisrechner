@@ -270,6 +270,9 @@ test("9 — Ablehnungen: falsches Passwort, keine offene Zustimmung, inzwischen 
   };
   await senden("E-Mail-Adresse oder Passwort sind nicht korrekt.");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "spp-zustimmung-passwort");
+  // Mit der Korrektur verschwindet die Meldung — sie behauptet sonst weiter, das neue Passwort sei falsch.
+  await page.keyboard.type("x");
+  assert.equal(await page.locator("#spp-zustimmung-form [role=alert]").count(), 0);
   await senden("Für dieses Konto ist keine Zustimmung offen.");
   assert.doesNotMatch(await page.locator("#spp-zustimmung-form").innerText(), /intern/);
   await senden("Inzwischen gilt eine andere Fassung.");

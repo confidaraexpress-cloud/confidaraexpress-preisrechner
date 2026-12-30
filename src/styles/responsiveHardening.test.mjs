@@ -123,6 +123,8 @@ test("7 — der Seitenkopf kann schrumpfen, der Chip ellipsiert (R4)", () => {
   const aktionen = block("patterns.css", ".ce-page-header-actions");
   assert.match(aktionen, /max-width:\s*100%/, "die Aktionsgruppe ist nicht auf die Zeilenbreite gedeckelt");
   assert.match(aktionen, /flex-wrap:\s*wrap/, "die Aktionsgruppe kann nicht umbrechen");
+  assert.match(css["patterns.css"], /@media \(max-width: 600px\) \{\s*\.ce-page-header-actions \{[^}]*\}\s*\.ce-page-header-actions > \.btn \{[^}]*\}\s*\.ce-page-header-actions > \.btn-primary \{ order: -1; \}/,
+    "auf dem Telefon steht die Hauptaktion nicht oben");
   assert.match(block("patterns.css", ".ce-page-header-text"), /min-width:\s*0/,
     "dem Titeltext fehlt das Schrumpfglied");
   assert.match(block("patterns.css", ".ce-utility"), /min-width:\s*0/,

@@ -59,9 +59,14 @@ test("(4) Anmeldeseite: Hinweisband, Übernahmeseite für jede Rolle, nach der R
   assert.match(src, /id="auth-handoff-pending">\s*\{tab === "register" \? HANDOFF_AUTH_TEXT\.pendingRegister : HANDOFF_AUTH_TEXT\.pending\}/);
   assert.match(src, /id="auth-handoff-dropped">\{HANDOFF_AUTH_TEXT\.droppedAfterRegistration\}/);
   // Vor der unveränderten Rollenweiche: eine wartende Übernahme entscheidet die Übernahmeseite.
-  const umleitung = src.indexOf("if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH);");
+  const umleitung = src.indexOf("if (returnTarget === HANDOFF_PATH && hasPendingHandoff()) { navigate(HANDOFF_PATH, { replace: true });");
   const weiche = src.indexOf("if (isSalesPartner(ok)) navigate(partnerReturnTarget(returnTarget) || landingPathFor(ok));");
   assert.ok(umleitung > 0 && weiche > umleitung);
+  // Nach dem Antrag im selben Tab gibt es keine Auswahl mehr: die erste Anmeldung beginnt mit der Übersicht. Ohne
+  // Antrag (neu geladen) erklärt die Übernahmeseite weiterhin, was fehlt.
+  assert.match(src, /navigate\(\(returnTarget === HANDOFF_PATH && uebernahmeVerworfen \? null : returnTarget\) \|\| landingPathFor\(ok\)\)/);
+  // Ein noch nicht freigeschaltetes Konto liest keine Zusage zur Übernahme.
+  assert.match(src, /uebernahmeWartet && !\(tab === "login" && wartetAufFreigabe\) && \(/);
   assert.match(src, /setTab\("login"\);\s*\n\s*if \(hasPendingHandoff\(\)\) \{\s*\n\s*clearPendingHandoff\(\);\s*\n\s*setUebernahmeWartet\(false\);\s*\n\s*setUebernahmeVerworfen\(true\);/);
   assert.match(HANDOFF_AUTH_TEXT.droppedAfterRegistration, /bis zur Freischaltung Ihres Kontos nicht erhalten/);
   // Schon vor dem Absenden steht da, dass die Auswahl den Antrag nicht überdauert.

@@ -319,7 +319,7 @@ export default function AdminOverviewPage() {
                 Ist eine Zahl unbekannt oder lädt sie noch, ist sie nur eine Untergrenze („mindestens …“). */}
             <div className="adm-todo-kopf">
               {/* Das Symbol lebt nur, solange etwas offen ist. */}
-              <RaumSymbol m={aufgaben} s={44} lebt={gruppen.open.length > 0} className="adm-todo-zeichen" />
+              <RaumSymbol m={aufgaben} s={44} lebt={gruppen.open.length > 0} licht={gruppen.open.length > 0} className="adm-todo-zeichen" />
               <h2 className="adm-section-title" id="adm-ov-todo">{TODO_TEXTS.title}</h2>
               {!erstesLaden && gruppen.open.length > 0 && (
                 <span className="adm-todo-zahl">{openTasksText(gruppen.open.length, !restRuhig)}</span>

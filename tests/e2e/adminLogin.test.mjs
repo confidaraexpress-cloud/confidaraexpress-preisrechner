@@ -343,7 +343,8 @@ test("O — reduzierte Bewegung: das Hologramm steht still und bleibt sichtbar, 
   const { ctx, page } = await neueSeite({ reduce: true });
   backend(page);
   await page.goto(`${BASE}/admin/login`);
-  await page.waitForSelector(".auth-admin-panel");
+  // Das Panel steht schon im statischen Seitengerüst; der Glanz kommt erst mit der Anwendung.
+  await page.waitForSelector(".auth-admin-glanz", { state: "attached" });
   const m = await page.evaluate(() => {
     const stil = (k) => getComputedStyle(document.querySelector(`.${k}`));
     return {

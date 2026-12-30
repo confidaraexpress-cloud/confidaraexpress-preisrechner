@@ -9,6 +9,7 @@
 import { money } from "./formatters.js";
 import { formatMarkupPercent, isMarkupConfirmed } from "./customerMarkup.mjs";
 import { selectCredit } from "./creditLimitView.mjs";
+import { formatInvoiceAmount } from "./invoiceView.mjs";
 
 const zahl = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -46,7 +47,9 @@ export function openAmountFact(metrics) {
   const hint = ueberfaellig !== null && ueberfaellig > 0
     ? `${ueberfaellig} überfällig`
     : unbezahlt !== null ? `${unbezahlt} ${unbezahlt === 1 ? "offene Rechnung" : "offene Rechnungen"}` : undefined;
-  return { label: "Offener Betrag", value: money(offen), hint, tone: ueberfaellig !== null && ueberfaellig > 0 ? "danger" : undefined };
+  const weitere = (Array.isArray(m.openOther) ? m.openOther : []).map((w) => formatInvoiceAmount(w.amount, w.currency));
+  const hinweis = weitere.length ? [`dazu ${weitere.join(" und ")}`, hint].filter(Boolean).join(" · ") : hint;
+  return { label: "Offener Betrag", value: money(offen), hint: hinweis, tone: ueberfaellig !== null && ueberfaellig > 0 ? "danger" : undefined };
 }
 
 /** Abrechnungsart des Kontos in Alltagssprache. */

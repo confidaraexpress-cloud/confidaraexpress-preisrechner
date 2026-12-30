@@ -365,7 +365,7 @@ export function reconciliationNotices(ops) {
       kind: "booking_without_open_attempt",
       tone: "warning",
       text: "Die Sendung ist gesperrt, ohne offenen Buchungsversuch. Ob sie freigegeben werden kann, steht unter „Gesperrte Sendungen“.",
-      to: "/admin/reconciliation",
+      to: "/admin/reconciliation#adm-stuck-claims",
     });
   }
   if (ops.legacyWithoutAttempt) {

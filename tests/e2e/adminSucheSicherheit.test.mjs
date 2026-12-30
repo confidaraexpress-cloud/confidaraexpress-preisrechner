@@ -79,9 +79,12 @@ async function setup(page, { security = OHNE_PASSKEY, search = SUCHE, searchStat
     if (p.endsWith("/auth/security")) return json(security);
     if (p.endsWith("/auth/sessions")) return json(SITZUNGEN);
     if (p.endsWith("/admin/search")) {
-      state.search.push(url.search);
+      // Der Begriff kommt nur im Body (POST); eine Adresse mit Suchtext gälte hier als Fehler.
+      assert.equal(`${req.method()} ${url.search}`, "POST ");
+      const body = req.postDataJSON();
+      state.search.push(body);
       if (searchStatus !== 200) return json({ error: "Interner Fehler" }, searchStatus);
-      return json(typeof search === "function" ? search(url) : search);
+      return json(typeof search === "function" ? search(body) : search);
     }
     if (p.endsWith("/auth/recovery-codes/regenerate") && req.method() === "POST") {
       state.regenerate += 1;
@@ -112,9 +115,17 @@ test.after(async () => {
   if (server) stopDevServer(server, "SIGKILL");
 });
 
-test("1 — Suche: Begriff und Bereich stehen in der Adresse, der Bereich filtert serverseitig, Treffer führen zur Detailseite", async () => {
+const SUCH_ADRESSE = /\/admin\/suche\?s=[0-9a-f]{16}$/;
+async function suchen(page, begriff) {
+  await page.goto(`${BASE}/admin/suche`, { waitUntil: "networkidle" });
+  const feld = page.locator('form[role="search"] input[type="search"]');
+  await feld.fill(begriff);
+  await feld.press("Enter");
+}
+
+test("1 — Suche: Kennung und Bereich stehen in der Adresse, der Begriff nie, der Bereich filtert serverseitig, Treffer führen zur Detailseite", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const state = await setup(page, { search: (url) => (url.searchParams.get("types") === "shipments" ? NUR_SENDUNGEN : SUCHE) });
+  const state = await setup(page, { search: (body) => (body.types === "shipments" ? NUR_SENDUNGEN : SUCHE) });
   await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
   // Der Einstieg steht im Kopf der Übersicht.
   await page.locator("#adm-suche-start").click();
@@ -130,9 +141,9 @@ test("1 — Suche: Begriff und Bereich stehen in der Adresse, der Bereich filter
 
   await feld.fill("muster");
   await feld.press("Enter");
-  await page.waitForURL(`${BASE}/admin/suche?q=muster`);
+  await page.waitForURL(SUCH_ADRESSE);
   await page.locator(".adm-suche-treffer").first().waitFor({ state: "visible" });
-  assert.deepEqual(state.search, ["?q=muster"], "ohne Bereich sucht die Seite über alle Bereiche");
+  assert.deepEqual(state.search, [{ q: "muster" }], "ohne Bereich sucht die Seite über alle Bereiche");
   const gruppen = await page.locator(".adm-suche-gruppe").evaluateAll((els) => els.map((e) => e.querySelectorAll(".adm-suche-treffer").length));
   assert.deepEqual(gruppen, [2, 2, 1], "Kunden, Sendungen, Rechnungen");
   const text = await page.locator(".adm-suche-gruppe").allInnerTexts();
@@ -143,26 +154,33 @@ test("1 — Suche: Begriff und Bereich stehen in der Adresse, der Bereich filter
 
   // Bereich „Sendungen“: Adresse, Zustand und Anfrage tragen ihn.
   await page.locator(".adm-suche-bereich", { hasText: "Sendungen" }).click();
-  await page.waitForURL(`${BASE}/admin/suche?q=muster&bereich=sendungen`);
+  await page.waitForURL(/\/admin\/suche\?s=[0-9a-f]{16}&bereich=sendungen$/);
   await page.locator('.adm-suche-bereich[aria-pressed="true"]', { hasText: "Sendungen" }).waitFor();
   await page.waitForFunction(() => document.querySelectorAll(".adm-suche-gruppe").length === 1);
-  assert.equal(state.search.at(-1), "?q=muster&types=shipments");
+  assert.deepEqual(state.search.at(-1), { q: "muster", types: "shipments" });
 
-  // Neuladen: dieselbe Suche aus der Adresse.
-  await page.reload({ waitUntil: "networkidle" });
-  await page.locator('.adm-suche-bereich[aria-pressed="true"]', { hasText: "Sendungen" }).waitFor();
-  assert.equal(await feld.inputValue(), "muster");
-
-  // Ein Treffer führt zur bestehenden Detailseite.
+  // Ein Treffer führt zur bestehenden Detailseite; Zurück zeigt dieselbe Suche.
   await page.locator('a.adm-suche-treffer[href="/admin/shipments/90412"]').click();
   await page.waitForURL(`${BASE}/admin/shipments/90412`);
+  await page.goBack();
+  await page.locator('a.adm-suche-treffer[href="/admin/shipments/90412"]').waitFor();
+  assert.equal(await feld.inputValue(), "muster");
+
+  // Bewusste Verhaltensänderung (2026-12-30): Neuladen behält den Bereich, der Begriff wird nirgends gespeichert.
+  const vorher = state.search.length;
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForURL(`${BASE}/admin/suche?bereich=sendungen`);
+  await page.locator('.adm-suche-bereich[aria-pressed="true"]', { hasText: "Sendungen" }).waitFor();
+  assert.equal(await feld.inputValue(), "");
+  await page.getByText("Suchbegriffe werden nicht gespeichert. Bitte geben Sie den Begriff erneut ein.").waitFor();
+  assert.equal(state.search.length, vorher, "ohne Begriff keine Anfrage");
   await page.close();
 });
 
 test("2 — Suche: Serverfehler und Drosselung mit neutralem Text, „Erneut suchen“ fragt erneut", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const state = await setup(page, { searchStatus: 500 });
-  await page.goto(`${BASE}/admin/suche?q=muster`, { waitUntil: "networkidle" });
+  await suchen(page, "muster");
   await page.getByText("Die Suche ist momentan nicht möglich. Bitte versuchen Sie es erneut.").waitFor({ state: "visible" });
   assert.doesNotMatch(await page.locator("main").innerText(), /Interner Fehler/, "kein Rohfehler des Servers");
   const vorher = state.search.length;
@@ -174,9 +192,17 @@ test("2 — Suche: Serverfehler und Drosselung mit neutralem Text, „Erneut suc
 
   const gedrosselt = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await setup(gedrosselt, { searchStatus: 429 });
-  await gedrosselt.goto(`${BASE}/admin/suche?q=muster`, { waitUntil: "networkidle" });
+  await suchen(gedrosselt, "muster");
   await gedrosselt.getByText("Zu viele Suchanfragen. Bitte warten Sie einen Moment.").waitFor({ state: "visible" });
   await gedrosselt.close();
+
+  // Ein Server ohne diese Suche (404): verständlicher Hinweis, genau eine Anfrage, kein Ausweichen auf eine Adresse.
+  const aelter = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const alt = await setup(aelter, { searchStatus: 404 });
+  await suchen(aelter, "muster");
+  await aelter.getByText("Die Suche ist gerade nicht verfügbar. Bitte öffnen Sie solange die Listen Kunden, Sendungen oder Rechnungen.").waitFor();
+  assert.equal(alt.search.length, 1);
+  await aelter.close();
 });
 
 test("3 — 390 px: untere Leiste mit vier Bereichen und „Mehr“, Suche oben, aktiver Bereich mit aria-current, kein seitliches Scrollen", async () => {

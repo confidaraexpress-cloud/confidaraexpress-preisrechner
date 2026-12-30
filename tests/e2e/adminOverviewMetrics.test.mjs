@@ -35,6 +35,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { pruefeRuheregeln } from "./helpers/ruhe.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -263,6 +264,20 @@ test("alle fünf Requests treffen den realen Vertrag; die Werte stammen aus der 
   await hinweis.click();
   await page.waitForURL(`${BASE}/admin/invoices`);
   await hinweis.waitFor({ state: "detached" });
+
+  // Kennzahl „Kunden“: die Liste fragt genau die gezählten Kundenkonten ab; entfernt man den Filter, wieder alle Konten.
+  await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
+  const kunden = page.locator('a.adm-metric[href="/admin/users?konto=kunden"]');
+  assert.equal((await kunden.locator(".adm-metric-value").innerText()).trim(), String(TOTALS.customerAccounts));
+  await kunden.click();
+  await page.waitForURL(`${BASE}/admin/users?konto=kunden`);
+  const konto = page.locator('.adm-chip[data-filter="konto"]');
+  await konto.waitFor({ state: "visible" });
+  assert.equal(new URLSearchParams(state.calls.users.at(-1)).get("role"), "customer");
+  await konto.click();
+  await page.waitForURL(`${BASE}/admin/users`);
+  await konto.waitFor({ state: "detached" });
+  assert.equal(new URLSearchParams(state.calls.users.at(-1)).has("role"), false);
   await page.close();
 });
 
@@ -463,5 +478,14 @@ test("Partneranträge und Versandnachweise: Zähler der vorhandenen Listen mit p
   // Der Weg führt direkt in die gefilterte Liste der offenen Anträge.
   await page.locator('[data-task="partnerApplications"] a', { hasText: "Anträge prüfen" }).click(); // die Karte ist der Link
   await page.waitForURL(`${BASE}/admin/partners?status=pending`);
+  await page.close();
+});
+
+test("Wiederkehrende Bewegung ruht im Hintergrundtab und außerhalb des Sichtfelds", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 420 } });
+  await setupRoutes(page);
+  await openOverview(page);
+  const geprueft = await pruefeRuheregeln(page);
+  assert.ok(geprueft.some((n) => n.includes("adm-todo-zeichen")), geprueft.join(", "));
   await page.close();
 });

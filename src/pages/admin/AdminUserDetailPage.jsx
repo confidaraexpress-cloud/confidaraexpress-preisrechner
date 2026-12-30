@@ -16,6 +16,7 @@ import {
   setAdminUserStatus,
 } from "../../api/adminApi";
 import { money } from "../../utils/formatters";
+import { formatInvoiceAmount } from "../../utils/invoiceView.mjs";
 // Phase 1 (Canonical v2.117): Versandvolumen (Angabe des Kunden) — nur lesend, Texte aus derselben Quelle wie das Profil.
 import { SHIPMENT_VOLUME_TEXT, shipmentVolumeLabel } from "../../utils/shipmentVolume.mjs";
 import { userStatusMeta, userRoleMeta } from "../../utils/adminUsers";
@@ -884,6 +885,7 @@ export default function AdminUserDetailPage() {
               <Stat label="Offene Rechnungen" value={num(metrics.invoicesUnpaid)} />
               <Stat label="Überfällige Rechnungen" value={num(metrics.invoicesOverdue)} />
               <Stat label="Offener Betrag" value={moneyOrDash(metrics.openAmount)} />
+              {metrics.openOther.map((w) => <Stat key={w.currency} label={`Offener Betrag in ${w.currency}`} value={formatInvoiceAmount(w.amount, w.currency)} />)}
               <Stat label="Zahlungsziel" value={PAYMENT_TERM_TEXT} text />
             </div>
             {metrics.hasOverdue && (

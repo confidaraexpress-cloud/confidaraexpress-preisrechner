@@ -24,6 +24,7 @@ import {
   supportStatusMeta,
   toSupportApiFilters,
 } from "../../utils/adminSupportView.mjs";
+import { SUCHE_FEHLT_HINWEIS } from "../../utils/suchSpeicher.mjs";
 
 const PAGE_SIZE = 25;
 
@@ -118,14 +119,15 @@ function MailProblemCell({ row }) {
   );
 }
 
-// Status, Kategorie, Suche, Kunde (?userId=…, verlinkt aus dem Kundenprofil) und Seite stehen in der Adresse
-// (utils/adminListenAdresse.mjs). Auswahlfelder wirken sofort; die Suche wird bewusst NICHT bei jedem Tastendruck
+// Status, Kategorie, Kunde (?userId=…, verlinkt aus dem Kundenprofil) und Seite stehen in der Adresse, vom Suchtext nur
+// eine Kennung (utils/adminListenAdresse.mjs). Auswahlfelder wirken sofort; die Suche wird bewusst NICHT bei jedem Tastendruck
 // gesendet, sondern erst beim Absenden.
 export default function AdminSupportRequestsPage() {
   const { filter, seite, setzen, blaettern, zuruecksetzen } = useListenAdresse("support");
   const [draftQuery, setDraftQuery] = useState(filter.q);
   // Ändert sich die Adresse von außen, folgt das Suchfeld ihr.
   useEffect(() => { setDraftQuery(filter.q); }, [filter.q]);
+  const [sucheFehlt, setSucheFehlt] = useState(false);
 
   const liste = useAdminListe({
     schluessel: JSON.stringify([filter, seite]),
@@ -144,6 +146,12 @@ export default function AdminSupportRequestsPage() {
         setzen({ status: SUPPORT_NEEDS_ACTION_ERSATZ });
         return null;
       }
+      // Ein Server ohne diese Suche antwortet 404: dann die Liste ohne Suchbegriff, sichtbar so benannt.
+      if (r.status === 404 && filter.q) {
+        setSucheFehlt(true);
+        setzen({ q: "" });
+        return null;
+      }
       return r;
     },
     zeilen: (d) => selectRows(d).map(normalizeSupportRequest).filter(Boolean),
@@ -151,7 +159,7 @@ export default function AdminSupportRequestsPage() {
   });
   const { rows } = liste;
 
-  const applySearch = (e) => { e.preventDefault(); setzen({ q: normalizeSupportQuery(draftQuery) }); };
+  const applySearch = (e) => { e.preventDefault(); setSucheFehlt(false); setzen({ q: normalizeSupportQuery(draftQuery) }); };
 
   // Der Name steht in den Anfragen dieses Kunden; ohne Anfragen bleibt die Kennung.
   const ersterKunde = filter.userId && rows.length > 0 ? supportCustomerCell(rows[0]) : null;
@@ -205,6 +213,7 @@ export default function AdminSupportRequestsPage() {
             <input
               id="f-sup-q" type="search" value={draftQuery}
               maxLength={SUPPORT_SEARCH_MAX}
+              autoComplete="off"
               placeholder="z. B. CE-SUP26-00001"
               onChange={(e) => setDraftQuery(e.target.value)}
             />
@@ -212,6 +221,8 @@ export default function AdminSupportRequestsPage() {
           </div>
         </div>
       </form>
+
+      {sucheFehlt && <div className="alert alert-info" role="status">{SUCHE_FEHLT_HINWEIS}</div>}
 
       <AktiveFilter chips={chips} onZuruecksetzen={zuruecksetzen} onEntfernen={(key) => setzen({ [key]: "" })} />
 

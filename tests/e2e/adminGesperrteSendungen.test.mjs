@@ -4,6 +4,7 @@
 //   S1 — Liste in drei Breiten: Zustände, Aktion nur bei freigebbarer Sendung, kein Überlauf
 //   S2 — Freigabe: Bestätigung, genau EIN POST mit confirm: true, Meldung, Liste neu; Abbrechen sendet nichts
 //   S3 — 409: Grund des Servers statt Code, Liste neu; 428 ohne Bestätigung: nichts ausgeführt
+//   S5 — Verweis der Übersicht (#adm-stuck-claims): der Abschnitt steht im Bild, sein Titel hat den Fokus
 //   S4 — leer, Fehler mit Wiederholung, älteres Backend (404) ohne Abschnitt; die Hauptliste bleibt heil
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -152,5 +153,35 @@ test("S4 — leer, Fehler mit Wiederholung, älteres Backend: die Hauptliste ble
   await alt.page.locator(".empty-title").waitFor({ timeout: 20000 });
   await alt.page.locator("#adm-stuck-claims").waitFor({ state: "detached" });
   await alt.page.close();
+  assert.deepEqual(fehler, [], "Seitenfehler im Browser");
+});
+
+test("S5 — Verweis der Übersicht: der Abschnitt steht unter der Kopfleiste im Bild, sein Titel hat den Fokus; ohne Anker bleibt die Seite oben", async () => {
+  // Genug offene Buchungsversuche darüber, damit der Abschnitt ohne Sprung außerhalb des Fensters läge.
+  const versuche = Array.from({ length: 25 }, (_, i) => ({ id: 500 + i, provider: "jumingo", state: "ambiguous", shipmentId: 900 + i,
+    createdAt: "2026-12-23T08:00:00Z", actionable: false }));
+  for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
+    const { page } = await seite(breite, hoehe);
+    await page.route("**/admin/reconciliation/attempts**", async (route) => {
+      await new Promise((r) => setTimeout(r, 400)); // die Liste darüber kommt später als der Abschnitt
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: versuche, total: 25, limit: 25, offset: 0 }) });
+    });
+    await oeffnen(page, "/admin/reconciliation#adm-stuck-claims");
+    await page.waitForFunction(() => document.activeElement?.id === "adm-stuck-claims-title", null, { timeout: 20000 });
+    const lage = await page.evaluate(() => {
+      const titel = document.getElementById("adm-stuck-claims-title").getBoundingClientRect();
+      const oben = document.elementFromPoint(titel.left + 4, titel.top + titel.height / 2);
+      return { oben: titel.top, unten: titel.bottom, hoehe: innerHeight, frei: oben?.id === "adm-stuck-claims-title" || !!oben?.closest("#adm-stuck-claims") };
+    });
+    assert.ok(lage.oben >= 0 && lage.unten <= lage.hoehe && lage.frei, `${breite}px: ${JSON.stringify(lage)}`);
+    await keinUeberlauf(page, `Anker ${breite}px`);
+    await page.close();
+
+    const ohne = await seite(breite, hoehe);
+    await oeffnen(ohne.page, "/admin/reconciliation");
+    await sichtbar(ohne.page, "#adm-stuck-claims .badge").first().waitFor({ timeout: 20000 });
+    assert.equal(await ohne.page.evaluate(() => scrollY), 0, `${breite}px: ohne Anker gesprungen`);
+    await ohne.page.close();
+  }
   assert.deepEqual(fehler, [], "Seitenfehler im Browser");
 });

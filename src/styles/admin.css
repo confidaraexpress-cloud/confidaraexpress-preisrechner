@@ -672,6 +672,8 @@
 /* Ausgeblendet wird über die Deckkraft, nicht über eine Textfarbe: „transparent"
    wäre eine Farbe außerhalb der Foundation-Rollen. */
 .adm-datefield--empty > input:not(:focus)::-webkit-datetime-edit { opacity: 0; }
+/* Firefox lässt seinen Formathinweis nicht ausblenden. Dort bleibt er allein stehen, sonst lägen zwei Texte übereinander. */
+@supports (-moz-appearance: none) { .adm-datefield-ph { display: none; } }
 .adm-datefield-ph {
   position: absolute;
   top: 50%; left: 13px;
@@ -1488,6 +1490,9 @@ a.adm-bmr-cust-name:focus-visible { outline: var(--ce-focus-ring); outline-offse
 
 /* ── Buchungsklärung (Package C) ─────────────────────────────────────────── */
 /* Liste: sieben Spalten wie die Stornierungsanfragen — derselbe Umschaltpunkt. */
+/* Ziel des Verweises aus der Übersicht: unter der festen Kopfleiste (Tablet, Telefon). Der Titel bekommt nur den Lesefokus. */
+#adm-stuck-claims { scroll-margin-top: calc(56px + env(safe-area-inset-top, 0px) + var(--ce-space-4)); }
+#adm-stuck-claims-title:focus { outline: none; }
 .adm-recon-table table { min-width: 0; table-layout: fixed; }
 .adm-recon-table th, .adm-recon-table td { vertical-align: top; }
 .adm-recon-table th { white-space: normal; }
@@ -2582,10 +2587,6 @@ a.adm-sp-fall:focus-visible { outline: var(--ce-focus-ring); outline-offset: -2p
   .adm-po-detail-list { grid-template-columns: max-content minmax(0, 1fr); row-gap: 6px; }
   .adm-po-detail-list dd { margin-bottom: 0; }
 }
-.adm-po-sameday { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ce-space-2) var(--ce-space-4); margin: 0; padding: 0; border: 0; }
-.adm-po-sameday legend { float: left; margin-right: var(--ce-space-2); padding: 0; }
-.adm-po-radio { display: inline-flex; align-items: center; gap: 8px; min-height: 2rem; font-size: var(--ce-text-body-s-size); color: var(--ce-color-text-primary); cursor: pointer; }
-.adm-po-radio input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--ce-color-brand); }
 
 /* Tabelle aller Beispielpakete (in den Details). Gestapelt gilt die feste Zellhöhe aus dashboard.css
    (56 px) nicht — sonst steht jede Angabe 56 px unter der vorigen. */
@@ -2643,7 +2644,7 @@ a.adm-sp-fall:focus-visible { outline: var(--ce-focus-ring); outline-offset: -2p
   .adm-po-tariffs { --adm-po-head-pad: var(--ce-space-3); }
   .adm-po-panel { padding: 0 var(--ce-space-3) var(--ce-space-3); }
   .adm-po-col { padding: var(--ce-space-3); }
-  .adm-po-radio, .adm-po-cand { min-height: 2.75rem; }
+  .adm-po-cand { min-height: 2.75rem; }
   .adm-po-save-actions { width: 100%; }
   .adm-po-save-actions .btn { flex: 1 1 auto; justify-content: center; }
   .adm-po-history-item { grid-template-columns: 1fr; }

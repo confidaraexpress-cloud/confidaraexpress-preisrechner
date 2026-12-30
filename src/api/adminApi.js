@@ -50,6 +50,14 @@ function buildQuery(params, allow) {
   return s ? `?${s}` : "";
 }
 
+// Suchanfragen: Suchtext und Filter im Body — Namen, Firmen und E-Mail-Adressen stehen in keiner Adresse. Allowlist und
+// Bereinigung wie bei buildQuery. Antwortet der Server 404, kennt er die Suche noch nicht: Die Seite sagt das; auf eine
+// Adresse mit Suchtext wird nicht ausgewichen.
+function sucheSenden(path, params, allow, { signal } = {}) {
+  const body = Object.fromEntries(new URLSearchParams(buildQuery(params, allow)));
+  return apiFetch(path, { method: "POST", auth: true, body: JSON.stringify(body), signal });
+}
+
 // GET /admin/audit-logs — read-only. Gibt die rohe Response zurück; der Aufrufer
 // prüft r.ok/r.status und liest den Body defensiv (kein rohes Objekt rendern).
 // Paritätsaudit B2: der Server liest ausschließlich limit/offset (parsePagination). `page` und
@@ -201,10 +209,10 @@ export function retryAdminShipmentEmailDelivery(shipmentId, deliveryId) {
   );
 }
 
-// Erlaubte Query-Parameter für GET /admin/users: Pagination über limit/offset und
-// seit den Admin-/Partner-Apps (2026-11-22, Backend routes/admin/users.js) der
-// Statusfilter — nur die Werte, die der Server kennt. Bewusst allowlisted.
-const USER_PARAMS = ["limit", "offset", "status"];
+// Erlaubte Query-Parameter für GET /admin/users: Pagination über limit/offset, der
+// Statusfilter (2026-11-22, Backend routes/admin/users.js) und die Rolle — einziger
+// Wert „customer“, die Konten der Kennzahl „Kunden“. Bewusst allowlisted.
+const USER_PARAMS = ["limit", "offset", "status", "role"];
 export const ADMIN_USER_STATUS_FILTER = Object.freeze(["pending", "approved", "blocked", "anonymized"]);
 
 // GET /admin/users — read-only Kundenliste. UI arbeitet mit page/pageSize; hier
@@ -213,19 +221,19 @@ export const ADMIN_USER_STATUS_FILTER = Object.freeze(["pending", "approved", "b
 // nicht gesendet. Keine erfundenen Felder, kein Cache. Rohe Response zurück; der
 // Aufrufer selektiert defensiv nur erlaubte Felder (nie password/hash/token).
 export function listAdminUsers(params = {}) {
-  const { page = 1, pageSize = 25, status } = params || {};
+  const { page = 1, pageSize = 25, status, nurKunden = false } = params || {};
   const size = Number(pageSize) > 0 ? Math.floor(Number(pageSize)) : 25;
   const p = Number(page) >= 1 ? Math.floor(Number(page)) : 1;
   const query = { limit: size, offset: (p - 1) * size };
   if (ADMIN_USER_STATUS_FILTER.includes(status)) query.status = status;
+  if (nurKunden === true) query.role = "customer";
   return apiFetch(`/admin/users${buildQuery(query, USER_PARAMS)}`, { auth: true });
 }
 
-// GET /admin/search — Suche über alle Kunden, Sendungen und Rechnungen (Admin-App, 2026-11-22). Begriff 2–100
+// POST /admin/search — Suche über alle Kunden, Sendungen und Rechnungen (Admin-App, 2026-11-22). Begriff 2–100
 // Zeichen (der Server prüft), types optional (customers, shipments, invoices). Rohe Response zurück.
-const SEARCH_PARAMS = ["q", "types"];
 export function searchAdmin({ q, types = null } = {}, { signal } = {}) {
-  return apiFetch(`/admin/search${buildQuery({ q, types }, SEARCH_PARAMS)}`, { auth: true, signal });
+  return sucheSenden("/admin/search", { q, types }, ["q", "types"], { signal });
 }
 
 // GET /admin/metrics/customer-accounts — Kennzahl „Kunden" der Adminübersicht (Betreiberentscheidung
@@ -716,9 +724,10 @@ export function sendAdminOperationsAlertTest() {
 // ── Supportanfragen (Admin) ─────────────────────────────────────────────────
 // Erlaubte Query-Parameter laut Backendvertrag. `userId` filtert auf einen Kunden
 // (Supportspalte im Kundenprofil) — dieselbe Liste, kein zweiter Endpunkt.
-const SUPPORT_PARAMS = ["status", "category", "userId", "q", "sort", "limit", "offset"];
+const SUPPORT_PARAMS = ["status", "category", "userId", "sort", "limit", "offset"];
 
-// GET /admin/support-requests — read-only paginierte Liste. UI arbeitet mit
+// GET /admin/support-requests — read-only paginierte Liste; mit Suchtext dieselbe
+// Liste als POST /admin/support-requests/search. UI arbeitet mit
 // page/pageSize; hier zentral auf den Backendvertrag limit/offset gemappt.
 // Die Liste liefert bewusst NICHT den vollen Nachrichtentext (nur eine
 // serverseitig gekürzte Betreffvorschau). Kein Cache, kein Logging.
@@ -727,6 +736,7 @@ export function listAdminSupportRequests(params = {}) {
   const size = Number(pageSize) > 0 ? Math.floor(Number(pageSize)) : 25;
   const p = Number(page) >= 1 ? Math.floor(Number(page)) : 1;
   const query = { ...filters, limit: size, offset: (p - 1) * size };
+  if (query.q) return sucheSenden("/admin/support-requests/search", query, [...SUPPORT_PARAMS, "q"]);
   return apiFetch(`/admin/support-requests${buildQuery(query, SUPPORT_PARAMS)}`, { auth: true });
 }
 
@@ -912,7 +922,7 @@ export function replyAdminSupportRequest(id, message, idempotencyKey) {
 // SETTABLE_USER_STATUS) bleiben unangetastet. Jeder Body entsteht über die
 // build…Body-Funktionen aus utils/adminSalesPartnerView.mjs; hier wird nur
 // transportiert. Alle Endpunkte sind serverseitig adminpflichtig.
-const SALES_PARTNER_LIST_PARAMS = ["status", "q", "limit", "offset"];
+const SALES_PARTNER_LIST_PARAMS = ["status", "limit", "offset"];
 const SALES_PARTNER_COMMISSION_PARAMS = ["month"];
 const DISPATCH_EVIDENCE_QUEUE_PARAMS = ["limit", "offset"];
 
@@ -920,12 +930,14 @@ const partnerPath = (id) => `/admin/sales-partners/${encodeURIComponent(id)}`;
 const jsonPost = (path, body, method = "POST") =>
   apiFetch(path, { method, auth: true, body: JSON.stringify(body) });
 
-// GET /admin/sales-partners — page/pageSize → limit/offset wie bei den übrigen Listen.
+// GET /admin/sales-partners — page/pageSize → limit/offset wie bei den übrigen Listen;
+// mit Suchtext dieselbe Liste als POST /admin/sales-partners/search.
 export function listAdminSalesPartners(params = {}) {
   const { page = 1, pageSize = 25, ...filters } = params || {};
   const size = Number(pageSize) > 0 ? Math.floor(Number(pageSize)) : 25;
   const p = Number(page) >= 1 ? Math.floor(Number(page)) : 1;
   const query = { ...filters, limit: size, offset: (p - 1) * size };
+  if (query.q) return sucheSenden("/admin/sales-partners/search", query, [...SALES_PARTNER_LIST_PARAMS, "q"]);
   return apiFetch(`/admin/sales-partners${buildQuery(query, SALES_PARTNER_LIST_PARAMS)}`, { auth: true });
 }
 
@@ -942,6 +954,13 @@ export const reactivateAdminSalesPartner = (id, body = {}) => jsonPost(`${partne
 export const setAdminSalesPartnerLogin = (id, body) => jsonPost(`${partnerPath(id)}/login`, body, "PUT");
 export const createAdminSalesPartnerRates = (id, body) => jsonPost(`${partnerPath(id)}/rates`, body);
 export const createAdminSalesPartnerLevelRules = (id, body) => jsonPost(`${partnerPath(id)}/level-rules`, body);
+
+// Konditionsangebot: Stand, Vorschau (speichert nichts), verbindliches Angebot, Rücknahme vor der Entscheidung.
+export const getAdminConditionOffers = (id) => apiFetch(`${partnerPath(id)}/condition-offers`, { auth: true });
+export const previewAdminConditionOffer = (id, draft) => jsonPost(`${partnerPath(id)}/condition-offers/preview`, draft);
+export const createAdminConditionOffer = (id, body) => jsonPost(`${partnerPath(id)}/condition-offers`, body);
+export const withdrawAdminConditionOffer = (id, offerId, version) =>
+  jsonPost(`${partnerPath(id)}/condition-offers/${encodeURIComponent(offerId)}/withdraw`, { version });
 
 // GET /admin/sales-partners/:id/commissions?month=YYYY-MM — nur ein gültiger Monat.
 export function listAdminSalesPartnerCommissions(id, month) {
@@ -1106,9 +1125,9 @@ export function getManualInvoiceStatus() {
   return apiFetch(`/admin/manual-invoices/status`, { auth: true });
 }
 
-// GET /admin/manual-invoices/customers?q= — Kundensuche (ab 2 Zeichen, höchstens 20 Treffer) mit Rechnungsanschrift.
+// POST /admin/manual-invoices/customers/search — Kundensuche (ab 2 Zeichen, höchstens 20 Treffer) mit Rechnungsanschrift.
 export function searchManualInvoiceCustomers(q) {
-  return apiFetch(`/admin/manual-invoices/customers?q=${encodeURIComponent(String(q || ""))}`, { auth: true });
+  return sucheSenden("/admin/manual-invoices/customers/search", { q }, ["q"]);
 }
 
 // GET /admin/manual-invoices/drafts — offene Entwürfe.
@@ -1156,11 +1175,10 @@ export function reviewManualInvoiceDraft(id, { signal } = {}) {
   return apiFetch(`/admin/manual-invoices/drafts/${encodeURIComponent(id)}/review`, { auth: true, signal });
 }
 
-// GET /admin/manual-invoices/sources?kind=shipment|order&userId=&q= — gebuchte Sendungen bzw. Lageraufträge EINES
-// Kunden mit Abrechnungsstand (bestehende Rechnungen, zulässige Arten, Sperrgründe); nur lesend, höchstens 20.
+// POST /admin/manual-invoices/sources/search { kind: shipment|order, userId, q } — gebuchte Sendungen bzw. Lageraufträge
+// EINES Kunden mit Abrechnungsstand (bestehende Rechnungen, zulässige Arten, Sperrgründe); nur lesend, höchstens 20.
 export function searchManualInvoiceSources({ kind, userId, q = "" }, { signal } = {}) {
-  const query = new URLSearchParams({ kind: String(kind || ""), userId: String(userId ?? ""), q: String(q || "") });
-  return apiFetch(`/admin/manual-invoices/sources?${query.toString()}`, { auth: true, signal });
+  return sucheSenden("/admin/manual-invoices/sources/search", { kind, userId, q }, ["kind", "userId", "q"], { signal });
 }
 
 // POST /admin/manual-invoices/drafts/:id/issue — bewusst ausstellen. Der Body trägt NUR die geprüfte Fassung, den
@@ -1181,6 +1199,17 @@ export function createInvoiceReversalInvoice(id, body) {
     method: "POST", auth: true, body: JSON.stringify({ ...body, confirm: true }),
   });
 }
+
+// Gutschriften, Zahlungen und Erstattungen einer Rechnung. Jeder Vorgang trägt einen Schlüssel (idempotencyKey) und die
+// ausdrückliche Bestätigung im Body (utils/adminInvoiceLedgerView.mjs). Keiner sendet eine E-Mail oder bewegt Geld.
+const rechnungsvorgang = (id, pfad, body) =>
+  apiFetch(`/admin/invoices/${encodeURIComponent(id)}/${pfad}`, { method: "POST", auth: true, body: JSON.stringify(body) });
+export const createInvoiceCreditNote = (id, body) => rechnungsvorgang(id, "credit-notes", body);
+export const reverseInvoiceCreditNote = (id, creditNoteId, body) =>
+  rechnungsvorgang(id, `credit-notes/${encodeURIComponent(creditNoteId)}/reversal`, body);
+export const recordInvoicePayment = (id, body) => rechnungsvorgang(id, "payments", body);
+export const recordInvoiceRefund = (id, body) => rechnungsvorgang(id, "refunds", body);
+export const reverseInvoicePayment = (id, body) => rechnungsvorgang(id, "payment-reversals", body);
 
 export function recordInvoiceReversal(id, body) {
   return apiFetch(`/admin/invoices/${encodeURIComponent(id)}/reversal-record`, {

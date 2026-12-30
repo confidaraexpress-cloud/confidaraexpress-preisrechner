@@ -1,4 +1,6 @@
 import { statusFallback } from "./statusFallback.mjs";
+import { formatInvoiceAmount } from "./invoiceView.mjs";
+import { dateDE } from "./formatters.js";
 // Gemeinsame, reine Logik für die Admin-Stornierungsanfragen (Liste + Detail):
 // kanonische Response-Normalisierung, Anzeige-Meta, erlaubte Statusübergänge und
 // getrennte Dirty-Erkennung. Kein JSX, kein State, kein Fetch — testbar unter
@@ -168,6 +170,8 @@ export function normalizeCancellationRequest(raw) {
     shipment: normalizeShipment(raw.shipment ?? raw.shipment_data, raw),
     customer: normalizeCustomer(raw.customer ?? raw.user, raw),
     invoice: raw.invoice ?? raw.invoice_data ?? null,
+    // Alle Belege der Sendung; null = dieses Backend nennt nur den einen in `invoice`.
+    invoices: Array.isArray(raw.invoices) ? raw.invoices : null,
     notification: raw.notification ?? null,
   };
 }
@@ -292,9 +296,95 @@ export function cancellationResolutionView(req) {
 // Anfrage, interne Entscheidung, Anbieterstatus, Belegkorrektur und Erstattung sind fünf verschiedene Dinge: Eine
 // angenommene Anfrage belegt weder eine Stornierung beim Anbieter noch eine Gutschrift oder Rückzahlung. Jede Stufe
 // steht für sich und nennt nur, was die Antwort belegt — sonst „nicht erfasst“.
-// → [{ key, title, stand: "belegt"|"offen"|"nicht_erfasst"|"entfaellt", badge, label, at, by, text }]
+// → [{ key, title, stand: "belegt"|"offen"|"nicht_erfasst"|"entfaellt", badge, label, at, by, text, belege? }]
+// Mit `invoices` nennt „Belegkorrektur“ jeden Beleg der Sendung mit eigenem Weg; ohne die Liste (älteres Backend) bleibt
+// es bei dem einen Beleg. Beträge stammen vom Server und werden nicht verrechnet.
 const ANBIETER_STORNIERT = new Set(["cancelled", "canceled"]);
 const klein = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
+
+const betragVon = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+const BELEGART = { supplementary: "Nachberechnung" };
+
+function belegAnsicht(inv) {
+  const geld = (v) => formatInvoiceAmount(v, inv.currency);
+  const gutschriften = Array.isArray(inv.creditNotes) ? inv.creditNotes : [];
+  const sammel = inv.kind === "consolidated";
+  const zeilen = [];
+  if (inv.isCancelled === true) {
+    zeilen.push(`Storniert${inv.cancellationNumber ? `, Korrekturbeleg ${inv.cancellationNumber}` : ""}${inv.cancellationDate ? ` vom ${dateDE(inv.cancellationDate)}` : ""}`);
+  }
+  for (const g of gutschriften) {
+    const betrag = geld(Math.abs(Number(g.amount)));
+    zeilen.push(g.kind === "reversal" ? `Aufhebung ${g.number} über ${betrag}` : `Gutschrift ${g.number} über ${betrag}${g.isReversed === true ? ", aufgehoben" : ""}`);
+  }
+  const offen = betragVon(inv.openAmount);
+  if (inv.isProductive === false) zeilen.push("Kein produktiver Beleg, keine Forderung");
+  else if (inv.isCancelled !== true) {
+    if (offen > 0) zeilen.push(`${sammel ? "Noch offen auf der ganzen Sammelrechnung" : "Noch offen"}: ${geld(offen)}`);
+    else if (klein(inv.status) === "paid") zeilen.push("Bezahlt");
+  }
+  return {
+    id: inv.id,
+    titel: `${BELEGART[inv.kind] || "Rechnung"} ${inv.invoiceNumber || `#${inv.id}`}`,
+    hinweis: sammel
+      ? `Sammelrechnung mit ${inv.shipmentsCount} ${inv.shipmentsCount === 1 ? "Sendung" : "Sendungen"}, Anteil dieser Sendung ${betragVon(inv.shipmentAmount) === null ? "nicht bekannt" : geld(inv.shipmentAmount)}`
+      : null,
+    zeilen,
+  };
+}
+
+// Korrigiert ist ein Beleg durch Storno oder durch eine wirksame Gutschrift zu DIESER Sendung.
+const korrektur = (inv) => {
+  if (inv.isCancelled === true) return "storno";
+  if (!(inv.creditNotes || []).some((g) => g.kind === "credit" && g.isReversed !== true)) return null;
+  if (inv.isFullyCredited === true) return "voll";
+  return inv.kind === "consolidated" ? "anteil" : "teil";   // bei der Sammelrechnung ist der übrige Betrag der anderer Sendungen
+};
+
+function belegStufe(liste) {
+  const arten = liste.map(korrektur);
+  const belegt = (label) => ({ stand: "belegt", badge: "badge-green", label });
+  const stand = arten.every((a) => a === "storno") ? belegt("Rechnung storniert")
+    : arten.every((a) => a === "storno" || a === "voll") ? belegt("Gutgeschrieben")
+    : arten.includes("storno") ? belegt("Teilweise korrigiert")
+    : arten.includes("anteil") ? belegt("Gutschrift erstellt")
+    : arten.some(Boolean) ? belegt("Teilweise gutgeschrieben")
+    : { stand: "nicht_erfasst", badge: "badge-gray", label: "Nicht erfasst" };
+  return {
+    key: "beleg", title: "Belegkorrektur", ...stand, at: null, by: null,
+    text: stand.stand === "nicht_erfasst" ? "Zu dieser Sendung ist kein Storno und keine Gutschrift erfasst." : null,
+    belege: liste.map(belegAnsicht),
+  };
+}
+
+// Offene und geleistete Erstattung sind zwei Angaben. Eine Gutschrift ist keine Auszahlung, und eine alte Zahlung, die nie
+// im System erfasst wurde, ergibt keine Aussage über das Bankkonto.
+function erstattungStufe(liste) {
+  const kopf = { key: "erstattung", title: "Tatsächliche Erstattung", at: null, by: null };
+  const saetze = [];
+  let offen = false, erstattet = false, unklar = false, gezahlt = false;
+  for (const inv of liste) {
+    const name = liste.length > 1 || inv.kind === "consolidated" ? `${belegAnsicht(inv).titel}: ` : "";
+    const zu = betragVon(inv.refundDue), geleistet = betragVon(inv.refundedAmount);
+    const ganze = inv.kind === "consolidated" ? " auf der ganzen Sammelrechnung" : "";
+    if (zu > 0) { offen = true; saetze.push(`${name}${formatInvoiceAmount(zu, inv.currency)} sind${ganze} noch zu erstatten.`); }
+    if (geleistet > 0) { erstattet = true; saetze.push(`${name}${formatInvoiceAmount(geleistet, inv.currency)} sind${ganze} als erstattet erfasst.`); }
+    if (zu > 0 || geleistet > 0) continue;
+    if (klein(inv.status) === "paid" || betragVon(inv.paidAmount) > 0) {
+      gezahlt = true;
+      if (korrektur(inv) !== null) {
+        unklar = true;
+        saetze.push(`${belegAnsicht(inv).titel} war bezahlt. Ob Geld zurückgezahlt wurde, zeigt nur das Bankkonto.`);
+      }
+    }
+  }
+  const text = saetze.join(" ");
+  if (offen) return { ...kopf, stand: "offen", badge: "badge-yellow", label: "Offen", text };
+  if (unklar) return { ...kopf, stand: "nicht_erfasst", badge: "badge-gray", label: "Nicht erfasst", text };
+  if (erstattet) return { ...kopf, stand: "belegt", badge: "badge-green", label: "Erfasst", text };
+  if (gezahlt) return { ...kopf, stand: "nicht_erfasst", badge: "badge-gray", label: "Nicht erfasst", text: "Die Zahlung ist erfasst. Ohne Storno oder Gutschrift ist keine Erstattung offen." };
+  return { ...kopf, stand: "entfaellt", badge: "badge-gray", label: "Nicht nötig", text: "Es ist keine Zahlung erfasst." };
+}
 
 export function cancellationStandView(req) {
   const r = req && typeof req === "object" ? req : {};
@@ -308,6 +398,7 @@ export function cancellationStandView(req) {
   const rechnung = nummer ? `Rechnung ${nummer}` : "Die Rechnung";
   const bezahlt = inv !== null && klein(inv.status) === "paid";
   const fehlt = { stand: "nicht_erfasst", badge: "badge-gray", label: "Nicht erfasst", at: null, by: null };
+  const belege = Array.isArray(r.invoices) && r.invoices.length > 0 ? r.invoices : null;
 
   return [
     { key: "anfrage", title: "Anfrage des Kunden", stand: "belegt", badge: "badge-blue", label: "Eingegangen",
@@ -322,14 +413,14 @@ export function cancellationStandView(req) {
         at: null, by: null, text: "Die Sendung ist als storniert gemeldet." }
       : { key: "anbieter", title: "Bestätigter Anbieterstatus", ...fehlt,
         text: "Eine Stornierung beim Anbieter ist nicht belegt. Bitte prüfen Sie den Stand direkt beim Anbieter." },
-    inv === null
+    belege !== null ? belegStufe(belege) : inv === null
       ? { key: "beleg", title: "Belegkorrektur", stand: "entfaellt", badge: "badge-gray", label: "Keine Rechnung",
         at: null, by: null, text: "Zu dieser Sendung liegt keine Rechnung vor." }
       : belegStorniert
         ? { key: "beleg", title: "Belegkorrektur", stand: "belegt", badge: "badge-green", label: "Rechnung storniert",
           at: null, by: null, text: `${rechnung} ist storniert.` }
         : { key: "beleg", title: "Belegkorrektur", ...fehlt, text: `Zu ${nummer ? rechnung : "der Rechnung"} ist hier keine Korrektur vermerkt.` },
-    { key: "erstattung", title: "Tatsächliche Erstattung", ...fehlt,
+    belege !== null ? erstattungStufe(belege) : { key: "erstattung", title: "Tatsächliche Erstattung", ...fehlt,
       text: bezahlt
         ? `${rechnung} ist bezahlt. Ob Geld zurückgezahlt wurde, zeigt nur das Bankkonto.`
         : inv !== null ? `${rechnung} ist nicht als bezahlt vermerkt.` : null },

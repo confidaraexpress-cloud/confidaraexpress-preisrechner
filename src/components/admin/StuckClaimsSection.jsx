@@ -1,19 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { useAbschnittSprung } from "../../hooks/useAbschnittSprung";
 import { listAdminStuckClaims, releaseAdminStuckClaim } from "../../api/adminApi";
 import { ErrorState, ListSkeleton } from "../ui/StateView";
 import { dtDE } from "../../utils/formatters";
 import { ConfirmDialog } from "./ConfirmDialog";
 import {
-  STUCK_CLAIMS_TEXT as T, nextReloadMs, releaseOutcome, selectStuckClaims, stuckClaimState,
+  STUCK_CLAIMS_SECTION_ID, STUCK_CLAIMS_TEXT as T, nextReloadMs, releaseOutcome, selectStuckClaims, stuckClaimState,
 } from "../../utils/stuckClaims.mjs";
 
 /* ── Gesperrte Sendungen (Buchungsklärung) ─────────────────────────────────────
    Sendungen, deren Buchung vor der Bestellung abbrach. Lädt eigenständig: ein Fehler hier blockiert die Liste der
    Buchungsversuche nie, und ein Backend ohne diese Liste zeigt nichts. Der Server prüft bei der Freigabe jede
    Bedingung erneut unter Sperre und verlangt die Passkey-Bestätigung (Step-up über apiFetch). */
-
-export const STUCK_CLAIMS_SECTION_ID = "adm-stuck-claims";
 
 function Kunde({ item }) {
   if (!item.companyName && !item.customerNumber) return <span className="adm-muted">Nicht verfügbar</span>;
@@ -40,7 +39,13 @@ const Sendung = ({ item }) => (
 );
 const beginn = (item) => (item.startUnknown || !item.claimedAt ? T.startUnknown : dtDE(item.claimedAt));
 
-export function StuckClaimsSection({ refreshKey }) {
+/* `bereit`: die Liste darüber steht. Die Diagnose der Übersicht verlinkt mit #adm-stuck-claims hierher — der Sprung
+   wartet auf beide Listen, damit der Abschnitt danach nicht wieder aus dem Bild rutscht. */
+export function StuckClaimsSection({ refreshKey, bereit = true }) {
+  const { hash } = useLocation();
+  const [sprung, setSprung] = useState(hash === `#${STUCK_CLAIMS_SECTION_ID}`);
+  const abschnittRef = useRef(null);
+  const titelRef = useRef(null);
   const [state, setState] = useState({ loading: true, error: "", data: null, known: true });
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -66,6 +71,7 @@ export function StuckClaimsSection({ refreshKey }) {
   useEffect(() => { laden(); }, [laden, refreshKey]);
 
   const { loading, error, data, known } = state;
+  useAbschnittSprung(sprung && bereit && !loading, abschnittRef, titelRef, () => setSprung(false), { oben: true });
   // Läuft eine Wartezeit ab, lädt die Liste einmal neu — die Freigabe erscheint ohne Zutun.
   useEffect(() => {
     const ms = data ? nextReloadMs(data.items) : null;
@@ -105,10 +111,10 @@ export function StuckClaimsSection({ refreshKey }) {
   );
 
   return (
-    <section id={STUCK_CLAIMS_SECTION_ID} aria-labelledby={`${STUCK_CLAIMS_SECTION_ID}-title`}>
+    <section id={STUCK_CLAIMS_SECTION_ID} ref={abschnittRef} aria-labelledby={`${STUCK_CLAIMS_SECTION_ID}-title`}>
       <div className="adm-section-head">
         <div>
-          <h2 className="adm-section-title" id={`${STUCK_CLAIMS_SECTION_ID}-title`}>{T.title}</h2>
+          <h2 className="adm-section-title" id={`${STUCK_CLAIMS_SECTION_ID}-title`} ref={titelRef} tabIndex={-1}>{T.title}</h2>
           <p className="adm-section-sub">{T.sub}</p>
         </div>
       </div>

@@ -38,6 +38,7 @@ import {
   confirmedMarkupLine,
   selectPriceMarkup,
 } from "../../utils/customerMarkup.mjs";
+import { SUCHE_PFAD, adresseAusSuche } from "../../utils/adminSuche.mjs";
 
 const PAGE_SIZE = 25;
 
@@ -132,9 +133,10 @@ export default function AdminUsersPage() {
   const { user: authUser } = useAuth();
   const currentAdminId = authUser?.id ?? null;
 
-  // Filter, Suche und Seite stehen in der Adresse (utils/adminListenAdresse.mjs): Zurück und Neuladen behalten sie, und
-  // die Übersicht verlinkt direkt auf die offenen Freischaltungen (?status=pending). Der Status filtert serverseitig
-  // über alle Kunden; Suche und Buchungsrahmen wirken nur auf die geladene Seite und lassen sie deshalb stehen.
+  // Filter und Seite stehen in der Adresse (utils/adminListenAdresse.mjs): Zurück und Neuladen behalten sie, und die
+  // Übersicht verlinkt direkt auf die offenen Freischaltungen (?status=pending) und die gezählten Kundenkonten
+  // (?konto=kunden). Beide filtern serverseitig über alle Konten; Suche und Buchungsrahmen wirken nur auf die geladene
+  // Seite und lassen sie deshalb stehen.
   const { filter, seite, setzen, blaettern, zuruecksetzen } = useListenAdresse("kunden");
   const [query, setQuery] = useState(filter.query);
   const geschrieben = useRef(filter.query);
@@ -150,11 +152,12 @@ export default function AdminUsersPage() {
   }, [query]);
   const filters = useMemo(() => ({ ...filter, query }), [filter, query]);
   const serverStatus = filter.status !== "all" ? filter.status : undefined;
+  const nurKunden = filter.konto === "kunden";
   const liste = useAdminListe({
-    schluessel: JSON.stringify([serverStatus, seite]),
+    schluessel: JSON.stringify([serverStatus, nurKunden, seite]),
     seite,
     proSeite: PAGE_SIZE,
-    abfrage: () => listAdminUsers({ page: seite, pageSize: PAGE_SIZE, status: serverStatus }),
+    abfrage: () => listAdminUsers({ page: seite, pageSize: PAGE_SIZE, status: serverStatus, nurKunden }),
     zeilen: selectRows,
     fehlerText: (status) => ERROR_MESSAGES[status] || GENERIC_ERROR,
   });
@@ -290,7 +293,13 @@ export default function AdminUsersPage() {
   const emptyState = listEmptyState({ loadedCount: rows.length, filteredCount: filtered.length, filters });
   const filterEntfernen = (key) => {
     if (key === "query") { geschrieben.current = ""; setQuery(""); }
-    setzen({ [key]: key === "query" ? "" : "all" }, { seiteBleibt: key !== "status" });
+    setzen({ [key]: key === "query" ? "" : "all" }, { seiteBleibt: key === "query" || key === "frame" });
+  };
+  // Der Weg zur Suche über alle Kunden nimmt den getippten Begriff mit; ein neuer Tab beginnt mit leerem Feld.
+  const zurSuche = (e) => {
+    if (!query.trim() || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(`${SUCHE_PFAD}${adresseAusSuche({ q: query })}`);
   };
   const resetFilters = () => { geschrieben.current = ""; setQuery(""); zuruecksetzen(); };
 
@@ -315,6 +324,7 @@ export default function AdminUsersPage() {
             placeholder="Firma, Name, E-Mail oder USt-ID"
             value={query}
             maxLength={100}
+            autoComplete="off"
             onChange={(e) => setQuery(e.target.value)}
             aria-describedby="u-search-hint"
           />
@@ -345,7 +355,7 @@ export default function AdminUsersPage() {
         </div>
         <p id="u-search-hint" className="adm-support-hint adm-filter-hint">
           Suche und Buchungsrahmen wirken nur auf die angezeigte Seite. Alle Kunden finden Sie über die{" "}
-          <Link to={query.trim() ? `/admin/suche?q=${encodeURIComponent(query.trim())}` : "/admin/suche"}>Suche</Link>.
+          <Link to={SUCHE_PFAD} onClick={zurSuche}>Suche</Link>.
         </p>
       </form>
 

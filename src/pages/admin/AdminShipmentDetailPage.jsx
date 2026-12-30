@@ -10,6 +10,8 @@ import {
   retryAdminShipmentEmailDelivery, sendAdminOrderConfirmationEmail, resendAdminOrderConfirmationEmail,
 } from "../../api/adminApi";
 import { money } from "../../utils/formatters";
+import { formatInvoiceAmount } from "../../utils/invoiceView.mjs";
+import { openRestText, refundDueText } from "../../utils/invoiceBalance.mjs";
 import { resolveCarrierName } from "../../utils/carrierMap";
 import { maskTail, shipmentStatusMeta } from "../../utils/adminShipments";
 import { belegStatus } from "../../utils/adminInvoiceView.mjs";
@@ -869,7 +871,9 @@ export default function AdminShipmentDetailPage() {
               <KV items={[
                 ["Rechnungs-ID", dash(firstDefined(invoice.id, invoice.invoice_id))],
                 ["Nummer", dash(firstDefined(invoice.invoice_number, invoice.number))],
-                ["Betrag", firstDefined(invoice.amount, invoice.total) != null ? money(firstDefined(invoice.amount, invoice.total)) : "—"],
+                ["Betrag", formatInvoiceAmount(firstDefined(invoice.amount, invoice.total), invoice.currency)],
+                ...(openRestText(invoice) ? [["Noch offen", openRestText(invoice)]] : []),
+                ...(refundDueText(invoice) ? [["Noch zu erstatten", refundDueText(invoice)]] : []),
                 ["Status", <span key="status" className={`badge ${belegStatus(invoice).cls}`}>{belegStatus(invoice).label}</span>],
                 ["Fällig", fmtDate(firstDefined(invoice.due_date, invoice.dueDate))],
                 ["Bezahlt am", fmtDate(firstDefined(invoice.paid_at, invoice.paidAt))],

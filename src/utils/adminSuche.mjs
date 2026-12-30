@@ -1,10 +1,12 @@
 // Admin-Suche (/admin/suche, Betreiberauftrag 2026-11-22, D4: am Telefon „plus Suche“) — reine Hilfen ohne React.
-// Vertrag: GET /admin/search?q=&types= (Backend routes/admin/search.js): Suchbegriff 2–100 Zeichen, Bereiche
+// Vertrag: POST /admin/search { q, types } (Backend routes/admin/search.js): Suchbegriff 2–100 Zeichen, Bereiche
 // customers, shipments, invoices (kommagetrennt, ohne Angabe alle), Antwort { customers, shipments, invoices, types }.
 // Trackingnummern kommen nur maskiert, Pre-Live-Daten gar nicht; Testbuchungen und nicht produktive Rechnungen tragen
 // eine Marke (isTestBooking, isProductive) — hier wird nichts davon erfunden oder umgedeutet.
 
 import { belegStatus } from "./adminInvoiceView.mjs";
+import { openRestText } from "./invoiceBalance.mjs";
+import { SUCH_PARAMETER, merkeSuchwort, suchwort } from "./suchSpeicher.mjs";
 
 export const SUCHE_PFAD = "/admin/suche";
 export const BEGRIFF_MIN = 2;
@@ -31,6 +33,7 @@ export const SUCHE_TEXT = Object.freeze({
   start: "Geben Sie einen Suchbegriff ein. Die Suche durchsucht alle Kunden, Sendungen und Rechnungen — nicht nur eine Seite.",
   fehler: "Die Suche ist momentan nicht möglich. Bitte versuchen Sie es erneut.",
   zuViele: "Zu viele Suchanfragen. Bitte warten Sie einen Moment.",
+  nichtVerfuegbar: "Die Suche ist gerade nicht verfügbar. Bitte öffnen Sie solange die Listen Kunden, Sendungen oder Rechnungen.",
   erneut: "Erneut suchen",
   kunden: "Kunden",
   sendungen: "Sendungen",
@@ -49,18 +52,18 @@ export const gefundenUeber = (matchedBy) => GEFUNDEN_UEBER[matchedBy] || null;
 
 const bereichNachId = (id) => SUCH_BEREICHE.find((b) => b.id === id) || SUCH_BEREICHE[0];
 
-/** Zustand aus der Adresse: ?q=&bereich= — unbekannte Werte fallen auf „alle“ bzw. leer zurück. */
+/** Zustand aus der Adresse: Kennung des Begriffs (utils/suchSpeicher.mjs) und ?bereich= — Unbekanntes fällt auf leer bzw. „alle“ zurück. */
 export function sucheAusAdresse(search) {
   const p = new URLSearchParams(typeof search === "string" ? search : "");
-  const q = (p.get("q") || "").slice(0, BEGRIFF_MAX);
+  const q = suchwort(p.get(SUCH_PARAMETER)).slice(0, BEGRIFF_MAX);
   return { q, bereich: bereichNachId(p.get("bereich")).id };
 }
 
 /** Adresse aus dem Zustand (für navigate mit replace): leerer Begriff und „alle“ bleiben weg. */
 export function adresseAusSuche({ q = "", bereich = "alle" } = {}) {
   const p = new URLSearchParams();
-  const begriff = String(q).trim();
-  if (begriff) p.set("q", begriff);
+  const kennung = merkeSuchwort(q);
+  if (kennung) p.set(SUCH_PARAMETER, kennung);
   if (bereich && bereich !== "alle" && SUCH_BEREICHE.some((b) => b.id === bereich)) p.set("bereich", bereich);
   const s = p.toString();
   return s ? `?${s}` : "";
@@ -94,7 +97,7 @@ export function trefferAusAntwort(body) {
   }));
   const rechnungen = liste(b.invoices).map((i) => ({
     id: i.id, nummer: i.invoiceNumber || null, status: i.status || null, art: i.documentType || null,
-    betrag: i.grossAmount ?? null, waehrung: i.currency || "EUR", erstellt: i.createdAt || null,
+    betrag: i.grossAmount ?? null, waehrung: i.currency || "EUR", rest: openRestText(i), erstellt: i.createdAt || null,
     test: i.isProductive === false, beleg: belegStatus(i), firma: i.customerCompany || null, kundennummer: i.customerNumber || null,
   }));
   return { kunden, sendungen, rechnungen, anzahl: kunden.length + sendungen.length + rechnungen.length };
@@ -103,6 +106,7 @@ export function trefferAusAntwort(body) {
 /** Fehlertext für eine Antwort ohne Erfolg (400 nennt der Server selbst; 401/403 regelt der Client zentral). */
 export function suchFehler(status, body) {
   if (status === 429) return SUCHE_TEXT.zuViele;
+  if (status === 404) return SUCHE_TEXT.nichtVerfuegbar;
   if (status === 400 && body && typeof body.error === "string" && body.error.trim()) return body.error.trim();
   return SUCHE_TEXT.fehler;
 }

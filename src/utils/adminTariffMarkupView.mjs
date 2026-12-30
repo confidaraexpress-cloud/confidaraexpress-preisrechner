@@ -61,7 +61,6 @@ export const TARIFF_TEXTS = Object.freeze({
   noRecommendation: "Keine Empfehlung verfügbar",
   fits: "Passt bereits",
   needsComparison: "Erst Preise vergleichen",
-  withSameDay: "mit Abholzuschlag",
   gapUnavailable: "Tarif hier nicht verfügbar",
   gapFetch: "Preise nicht abrufbar",
   gapFetchComparison: "Vergleichspreise nicht abrufbar",
@@ -94,9 +93,6 @@ export const TARIFF_TEXTS = Object.freeze({
   detailContribution: "Deckungsbeitrag",
   detailReason: "Begründung",
   detailBasis: "Datenbasis",
-  sameDayLegend: "Vergleich für UPS Standard",
-  sameDayWithout: "Ohne Abholzuschlag",
-  sameDayWith: "Mit Abholzuschlag",
   howRecommended: "Die sichere Obergrenze ist der höchste Aufschlag, bei dem der Kunde auch nach 3 % Einkaufsschwankung mindestens 1 % weniger zahlt als beim günstigsten vergleichbaren Angebot. Empfohlen wird die Mitte zwischen 25 % und der Obergrenze, auf 5 % abgerundet – nie mehr als die Obergrenze; liegt sie unter 25 %, die Obergrenze selbst. Die Empfehlung ist freiwillig: jeder Satz von 0 bis 100 % lässt sich speichern.",
   upperBound: "Sichere Obergrenze",
   upperBoundNone: "kein sicherer Spielraum, auch nicht bei 0\u00a0%",
@@ -181,7 +177,6 @@ export const TARIFF_TEXTS = Object.freeze({
   after: "Neu",
   detailPackage: "Gewicht und Maße",
   detailPickup: "Abholtag",
-  detailSurcharges: "Zuschläge",
   deviating: "abweichend",
   purchaseAdvantage: "Einkaufsvorteil",
   validUntil: "gültig bis",
@@ -438,21 +433,12 @@ export function comparisonBaseStatus({ base, userId, destination, now = Date.now
   return "ok";
 }
 
-// Auswertung einer Klasse; bei UPS 22 wahlweise die Variante mit Abholzuschlag (Auftrag: 22 mit und ohne Abholzuschlag; der Betrag kommt aus dem Backend).
-export function projectionClass(projection, provider, productKey, weightClass, { sameDay = false } = {}) {
+// Auswertung einer Klasse.
+export function projectionClass(projection, provider, productKey, weightClass) {
   if (!projection || !Array.isArray(projection.tariffs)) return null;
   const t = projection.tariffs.find((x) => x && x.provider === provider && Number(x.productKey) === Number(productKey));
   const c = t && Array.isArray(t.classes) ? t.classes.find((k) => k && k.weightClass === weightClass) : null;
-  if (!c) return null;
-  if (sameDay && c.sameDay && typeof c.sameDay === "object") {
-    const { feeNetCents, ...auswertung } = c.sameDay;
-    return { ...c, ...auswertung, sameDayFeeNetCents: numOrNull(feeNetCents) };
-  }
-  return c;
-}
-export function hasSameDay(projection, provider, productKey) {
-  const c = projectionClass(projection, provider, productKey, 1);
-  return !!(c && c.sameDay);
+  return c || null;
 }
 
 export function sampleById(cls, scenarioId) {
@@ -553,7 +539,7 @@ export function noRecommendationText(cls) {
 //   numbers      Unser Einkauf, Kunde zahlt, Unser Verdienst am gezeigten Beispielpaket (scenarioId); mit Entwurf
 //                zusätzlich Kundenpreis und Verdienst laut Vorschau. Ohne eigenen Preis der Grund des Servers.
 // pending: es gibt Entwürfe in diesem Tarif, die Vorschau steht aber noch aus — dann keine veraltete Zahl.
-export function classMetrics({ tariff, weightClass, baseClass = null, previewClass = null, hasBase = false, pending = false, previewFailed = false, sameDay = false, scenarioId = null } = {}) {
+export function classMetrics({ tariff, weightClass, baseClass = null, previewClass = null, hasBase = false, pending = false, previewFailed = false, scenarioId = null } = {}) {
   const T = TARIFF_TEXTS;
   const current = savedEffective(tariff, weightClass);
   const belastbar = hasBase && reliableRecommendation(baseClass);
@@ -561,7 +547,7 @@ export function classMetrics({ tariff, weightClass, baseClass = null, previewCla
   // „Passt bereits“ nur ohne Risiko: Ist der Preisvorteil gefährdet und die Empfehlung schon erreicht, erklärt der Hinweis.
   const gefaehrdet = belastbar && (baseClass.status === "at_risk" || baseClass.comparisonStatus === "at_risk");
   const recommended = belastbar
-    ? { percent: numOrNull(baseClass.recommendedPercent), note: [passt && !gefaehrdet ? T.fits : null, sameDay ? T.withSameDay : null].filter(Boolean).join(", ") || null }
+    ? { percent: numOrNull(baseClass.recommendedPercent), note: passt && !gefaehrdet ? T.fits : null }
     : { percent: null, note: !hasBase ? T.needsComparison : noRecommendationText(baseClass) };
   const adoptPercent = belastbar && !passt ? numOrNull(baseClass.suggestedPercent) : null;
   const row = hasBase && baseClass ? profitRow(baseClass, pending ? null : previewClass, scenarioId) : { available: false, reason: null, weightKg: null };
@@ -626,11 +612,11 @@ export function classWarnings({ baseClass = null, previewClass = null, provider 
 
 // Kurzfassung eines Tarifs für die Tarifliste: wichtigster Zustand, möglicher Mehrgewinn je Sendung (nur aus
 // belastbaren Empfehlungen), Spanne der heutigen und empfohlenen Sätze.
-export function tariffSummary(tariff, base, { sameDay = false } = {}) {
+export function tariffSummary(tariff, base) {
   const heute = tariff.classes.map((c) => c.effectivePercent).filter((v) => v !== null);
   const spanne = (werte) => (werte.length === 0 ? null : { min: Math.min(...werte), max: Math.max(...werte) });
   if (!base) return { status: "not_compared", plusCents: null, today: spanne(heute), recommended: null };
-  const klassen = tariff.classes.map((c) => projectionClass(base, tariff.provider, tariff.productKey, c.weightClass, { sameDay })).filter(Boolean);
+  const klassen = tariff.classes.map((c) => projectionClass(base, tariff.provider, tariff.productKey, c.weightClass)).filter(Boolean);
   const zustaende = klassen.map(statusOf);
   const status = STATUS_RANG.find((s) => zustaende.includes(s)) || "not_compared";
   const belastbar = klassen.filter(reliableRecommendation);
@@ -777,12 +763,12 @@ export function chanceText(line) {
 // „Möglich bis“ in der Übersicht: der größte Mehrverdienst je Sendung aus belastbaren Empfehlungen über alle
 // Gewichtsklassen beider Spalten — je Klasse am selben Beispielpaket wie in der geöffneten Fläche (commonScenarioId),
 // damit Übersicht und Fläche dieselbe Zahl zeigen. Entwürfe zählen hier nicht. null = keine solche Empfehlung.
-export function bestChanceCents({ base = null, transglobal = null, jumingo = null, sameDay = false } = {}) {
+export function bestChanceCents({ base = null, transglobal = null, jumingo = null } = {}) {
   if (!base) return null;
   const klassen = [...new Set([transglobal, jumingo].flatMap((t) => (t ? t.classes.map((c) => c.weightClass) : [])))];
   let best = null;
   for (const wc of klassen) {
-    const tgBk = transglobal ? projectionClass(base, transglobal.provider, transglobal.productKey, wc, { sameDay }) : null;
+    const tgBk = transglobal ? projectionClass(base, transglobal.provider, transglobal.productKey, wc) : null;
     const juBk = jumingo ? projectionClass(base, jumingo.provider, jumingo.productKey, wc) : null;
     const sz = commonScenarioId(tgBk, juBk);
     for (const [t, bk] of [[transglobal, tgBk], [jumingo, juBk]]) {

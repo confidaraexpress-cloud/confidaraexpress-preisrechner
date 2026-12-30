@@ -199,7 +199,7 @@ export default function AdminReconciliationPage() {
         </>
       </ListenRahmen>
 
-      <StuckClaimsSection refreshKey={refreshKey} />
+      <StuckClaimsSection refreshKey={refreshKey} bereit={!liste.erstesLaden} />
       <ProviderInvoiceSection onRecorded={() => setRefreshKey((k) => k + 1)} />
       <OwnPickupExposureSection refreshKey={refreshKey} />
     </div>

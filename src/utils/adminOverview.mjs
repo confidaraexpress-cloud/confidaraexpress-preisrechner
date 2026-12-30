@@ -18,7 +18,8 @@
 // statt einer aus der Seitengröße hochgerechneten Zahl.
 //
 // `to` trägt denselben Filter wie `params`: Die geöffnete Liste zeigt genau die gezählten Fälle
-// (adminListenAdresse.test.mjs hält beides zusammen).
+// (adminListenAdresse.test.mjs hält beides zusammen). Einzige Ausnahme ist „Kunden“: Die Zahl hat einen
+// eigenen Endpunkt ohne Parameter, die Liste zeigt dieselben Konten über ?konto=kunden.
 
 import { SUPPORT_NEEDS_ACTION, SUPPORT_NEEDS_ACTION_ERSATZ } from "./adminSupportView.mjs";
 
@@ -78,7 +79,7 @@ export const ADMIN_METRICS = Object.freeze([
     // jeder Status — keine Admins, Vertriebspartner, Testkonten oder Altkonten ohne Kundenrolle.
     hint: "Echte Kundenkonten, jeder Status",
     icon: "admin",
-    to: "/admin/users",
+    to: "/admin/users?konto=kunden",
     linkLabel: "Zur Kundenliste",
     params: {},
   },

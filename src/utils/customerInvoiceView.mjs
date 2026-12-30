@@ -32,6 +32,7 @@
 // Unbekannte Werte erscheinen nach der projektweiten Regel nie roh (docs/frontend-vertraege.md, Fehlerdarstellung).
 import { UNBEKANNTER_STATUS, STATUS_LEER } from "./statusFallback.mjs";
 import { calendarDay } from "./businessDate.mjs";
+import { invoiceBalance } from "./invoiceBalance.mjs";
 
 export const TONE = Object.freeze({
   NEUTRAL: "neutral",
@@ -96,9 +97,12 @@ export function paymentStatus(inv) {
   // Auftrag 2 / P1: Storno vermerkt — keine Forderung mehr, die Rechnung bleibt als Beleg abrufbar.
   if (inv && inv.is_cancelled === true) return [TONE.NEUTRAL, "Storniert"];
   if (inv && inv.status === "paid") return [TONE.POSITIVE, "Bezahlt"];
+  // Unbezahlt und vollständig gutgeschrieben: es bleibt nichts zu zahlen. „Offen“ wäre eine Forderung, „Bezahlt“ falsch.
+  if (istVollGutgeschrieben(inv)) return [TONE.NEUTRAL, "Gutgeschrieben"];
   if (isOverdueInvoice(inv)) return [TONE.CRITICAL, "Überfällig"];
   return [TONE.ATTENTION, "Offen"];
 }
+const istVollGutgeschrieben = (inv) => invoiceBalance(inv)?.fullyCredited === true;
 
 // ── Dokumentstatus (PDF-Erzeugung) — kompakt, ohne Fließtext ────────────────
 const DOCUMENT_STATUS_META = {
@@ -189,7 +193,7 @@ export function invoiceDateDay(inv) {
 // bezahlte, stornierte oder Testbelege (Canonical v2.60: ein Testbeleg ist keine Forderung).
 export const INVOICE_DUE_PREFIX = "Fällig am";
 export function invoiceDueLine(inv) {
-  if (!inv || inv.is_cancelled === true) return null;
+  if (!inv || inv.is_cancelled === true || istVollGutgeschrieben(inv)) return null;
   const p = invoicePeriod(inv);
   return p.dueDay ? { day: p.dueDay, overdue: p.overdue === true } : null;
 }
@@ -216,12 +220,25 @@ export const INVOICE_FILTERS = Object.freeze([
   { value: "paid", label: "Bezahlt" },
 ]);
 
+// Eine Kennzahl zählt je Währung; ihr Klick öffnet genau diese Rechnungen. Der Filter heißt dann „open:CHF“.
+const FILTER_FORM = /^(open|overdue|paid)(?::([A-Z]{3}))?$/;
+
+/** Status und Währung eines Filterwerts; ohne gültigen Filter null. */
+export function invoiceFilterParts(value) {
+  const m = typeof value === "string" ? FILTER_FORM.exec(value) : null;
+  return m ? { status: m[1], currency: m[2] ?? null } : null;
+}
+export const invoiceFilterValue = (status, currency = null) => (currency ? `${status}:${currency}` : status);
+
 export function matchesInvoiceFilter(inv, filterValue) {
   if (!filterValue) return true;
   if (!inv) return false;
-  if (filterValue === "paid") return inv.status === "paid";
-  if (filterValue === "overdue") return isOverdueInvoice(inv);
-  if (filterValue === "open") {
+  const teile = invoiceFilterParts(filterValue);
+  if (teile?.currency && (inv.currency || "EUR") !== teile.currency) return false;
+  const status = teile ? teile.status : filterValue;
+  if (status === "paid") return inv.status === "paid" && inv.is_cancelled !== true;   // wie der Server: storniert ist nicht bezahlt
+  if (status === "overdue") return isOverdueInvoice(inv);
+  if (status === "open") {
     // Eine Testrechnung trägt technisch status='unpaid', ist aber KEINE offene Forderung
     // (is_productive ist für sie false, die Zusammenfassung zählt sie nicht mit). Ohne
     // diesen Ausschluss stünde sie unter „Offen" und läse sich wie eine Zahlungspflicht.
@@ -229,23 +246,23 @@ export function matchesInvoiceFilter(inv, filterValue) {
     // derselben Forderungsdefinition, und bezahlt ist sie nie.
     if (isTestInvoice(inv)) return false;
     // Auftrag 2 / P1: eine stornierte Rechnung ist keine offene Forderung (Server: openReceivableSql).
-    if (inv.is_cancelled === true) return false;
+    if (inv.is_cancelled === true || istVollGutgeschrieben(inv)) return false;
     return inv.status !== "paid"; // schließt überfällige mit ein (Teilmenge von „offen")
   }
   return true;
 }
 
-export const isInvoiceFilter = (value) =>
-  typeof value === "string" && value !== "" && INVOICE_FILTERS.some((f) => f.value === value);
+export const isInvoiceFilter = (value) => invoiceFilterParts(value) !== null;
 
 /**
  * Bestätigt die Antwort genau diesen Filter? Nur dann ist ihre Liste die gefilterte.
  * @returns {{ invoices: object[], cursor: string|null, total: number } | null}
  */
-export function confirmedInvoicePage(body, status) {
-  if (!isInvoiceFilter(status) || !body || typeof body !== "object" || !Array.isArray(body.invoices)) return null;
+export function confirmedInvoicePage(body, filter) {
+  const teile = invoiceFilterParts(filter);
+  if (!teile || !body || typeof body !== "object" || !Array.isArray(body.invoices)) return null;
   const f = body.filter;
-  if (!f || typeof f !== "object" || f.status !== status) return null;
+  if (!f || typeof f !== "object" || f.status !== teile.status || (f.currency ?? null) !== teile.currency) return null;
   if (!Number.isInteger(f.total) || f.total < body.invoices.length) return null;
   return { invoices: body.invoices, cursor: body.nextCursor ?? null, total: f.total };
 }
@@ -329,13 +346,22 @@ export function customerInvoiceSummary(invoices, serverSummary, status = "ready"
 
   if (openCount === null) return { state: "unknown" };
   if (openCount <= 0) return { state: "noOpen" };
+  // Beträge verschiedener Währungen werden nie addiert: Der Server nennt jede mit eigener Summe. Ohne diese Aufteilung
+  // (älteres Backend) gilt seine eine Währung, und `mixedCurrency` sagt, dass weitere fehlen.
+  const jeWaehrung = Array.isArray(s.by_currency) ? s.by_currency.filter((w) => w && Number(w.open_count) > 0) : [];
+  const byCurrency = (jeWaehrung.length > 0 ? jeWaehrung : [s]).map(summeJeWaehrung);
   return {
     state: "open",
-    openAmount: Number(s.open_amount) || 0,
-    openCount,
-    overdueCount: Number(s.overdue_count) || 0,
-    nextDueDate: s.next_due_date || null,
-    currency: typeof s.currency === "string" && s.currency ? s.currency : "EUR",
-    mixedCurrency: s.mixed_currency === true,
+    ...byCurrency[0],
+    byCurrency,
+    mixedCurrency: s.mixed_currency === true && jeWaehrung.length === 0,
   };
 }
+
+const summeJeWaehrung = (w) => ({
+  currency: typeof w.currency === "string" && w.currency ? w.currency : "EUR",
+  openAmount: Number(w.open_amount) || 0,
+  openCount: Number(w.open_count) || 0,
+  overdueCount: Number(w.overdue_count) || 0,
+  nextDueDate: w.next_due_date || null,
+});

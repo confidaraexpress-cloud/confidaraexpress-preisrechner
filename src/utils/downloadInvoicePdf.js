@@ -68,6 +68,15 @@ export function fetchAdminReversalInvoicePdf(invoiceId, cancellationNumber) {
     `stornorechnung-${nr || "dokument"}.pdf`);
 }
 
+// Gutschrift (Rechnungskorrektur) zu einer Rechnung: eigener Beleg mit eigenem PDF.
+function fetchCreditNotePdf(bereich, invoiceId, creditNoteId, number) {
+  const nr = String(number == null ? "" : number).replace(/[^A-Za-z0-9._-]/g, "");
+  return fetchInvoicePdf(
+    `/${bereich}/invoices/${encodeURIComponent(String(invoiceId))}/credit-notes/${encodeURIComponent(String(creditNoteId))}/pdf`,
+    `rechnungskorrektur-${nr || "dokument"}.pdf`,
+  );
+}
+
 // Gemeinsamer Download-Abschluss: temporäre Object-URL, programmatischer Klick,
 // Freigabe im finally (kein permanenter Object-URL-Zustand).
 function saveBlob(blob, filename) {
@@ -92,6 +101,16 @@ export async function downloadCustomerInvoicePdf(invoiceId, invoiceNumber) {
 // serverseitige Dateiname kennzeichnet sie als test-rechnung-…).
 export async function downloadAdminInvoicePdf(invoiceId, invoiceNumber) {
   const { blob, filename } = await fetchAdminInvoicePdf(invoiceId, invoiceNumber);
+  saveBlob(blob, filename);
+}
+
+export async function downloadCustomerCreditNotePdf(invoiceId, creditNoteId, number) {
+  const { blob, filename } = await fetchCreditNotePdf("kunde", invoiceId, creditNoteId, number);
+  saveBlob(blob, filename);
+}
+
+export async function downloadAdminCreditNotePdf(invoiceId, creditNoteId, number) {
+  const { blob, filename } = await fetchCreditNotePdf("admin", invoiceId, creditNoteId, number);
   saveBlob(blob, filename);
 }
 

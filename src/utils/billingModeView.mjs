@@ -219,8 +219,13 @@ export function billingModeRequestView({ mode, request, available = false, loade
 // Bei Sammelabrechnung gibt es zu DIESER Sendung noch keine Rechnung und keine
 // Rechnungsnummer. Der Bildschirm darf deshalb keine Nummer und kein Fälligkeitsdatum
 // anzeigen — er sagt stattdessen, wo der Betrag erscheinen wird.
+//
+// Eine Testbuchung bekommt auch auf einem Sammelkonto sofort ihren eigenen Testbeleg und steht auf keiner Sammelrechnung
+// (Backend: lib/booking/persistence.js); `billingMode` nennt dabei weiter die Abrechnungsart des Kontos.
+const eigenerTestbeleg = (booking) => booking?.testBooking === true || booking?.invoicingPhase === "test_phase";
+
 export function bookingBillingNotice(booking) {
-  if (booking?.billingMode === "consolidated_7d") {
+  if (booking?.billingMode === "consolidated_7d" && !eigenerTestbeleg(booking)) {
     return {
       consolidated: true,
       showsInvoiceNumber: false,

@@ -153,13 +153,13 @@ async function seite({ blockers = [SPERRE_RECHTSFORM], legalFormFields = ["issue
       return json({ issuer: { ready: legalFormFields.length === 0, missingFields: [], placeholderFields: [], legalFormFields }, vatRate: { ok: true, ratePercent: 19 },
         taxCases: ["domestic_standard"], domesticCountry: "DE", limits: { paymentTermDefaultDays: 7, paymentTermMaxDays: 60 } });
     }
-    if (p.endsWith("/admin/manual-invoices/customers")) {
-      z.searches.push(url.searchParams.get("q"));
+    if (p.endsWith("/admin/manual-invoices/customers/search") && m === "POST") {
+      z.searches.push(req.postDataJSON().q);
       return json({ customers: [{ id: 42, customerNumber: "CE-K-10042", status: "approved",
         recipient: { company: "Hafenkontor Weber KG", name: "Jana Weber", email: "login@hafenkontor.example", vatId: "DE123456789",
           street: "Kaistraße 4", zip: "20457", city: "Hamburg", country: "DE" } }] });
     }
-    if (p.endsWith("/admin/manual-invoices/sources")) return json({ sources: [] });
+    if (p.endsWith("/admin/manual-invoices/sources/search") && m === "POST") return json({ sources: [] });
     if (p.endsWith("/admin/manual-invoices/preview") && m === "POST") {
       const nr = z.vorschau.push({ body: req.postDataJSON(), at: Date.now() });
       const v = vorschau(nr) || {};
@@ -213,6 +213,7 @@ async function seite({ blockers = [SPERRE_RECHTSFORM], legalFormFields = ["issue
       return json({ recorded: true, invoiceNumber: "CE-RE26-00042" }, 201);
     }
     if (p.endsWith("/admin/invoices/77/reversal-invoice") && m === "POST") {
+      if (z.stornoGesperrt) return json({ error: "Gesperrt.", code: "REVERSAL_BLOCKED_BY_CREDIT_NOTE" }, 409);
       z.stornos.push(req.postDataJSON());
       await pause(300);
       z.stornoDone = true;
@@ -533,6 +534,13 @@ test("H2 — Rechnungsdetail: Stornorechnung im System — Pflichtangaben, ein R
   assert.equal(z.stornos.length, 0, "ohne Pflichtangaben ging ein Request hinaus");
   await page.fill("#adm-storno-reason", "Leistung entfallen");
   await page.fill("#adm-storno-approved", "Erika Nordmann");
+  // Lehnt der Server ab, steht der Grund im Dialog und trägt den Fokus — nicht verdeckt auf der Seite dahinter.
+  z.stornoGesperrt = true;
+  await page.click("#adm-inv-storno-confirm");
+  await page.waitForFunction(() => document.activeElement?.id === "adm-storno-fehler", null, { timeout: 5000 });
+  assert.match(await page.locator(".adm-modal #adm-storno-fehler").innerText(), /zuerst die Gutschrift aufheben/);
+  assert.equal(await page.getByText("Zu dieser Rechnung gibt es eine Gutschrift.").count(), 1);
+  z.stornoGesperrt = false;
   // Doppelklick: genau EIN Request.
   await page.locator("#adm-inv-storno-confirm").dblclick();
   await page.getByText("Stornorechnung CE-ST26-00001 erstellt. Es wurde keine E-Mail versendet.", { exact: true }).waitFor({ timeout: 10000 });

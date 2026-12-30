@@ -7,6 +7,7 @@
 //
 // Der Client wandelt nur die EINGABEFORM in die Maschinenform: „1.234,56" → 123456 Cent, „1,5" → "1.5".
 import { fieldLabel } from "./invoiceBackfillView.mjs";
+import { STEP_UP_OFFEN_TEXT } from "./adminSicherheit.mjs";
 
 export const MANUAL_INVOICE_TEXT = Object.freeze({
   newButton: "Neue Rechnung erstellen",
@@ -22,6 +23,7 @@ export const MANUAL_INVOICE_TEXT = Object.freeze({
   customerSearchLabel: "Kunde suchen",
   customerSearchHint: "Firma, Name, E-Mail oder Kundennummer — ab zwei Zeichen.",
   customerSearchEmpty: "Kein passender Kunde gefunden.",
+  customerSearchFailed: "Die Kundensuche ist gerade nicht verfügbar. Bitte versuchen Sie es erneut.",
   customerChosen: "Ausgewählter Kunde",
   customerChange: "Anderen Kunden wählen",
   recipientHint: "Die Empfängerdaten gelten nur für diese Rechnung. Das Kundenkonto bleibt unverändert.",
@@ -403,7 +405,9 @@ const REVERSAL_CODE_TEXT = Object.freeze({
   INVOICE_ALREADY_CANCELLED: "Für diese Rechnung ist bereits ein Storno vermerkt.",
   REVERSAL_NUMBER_TAKEN: "Diese Stornobelegnummer ist bereits vermerkt.",
   REVERSAL_PAID_ACK_REQUIRED: "Die Rechnung ist bezahlt — bitte die gesonderte Erstattung bestätigen.",
+  REVERSAL_BLOCKED_BY_CREDIT_NOTE: "Zu dieser Rechnung gibt es eine Gutschrift. Bitte zuerst die Gutschrift aufheben oder den Rest gutschreiben.",
   INVOICE_NOT_MANUAL: "Ein Stornovermerk ist nur für manuell erstellte Rechnungen vorgesehen.",
+  STEP_UP_REQUIRED: STEP_UP_OFFEN_TEXT,
 });
 export function reversalError(status, body) {
   const b = body && typeof body === "object" ? body : {};

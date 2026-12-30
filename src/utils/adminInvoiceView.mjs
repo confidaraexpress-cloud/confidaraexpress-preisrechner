@@ -129,6 +129,8 @@ export function paymentStatus(row, now = new Date()) {
   if (r.is_cancelled === true || r.isCancelled === true) return { cls: "badge-gray", label: "Storniert", kind: "cancelled" };
   const status = str(firstDefined(r.status, r.state));
   if (status === "paid") return { cls: "badge-green", label: "Bezahlt", kind: "paid" };
+  // Unbezahlt und vollständig gutgeschrieben: keine Forderung mehr, aber auch nicht bezahlt. Strikt === true.
+  if (r.is_fully_credited === true || r.isFullyCredited === true) return { cls: "badge-gray", label: "Gutgeschrieben", kind: "credited" };
   if (isInvoiceOverdue(r, now)) return { cls: "badge-red", label: "Überfällig", kind: "overdue" };
   if (status === "unpaid") return { cls: "badge-yellow", label: "Offen", kind: "open" };
   // Rohwert nie sichtbar — der Support sieht ihn über `raw` im title-Attribut.
@@ -236,6 +238,7 @@ export function payability(row) {
   if (!isProductiveInvoice(r)) return { payable: false, reason: NON_PRODUCTIVE_PAY_NOTE };
   if (r.is_cancelled === true) return { payable: false, reason: "Für diese Rechnung ist ein Storno vermerkt — sie ist keine offene Forderung mehr." };
   if (str(firstDefined(r.status, r.state)) === "paid") return { payable: false, reason: "Diese Rechnung ist bereits als bezahlt markiert." };
+  if (r.is_fully_credited === true) return { payable: false, reason: "Die Rechnung ist vollständig gutgeschrieben. Es ist kein Betrag mehr offen." };
   if (flag === false) return { payable: false, reason: NON_PRODUCTIVE_PAY_NOTE };
   return { payable: true, reason: "" };
 }
@@ -247,6 +250,9 @@ export const PAY_DIALOG = Object.freeze({
   text: "Die Rechnung wird als bezahlt markiert und das Zahlungsdatum wird gespeichert. Diese Aktion kann nicht rückgängig gemacht werden.",
   confirm: "Als bezahlt markieren",
   cancel: "Abbrechen",
+  // Mit Zahlungsverlauf: Gebucht wird der offene Rest, und ein Irrtum bekommt eine Gegenbuchung statt eines Zurücksetzens.
+  restText: (rest) => `Bucht den offenen Rest von ${rest} als heutige Zahlung und setzt die Rechnung auf bezahlt. Ein Irrtum lässt sich danach nur über „Aufheben“ im Zahlungsverlauf berichtigen.`,
+  restHint: "Bucht den ganzen offenen Rest als heutige Zahlung. Für einen Teilbetrag oder ein anderes Datum „Zahlung erfassen“ verwenden.",
 });
 
 // ── Kompakte Marker für die Listenspalte „Dokument & Versand" ───────────────
@@ -446,6 +452,7 @@ export function invoiceDetailError(status) {
 // roher Providertext oder Backendcode angezeigt.
 const PAY_ERROR_BY_CODE = Object.freeze({
   invoice_not_payable_test_document: NON_PRODUCTIVE_PAY_NOTE,
+  invoice_settled: "Zu dieser Rechnung ist kein Betrag mehr offen.",
 });
 const PAY_ERROR_BY_STATUS = Object.freeze({
   404: "Rechnung wurde nicht gefunden oder existiert nicht mehr.",

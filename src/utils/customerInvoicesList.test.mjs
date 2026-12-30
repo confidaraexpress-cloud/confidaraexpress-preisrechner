@@ -82,7 +82,9 @@ test("6 — kein langer Fließtext mehr in der Aktionsspalte", () => {
 
 test("7 — Filter: fünf Optionen, aktiver Zustand sichtbar (aria-pressed), lokal ohne neue Backendparameter", () => {
   assert.match(listSrc, /INVOICE_FILTERS\.map/);
-  assert.match(listSrc, /aria-pressed=\{filter === f\.value\}/);
+  // Ein Filter kann zusätzlich eine Währung tragen („open:CHF“); gedrückt ist der Knopf seines Status.
+  assert.match(listSrc, /const filterStatus = invoiceFilterParts\(filter\)\?\.status \?\? "";/);
+  assert.match(listSrc, /aria-pressed=\{filterStatus === f\.value\}/);
   assert.equal(listSrc.includes("URLSearchParams") || /[?&]status=/.test(listSrc), false, "Filter dürfen keinen neuen Query-Parameter an den Server senden");
 });
 
@@ -104,13 +106,15 @@ test("10 — Leerzustände: global vs. Filter-Treffer unterschieden", () => {
   assert.match(listSrc, /\{LIST_EMPTY_TITLE\}/);
   assert.match(listSrc, /\{LIST_EMPTY_TEXT\}/);
   // Je Filter ein eigener Satz; ein nur teilweise geprüfter Bestand sagt das, statt „keine“ zu behaupten.
-  assert.match(listSrc, /sicht\.teilbestand \? partialEmptyTitle\(sicht\.geladen\) : \(FILTER_EMPTY\[filter\] \|\| FILTER_EMPTY_TEXT\)/);
+  assert.match(listSrc, /sicht\.teilbestand \? partialEmptyTitle\(sicht\.geladen\) : \(FILTER_EMPTY\[filterStatus\] \|\| FILTER_EMPTY_TEXT\)/);
 });
 
 test("11 — Zusammenfassung nutzt customerInvoiceSummary(), keine lokale Neuberechnung als primäre Wahrheit", () => {
   assert.match(listSrc, /customerInvoiceSummary\(invoices, summary, status\)/);
-  // Der offene Betrag wird aus der Server-Summary gelesen (view.openAmount), nicht neu summiert.
-  assert.match(listSrc, /view\.openAmount/);
+  // Der offene Betrag wird je Währung aus der Server-Summary gelesen, nicht neu summiert.
+  assert.match(listSrc, /view\.byCurrency\.map\(\(w\) => <OffenerBetrag key=\{w\.currency\} stand=\{w\}/);
+  assert.match(listSrc, /formatInvoiceAmount\(stand\.openAmount, stand\.currency\)/);
+  assert.doesNotMatch(listSrc, /\.reduce\(/, "keine lokale Summe in der Rechnungsliste");
   assert.equal(/invoices\.filter\([^)]*status === ["']unpaid["']\)/.test(listSrc), false,
     "keine lokale Summierung mehr über status === 'unpaid' allein — genau das war der ursprüngliche Fehler");
 });

@@ -66,6 +66,11 @@ const partnerdetail = (welt) => ({
   levelRules: { mode: "global", current: null, history: [] }, team: { level1: [], level2: [] }, customers: [], assessments: [],
 });
 
+/** Antwort auf GET …/condition-offers der Verwaltung. */
+export const adminAngebote = (welt) => ({ consentRequired: welt.consentRequired, blockedCode: welt.blockedCode, ...stand(welt, true), unilateralUpcoming: welt.unilateralUpcoming,
+  affected: { customers: 14, teamLevel1: 3, teamLevel2: 1 }, earliestStart: FRUEHESTENS,
+  commissionRules: [{ version: 1, validFrom: "2026-01-01", teamBasis: "full" }, { version: 2, validFrom: "2027-01-01", teamBasis: "after_own" }] });
+
 export async function alsAdmin(page, welt) {
   await page.route(API, async (route) => {
     const req = route.request();
@@ -78,11 +83,7 @@ export async function alsAdmin(page, welt) {
       const body = req.method() === "POST" ? req.postDataJSON() : null;
       welt.aufrufe.push([`${req.method()} ${p.split("/6/")[1]}`, body]);
       if (welt.alt) return json({ error: "Nicht gefunden" }, 404);
-      if (req.method() === "GET") {
-        return json({ consentRequired: welt.consentRequired, blockedCode: welt.blockedCode, ...stand(welt, true), unilateralUpcoming: welt.unilateralUpcoming,
-          affected: { customers: 14, teamLevel1: 3, teamLevel2: 1 }, earliestStart: FRUEHESTENS,
-          commissionRules: [{ version: 1, validFrom: "2026-01-01", teamBasis: "full" }, { version: 2, validFrom: "2027-01-01", teamBasis: "after_own" }] });
-      }
+      if (req.method() === "GET") return json(adminAngebote(welt));
       const version = welt.offers.length + 1;
       const terms = body.terms ? { ...body.terms, maxOwnRatePercent: zahl(body.terms.maxOwnRatePercent), maxTotalRatePercent: null,
         commissionRule: body.terms.commissionRuleVersion === 2 ? { version: 2, teamBasis: "after_own" } : welt.current.commissionRule } : null;

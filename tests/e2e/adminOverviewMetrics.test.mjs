@@ -166,6 +166,14 @@ async function aufgabenWert(page, key, label) {
   return "?";
 }
 
+// Filterhinweis und Adresse wechseln beim Zeichnen, der Abruf startet erst danach: auf den Abruf warten, statt das
+// Protokoll sofort zu lesen. Kommt er nicht, scheitert der Fall mit der zuletzt gesendeten Abfrage.
+async function letzterAbruf(aufrufe, erfuellt, wo) {
+  const passt = () => aufrufe.length > 0 && erfuellt(new URLSearchParams(aufrufe.at(-1)));
+  for (const bis = Date.now() + 10000; !passt() && Date.now() < bis;) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(passt(), `${wo}: zuletzt ${aufrufe.at(-1)}`);
+}
+
 // Die fünf Kennzahlen-Requests in der bisherigen Reihenfolge: Kunden, offene
 // Rechnungen (Kennzahlen), überfällige Rechnungen, Stornierungen, Support (Aufgaben).
 async function fuenfWerte(page) {
@@ -260,10 +268,11 @@ test("alle fünf Requests treffen den realen Vertrag; die Werte stammen aus der 
   await page.waitForURL(`${BASE}/admin/invoices?overdue=true`);
   const hinweis = page.locator('.adm-chip[data-filter="overdue"]');
   await hinweis.waitFor({ state: "visible" });
-  assert.match(state.calls.invoices.at(-1), /overdue=true/);
+  await letzterAbruf(state.calls.invoices, (q) => q.get("overdue") === "true", "überfällige Rechnungen");
   await hinweis.click();
   await page.waitForURL(`${BASE}/admin/invoices`);
   await hinweis.waitFor({ state: "detached" });
+  await letzterAbruf(state.calls.invoices, (q) => !q.has("overdue"), "alle Rechnungen");
 
   // Kennzahl „Kunden“: die Liste fragt genau die gezählten Kundenkonten ab; entfernt man den Filter, wieder alle Konten.
   await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
@@ -273,11 +282,11 @@ test("alle fünf Requests treffen den realen Vertrag; die Werte stammen aus der 
   await page.waitForURL(`${BASE}/admin/users?konto=kunden`);
   const konto = page.locator('.adm-chip[data-filter="konto"]');
   await konto.waitFor({ state: "visible" });
-  assert.equal(new URLSearchParams(state.calls.users.at(-1)).get("role"), "customer");
+  await letzterAbruf(state.calls.users, (q) => q.get("role") === "customer", "nur Kundenkonten");
   await konto.click();
   await page.waitForURL(`${BASE}/admin/users`);
   await konto.waitFor({ state: "detached" });
-  assert.equal(new URLSearchParams(state.calls.users.at(-1)).has("role"), false);
+  await letzterAbruf(state.calls.users, (q) => !q.has("role"), "alle Konten");
   await page.close();
 });
 

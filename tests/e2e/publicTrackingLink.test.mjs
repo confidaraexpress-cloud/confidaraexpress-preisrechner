@@ -82,6 +82,7 @@ async function neueSeite(opts = {}) {
       const antwort = state.antworten?.[nummer];
       if (antwort) {
         if (antwort.delayMs) await kurz(antwort.delayMs);
+        if (antwort.warteAuf) await antwort.warteAuf;
         // Hat die Seite die Anfrage inzwischen abgebrochen, gibt es nichts mehr zu beantworten.
         if (antwort.abbruch) return route.abort("failed").catch(() => {});
         if (antwort.text !== undefined) return route.fulfill({ status: 200, contentType: "application/json", body: antwort.text }).catch(() => {});
@@ -280,18 +281,24 @@ test("T8 — dreimal Enter auf dieselbe Nummer ist eine Abfrage; danach ist sie 
 });
 
 test("T9 — Verlassen während der Abfrage bricht sie ab; die Rückkehr zeigt keine alte Sendung", async () => {
-  const { ctx, page, fehler } = await neueSeite({ antworten: { [A]: { body: sendung(A), delayMs: 1200 } } });
+  // Die Antwort kommt erst nach der Rückkehr. So hängt nichts davon ab, wie schnell die Anmeldeseite lädt.
+  let gibAntwortFrei;
+  const warteAuf = new Promise((r) => { gibAntwortFrei = r; });
+  const { ctx, page, fehler } = await neueSeite({ antworten: { [A]: { body: sendung(A), warteAuf } } });
   const abgebrochen = [];
   page.on("requestfailed", (r) => { if (r.url().includes("/api/tracking/public/")) abgebrochen.push(r.failure()?.errorText); });
   await page.goto(`${BASE}/tracking`, { waitUntil: "domcontentloaded" });
   await suche(page, A);
   await page.locator("button.navbar-login-btn").click();
   await page.waitForURL(/\/login$/, { timeout: 15000 });
-  await kurz(200);
+  // Die Adresse wechselt vor der Seite: Verlassen ist die Sendungsverfolgung erst, wenn die Anmeldeseite geladen ist.
+  await feld(page).waitFor({ state: "detached", timeout: 15000 });
+  for (let i = 0; i < 40 && !abgebrochen.length; i++) await kurz(50);
   assert.deepEqual(abgebrochen, ["net::ERR_ABORTED"], "die Abfrage läuft nach dem Verlassen weiter");
   await page.goBack();
   await feld(page).waitFor({ timeout: 15000 });
-  await kurz(1400);
+  gibAntwortFrei();
+  await kurz(600);
   assert.equal(await page.locator(".tracking-result, .tracking-search-error").count(), 0);
   assert.equal(await feld(page).inputValue(), "");
   assert.deepEqual(fehler, []);

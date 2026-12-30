@@ -50,6 +50,7 @@ const ZEILEN = [
   { rowNo: 4, sku: "B-2", action: "error", applyStatus: "error", applyCode: null, issues: [{ field: "weightKg", code: "ROW_FIELD_INVALID", severity: "error" }], changes: [], stock: null, productId: null },
 ];
 
+const ZEILEN_VERZUG_MS = 300;
 let server, browser;
 
 /** Zustandsbehaftetes Backend je Test. */
@@ -90,6 +91,9 @@ async function setupRoutes(page, sz) {
     if (/\/api\/kunde\/inventory\/imports\/77\/rows$/.test(p)) {
       const filter = url.searchParams.get("filter") || "all";
       sz.zeilenAbfragen.push(filter);
+      // Die Zeilen kommen mit einem eigenen Abruf nach der Zusammenfassung. Die Attrappe liefert sie deshalb immer später:
+      // Ein Test, der den Dialog liest, ohne auf die Zeilen zu warten, scheitert sicher und nicht nur gelegentlich.
+      await new Promise((r) => setTimeout(r, ZEILEN_VERZUG_MS));
       const passt = (z) => filter === "all" || (filter === "error" && z.applyStatus === "error")
         || (filter === "problems" && ["error", "stale", "failed"].includes(z.applyStatus)) || (filter === z.action)
         || (filter === "repeat" && z.issues.some((i) => i.code === "ROW_RECEIPT_REPEAT"))
@@ -193,7 +197,7 @@ test("1 — CSV (Windows-1252, Gramm) bis zum Ergebnis: Dokument im Upload, Fehl
     assert.deepEqual(doc.rows[0], { row: 2, values: { sku: "A-1", name: "Schraube Größe M6", weightKg: 0.25, stock: 10 } });
     assert.deepEqual(doc.rows[2].values.weightKg, 0.00005);
 
-    assert.match(await d.innerText(), /Gewicht \(g\): bitte zwischen 0,001 und 1\.000 kg angeben\./);
+    await d.getByText(/Gewicht \(g\): bitte zwischen 0,001 und 1\.000 kg angeben\./).first().waitFor();
     const uebernehmen = d.getByRole("button", { name: "2 Zeilen übernehmen" });
     assert.equal(await uebernehmen.isDisabled(), true, "ohne Bestätigung der Fehlerzeilen keine Übernahme");
     // Einzahl bei einer Zeile: „1 fehlerhafte Zeile“, nicht „1 fehlerhafte Zeilen“.
@@ -519,7 +523,9 @@ test("12 — Teilwiederholung der letzten 7 Tage: Warnung mit betroffenen Artike
     await warnung.waitFor();
     assert.match(await warnung.innerText(), /3 von 4 Zeilen haben dieselbe Artikelnummer und Menge wie ein Wareneingang, der in den letzten 7 Tagen in dieses Lager gebucht wurde\./);
     assert.match(await warnung.innerText(), /erhöht den Lagerbestand zusätzlich/);
-    const liste = await warnung.getByRole("list", { name: "Betroffene Artikel" }).getByRole("listitem").allInnerTexts();
+    const eintraege = warnung.getByRole("list", { name: "Betroffene Artikel" }).getByRole("listitem");
+    await eintraege.first().waitFor();
+    const liste = await eintraege.allInnerTexts();
     assert.equal(liste.length, 3);
     assert.match(liste[0], /T-1\s+10 Stück, zuletzt gebucht am 05\.11\.2026, „teillieferung-montag\.csv“/);
     const haken = d.getByLabel("Es ist eine neue Lieferung — diese Mengen erneut buchen");
@@ -558,7 +564,7 @@ test("13 — Treffer älter als 7 Tage: nur Hinweis, keine zusätzliche Bestäti
     await d.getByRole("button", { name: "Datei prüfen lassen" }).click();
     await d.getByText("Bei 1 Zeile wurde dieselbe Menge vor mehr als 7 Tagen schon einmal als Wareneingang gebucht.", { exact: false }).waitFor();
     assert.equal(await d.getByLabel(/Es ist eine neue Lieferung/).count(), 0);
-    assert.match(await d.innerText(), /Dieselbe Menge wurde am 01\.10\.2026 schon einmal als Wareneingang gebucht\./);
+    await d.getByText(/Dieselbe Menge wurde am 01\.10\.2026 schon einmal als Wareneingang gebucht\./).first().waitFor();
     await d.getByRole("button", { name: "1 Zeile übernehmen" }).click();
     await d.getByText("Der Import ist abgeschlossen.").waitFor();
     assert.deepEqual(sz.applyBodies[0], { confirm: true, skipInvalidRows: false, confirmRepeat: false });

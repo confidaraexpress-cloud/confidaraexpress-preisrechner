@@ -276,8 +276,9 @@ export function resolveCalculatorIntent(tariffs, intent) {
  *   aufgelöst, Angebot markiert    → nur solange genau dieses Angebot ausgewählt ist
  *   aufgelöst, nicht zuzuordnen    → ehrlich, ohne Grund zu erfinden
  *   „einzeln versenden“            → verweist auf den Vergleich, wenn einer da ist; ausgewählt wird nichts
+ *   … mit Daily Pickup             → fehlt dieser Weg im fertigen Vergleich (`separateOwnPickup: false`), sagt der Hinweis es
  */
-export function calculatorIntentNotice({ intent = null, resolution = null, selected = null, comparison = "ready" } = {}) {
+export function calculatorIntentNotice({ intent = null, resolution = null, selected = null, comparison = "ready", separateOwnPickup = null } = {}) {
   const absicht = normalizeCalculatorIntent(intent);
   const daily = (v) => (v && v.handover === OWN_DAILY_PICKUP ? " mit Daily Pickup" : "");
   if (absicht && absicht.shipAs === "separate") {
@@ -293,6 +294,10 @@ export function calculatorIntentNotice({ intent = null, resolution = null, selec
     return resolution.offer && sameOffer(resolution.offer, selected)
       ? `Ihr Angebot aus dem Preisrechner ist ausgewählt: ${resolution.label}${showsOwnPickup(selected) ? " mit Daily Pickup" : ""}. Der Preis wurde mit Ihren vollständigen Angaben neu berechnet.`
       : "";
+  }
+  if (resolution.outcome === "separate" && daily(resolution) && comparison === "ready" && separateOwnPickup === false) {
+    return "Vorgemerkt aus dem Preisrechner: Pakete einzeln versenden mit Daily Pickup. Daily Pickup steht dafür mit Ihren jetzigen Angaben an "
+      + "diesem Versandtag nicht zur Verfügung. Bitte wählen Sie eine andere Möglichkeit aus dem Vergleich oder ein Angebot aus der Liste.";
   }
   if (resolution.outcome === "separate") {
     const wo = comparison === "ready" || comparison === "loading"

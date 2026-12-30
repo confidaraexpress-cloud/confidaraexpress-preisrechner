@@ -53,6 +53,19 @@ export function paymentTermLabel(value) {
   return `${d} ${d === 1 ? "Tag" : "Tage"} ${PAYMENT_TERM_RECEIPT_REFERENCE}`;
 }
 
+// Zahlungssatz der Bestellübersicht. Bei Sammelabrechnung gilt nicht das Zahlungsziel der Einzelrechnung: Die Sendung steht
+// auf der nächsten Sammelrechnung, und diese ist sofort fällig (Backend: lib/billingMode.js).
+export function bookingTermSentence({ consolidated = false, paymentTerm } = {}) {
+  return consolidated ? "Abrechnung über Ihre nächste Sammelrechnung, sofort fällig" : paymentTermSentence(paymentTerm);
+}
+
+// Derselbe Satz als Glied einer Aufzählung („… · zahlbar innerhalb …“). Nur der erste Buchstabe wird klein: Ein volles
+// toLowerCase() zerstörte die Substantive. „Abrechnung“ ist selbst eines und bleibt groß.
+export function bookingTermListItem({ consolidated = false, paymentTerm } = {}) {
+  const satz = bookingTermSentence({ consolidated, paymentTerm });
+  return consolidated ? satz : satz.charAt(0).toLowerCase() + satz.slice(1);
+}
+
 // Satzform für Fließtext: „Zahlbar innerhalb von 7 Tagen rein netto nach Rechnungserhalt".
 export function paymentTermSentence(value) {
   const d = resolvePaymentTermDays(value);

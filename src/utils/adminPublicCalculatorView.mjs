@@ -1,8 +1,8 @@
 // ── Admin: öffentlicher Preisrechner — Anzeige, Eingabe, Bestätigung, Antwort (rein) ─
 //
 // /admin/public-calculator pflegt zwei Werte des Servers (public_calculator_settings):
-//   • den globalen Besucheraufschlag (Prozent auf den Einkaufspreis netto, alle Services
-//     inklusive Express) — Kundenaufschläge bleiben davon unberührt,
+//   • den globalen Besucheraufschlag (Prozent auf den Einkaufspreis des Versands
+//     netto, alle Services inklusive Express; Abholkosten 1:1) — Kundenaufschläge bleiben davon unberührt,
 //   • den Schalter, ob preisrechner.confidaraexpress.de Preise berechnet.
 // Jede Änderung trägt die zuletzt gelesene Revision; ein Konflikt (409) zeigt den
 // aktuellen Stand und speichert nichts. Die Eingabe folgt derselben Prüfung wie jeder
@@ -18,7 +18,7 @@ export const PUBLIC_CALC_ADMIN_TEXT = Object.freeze({
   markupCard: "Aufschlag",
   markupLabel: "Neuer Aufschlag in Prozent",
   markupHint: "Zum Beispiel 25 oder 22,5 — höchstens zwei Nachkommastellen, zwischen 0 und 100.",
-  markupScope: "Auf den Einkaufspreis netto, für alle Services inklusive Express. Kundenaufschläge bleiben unverändert.",
+  markupScope: "Auf den Einkaufspreis des Versands netto, für alle Services inklusive Express. Abholkosten werden ohne Aufschlag weitergegeben. Kundenaufschläge bleiben unverändert.",
   markupSubmit: "Aufschlag ändern",
   markupUnchanged: "Der Wert entspricht dem aktuellen Aufschlag — es ist keine Änderung nötig.",
   availabilityCard: "Verfügbarkeit",
@@ -93,7 +93,7 @@ export function markupConfirmation(settings, value) {
   return {
     title: "Aufschlag des Preisrechners ändern",
     text: `Bisher ${alt}, neu ${neu}.`,
-    note: `Wirkung: Ab der nächsten Berechnung zeigt der öffentliche Preisrechner alle Preise mit ${neu} Aufschlag auf den Einkaufspreis netto — auch für Express. Kundenaufschläge und gespeicherte Angebote bleiben unverändert. Die Änderung wird protokolliert.`,
+    note: `Wirkung: Ab der nächsten Berechnung zeigt der öffentliche Preisrechner alle Preise mit ${neu} Aufschlag auf den Einkaufspreis des Versands netto, auch für Express. Abholkosten bleiben ohne Aufschlag. Kundenaufschläge und gespeicherte Angebote bleiben unverändert. Die Änderung wird protokolliert.`,
     confirmLabel: "Aufschlag speichern",
   };
 }

@@ -5,7 +5,7 @@ import { useShippingFlow } from "../context/ShippingFlowContext";
 import { packageSummaryLine, packageSummaryLineTexts, buildPartyPayload } from "../utils/newShipmentForm.mjs";
 import { hasExtraPackageLines, packageLinesKey } from "../utils/packageLines.mjs";
 import { PackageLinesDisclosure } from "../components/booking/PackageLinesDisclosure";
-import { bookingBillingNotice, BILLING_MODE_TEXT, BILLING_MODE_UNAVAILABLE_CODE } from "../utils/billingModeView.mjs";
+import { bookingBillingNotice, isConsolidatedBilling, BILLING_MODE_TEXT, BILLING_MODE_UNAVAILABLE_CODE } from "../utils/billingModeView.mjs";
 import { apiFetch, repriceInsurance, checkVoucher, loadPriceInputOptions, bindPriceInputs } from "../api/client";
 import { FormAlert } from "../components/ui/FormAlert";
 import { Icon } from "../components/ui/Icon";
@@ -13,6 +13,7 @@ import { mapBookRestError, mapBookThrownError, mapBookUnreadableSuccess, istOffe
   fordertNeuberechnung, erlaubtSpaeterenVersuch, istUnklarerAusgang, BOOK_FEHLER, OFFER_ALREADY_USED_TEXT,
   referenceRejectionText, lagerkonfliktBeimBuchen, preisangabenFehlenHandlung,
   PARCELSHOP_REQUIRED_TEXT, paketshopFehlt, zusatzmailFehler, repriceFehlerText } from "../utils/bookingErrors.mjs";
+import { selectionContentText } from "../utils/orderSelectionView.mjs";
 import { customerText, normalizeApiError } from "../utils/apiError.mjs";
 // Paket F: der Buchungsrahmen — Vorab-Hinweis (reine Anzeige) und der 409-Befund „ausgeschöpft".
 import { bookingCreditHint, creditLimitExceededText, isCreditLimitExceeded, selectCredit } from "../utils/creditLimitView.mjs";
@@ -170,8 +171,12 @@ export default function BookingPage() {
   //                             JUMiNGO-Referenz, aber immer die lokale Sendung.
   //   3. sicherer leerer Zustand — „Kein Angebot ausgewählt", unverändert.
   const { shipment: flowShipment, booking: flowBooking, setBooking: setFlowBooking,
-          setScope: setFlowScope, setStep: setFlowStep, clearFlow } = useShippingFlow();
+          setScope: setFlowScope, setStep: setFlowStep, clearFlow, discardedShipments } = useShippingFlow();
+  // Der Kunde hat die Angaben zu diesem Angebot inzwischen geändert (Browser-Zurück, Eingabe, Vorwärts): Es gilt nicht
+  // mehr, und auch kein anderes tritt still an seine Stelle.
+  const angebotVerworfen = Boolean(navState?.tariff) && discardedShipments.has(String(navState.ceShipmentId));
   const laufendeBuchungsdaten = useMemo(() => {
+    if (angebotVerworfen) return null;
     if (navState?.tariff) return navState;
     if (flowShipment?.selected && flowShipment.ceShipmentId != null) {
       return {
@@ -185,7 +190,7 @@ export default function BookingPage() {
     }
     // Phase 1: der Vermerk einer abgeschlossenen Buchung ist kein Angebotszustand.
     return navState && !hasCompletedBookingState(navState) ? navState : null;
-  }, [navState, flowShipment]);
+  }, [navState, flowShipment, angebotVerworfen]);
   // Der Erfolgsbildschirm lebt aus dem Stand zum Buchungszeitpunkt. `clearFlow()` leert den
   // laufenden Vorgang unmittelbar nach der Buchung; wurde diese Seite ohne location.state
   // erreicht (Quelle 2), wäre ihre einzige Quelle danach leer — und eine bereits gebuchte
@@ -1700,7 +1705,7 @@ export default function BookingPage() {
         // beauftragt (utils/bookingErrors.mjs). Bis hierher lief dieser 409 in den Sammelzweig unten („bereits
         // verarbeitet", „Zu meinen Sendungen") oder bei versicherter Buchung in eine Neubepreisung, die nichts
         // löst. Deshalb VOR den Absicherungszweigen: Bestand bzw. Auftrag prüfen, danach neu berechnen.
-        const lagerkonflikt = lagerkonfliktBeimBuchen(r.status, d);
+        const lagerkonflikt = lagerkonfliktBeimBuchen(r.status, d, flowShipment?.inventoryContext?.orderId);
         if (lagerkonflikt) {
           setInventoryNotice(lagerkonflikt);
           setLoading(false);
@@ -2459,7 +2464,14 @@ export default function BookingPage() {
     <div className="page-with-navbar booking-no-tariff">
       <div className="text-center">
         <p className="text-muted mb-16">Kein Angebot ausgewählt</p>
-        <button className="btn btn-primary" onClick={() => navigate("/calculator")}>Zum Versandkostenrechner</button>
+        {angebotVerworfen ? (
+          <>
+            <p className="mb-16">Die Angaben zur Sendung wurden geändert. Bitte vergleichen Sie die Angebote neu.</p>
+            <button className="btn btn-primary" onClick={() => navigate("/dashboard?page=new")}>Zu den Angaben</button>
+          </>
+        ) : (
+          <button className="btn btn-primary" onClick={() => navigate("/calculator")}>Zum Versandkostenrechner</button>
+        )}
       </div>
     </div>
   );
@@ -2660,6 +2672,7 @@ export default function BookingPage() {
               recipientAddr={fmtAddr("r")}
               packageInfo={packageInfo}
               packageLines={packageLineTexts}
+              orderContent={selectionContentText(flowShipment?.inventoryContext?.orderId ? flowShipment.inventoryContext.items : null)}
             />
 
             {/* Art der Lieferadresse — preisrelevant, deshalb VOR den optionalen Zusatzangaben. Nur für
@@ -2892,6 +2905,7 @@ export default function BookingPage() {
                   <PriceSummaryModule
                     priceView={priceView}
                     paymentTerm={user?.payment_term || 7}
+                    consolidated={isConsolidatedBilling(user)}
                     voucherLines={voucherApplied ? voucherPriceLines({ voucher, fallbackGross: priceView.totalGross }) : null}
                     vatMode={vatMode}
                   />
@@ -2948,7 +2962,8 @@ export default function BookingPage() {
                   addressError={addressError}
                   recalcNotice={recalcNotice}
                   inventoryNotice={inventoryNotice}
-                  onNavigateInventory={(ziel) => navigate(`/dashboard?page=${ziel}`)}
+                  onNavigateInventory={(ziel) => navigate(ziel === "order"
+                    ? `/inventory/orders/${flowShipment.inventoryContext.orderId}` : `/dashboard?page=${ziel}`)}
                   loading={loading}
                   wartet={wartet}
                   wartenEndet={wartenEndet}

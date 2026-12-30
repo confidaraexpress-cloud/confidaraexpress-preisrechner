@@ -8,6 +8,7 @@
 //   B  Zustände partial, leer, 422, 429, 503, Netzfehler; nach einer Teilantwort rechnet genau ein Klick genau einmal neu.
 //   C  Laden: ehrliche Wartezeit, ab 10 s der Hinweis; keine feste Dauer.
 //   D  prepare meldet „available: false“: Hinweis statt Absenden, keine Preisabfrage.
+//   D2 die erste Meldung geht verloren: nichts ist gesperrt; die nächste Meldung nach einer Ruhephase holt den Hinweis nach.
 //   E  Tastatur: Skip-Link, Pflichtfelder mit Fehlern am Feld, Absenden per Enter, Fokus auf die Ergebnisse.
 //   F  Übergabe: „Mit diesem Tarif fortfahren“ öffnet die feste Adresse der Hauptdomain mit dem Token im Fragment.
 //   G  1366×768, reduzierte Bewegung: vor der ersten Berechnung kein Ergebnisbereich, Absenden ohne Scrollen
@@ -80,6 +81,7 @@ async function setup(page, { prepare = { delayMs: 0, body: { available: true } }
     const pfad = new URL(req.url()).pathname;
     const json = (b, status = 200, headers = {}) => route.fulfill({ status, contentType: "application/json", headers, body: JSON.stringify(b) });
     if (pfad === "/api/public/price-quote/prepare") {
+      if (prepare.verloren > 0) { prepare.verloren -= 1; return route.abort("failed"); }
       if (prepare.delayMs) await kurz(prepare.delayMs);
       p.prepareBeantwortet = true;
       try { return await json(prepare.body); } catch { return undefined; }
@@ -349,9 +351,33 @@ test("C — Laden: ehrliche Wartezeit, ab 10 s der Hinweis auf länger rechnende
 test("D — ausgeschaltet: Hinweis statt Absenden, keine Preisabfrage", async () => {
   const { page, fehler } = await neueSeite({ width: 390, height: 844 });
   const p = await setup(page, { prepare: { delayMs: 0, body: { available: false } } });
+  // Der Hinweis hängt an genau dieser Antwort: Bleibt sie aus (etwa weil die Seite gar nicht startet), sagt das der Test.
+  const meldung = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/public/price-quote/prepare", { timeout: 30000 });
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#pc-unavailable", { timeout: 30000 });
+  assert.equal((await meldung).status(), 200);
+  await page.waitForSelector("#pc-unavailable", { timeout: 10000 });
   assert.match(norm(await page.locator("#pc-unavailable").innerText()), /in Kürze verfügbar/);
+  assert.equal(await page.locator("#pc-submit").count(), 0);
+  assert.equal(p.quotes.length, 0);
+  assert.deepEqual(fehler, []);
+  await page.close();
+});
+
+test("D2 — die erste Verfügbarkeitsmeldung geht verloren: nichts gesperrt, nach einer Ruhephase kommt der Hinweis", async () => {
+  const { page, fehler } = await neueSeite({ width: 390, height: 844 });
+  await page.clock.install({ time: new Date("2026-10-21T08:00:00Z") });
+  const p = await setup(page, { prepare: { delayMs: 0, body: { available: false }, verloren: 1 } });
+  await oeffne(page);
+  assert.equal(await page.locator("#pc-submit").isDisabled(), false, "ein unbekannter Stand sperrt nichts");
+  assert.equal(await page.locator("#pc-unavailable").count(), 0);
+  // Eine Eingabe ohne Ruhephase meldet nichts erneut.
+  await page.locator("#pc-from-zip").press("7");
+  const meldungen = () => p.reihenfolge.filter((r) => r.endsWith("/prepare")).length;
+  assert.equal(meldungen(), 1);
+  await page.clock.fastForward("06:00");
+  await page.locator("#pc-from-zip").press("0");
+  await page.waitForSelector("#pc-unavailable", { timeout: 10000 });
+  assert.equal(meldungen(), 2);
   assert.equal(await page.locator("#pc-submit").count(), 0);
   assert.equal(p.quotes.length, 0);
   assert.deepEqual(fehler, []);

@@ -121,5 +121,5 @@ export function surchargeSummaryNote(priceView) {
   const liste = readPriceComponents(v.components);
   const zuschlag = liste
     ? liste.find((k) => k.type === PRICE_COMPONENT_TYPE.RESIDENTIAL_DELIVERY_SURCHARGE) : null;
-  return zuschlag ? `inkl. ${zuschlag.label} ${money(zuschlag.gross)}` : null;
+  return zuschlag ? `inkl. ${zuschlag.label} ${money(zuschlag.gross)} brutto` : null;
 }

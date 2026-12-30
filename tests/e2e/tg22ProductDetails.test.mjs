@@ -393,7 +393,7 @@ test("C — Abholung am selben Tag: Zuschlag in der Preisaufschlüsselung und au
 
   await waehle(page, TG_HEUTE);
   await waehleLieferadresse(page, false);
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
   assert.equal(p.lz.bindCalls.length, 1);
   assert.deepEqual(fehler, []);
   await page.close();

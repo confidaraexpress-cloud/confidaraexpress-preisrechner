@@ -898,6 +898,10 @@
   object-fit: cover;
 }
 
+.pc-page .pc-kontakt-foto[hidden] {
+  display: none;
+}
+
 .pc-kontakt-name {
   align-self: end;
   font-size: 1.125rem;

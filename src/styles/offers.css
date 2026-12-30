@@ -54,6 +54,9 @@
   color: var(--ce-color-text-secondary);
 }
 
+/* Hinweise zur Übernahme aus dem Preisrechner: derselbe seitliche Abstand wie Kopf, Leiste und Karten. */
+.offers-lead { padding: 16px 28px 0; }
+
 /* ─── Toolbar: Sortierung · Preisanzeige · Filter · Zurücksetzen ──────────────
    Eine ruhige Ergebnis-Toolbar (Redesign 2026-10). Zwei Reihen auf einer leicht
    abgesetzten Fläche: oben die Darstellung (Sortierung, Preisanzeige), unten
@@ -1376,6 +1379,7 @@
 /* ─── Responsive: Mobile (< 768px) ──────────────────────────────────────────── */
 @media (max-width: 767px) {
   .offers-result-header { padding: 16px; gap: 10px; }
+  .offers-lead { padding-inline: 16px; }
   .offers-result-count { font-size: var(--ce-text-title-section-size-mobile); }
   /* Auf schmalen Viewports stapeln die Gruppen, statt horizontal zu scrollen:
      die Beschriftungen BLEIBEN sichtbar — sie sind hier wertvoller als auf dem

@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   COMPARE_REASON_TEXT, JOINT_OWN_PICKUP_HINT, comparisonGroups, comparisonSummaryText, compositionText, confirmButtonText, coverageText, differenceText, handoverText, lastDeliveryText, needsParcelValues,
-  parcelRows, parseGoodsValue, planErrorText, planHeadline, planPhase, priceCaveatText, readShipmentComparison, readShipmentPlan,
+  parcelRows, parseGoodsValue, planErrorText, planHeadline, planPhase, priceCaveatText, readShipmentComparison, readShipmentPlan, offersSeparateOwnPickup,
   optionTitle, ownPickupDifferenceText, ownPickupGroupTitle, readShipmentPlanList, rejectionText, sameDayText, splitComparisons, timeLimitText, totalsText,
 } from "./shipmentPlanView.mjs";
 
@@ -69,6 +69,9 @@ test("1b — „einzeln mit Daily Pickup“: eigene Möglichkeit, nie empfohlen;
     const c = mit(kaputt);
     assert.deepEqual([c.separateOwnPickup, c.separate.totals.netCents], [null, 2816]);
   }
+  // Der Hinweis aus dem Preisrechner fragt den ganzen Vergleich, nicht eine einzelne Zeile.
+  const ganz = (eigen) => { const v = structuredClone(vergleich()); v.comparisons.push({ ...v.comparisons[0], key: "zweiter", separateOwnPickup: eigen }); return readShipmentComparison(v); };
+  assert.deepEqual([offersSeparateOwnPickup(ganz(roh)), offersSeparateOwnPickup(ganz(null)), offersSeparateOwnPickup(null)], [true, false, null]);
 });
 
 test("1c — gemeinsam mit Daily Pickup: eigene Gruppe mit eigenem Tag, nie als Aufteilung wählbar", () => {

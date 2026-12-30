@@ -246,7 +246,7 @@ test("S6 — Ansprechpartner: zwei gleich große Karten; ohne Porträt stehen di
     const { ctx, page, fehler } = await rechner({ width, height });
     try {
       await page.locator(".pc-kontakte").scrollIntoViewIfNeeded();
-      await page.waitForFunction(() => [...document.querySelectorAll(".pc-kontakt-foto")].every((b) => b.complete && b.naturalWidth === 192), null, { timeout: 10000 });
+      await page.waitForFunction(() => [...document.querySelectorAll(".pc-kontakt-foto")].every((b) => b.complete && b.naturalWidth === 288 && b.naturalHeight === 288), null, { timeout: 10000 });
       const m = await page.$$eval(".pc-kontakt", (els) => els.map((e) => {
         const r = e.getBoundingClientRect(), mail = e.querySelector(".pc-kontakt-mail").getBoundingClientRect();
         return { oben: r.top, breite: r.width, hoehe: r.height, mail: mail.height, ueber: e.scrollWidth - e.clientWidth };
@@ -329,5 +329,40 @@ test("S8 — das statische Formularskelett ist so hoch wie das Formular: beim St
       } finally { await ctx.close(); }
     }
     assert.ok(Math.abs(hoehen.skelett - hoehen.formular) <= 2, `${width}px: Skelett ${hoehen.skelett} px, Formular ${hoehen.formular} px`);
+  }
+});
+
+// Telefon im Querformat und Browserzoom 200 %: Der Zoom halbiert die nutzbare Breite und Höhe in CSS-Pixeln.
+const NIEDRIG = [["Querformat", 844, 390], ["Querformat", 667, 375], ["200 % Zoom", 720, 450], ["200 % Zoom", 683, 384]];
+
+test("S9 — Querformat und 200 % Zoom: jede Eingabe ist mit der Tastatur sichtbar erreichbar, kein Querscrollen bis ins Ergebnis", async () => {
+  for (const [art, width, height] of NIEDRIG) {
+    const ort = `${art} ${width}x${height}`;
+    const { ctx, page, fehler } = await rechner({ width, height, reducedMotion: "reduce" });
+    try {
+      const quer = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(await quer() <= 0, `${ort}: Querscrollen`);
+      await page.focus("#pc-from-zip");
+      const besucht = new Set();
+      for (let i = 0; i < 40 && !besucht.has("pc-submit"); i += 1) {
+        const m = await page.evaluate(() => {
+          const el = document.activeElement, r = el.getBoundingClientRect();
+          const oben = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { id: el.id, name: el.id || el.getAttribute("aria-label") || el.textContent.trim().slice(0, 40),
+            imBild: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, frei: !!oben && el.contains(oben) };
+        });
+        assert.ok(m.imBild && m.frei, `${ort}: „${m.name}“ ist mit Fokus nicht ganz sichtbar oder verdeckt`);
+        besucht.add(m.id);
+        await page.keyboard.press("Tab");
+      }
+      for (const id of ["pc-from-zip", "pc-to-zip", "pc-weight", "pc-length", "pc-width", "pc-height", "pc-submit"]) assert.ok(besucht.has(id), `${ort}: ${id} fehlt im Tastaturweg`);
+      await strecke(page);
+      for (const [id, wert] of [["weight", "2"], ["length", "30"], ["width", "20"], ["height", "10"]]) await page.fill(`#pc-${id}`, wert);
+      await page.focus("#pc-submit");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#pc-offers .pc-offer", { timeout: 20000 });
+      assert.ok(await quer() <= 0, `${ort}: Querscrollen im Ergebnis`);
+      assert.deepEqual(fehler, []);
+    } finally { await ctx.close(); }
   }
 });

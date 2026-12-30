@@ -72,7 +72,7 @@ export function BookingActionModule({
           direkt am Hinweis. Der Bestellknopf bleibt — nach dem Ergänzen ist dieselbe
           Buchung erneut auslösbar. */}
       {profileHint && (
-        <div className="booking-conflict-box" role="alert" id="booking-profile-incomplete">
+        <div className="booking-conflict-box booking-conflict-box--vor-aktion" role="alert" id="booking-profile-incomplete">
           <p className="booking-conflict-text">{profileHint}</p>
           <button type="button" className="btn btn-outline btn-full" onClick={onNavigateProfile}>
             Unternehmensprofil vervollständigen
@@ -84,7 +84,7 @@ export function BookingActionModule({
           und der Sammellauf läuft nicht. Beauftragt wurde nichts; nach dem Wechsel auf die
           Einzelrechnung im Profil ist dieselbe Buchung erneut auslösbar. */}
       {billingModeHint && (
-        <div className="booking-conflict-box" role="alert" id="booking-billing-mode-unavailable">
+        <div className="booking-conflict-box booking-conflict-box--vor-aktion" role="alert" id="booking-billing-mode-unavailable">
           <p className="booking-conflict-text">{billingModeHint}</p>
           <button type="button" className="btn btn-outline btn-full" onClick={onNavigateProfile}>
             Abrechnung im Profil ändern

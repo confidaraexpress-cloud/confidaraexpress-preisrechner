@@ -181,3 +181,19 @@ test("10 — die 404-Seite: eigener Eintrag im Build, ohne Skript, nicht indexie
   assert.match(html, /href="https:\/\/confidaraexpress\.de\/"/, "Weg zur Hauptdomain");
   assert.doesNotMatch(html.replace(/<[^>]+>/g, " "), /jumingo|transglobal/i);
 });
+
+test("11 — Suche und Teilen: Beschreibung in Anzeigelänge, Vorschaubild vorhanden und mit wahren Maßen", () => {
+  const html = lies("preisrechner/index.html");
+  const meta = (attr, name) => (html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)" />`)) || [])[1];
+  const beschreibung = meta("name", "description");
+  assert.ok(beschreibung.length >= 70 && beschreibung.length <= 165, `${beschreibung.length} Zeichen`);
+  // Dieselben Aussagen wie die Seite: Nettopreise, ohne Anmeldung; Buchung und Verfolgung erst im Kundenbereich.
+  assert.match(beschreibung, /^Nettopreise .*ohne Anmeldung\. .*im Kundenbereich von ConfidaraExpress\.$/);
+  const bild = meta("property", "og:image");
+  assert.match(bild, /^https:\/\/confidaraexpress\.de\/[\w.-]+\.png$/, "absolute Adresse der Hauptdomain");
+  assert.ok(lies("index.html").includes(`content="${bild}"`), "dieselbe Datei wie auf der Hauptdomain");
+  const png = readFileSync(path.join(WURZEL, "public", bild.split("/").pop()));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)].map(String), [meta("property", "og:image:width"), meta("property", "og:image:height")]);
+  assert.ok(meta("property", "og:image:alt"));
+  assert.equal(meta("name", "twitter:card"), "summary");
+});

@@ -1138,6 +1138,12 @@
   pointer-events: none;
 }
 
+/* Schmale Telefone: Drei Maße stehen nebeneinander, der Platz gehört der Zahl und nicht dem Rand. */
+@media (max-width: 374px) {
+  .pc-page .ce-field--has-unit .field-input { padding-left: var(--ce-space-2); padding-right: 28px; }
+  .pc-page .ce-field-unit { right: 6px; }
+}
+
 .pc-page .field-hint {
   color: var(--ce-color-text-muted);
   font-size: 0.8125rem;

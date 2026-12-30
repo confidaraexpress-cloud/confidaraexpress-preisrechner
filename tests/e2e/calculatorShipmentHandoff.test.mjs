@@ -235,6 +235,10 @@ test("U — Angebot nach der Neuberechnung nicht mehr da: nichts markiert, ehrli
   assert.equal(await page.locator(".offer-card--selected").count(), 0, "ein ähnliches Angebot wurde gewählt");
   assert.match(norm(await page.locator(".ns-calculator-intent").textContent()),
     /Das im Preisrechner gewählte Angebot \(UPS · Standard Samstagszustellung\) lässt sich nach der neuen Berechnung nicht eindeutig zuordnen/);
+  // Die Seite springt nach dem Vergleichen zur Liste: Der Hinweis steht dort, genau einmal und im Bild.
+  assert.equal(await page.locator(".offers-section .ns-calculator-intent").count(), 1);
+  assert.equal(await page.locator(".ns-calculator-intent").count(), 1);
+  await page.waitForFunction(() => { const r = document.querySelector(".ns-calculator-intent").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, null, { timeout: 5000 });
   assert.deepEqual(fehler, []);
   await page.close();
 });

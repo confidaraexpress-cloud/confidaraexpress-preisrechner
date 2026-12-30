@@ -1,6 +1,6 @@
 import React from "react";
 import { money, moneyOderOffen } from "../../utils/formatters";
-import { paymentTermSentence } from "../../utils/paymentTerm.mjs";
+import { bookingTermListItem } from "../../utils/paymentTerm.mjs";
 import { isInsuredType } from "../../utils/bookingPriceView.mjs";
 import { INSURANCE_TYPE_TRANSIT_COVER } from "../../utils/coverInsuranceView.mjs";
 import { COVER_INSURANCE_TEXT } from "../../utils/insuranceTerms.mjs";
@@ -10,11 +10,6 @@ import { isGrossVatMode, VAT_TEXT } from "../../utils/vatDisplayView.mjs";
 
 // Ein fehlender Betrag heißt „Preis noch offen“ (utils/formatters.js) — `money(null)` ergäbe „0,00 €", also
 // einen erfundenen Nullbetrag in der verbindlichen Aufstellung.
-
-// Der Satz steht hier als drittes Glied einer Aufzählung und beginnt deshalb klein. Nur der
-// ERSTE Buchstabe wird herabgesetzt — ein volles toLowerCase() zerstörte im Deutschen die
-// Substantivgroßschreibung („7 tagen rein netto nach rechnungserhalt").
-const lowerFirst = (s) => (typeof s === "string" && s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 // Preisaufschlüsselung im Bestätigungsschritt — REINE DARSTELLUNG. Alle Beträge
 // stammen aus dem zentralen Price-View-Model (bookingPriceView) — dieselbe Quelle
@@ -39,7 +34,8 @@ const lowerFirst = (s) => (typeof s === "string" && s ? s.charAt(0).toLowerCase(
 // brutto der Gesamtbetrag netto — ausschließlich `totalNet` des Price-View-Models (`customerTotalNet` des
 // Servers bzw. der Nettopreis des Angebots), nie eine eigene Summe. Fehlt er, entfällt die Zeile. Die
 // Bruttoanzeige bleibt unverändert; der Gutscheinweg (nur Testbuchungen) ebenso.
-export function PriceSummaryModule({ priceView, paymentTerm, voucherLines, vatMode }) {
+// `consolidated`: Diese Sendung läuft über die Sammelrechnung — dann gilt deren Fälligkeit statt des Zahlungsziels.
+export function PriceSummaryModule({ priceView, paymentTerm, consolidated = false, voucherLines, vatMode }) {
   const v = priceView || {};
   const confirmed = v.hasConfirmedPrice === true;
   const nettoGesamt = !isGrossVatMode(vatMode) && typeof v.totalNet === "number" && Number.isFinite(v.totalNet)
@@ -194,7 +190,7 @@ export function PriceSummaryModule({ priceView, paymentTerm, voucherLines, vatMo
       )}
 
       <p className="booking-payment-note">
-        inkl. 19 % MwSt. auf Versand · Zahlung auf Rechnung · {lowerFirst(paymentTermSentence(paymentTerm))}
+        inkl. 19 % MwSt. auf Versand · Zahlung auf Rechnung · {bookingTermListItem({ consolidated, paymentTerm })}
       </p>
     </>
   );

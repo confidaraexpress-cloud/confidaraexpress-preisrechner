@@ -701,6 +701,7 @@
   grid-area: card;
   min-width: 0;
   overflow: hidden;
+  overflow: clip; /* schneidet gleich ab, ohne eigener Rollbereich zu werden: sonst haftete #pc-changed nicht am Bild */
   scroll-margin-top: var(--ce-space-4);
   padding: var(--ce-space-5);
   border: 1px solid var(--ce-color-border-subtle);

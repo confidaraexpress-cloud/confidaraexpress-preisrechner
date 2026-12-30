@@ -860,6 +860,8 @@ test("P1 — 2 kg berechnet, 12 kg eingegeben: kein altes Angebot mehr, Hinweis 
     await page.waitForSelector("#pc-compare-weiter", { timeout: 10000 });
     assert.equal(await hinweisZeile(page).count(), 0, "ein Hinweis ohne Änderung");
 
+    // Das Feld steht oben im Bild, wie beim Tippen auf dem Telefon: Knopf und Platz des Hinweises liegen dann darunter.
+    await page.evaluate(() => window.scrollBy({ top: document.getElementById("pc-weight").getBoundingClientRect().top - 90, behavior: "instant" }));
     await page.fill("#pc-weight", "12");
     await nichtsAltes(page, "Gewicht");
     await pruefeHinweis(page, HINWEIS.paket, "Gewicht");

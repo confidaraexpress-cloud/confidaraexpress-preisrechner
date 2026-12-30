@@ -59,9 +59,11 @@ export const DEMO_ZIELE = Object.freeze({
 /** Die Texte der Demo an einer Stelle. */
 export const DEMO_TEXTE = Object.freeze({
   leiste: "Demo mit Beispieldaten",
-  leisteZusatz: "Alles ist simuliert: keine echte Buchung, keine Kosten, keine Verbindung zu Versanddienstleistern.",
+  leisteZusatz: "Alles ist simuliert: keine Buchung, keine Kosten, kein Kontakt zu Versanddienstleistern.",
   registrieren: "Geschäftskonto registrieren",
+  registrierenKurz: "Registrieren",
   beenden: "Demo beenden",
+  beendenKurz: "Beenden",
   buchungMarke: "Simulation",
   buchungTitel: "Simulierte Buchung abgeschlossen",
   buchungSimuliert: "Simulation: Diese Buchung wurde nicht beauftragt. Es entstehen keine Kosten, kein Versanddienstleister wurde kontaktiert und keine E-Mail versendet. Label und Belege sind Beispieldokumente.",

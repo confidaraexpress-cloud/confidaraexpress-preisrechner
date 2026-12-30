@@ -146,6 +146,9 @@ async function ohneNetz(arbeit) {
   globalThis.fetch = () => { throw new Error("Netzzugriff aus der Demo-Datenquelle"); };
   try { return await arbeit(); } finally { globalThis.fetch = echt; }
 }
+// Die nachgestellte Antwortzeit der Demo nicht abwarten: Hier zählt der Inhalt, nicht die Uhr.
+const echteWartezeit = globalThis.setTimeout;
+globalThis.setTimeout = (arbeit, _ms, ...werte) => echteWartezeit(arbeit, 0, ...werte);
 const anfrage = async (pfad, optionen) => {
   const r = await demoAntwort(pfad, optionen);
   const typ = r.headers.get("Content-Type") || "";
@@ -374,10 +377,316 @@ test("18 — P2: die Demo ist vor dem ersten Bild gekennzeichnet, und jeder Rüc
 
   // Der Preisrechner fragt nach der Demo nicht noch einmal (public-calculator/demoHinweis.mjs).
   assert.equal(DEMO_ZIELE.preisrechner, "https://preisrechner.confidaraexpress.de/?von=demo");
-  assert.match(ohneKommentare(lies("demo", "DemoLeiste.jsx")), /href=\{DEMO_ZIELE\.preisrechner\}>\{DEMO_TEXTE\.beenden\}<\/a>/);
+  assert.match(ohneKommentare(lies("demo", "DemoLeiste.jsx")),
+    /aria-label=\{DEMO_TEXTE\.beenden\} href=\{DEMO_ZIELE\.preisrechner\}>\s*<span className="demo-leiste-lang">\{DEMO_TEXTE\.beenden\}<\/span>/);
   assert.match(ohneKommentare(lies("demo", "DemoApp.jsx")), /href=\{DEMO_ZIELE\.preisrechner\}>Zum Preisrechner<\/a>/);
   assert.match(ohneKommentare(lies("main.jsx")), /href=\{DEMO_ZIELE\.preisrechner\}>Zum Preisrechner<\/a>/);
   for (const datei of [["demo", "DemoLeiste.jsx"], ["demo", "DemoApp.jsx"], ["main.jsx"]]) {
     assert.doesNotMatch(ohneKommentare(lies(...datei)), /preisrechner\.confidaraexpress\.de/, `${datei.join("/")}: Rückweg ohne ?von=demo`);
   }
+});
+
+// ── Vier Bereiche (2026-12-29): Zeiten, Buchung ohne Ersatzpreis, Filter wie am Server ───────────────────────
+
+const POST = (body) => ({ method: "POST", body: JSON.stringify(body) });
+const ANFRAGE_4KG = { from_country: "DE", from_zip: "70173", to_country: "DE", to_zip: "10115", packageCount: 1, weight: 4, length: 30, width: 20, height: 15 };
+
+/** Alle Zeitangaben einer Antwort, die Geschehenes beschreiben (Schlüssel und Wert). */
+const GESCHEHEN = new Set(["created_at", "createdAt", "booked_at", "bookedAt", "updatedAt", "updated_at", "delivered_at", "last_tracked_at",
+  "issued_at", "issuedAt", "paid_at", "readAt", "withdrawnAt", "activatedAt", "monthly_shipment_volume_updated_at"]);
+function geschehenes(wert, liste = [], pfad = "") {
+  if (Array.isArray(wert)) wert.forEach((v, i) => geschehenes(v, liste, `${pfad}[${i}]`));
+  else if (wert && typeof wert === "object") {
+    for (const [k, v] of Object.entries(wert)) {
+      if (GESCHEHEN.has(k) && typeof v === "string") liste.push([`${pfad}.${k}`, new Date(v).getTime()]);
+      else if (k === "dateTime" && v && v.date) liste.push([`${pfad}.${k}`, new Date(`${v.date}T${v.time || "00:00:00"}`).getTime()]);
+      else geschehenes(v, liste, `${pfad}.${k}`);
+    }
+  }
+  return liste;
+}
+
+test("19 — Geschehenes liegt nie in der Zukunft, zu keiner Uhrzeit und an keinem Wochentag", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  // Kurz nach Mitternacht, am Morgen, tags und spät; Dienstag, Montag, Sonntag, Monats- und Jahreswechsel.
+  const uhren = [[2026, 11, 29, 0, 10], [2026, 11, 29, 8, 30], [2026, 11, 28, 0, 10], [2026, 11, 27, 8, 30], [2027, 0, 1, 0, 10], [2026, 11, 29, 23, 50], [2026, 11, 29, 14, 5]];
+  for (const uhr of uhren) {
+    const jetzt = new Date(...uhr).getTime();
+    t.mock.timers.setTime(jetzt);
+    demoZuruecksetzen();
+    const sendungen = (await anfrage("/kunde/shipments")).daten.shipments;
+    const antworten = [sendungen];
+    for (const pfad of ["/kunde/invoices", "/kunde/notifications", "/kunde/support-requests", "/kunde/support-requests/12", "/api/kunde/orders", "/api/kunde/orders/500",
+      "/api/kunde/inventory/movements", "/api/kunde/inventory/balances", "/api/kunde/products", "/api/kunde/form-drafts", "/api/kunde/delivery-notes", "/kundenbereich"]) {
+      antworten.push((await anfrage(pfad)).daten);
+    }
+    for (const s of sendungen) antworten.push((await anfrage(`/api/shipments/${s.id}/tracking`)).daten, (await anfrage(`/api/shipments/${s.id}/delivery-notes`)).daten);
+    const spaeter = geschehenes(antworten).filter(([, ms]) => !(ms <= jetzt));
+    assert.deepEqual(spaeter, [], `${new Date(jetzt)}: ${JSON.stringify(spaeter.slice(0, 4))}`);
+    // Reihenfolge der Liste und des Verlaufs: neueste Sendung zuerst, Ereignisse aufsteigend.
+    const zeiten = sendungen.map((s) => new Date(s.created_at).getTime());
+    assert.deepEqual(zeiten, [...zeiten].sort((a, b) => b - a), "Sendungen absteigend nach Buchung");
+  }
+});
+
+test("20 — der Verlauf jeder Beispielsendung ist aufsteigend, passt zum Stand und beginnt nicht vor der Buchung", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  for (const uhr of [[2026, 11, 29, 0, 10], [2026, 11, 28, 8, 30], [2026, 11, 27, 17, 0]]) {
+    t.mock.timers.setTime(new Date(...uhr).getTime());
+    demoZuruecksetzen();
+    for (const s of (await anfrage("/kunde/shipments")).daten.shipments) {
+      const v = (await anfrage(`/api/shipments/${s.id}/tracking`)).daten;
+      const events = v.trackingLegs[0].events;
+      const ms = events.map((e) => new Date(`${e.dateTime.date}T${e.dateTime.time}`).getTime());
+      assert.ok(events.length >= 1, String(s.id));
+      assert.deepEqual(ms, [...ms].sort((a, b) => a - b), `aufsteigend: ${s.id}`);
+      assert.ok(ms[0] >= Math.floor(new Date(s.booked_at).getTime() / 60000) * 60000, `nicht vor der Buchung: ${s.id}`);
+      assert.equal(v.trackingStatus, s.tracking_status, `Stand der Liste = Stand des Verlaufs: ${s.id}`);
+      if (s.tracking_status === "delivered") {
+        assert.equal(events.at(-1).status, "delivered");
+        assert.equal(new Date(s.delivered_at).getTime(), ms.at(-1), "Zustellzeit = letztes Ereignis");
+      }
+      const offen = (await anfrage(`/api/tracking/public/${s.tracking_number}`)).daten;
+      assert.equal(offen.trackingLegs[0].events.length, events.length, "dieselbe Auskunft über die Nummer");
+      assert.equal(Object.hasOwn(offen, "shipmentId"), false);
+    }
+  }
+});
+
+test("21 — buchen: ohne das gewählte Angebot nie ein Ersatzpreis, sondern eine klare Ablehnung", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const vorher = (await anfrage("/kunde/shipments")).daten.shipments.length;
+    for (const body of [{}, { offerId: null }, { offerId: "DEMO0000000000000000000000000002" }, { offerId: "constructor" }]) {
+      const r = await anfrage("/api/jumingo/book", POST(body));
+      assert.equal(r.status, 409, JSON.stringify(body));
+      assert.equal(r.daten.code, "OFFER_NOT_BOOKABLE", "die Seite bietet dafür die Neuberechnung an");
+    }
+    // Ein Angebot mit offener Pflichtangabe ist noch nicht buchbar.
+    const liste = (await anfrage("/api/jumingo/calculate-price", POST(ANFRAGE_4KG))).daten.tariffs;
+    const offen = liste.find((a) => a.bookable === false);
+    assert.equal((await anfrage("/api/jumingo/book", POST({ offerId: offen.offerId }))).daten.code, "OFFER_NOT_BOOKABLE");
+    // Ein anderer als der gezeigte Preis wird nie still gebucht.
+    const ups = liste.find((a) => a.publicCarrierId === "ups");
+    const anders = await anfrage("/api/jumingo/book", POST({ offerId: ups.offerId, price_final: 1.11 }));
+    assert.equal(anders.status, 409);
+    assert.deepEqual([anders.daten.code, anders.daten.oldPrice, anders.daten.newPrice], ["PRICE_CHANGED", 1.11, ups.finalPrice]);
+    assert.equal((await anfrage("/kunde/shipments")).daten.shipments.length, vorher, "nichts davon ist gebucht");
+  });
+});
+
+test("22 — die gebuchte Sendung trägt Anbieter, Dienst, Preis, Gewicht, Absender und Empfänger der Buchung", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const liste = (await anfrage("/api/jumingo/calculate-price", POST(ANFRAGE_4KG))).daten.tariffs;
+    const dpd = liste.find((a) => a.publicCarrierId === "dpd");
+    const sender = { company: "Muster Logistik GmbH", city: "Stuttgart", country: "DE" };
+    const recipient = { company: "Studio Beispiel", city: "Berlin", country: "DE" };
+    const r = await anfrage("/api/jumingo/book", POST({ offerId: dpd.offerId, price_final: dpd.finalPrice, weight: "4", sender, recipient, referenceNumber: "WEB-1" }));
+    assert.equal(r.status, 201);
+    const s = (await anfrage("/kunde/shipments")).daten.shipments[0];
+    assert.deepEqual([s.selected_carrier, s.applied_tariff_display_name, s.price_final, s.weight, s.reference_number],
+      ["dpd", dpd.publicServiceName, dpd.finalPrice, 4, "WEB-1"]);
+    assert.equal(s.recipient_address.city, "Berlin");
+    assert.equal(s.sender_address.city, "Stuttgart");
+    assert.ok(s.booked_at);
+    const v = (await anfrage(`/api/shipments/${s.id}/tracking`)).daten;
+    assert.equal(v.trackingLegs[0].events.length, 1, "gerade gebucht: nur angekündigt");
+    const rechnung = (await anfrage("/kunde/invoices")).daten.invoices[0];
+    assert.equal(rechnung.gross_amount, dpd.finalPrice);
+  });
+  demoZuruecksetzen();
+});
+
+test("23 — Rechnungen: Filter offen, überfällig, bezahlt mit Bestätigung wie am Server; Beträge wie ihre Sendungen", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const alle = (await anfrage("/kunde/invoices")).daten;
+    assert.equal(alle.filter, undefined, "ohne Filter keine Bestätigung");
+    const arten = { open: (r) => r.status !== "paid", overdue: (r) => r.is_overdue, paid: (r) => r.status === "paid" };
+    for (const [status, gilt] of Object.entries(arten)) {
+      const r = (await anfrage(`/kunde/invoices?limit=50&status=${status}`)).daten;
+      assert.ok(r.invoices.length > 0 && r.invoices.length < alle.invoices.length, status);
+      assert.deepEqual(r.invoices.map((x) => x.id), alle.invoices.filter(gilt).map((x) => x.id), status);
+      assert.deepEqual(r.filter, { status, total: r.invoices.length });
+      assert.deepEqual(r.summary, alle.summary, "die Summen gelten immer für alle Rechnungen");
+    }
+    const falsch = await anfrage("/kunde/invoices?status=constructor");
+    assert.deepEqual([falsch.status, falsch.daten.code], [400, "INVOICES_STATUS_INVALID"]);
+    // Rechnung und Sendung mit derselben laufenden Nummer nennen denselben Betrag.
+    const sendungen = new Map((await anfrage("/kunde/shipments")).daten.shipments.map((s) => [s.order_confirmation_number.slice(-5), s.price_final]));
+    for (const r of alle.invoices) assert.equal(r.gross_amount, sendungen.get(r.invoice_number.slice(-5)), r.invoice_number);
+  });
+});
+
+test("24 — Sendungen: genau eine Sendung über ?id=, unbekannt ergibt eine leere Liste, Unsinn einen Fehler", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const eine = (await anfrage("/kunde/shipments?id=7003")).daten;
+    assert.deepEqual(eine.shipments.map((s) => s.id), [7003]);
+    assert.deepEqual(eine.filter, { id: 7003, total: 1 });
+    const keine = (await anfrage("/kunde/shipments?id=999999")).daten;
+    assert.deepEqual([keine.shipments, keine.filter], [[], { id: 999999, total: 0 }]);
+    for (const q of ["id=0", "id=-1", "id=abc", "id=7003&kpi=active"]) {
+      const r = await anfrage(`/kunde/shipments?${q}`);
+      assert.deepEqual([r.status, r.daten.code], [400, "SHIPMENTS_ID_INVALID"], q);
+    }
+    for (const s of (await anfrage("/kunde/shipments")).daten.shipments) {
+      assert.ok(s.booked_at, "Buchungszeitpunkt");
+      assert.ok(s.applied_tariff_display_name, "Dienstname");
+    }
+  });
+});
+
+test("25 — Lager: Suche, Mindestbestand, Lager, Typ, Artikel und Zeitraum wirken", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const namen = async (pfad, feld, was = "sku") => (await anfrage(pfad)).daten[feld].map((x) => x[was]);
+    assert.deepEqual(await namen("/api/kunde/products?q=scanner", "products"), ["ML-1001"]);
+    assert.deepEqual(await namen("/api/kunde/products?q=ml-1003", "products"), ["ML-1003"]);
+    assert.deepEqual(await namen("/api/kunde/products?lowStock=true", "products"), ["ML-1002"]);
+    assert.equal((await namen("/api/kunde/products?status=active", "products")).length, 4);
+    assert.deepEqual(await namen("/api/kunde/products?status=inactive", "products"), []);
+    assert.equal((await anfrage("/api/kunde/products?status=kaputt")).status, 400);
+    assert.deepEqual(await namen("/api/kunde/inventory/balances?q=etiketten", "balances"), ["ML-1002", "ML-1003"]);
+    assert.deepEqual(await namen("/api/kunde/inventory/balances?lowStock=true", "balances"), ["ML-1002"]);
+    assert.deepEqual(await namen("/api/kunde/inventory/balances?warehouseId=99", "balances"), []);
+    assert.deepEqual(await namen("/api/kunde/inventory/balances?q=gibtesnicht", "balances"), []);
+
+    const alle = (await anfrage("/api/kunde/inventory/movements")).daten.movements;
+    assert.ok(alle.length >= 4);
+    const erlaubt = ["RECEIPT", "SHIPMENT", "ADJUSTMENT_IN", "ADJUSTMENT_OUT", "DAMAGE", "RETURN", "TRANSFER_IN", "TRANSFER_OUT"];
+    for (const m of alle) assert.ok(erlaubt.includes(m.type), `Bewegungstyp des Servers: ${m.type}`);
+    const wareneingaenge = (await anfrage("/api/kunde/inventory/movements?type=RECEIPT")).daten.movements;
+    assert.ok(wareneingaenge.length > 0 && wareneingaenge.length < alle.length && wareneingaenge.every((m) => m.type === "RECEIPT"));
+    const einArtikel = (await anfrage("/api/kunde/inventory/movements?productId=102")).daten.movements;
+    assert.ok(einArtikel.length > 0 && einArtikel.every((m) => m.productId === "102"));
+    const tag = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const juengster = tag(alle[0].createdAt);
+    const abTag = (await anfrage(`/api/kunde/inventory/movements?from=${juengster}&to=${juengster}`)).daten.movements;
+    assert.deepEqual(abTag.map((m) => m.id), alle.filter((m) => tag(m.createdAt) === juengster).map((m) => m.id), "„bis“ schließt den Tag ein");
+    assert.equal((await anfrage("/api/kunde/inventory/movements?type=CONSTRUCTOR")).status, 400);
+    assert.equal((await anfrage("/api/kunde/inventory/movements?from=gestern")).status, 400);
+  });
+});
+
+test("26 — Aufträge: Status, „versandbereit“ und Suche wirken; das Detail nennt Mengen, Sendung und Inhalt", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const status = async (q) => (await anfrage(`/api/kunde/orders?${q}`)).daten.orders.map((o) => o.status);
+    assert.deepEqual(new Set(await status("")), new Set(["open", "partially_shipped", "shipped"]));
+    for (const s of ["open", "partially_shipped", "shipped"]) assert.deepEqual(new Set(await status(`status=${s}`)), new Set([s]));
+    assert.deepEqual(await status("status=cancelled"), []);
+    assert.deepEqual(new Set(await status("status=shippable")), new Set(["open", "partially_shipped"]));
+    assert.equal((await anfrage("/api/kunde/orders?status=alle")).status, 400);
+    assert.equal((await status("q=web-4471")).length, 1);
+    assert.equal((await status("q=nordhafen")).length, 1);
+    assert.equal((await status("q=gibtesnicht")).length, 0);
+
+    const uebersicht = (await anfrage("/api/kunde/inventory/overview")).daten;
+    assert.equal(uebersicht.openOrders, (await status("status=shippable")).length, "Kennzahl = Zielliste");
+    assert.equal(uebersicht.lowStockCount, (await anfrage("/api/kunde/inventory/balances?lowStock=true")).daten.balances.length);
+
+    const produkte = new Map((await anfrage("/api/kunde/products")).daten.products.map((p) => [p.id, { reserviert: 0, stock: p.stock }]));
+    for (const kopf of (await anfrage("/api/kunde/orders")).daten.orders) {
+      const d = (await anfrage(`/api/kunde/orders/${kopf.id}`)).daten;
+      const summe = (feld) => d.items.reduce((s, p) => s + p[feld], 0);
+      assert.equal(d.items.length, kopf.itemCount, kopf.orderNumber);
+      assert.deepEqual([summe("quantity"), summe("reservedQuantity"), summe("shippedQuantity")], [kopf.totalQuantity, kopf.openQuantity, kopf.shippedQuantity], kopf.orderNumber);
+      for (const p of d.items) produkte.get(p.productId).reserviert += p.reservedQuantity;
+      const versendet = d.shipments.flatMap((s) => s.items).reduce((s, p) => s + p.quantity, 0);
+      assert.equal(versendet, kopf.shippedQuantity, "Inhalt der Sendungen = versendete Menge");
+      for (const s of d.shipments) {
+        const liste = (await anfrage(`/kunde/shipments?id=${s.id}`)).daten.shipments[0];
+        assert.ok(liste, "die verknüpfte Sendung steht in der Sendungsliste");
+        assert.deepEqual([s.customerStatus, s.orderConfirmationNumber, s.trackingNumber, s.bookedAt], [liste.customer_status, liste.order_confirmation_number, liste.tracking_number, liste.booked_at]);
+      }
+    }
+    for (const [id, p] of produkte) assert.equal(p.stock.reserved, p.reserviert, `Reservierung von ${id} = Summe der offenen Aufträge`);
+  });
+});
+
+test("27 — Einbuchen, Korrigieren und Sperren wirken im Demo-Speicher: Bestand, Verlauf und Kennzahl", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const bestand = async (id) => (await anfrage("/api/kunde/inventory/balances")).daten.balances.find((b) => b.productId === id);
+    const vorher = await bestand("102");
+    const ein = await anfrage("/api/kunde/inventory/receipt", POST({ productId: "102", quantity: 10, note: "Nachlieferung" }));
+    assert.equal(ein.status, 201);
+    assert.equal(ein.daten.balance.onHand, vorher.onHand + 10);
+    const neu = (await anfrage("/api/kunde/inventory/movements")).daten.movements[0];
+    assert.deepEqual([neu.type, neu.quantity, neu.onHandAfter, neu.note], ["RECEIPT", 10, vorher.onHand + 10, "Nachlieferung"]);
+    assert.equal((await bestand("102")).lowStock, false, "der Mindestbestand ist wieder erreicht");
+
+    const gleich = await anfrage("/api/kunde/inventory/adjustment", POST({ productId: "102", countedQuantity: vorher.onHand + 10, reason: "stocktake" }));
+    assert.deepEqual([gleich.status, gleich.daten.unchanged, gleich.daten.movementId], [200, true, null], "keine Abweichung, keine Bewegung");
+    const korrektur = await anfrage("/api/kunde/inventory/adjustment", POST({ productId: "102", countedQuantity: vorher.onHand + 7, reason: "damaged" }));
+    assert.equal(korrektur.status, 201);
+    const zweite = (await anfrage("/api/kunde/inventory/movements?productId=102")).daten.movements[0];
+    assert.deepEqual([zweite.type, zweite.quantity, zweite.reason], ["DAMAGE", -3, "damaged"]);
+
+    const gesperrt = await anfrage("/api/kunde/inventory/block", POST({ productId: "102", quantity: 5, reason: "inspection" }));
+    assert.equal(gesperrt.daten.balance.blocked, 5);
+    assert.equal(gesperrt.daten.balance.available, vorher.available + 7 - 5);
+    assert.equal((await anfrage("/api/kunde/inventory/unblock", POST({ productId: "102", quantity: 6 }))).status, 409, "mehr als gesperrt geht nicht");
+    assert.equal((await anfrage("/api/kunde/inventory/unblock", POST({ productId: "102", quantity: 5 }))).daten.balance.blocked, 0);
+
+    for (const [pfad, body, code] of [
+      ["receipt", { productId: "102", quantity: 0 }, "INVALID_QUANTITY"],
+      ["receipt", { productId: "102", quantity: "zehn" }, "INVALID_QUANTITY"],
+      ["receipt", { productId: "constructor", quantity: 1 }, "PRODUCT_NOT_FOUND"],
+      ["adjustment", { productId: "102", countedQuantity: 1 }, "INSUFFICIENT_STOCK"],
+      ["block", { productId: "102", quantity: 9999, reason: "inspection" }, "INSUFFICIENT_STOCK"],
+    ]) {
+      const r = await anfrage(`/api/kunde/inventory/${pfad}`, POST(body));
+      assert.ok(r.status >= 400 && r.status < 500, `${pfad} ${JSON.stringify(body)}`);
+      assert.equal(r.daten.code, code, `${pfad} ${JSON.stringify(body)}`);
+    }
+  });
+  demoZuruecksetzen();
+});
+
+test("28 — ein Auftrag reserviert Bestand, lässt sich vorbereiten und stornieren; ohne Deckung entsteht keiner", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const artikel = async (id) => (await anfrage(`/api/kunde/products/${id}`)).daten.product.stock;
+    const empfaenger = { company: "Studio Beispiel GmbH", firstName: "Erika", lastName: "Beispiel", fullName: "Erika Beispiel", streetAndNumber: "Musterweg 1", postalCode: "10115", city: "Berlin", country: "DE" };
+    const vorher = await artikel("104");
+    const neu = await anfrage("/api/kunde/orders", POST({ recipient: empfaenger, customerReference: "WEB-9", items: [{ productId: "104", quantity: 3 }, { productId: "101", quantity: 1 }] }));
+    assert.equal(neu.status, 201);
+    assert.match(neu.daten.order.orderNumber, /^SIM-AU/);
+    assert.deepEqual([neu.daten.order.status, neu.daten.order.itemCount, neu.daten.order.openQuantity], ["open", 2, 4]);
+    assert.equal((await artikel("104")).reserved, vorher.reserved + 3);
+    assert.equal((await anfrage("/api/kunde/orders")).daten.orders[0].id, neu.daten.order.id, "der neue Auftrag steht oben");
+    const vorlage = (await anfrage(`/api/kunde/orders/${neu.daten.order.id}/shipping-prefill`)).daten;
+    assert.equal(vorlage.recipient.lastName, "Beispiel");
+    assert.equal(vorlage.suggestedWeightKg, 3 * 3.5 + 0.4);
+    assert.equal(vorlage.items.length, 2);
+
+    const zuViel = await anfrage("/api/kunde/orders", POST({ recipient: empfaenger, items: [{ productId: "104", quantity: 1 }, { productId: "102", quantity: 500 }] }));
+    assert.deepEqual([zuViel.status, zuViel.daten.code], [409, "INSUFFICIENT_STOCK"]);
+    assert.equal((await artikel("104")).reserved, vorher.reserved + 3, "nichts bleibt halb reserviert");
+
+    assert.equal((await anfrage(`/api/kunde/orders/${neu.daten.order.id}/cancel`, POST({}))).status, 200);
+    assert.equal((await artikel("104")).reserved, vorher.reserved);
+    assert.equal((await anfrage(`/api/kunde/orders/${neu.daten.order.id}`)).daten.order.status, "cancelled");
+    // Was die Demo nicht simuliert, bleibt eine Ablehnung.
+    assert.equal((await anfrage("/api/kunde/products", POST({ sku: "X" }))).daten.code, "DEMO_NOT_AVAILABLE");
+    assert.equal((await anfrage("/api/kunde/warehouses", POST({ name: "X" }))).daten.code, "DEMO_NOT_AVAILABLE");
+  });
+  demoZuruecksetzen();
+});
+
+test("29 — Adressbuch: je Richtung gibt es höchstens eine Standardadresse, auch nach Anlegen und Ändern", async () => {
+  demoZuruecksetzen();
+  await ohneNetz(async () => {
+    const standard = async (richtung) => (await anfrage(`/api/kunde/addresses?default=${richtung}`)).daten.items.map((a) => a.id);
+    assert.deepEqual([await standard("sender"), await standard("recipient")], [[1], [2]]);
+    await anfrage("/api/kunde/addresses/5", { method: "PATCH", body: JSON.stringify({ isDefaultSender: true }) });
+    assert.deepEqual([await standard("sender"), await standard("recipient")], [[5], [2]]);
+    const neu = await anfrage("/api/kunde/addresses", POST({ company: "Studio Beispiel", role: "recipient", isDefaultRecipient: true }));
+    assert.equal(neu.status, 201);
+    assert.deepEqual([await standard("sender"), await standard("recipient")], [[5], [neu.daten.address.id]]);
+  });
+  demoZuruecksetzen();
 });

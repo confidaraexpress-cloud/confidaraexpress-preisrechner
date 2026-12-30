@@ -10,7 +10,7 @@
 //   D3  Demo 390 px: kein Querscrollen, die Demo-Leiste verdeckt keinen Inhalt.
 //   D4  Die Demo öffnet den echten Kundenbereich nicht: ohne Anmeldung führt /dashboard weiter zur Anmeldung.
 //   D5  Kopfsuche (Vorschau A/B): Sendung, Rechnung und Adresse finden, per Tastatur und Maus öffnen, hervorgehoben.
-//   D6  Die Kopfsuche erscheint erst ab 1024 px.
+//   D6  Unter 1024 px öffnet ein Knopf dieselbe Kopfsuche als Dialog.
 //   D7  Suche von einer Seite außerhalb des Dashboards: hervorgehoben, im Browserverlauf nur Art und Kennung.
 //   D8  Menütaste „Weitere Aktionen“ (Entwürfe, Adressbuch, Bestand, Sendungen): leicht gerundetes Quadrat im Radius
 //       des Bediensystems, so hoch wie die Aktion daneben und auf ihrer Mitte, die Punkte ganz in der Fläche; auf dem
@@ -305,13 +305,34 @@ test("D5 — Kopfsuche (Vorschau A/B): Sendung, Rechnung und Adresse finden und 
   } finally { await ctx.close(); }
 });
 
-test("D6 — Kopfsuche nur ab 1024 px; schmaler trägt die Kopfzeile nur Mitteilungen", async () => {
-  const { ctx, page } = await demoBrowser({ width: 900, height: 900 });
-  try {
-    await page.goto(`${BASE_APP}/demo/dashboard?page=shipments`, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("h1", { timeout: 60000 });
-    assert.equal(await page.locator(".ce-suche").first().isVisible(), false);
-  } finally { await ctx.close(); }
+test("D6 — Kopfsuche unter 1024 px: genau ein Knopf öffnet dieselbe Suche als Dialog, Escape führt zurück", async () => {
+  for (const viewport of [{ width: 1023, height: 900 }, { width: 861, height: 900 }, { width: 860, height: 900 }, { width: 390, height: 844 }]) {
+    const { ctx, page, fehler, ausDerDemo } = await demoBrowser(viewport);
+    const ort = `${viewport.width} px`;
+    try {
+      await page.goto(`${BASE_APP}/demo/dashboard?page=shipments`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("h1", { timeout: 60000 });
+      assert.equal(await page.locator(".ce-suche").first().isVisible(), false, `${ort}: die breite Suche steht nicht in der Kopfzeile`);
+      const knopf = page.getByRole("button", { name: "Suchen", exact: true });
+      assert.equal(await knopf.count(), 1, `${ort}: genau ein Knopf`);
+      const mass = await knopf.boundingBox();
+      if (viewport.width <= 860) assert.ok(mass.width >= 44 && mass.height >= 44, `${ort}: ${JSON.stringify(mass)}`);
+      await knopf.click();
+      const feld = page.getByRole("combobox", { name: "Sendungen, Rechnungen und Adressen suchen" });
+      await feld.waitFor({ timeout: 10000 });
+      assert.ok(await feld.evaluate((e) => e === document.activeElement), `${ort}: der Fokus steht im Suchfeld`);
+      await feld.fill("wien");
+      await page.waitForSelector(".ce-suche-treffer", { timeout: 15000 });
+      const lage = await page.evaluate(() => ({ quer: document.documentElement.scrollWidth - document.documentElement.clientWidth, dialog: Boolean(document.querySelector('[role="dialog"] .ce-suche-treffer')) }));
+      assert.deepEqual(lage, { quer: 0, dialog: true }, ort);
+      await page.keyboard.press("Escape");
+      if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached", timeout: 5000 });
+      assert.ok(await knopf.evaluate((e) => e === document.activeElement), `${ort}: Escape gibt den Fokus an den Knopf zurück`);
+      assert.deepEqual(ausDerDemo, [], "die Demo hat den Server angefragt");
+      assert.deepEqual(fehler, []);
+    } finally { await ctx.close(); }
+  }
 });
 
 test("D7 — Kopfsuche von einer Seite außerhalb des Dashboards: Treffer hervorgehoben, im Browserverlauf nur der Verweis", async () => {
@@ -346,7 +367,7 @@ test("D8 — Menütaste „Weitere Aktionen“: gerundetes Quadrat, so hoch wie 
   // alle 44 px. Vorher saß die Taste in den Entwürfen 3 px über „Fortsetzen“, in Adressbuch und Lager war sie 40 px
   // neben 32 px hohen Kapseln.
   // Bediensystem (D3/D7, 2026-11-14): leicht gerundetes Quadrat im Radius des Bediensystems (10 px) statt Kreis; die
-  // kompakte Aktion daneben („Fortsetzen“, „Tracking“, die kleinen Zeilenaktionen) und die Taste stehen auf 36 px.
+  // kompakte Aktion daneben („Fortsetzen“, „Verfolgen“, die kleinen Zeilenaktionen) und die Taste stehen auf 36 px.
   // Neu im Kreis: die Sendungsliste, deren Dokumente und Stornierung jetzt im selben Menü liegen.
   const FAELLE = [
     ["drafts", ".dft-actions-trigger", ".dft-cell-actions, .dft-card-actions"],
@@ -430,6 +451,22 @@ test("D9 — Demo ohne Carrier-Logos (P2): Übersicht, Sendungen, Tarifkarten un
       assert.ok(liste.length > 0 && liste.every((t) => t && t !== "—"), `${ort}: Carrier der letzten Sendungen: ${liste}`);
       assert.equal(await page.locator(KACHELN).count(), 0, `${ort}: Logo in der Übersicht`);
       await keinCarrierBild("Übersicht");
+      // Farbige Namen an beiden Stellen; auf der Bühne lesbar gegen Kachel und Navy.
+      assert.equal(await page.locator(".ov-list-carrier .ce-anbieter").count(), liste.length, `${ort}: farbige Namen in den letzten Sendungen`);
+      const buehne = await page.$$eval(".ov-carrier-zeile .ov-carrier-name .ce-anbieter", (els) => {
+        const zahlen = (f) => (f.match(/[\d.]+/g) || []).map(Number);
+        const licht = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((summe, v, i) => summe + v * [0.2126, 0.7152, 0.0722][i], 0);
+        return els.map((el) => {
+          const lagen = [];
+          for (let k = el; k; k = k.parentElement) { const [r, g, b, a = 1] = zahlen(getComputedStyle(k).backgroundColor); lagen.push([r, g, b, a]); if (a === 1) break; }
+          const grund = lagen.reverse().reduce((unten, [r, g, b, a]) => [r, g, b].map((v, i) => v * a + unten[i] * (1 - a)), [255, 255, 255]);
+          const [hell, dunkel] = [licht(zahlen(getComputedStyle(el).color)), licht(grund)].sort((a, b) => b - a);
+          return { name: el.textContent.trim(), kontrast: (hell + 0.05) / (dunkel + 0.05) };
+        });
+      });
+      assert.equal(buehne.length, 5, `${ort}: farbige Namen auf der Bühne`);
+      for (const { name, kontrast } of buehne) assert.ok(kontrast >= 4.5, `${ort}: ${name} auf der Bühne nur ${kontrast.toFixed(2)}:1`);
 
       // Sendungen: Tabelle bzw. Karten mit dem Namen allein.
       await page.goto(`${BASE_APP}/demo/dashboard?page=shipments`, { waitUntil: "domcontentloaded" });
@@ -437,6 +474,7 @@ test("D9 — Demo ohne Carrier-Logos (P2): Übersicht, Sendungen, Tarifkarten un
       const sendungen = await texte(page, ".shipment-versand-carrier");
       assert.ok(sendungen.length > 0 && sendungen.every(Boolean), `${ort}: Carrier der Sendungen: ${sendungen}`);
       assert.equal(await page.locator(KACHELN).count(), 0, `${ort}: Logo in der Sendungsliste`);
+      assert.equal(await page.locator(".shipment-versand-carrier .ce-anbieter").count(), sendungen.length, `${ort}: farbige Namen in der Sendungsliste`);
       await keinCarrierBild("Sendungen");
 
       if (buchen) {

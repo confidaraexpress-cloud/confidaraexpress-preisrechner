@@ -1,7 +1,7 @@
-import React, { Suspense, useEffect } from "react";
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider } from "../context/AuthContext";
-import { ShippingFlowProvider } from "../context/ShippingFlowContext";
+import { ShippingFlowProvider, useShippingFlow } from "../context/ShippingFlowContext";
 import { ParcelShopFinderProvider } from "../context/ParcelShopFinderContext";
 import { ContentErrorBoundary } from "../components/common/ContentErrorBoundary";
 import { LoadingScreen } from "../components/common/LoadingScreen";
@@ -11,7 +11,10 @@ import { DashboardLayout } from "../components/layout/DashboardLayout";
 import { BrandLogo } from "../components/ui/BrandLogo";
 import { DEMO_BASIS, DEMO_TEXTE, DEMO_ZIELE, demoAusgangsziel } from "./demoModus.mjs";
 import { DemoLeiste } from "./DemoLeiste.jsx";
+import { demoAngebotMerken } from "./demoBackend.mjs";
+import { demoBeispielvergleich, demoEinstieg } from "./demoEinstieg.mjs";
 import { istKundenbereichPfad } from "../utils/kundenBereichPfad.mjs";
+import { OFFERS_RESULT_SELECTOR, revealOffers } from "../utils/revealOffers.mjs";
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    Die öffentliche Kundenbereich-Demo (Premium-Redesign, Betreiberentscheidung 2026-10-27).
@@ -19,7 +22,7 @@ import { istKundenbereichPfad } from "../utils/kundenBereichPfad.mjs";
    Dieselben Seiten wie der echte Kundenbereich — Übersicht, Neue Sendung, Versandkostenrechner,
    Buchung, Sendungen, Rechnungen, Adressbuch, Lager und Aufträge, Konto, Support — unter /demo,
    mit den Beispieldaten aus demoBackend.mjs. Die Routen entsprechen genau den Kundenrouten von
-   App.jsx (demoRouten.test.mjs gleicht sie ab). Alles andere (Anmeldung, Rechtsseiten, Admin,
+   App.jsx (demoWelt.test.mjs gleicht sie ab). Alles andere (Anmeldung, Rechtsseiten, Admin,
    Partner) gehört nicht zur Demo: Abmelden beendet die Demo, eine Rechtsseite öffnet die echte
    Seite mit einer neuen Seitenladung — die Demo-Welt endet damit vollständig.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
@@ -43,6 +46,48 @@ function DemoVerlassen() {
     window.location.replace(demoAusgangsziel(pathname, search, hash, window.location.origin));
   }, [pathname, search, hash]);
   return <LoadingScreen />;
+}
+
+/** Startadresse der Demo: /demo?ziel=… und /demo?page=… führen in den vorbereiteten Bereich, alles andere auf die Übersicht. */
+function DemoStart() {
+  const { search } = useLocation();
+  const [einstieg] = useState(() => demoEinstieg(search));
+  return <Navigate to={einstieg.zu} state={einstieg.state} replace />;
+}
+
+/** Der Tarifvergleich öffnet bei den Angeboten; das ausgefüllte Formular steht darüber. */
+function useAngeboteImBild(schluessel) {
+  useEffect(() => {
+    if (!schluessel) return undefined;
+    let versuche = 600, lauf = 0;
+    const suche = () => {
+      const ergebnis = document.querySelector(OFFERS_RESULT_SELECTOR);
+      if (ergebnis) revealOffers(ergebnis.closest(".offers-section") || ergebnis, undefined, { sofort: true });
+      else if ((versuche -= 1) > 0) lauf = requestAnimationFrame(suche);
+    };
+    lauf = requestAnimationFrame(suche);
+    return () => cancelAnimationFrame(lauf);
+  }, [schluessel]);
+}
+
+/* Die Beispieldaten entstehen bei jeder Seitenladung neu, der Verlaufseintrag überlebt das Neuladen. Was er verspricht, stellt
+   diese Hülle wieder her, bevor die Seite rendert: das gewählte Angebot der Buchung und den Beispielvergleich des Rechners.
+   Ein laufender Vergleich bleibt unangetastet. */
+function DemoZustand({ children }) {
+  const { key, state } = useLocation();
+  const { calculator, setScope } = useShippingFlow();
+  const gemerkt = useRef(null);
+  if (gemerkt.current !== key) {
+    gemerkt.current = key;
+    demoAngebotMerken(state?.tariff);
+  }
+  const vergleich = state?.demoZiel === "tarifvergleich";
+  const fehltVergleich = vergleich && !calculator;
+  useAngeboteImBild(vergleich ? key : null);
+  useLayoutEffect(() => {
+    if (fehltVergleich) setScope("calculator", demoBeispielvergleich());
+  }, [fehltVergleich, setScope]);
+  return fehltVergleich ? <DemoLadeflaeche /> : children;
 }
 
 /** Nach „Abmelden": die Demo ist beendet — neu starten, registrieren oder zurück zum Preisrechner. */
@@ -90,6 +135,7 @@ export default function DemoApp() {
           <ParcelShopFinderProvider>
             <Suspense fallback={<DemoLadeflaeche />}>
               <ScrollToTop />
+              <DemoZustand>
               <Routes>
                 <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
                   <Route path="/calculator" element={<CalculatorPage />} />
@@ -99,9 +145,10 @@ export default function DemoApp() {
                 </Route>
                 <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
                 <Route path="/login" element={<ContentErrorBoundary bereich="demo"><DemoEnde /></ContentErrorBoundary>} />
-                <Route index element={<Navigate to="/dashboard" replace />} />
+                <Route index element={<DemoStart />} />
                 <Route path="*" element={<DemoVerlassen />} />
               </Routes>
+              </DemoZustand>
             </Suspense>
             <DemoLeiste />
           </ParcelShopFinderProvider>

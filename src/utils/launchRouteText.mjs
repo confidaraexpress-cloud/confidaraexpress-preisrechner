@@ -57,3 +57,33 @@ export function launchRouteBlockedText(body) {
       return "Für diese Versandroute sind derzeit keine Angebote verfügbar. Bitte prüfen Sie Land und Postleitzahl von Absender und Empfänger.";
   }
 }
+
+// Eine gesperrte Strecke nennt die Seite (`sender`/`recipient`) und den Grund: Markiert wird das Land, wenn der Grund das Land
+// ist, sonst die PLZ. Der Schlüssel ist der des Rechners; andere Formulare übersetzen ihn mit ihrer Feldzuordnung.
+const LANDGRUENDE = new Set(["country_not_supported", "origin_not_supported", "missing_country", "invalid_country"]);
+export function launchRouteField(body) {
+  const d = body && typeof body === "object" ? body : {};
+  if (d.field !== "sender" && d.field !== "recipient") return null;
+  return `${d.field === "sender" ? "from" : "to"}_${LANDGRUENDE.has(d.reason) ? "country" : "zip"}`;
+}
+
+/** Der kurze Satz am markierten Feld. Die Seite steht im Formular schon da; der ganze Satz steht in der Meldung. */
+export function launchRouteFieldText(body) {
+  const d = body && typeof body === "object" ? body : {};
+  const territory = gebietsname(d.territory);
+  switch (d.reason) {
+    case "special_territory":
+      return territory ? `${territory}: Versand derzeit nicht möglich.` : "Für dieses Gebiet ist derzeit kein Versand möglich.";
+    case "country_not_supported":
+      return "Für dieses Land ist derzeit kein Versand möglich.";
+    case "origin_not_supported":
+      return "Versand ist derzeit nur ab Deutschland möglich.";
+    case "missing_postal_code":
+      return "Bitte geben Sie die Postleitzahl an.";
+    case "missing_country":
+    case "invalid_country":
+      return "Bitte wählen Sie das Land aus.";
+    default:
+      return "Bitte prüfen Sie die Postleitzahl.";
+  }
+}

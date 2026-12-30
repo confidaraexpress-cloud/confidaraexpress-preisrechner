@@ -312,11 +312,12 @@ test("(17) unlesbare Antwort und Feldnamen des Servers: Fehlerzustand statt Null
     assert.deepEqual([am(server).field, am(server).fieldMessage], [feld, "Bitte prüfen."], server);
   }
   for (const fremd of ["sender", "recipient", "constructor", "toString", "sender.name", 7]) assert.deepEqual([am(fremd).field, am(fremd).fieldMessage], [null, null], String(fremd));
-  // Gesperrte Strecke: dieselbe Meldung zusätzlich am Feld der genannten Seite; ohne Seite kein Feld.
-  const strecke = (felder) => { const r = quoteOutcomeFromResponse(422, { code: "ROUTE_NOT_SUPPORTED", ...felder }); assert.equal(r.outcome, OUTCOME.ROUTE); return [r.field, r.fieldMessage === r.message]; };
-  assert.deepEqual(strecke({ field: "recipient", reason: "special_territory", territory: "Nordzypern" }), ["to_zip", true]);
-  assert.deepEqual(strecke({ field: "sender", reason: "invalid_postal_code" }), ["from_zip", true]);
-  assert.deepEqual(strecke({ field: "sender", reason: "origin_not_supported" }), ["from_country", true]);
-  for (const r of ["country_not_supported", "missing_country", "invalid_country"]) assert.deepEqual(strecke({ field: "recipient", reason: r }), ["to_country", true], r);
-  for (const f of [undefined, "constructor", "route"]) assert.deepEqual(strecke({ field: f }), [null, false], String(f));
+  // Gesperrte Strecke: der ganze Satz als Meldung, ein kurzer am Feld der genannten Seite; ohne Seite kein Feld.
+  const strecke = (felder) => { const r = quoteOutcomeFromResponse(422, { code: "ROUTE_NOT_SUPPORTED", ...felder }); assert.equal(r.outcome, OUTCOME.ROUTE); assert.ok(r.message.length > 0); return [r.field, r.fieldMessage]; };
+  assert.deepEqual(strecke({ field: "recipient", reason: "special_territory", territory: "Nordzypern" }), ["to_zip", "Nordzypern: Versand derzeit nicht möglich."]);
+  assert.deepEqual(strecke({ field: "sender", reason: "invalid_postal_code" }), ["from_zip", "Bitte prüfen Sie die Postleitzahl."]);
+  assert.deepEqual(strecke({ field: "sender", reason: "origin_not_supported" }), ["from_country", "Versand ist derzeit nur ab Deutschland möglich."]);
+  for (const [r, satz] of [["country_not_supported", "Für dieses Land ist derzeit kein Versand möglich."], ["missing_country", "Bitte wählen Sie das Land aus."], ["invalid_country", "Bitte wählen Sie das Land aus."]])
+    assert.deepEqual(strecke({ field: "recipient", reason: r }), ["to_country", satz], r);
+  for (const f of [undefined, "constructor", "route"]) assert.deepEqual(strecke({ field: f }), [null, null], String(f));
 });

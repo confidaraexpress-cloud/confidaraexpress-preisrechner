@@ -298,6 +298,17 @@ test("28 — Paket C: eine gesperrte Route nennt das erkannte Gebiet und die Sei
   assert.equal(kanaren.type, ERROR_TYPE.BUSINESS);
   assert.equal(kanaren.retryable, false);
   assert.doesNotMatch(kanaren.message, /zoll|drittland|jumingo|transglobal/i);
+  // Mit der Feldzuordnung des Formulars steht ein kurzer Satz am Feld der genannten Seite: PLZ, beim Land das Land.
+  const amFeld = (body, fieldMap) => { const n = normalizeApiError({ status: 422, body: { code: "ROUTE_NOT_SUPPORTED", ...body }, fieldMap }); return [n.field, n.fieldMessage]; };
+  const NEU = { to_zip: "r_zip", from_zip: "s_zip", to_country: "r_country", from_country: "s_country" };
+  const gebiet = { reason: "special_territory", field: "recipient", territory: "Kanarische Inseln" };
+  assert.deepEqual(amFeld(gebiet, NEU), ["r_zip", "Kanarische Inseln: Versand derzeit nicht möglich."]);
+  assert.deepEqual(amFeld(gebiet, CALCULATOR_FIELD_MAP), ["to_zip", "Kanarische Inseln: Versand derzeit nicht möglich."]);
+  assert.deepEqual(amFeld({ ...gebiet, territory: "<b>x</b>" }, NEU), ["r_zip", "Für dieses Gebiet ist derzeit kein Versand möglich."]);
+  assert.deepEqual(amFeld({ reason: "country_not_supported", field: "recipient" }, NEU), ["r_country", "Für dieses Land ist derzeit kein Versand möglich."]);
+  assert.deepEqual(amFeld({ reason: "origin_not_supported", field: "sender" }, NEU), ["s_country", "Versand ist derzeit nur ab Deutschland möglich."]);
+  assert.deepEqual(amFeld(gebiet, null), [null, null], "ohne Formular kein Feld");
+  assert.deepEqual(amFeld({ reason: "special_territory" }, NEU), [null, null], "ohne Seite kein Feld");
   const absender = normalizeApiError({ status: 422, body: { code: "ROUTE_NOT_SUPPORTED", reason: "special_territory", field: "sender", territory: "Helgoland" } });
   assert.match(absender.message, /^Die Absenderadresse liegt .*: Helgoland\./);
   const land = normalizeApiError({ status: 422, body: { code: "ROUTE_NOT_SUPPORTED", reason: "country_not_supported", field: "recipient", territory: null } });

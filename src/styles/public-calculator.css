@@ -984,6 +984,8 @@
   .pc-row-fields--place { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
   .pc-row-fields--place > .pc-field-country { grid-column: 1 / -1; }
   .pc-row-fields--place > .field:last-child { grid-column: auto; }
+  /* Die PLZ-Spalte ist schmal: Ihr Fehler läuft unter die Stadt weiter, solange dort keiner steht (Spalten 0,85 : 1,15). */
+  .pc-row-fields--place:not(:has(> .field:last-child > .field-error)) > .field:nth-child(2) > .field-error { margin-inline-end: calc(-135% - var(--ce-space-3)); }
   .pc-route {
     grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
     column-gap: var(--ce-space-3);

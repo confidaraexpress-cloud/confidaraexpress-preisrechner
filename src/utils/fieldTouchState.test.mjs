@@ -32,6 +32,9 @@ test("4 — Serverfehler bleiben stehen, bis das Feld geändert wird; die eigene
   assert.equal(sichtbar.s_street, LIVE.s_street, "der Serverfehler überschreibt den Feldfehler");
   assert.deepEqual(withoutFieldError(server, "s_zip"), { s_street: "vom Server" });
   assert.equal(withoutFieldError(server, "unbekannt"), server, "ohne Fehler kein neues Objekt");
+  // Land, PLZ und Ort einer Seite: Ein anderes Land nimmt auch die Ablehnung der alten PLZ weg, die andere Seite bleibt.
+  assert.deepEqual(withoutFieldError({ r_zip: "gesperrt", s_zip: "x", r_street: "y" }, "r_country"), { s_zip: "x", r_street: "y" });
+  assert.deepEqual(withoutFieldError({ to_zip: "gesperrt" }, "to_city"), {});
 });
 
 test("5 — markFieldTouched mutiert nie und liefert dasselbe Objekt, wenn nichts zu tun ist", () => {

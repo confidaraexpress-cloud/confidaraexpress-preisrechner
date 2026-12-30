@@ -26,7 +26,7 @@ import { pickupContractOf, pickupTimeText, pickupAdjustedNote } from "./pickupCo
 import { handoverMode, HANDOVER_PICKUP, HANDOVER_DROPOFF, HANDOVER_FILTER_OPTIONS } from "./handoverMode.mjs";
 import { HANDOVER_CHOICE_TEXT, isListToday, ownPickupDayOf, showsOwnPickup } from "./ownPickupOffer.mjs";
 import { offerBlockedLabel, offerReasonText, OFFER_BUSINESS_RECIPIENT_TEXT } from "./offerIdentity.mjs";
-import { launchRouteBlockedText, ROUTE_NOT_SUPPORTED_TITLE } from "./launchRouteText.mjs";
+import { launchRouteBlockedText, launchRouteField, launchRouteFieldText, ROUTE_NOT_SUPPORTED_TITLE } from "./launchRouteText.mjs";
 import {
   offerRequiresResidentialChoice, offerResidentialSurchargeFree, RESIDENTIAL_TEXT,
 } from "./residentialPriceInputs.mjs";
@@ -501,9 +501,6 @@ export const OUTCOME_TEXT = Object.freeze({
 // `packageLines[i].<feld>` an Zeile i, `packageLines` an der Summe (Canonical v2.79).
 const formularfeld = (name) => (typeof name === "string" && Object.hasOwn(CALCULATOR_FIELD_MAP, name) ? CALCULATOR_FIELD_MAP[name] : mapPackageLinesServerField(name));
 
-// Eine gesperrte Strecke nennt die Seite (`sender`/`recipient`) und den Grund: am Land, wenn der Grund das Land ist, sonst an der PLZ.
-const LANDGRUENDE = new Set(["country_not_supported", "origin_not_supported", "missing_country", "invalid_country"]);
-const streckenfeld = (b) => (b.field === "sender" || b.field === "recipient" ? `${b.field === "sender" ? "from" : "to"}_${LANDGRUENDE.has(b.reason) ? "country" : "zip"}` : null);
 
 const text = (w) => (typeof w === "string" && w.trim() !== "" ? w.trim() : null);
 
@@ -532,9 +529,8 @@ export function quoteOutcomeFromResponse(status, body) {
     return { outcome: result.status === "partial" ? OUTCOME.PARTIAL : OUTCOME.OK, result };
   }
   if (status === 422 && b.code === "ROUTE_NOT_SUPPORTED") {
-    const message = launchRouteBlockedText(b);
-    const field = streckenfeld(b);
-    return { outcome: OUTCOME.ROUTE, message, field, fieldMessage: field ? message : null };
+    const field = launchRouteField(b);
+    return { outcome: OUTCOME.ROUTE, message: launchRouteBlockedText(b), field, fieldMessage: field ? launchRouteFieldText(b) : null };
   }
   // Unterschiedliche Pakete ohne Angebot (Canonical v2.79) sind kein Eingabefehler — kein Feld wäre markiert —,
   // sondern der Leerzustand einer leeren Liste: „Keine direkt buchbaren Angebote“ mit dem Paketzusatz, wie im

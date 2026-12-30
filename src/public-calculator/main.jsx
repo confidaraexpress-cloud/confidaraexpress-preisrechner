@@ -52,6 +52,11 @@ window.addEventListener("keydown", aktivitaet, { capture: true, passive: true })
 // Das Seitengerüst trägt eigene ruhig bewegte Teile (Kartensymbole, Ablauf): außerhalb des Sichtfelds ruhen sie.
 document.querySelectorAll("#pc-main [data-lebt]").forEach(beobachteLebendiges);
 
+// Lädt ein Kontaktfoto nicht, verschwindet das Bild. Darunter stehen die Initialen.
+document.querySelectorAll(".pc-kontakt-foto").forEach((foto) => {
+  foto.addEventListener("error", () => { foto.hidden = true; }, { once: true });
+});
+
 const ziel = document.getElementById("pc-calculator");
 if (ziel) {
   createRoot(ziel).render(

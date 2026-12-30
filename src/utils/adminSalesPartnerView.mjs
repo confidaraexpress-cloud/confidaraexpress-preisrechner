@@ -617,6 +617,9 @@ export const CAP_TEXTS = Object.freeze({
   partnerNone: "Keine individuelle Obergrenze – es gilt die globale Einstellung (standardmäßig keine Obergrenze).",
   partnerHint: "Ein leeres Feld bedeutet „keine Grenze“. Die individuelle Obergrenze gilt nur für diesen Vertriebspartner.",
   noLimit: "Keine Grenze",
+  onlyNew: "Eine neue Version gilt nur für Partner, die ab ihrem Beginn freigegeben werden, und beginnt frühestens morgen. Bereits freigegebene Partner behalten ihre Konditionen; Änderungen für sie laufen über ein Konditionsangebot.",
+  onlyNewScope: "für Partner, die ab diesem Tag freigegeben werden",
+  onlyNewMark: "nur neue Partner",
   partnerInvalid: "Der Vertriebspartner ist ungültig.",
   // Wirkung je Grenze — so, wie der Server rechnet (lib/salesPartner/commission.js):
   // die Eigenprovision wird gekappt, eine überschrittene Gesamtgrenze verhindert
@@ -667,6 +670,41 @@ export function buildCapBody(form = {}, opts = {}) {
 
 /** Anzeige eines Höchstsatzes: „35,00 %" oder „Keine Grenze". */
 export const capLimitText = (value) => (satzOderNull(value) ? formatPercent(satzOderNull(value)) : CAP_TEXTS.noLimit);
+
+// ── Konditionsangebot ───────────────────────────────────────────────────────
+export const MAX_OFFER_NOTE_LENGTH = 200;
+const OFFER_TEXTS = Object.freeze({
+  noteTooLong: `Die Notiz darf höchstens ${MAX_OFFER_NOTE_LENGTH} Zeichen lang sein.`,
+  tooEarly: (tag) => `Der früheste mögliche Beginn ist der ${formatTimestamp(tag)}.`,
+});
+
+/** Eingaben eines Konditionsangebots → { effectiveFrom, terms, reason } für Vorschau und Angebot. `earliest`: frühester
+ *  Beginn laut Server. Die Gesamtgrenze steht nicht im Vorschlag: Sie betrifft auch andere Partner. */
+export function buildConditionOfferDraft(form = {}, { earliest = null } = {}) {
+  const errors = {};
+  const dateError = pruefeDatum(form.effectiveFrom);
+  if (dateError) errors.effectiveFrom = dateError;
+  else if (isIsoDate(earliest) && trimmed(form.effectiveFrom) < earliest) errors.effectiveFrom = OFFER_TEXTS.tooEarly(earliest);
+  const terms = {};
+  for (const k of ["basePercent", "level1Percent", "level2Percent"]) {
+    const p = parsePercentInput(form[k]);
+    if (!p.ok) errors[k] = p.error; else terms[k] = p.value;
+  }
+  const own = parsePercentInput(form.maxOwnRatePercent, { allowEmpty: true });
+  if (!own.ok) errors.maxOwnRatePercent = own.error; else terms.maxOwnRatePercent = own.value;
+  terms.levelRules = regelTeil(form.levels || {}, errors);
+  const fassung = positiveInt(form.commissionRuleVersion);
+  if (fassung !== null) terms.commissionRuleVersion = fassung;
+  const note = pruefeText(form.reason, { required: false, max: MAX_OFFER_NOTE_LENGTH, tooLongText: OFFER_TEXTS.noteTooLong });
+  if (note.error) errors.reason = note.error;
+  return ergebnis(errors, { effectiveFrom: trimmed(form.effectiveFrom), terms, ...(note.value ? { reason: note.value } : {}) });
+}
+
+/** POST …/condition-offers — genau die Fassung der Vorschau; `confirmed` nur nach ausdrücklicher Bestätigung. */
+export function buildConditionOfferBody({ draft, preview, replacesOfferId = null, confirmed = false }) {
+  if (confirmed !== true || !draft || !preview) return null;
+  return { ...draft, confirmed: true, expectedVersion: preview.version, termsSha256: preview.termsSha256, replacesOfferId: positiveInt(replacesOfferId) };
+}
 
 // ── Provisionen: Rücknahme und Korrektur ────────────────────────────────────
 /** POST /admin/sales-partner-commissions/decisions/:decisionId/reverse */
@@ -809,6 +847,8 @@ export function normalizeRuleSet(raw) {
     packageLevels: normalizeLevelList(r.packageLevels),
     reason: str(r.reason),
     createdAt: str(r.createdAt),
+    // Allgemeine Fassung, die nur für ab ihrem Beginn freigegebene Partner gilt.
+    newPartnersOnly: r.newPartnersOnly === true,
   };
 }
 
@@ -822,6 +862,7 @@ export function normalizeCap(raw) {
     maxTotalRatePercent: str(c.maxTotalRatePercent),
     reason: str(c.reason),
     createdAt: str(c.createdAt),
+    newPartnersOnly: c.newPartnersOnly === true,
   };
 }
 
@@ -836,13 +877,19 @@ export function normalizeLevelRulesResponse(raw) {
     ...normalizeVersioned(raw, normalizeRuleSet),
     startDefaults: normalizeStartDefaults(obj(raw).startDefaults),
     backdatingAllowed: obj(raw).backdatingAllowed === true,
+    // Gilt die nächste allgemeine Fassung nur für neue Partner? Ein älterer Server sagt nichts dazu.
+    nextVersionNewPartnersOnly: obj(raw).nextVersionNewPartnersOnly === true,
   };
 }
 
 /** GET /admin/sales-partner-caps (global oder ?partnerUserId=) → { current,
  *  history, backdatingAllowed } — die Freigabe trägt nur die globale Antwort. */
 export function normalizeCapsResponse(raw) {
-  return { ...normalizeVersioned(raw, normalizeCap), backdatingAllowed: obj(raw).backdatingAllowed === true };
+  return {
+    ...normalizeVersioned(raw, normalizeCap),
+    backdatingAllowed: obj(raw).backdatingAllowed === true,
+    nextVersionNewPartnersOnly: obj(raw).nextVersionNewPartnersOnly === true,
+  };
 }
 
 function normalizeRateVersion(raw) {

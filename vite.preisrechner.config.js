@@ -46,6 +46,9 @@ export default defineConfig({
   root: path.join(REPO, "preisrechner"),
   publicDir: path.join(REPO, "preisrechner", "public"),
   envDir: REPO,
+  // Eigener Zwischenspeicher der vorgebündelten Pakete. Teilen sich dieser Server und der der Haupt-App einen Ordner,
+  // baut jeder ihn beim Start neu auf und löscht dem anderen die Dateien: Dessen Seite bleibt leer oder lädt neu.
+  cacheDir: path.join(REPO, "node_modules", ".vite-preisrechner"),
   plugins: [repoAssetsImDevServer, symboleImSeitengeruest],
   css: {
     postcss: { plugins: [ohneVergleichsmodusTokens] },
@@ -64,5 +67,7 @@ export default defineConfig({
   },
   server: {
     fs: { allow: [REPO] },
+    // Browsertests: keine Neuladung bei Dateiänderungen (Grund in vite.config.js).
+    ...(process.env.CE_E2E_SERVER === "1" ? { watch: null } : {}),
   },
 });

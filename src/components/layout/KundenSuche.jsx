@@ -1,6 +1,7 @@
 import React, { useId, useRef, useState } from "react";
 import { Icon, ICON_SIZE } from "../ui/Icon";
-import { moneyOderOffen } from "../../utils/formatters";
+import { betragBekannt, PREIS_OFFEN } from "../../utils/formatters";
+import { formatInvoiceAmount } from "../../utils/invoiceView.mjs";
 import { useKundenSuche } from "../../hooks/useKundenSuche";
 import { SUCHE_TEXTE, suchFokus, suchZiel } from "../../utils/kundenSuche.mjs";
 
@@ -90,7 +91,7 @@ export function KundenSuche({ nutzerId, onOeffnen, hinweis = null }) {
             >
               <span className="ce-suche-art">{SUCHE_TEXTE.arten[t.art]}</span>
               <span className="ce-suche-titel">{t.titel}</span>
-              <span className="ce-suche-text">{t.art === "rechnung" ? moneyOderOffen(t.betrag) : t.text}</span>
+              <span className="ce-suche-text">{t.art !== "rechnung" ? t.text : betragBekannt(t.betrag) ? formatInvoiceAmount(t.betrag, t.waehrung) : PREIS_OFFEN}</span>
             </li>
           ))}
         </ul>

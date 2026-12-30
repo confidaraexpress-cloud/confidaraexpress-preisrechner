@@ -18,7 +18,7 @@ import {
   TARIFF_TEXTS, STATUS_VIEW, selectTariffMarkups, countOverrides, savedOverride, savedEffective,
   parseTariffInput, tariffInputValue, draftValue, draftKey, tariffDraftChanges, buildTariffEntriesBody, sourceText,
   formatCents, formatSignedCents, formatPercent, distanceText, kgText, comparisonBaseStatus, selectComparison,
-  projectionClass, hasSameDay, exampleSample, statusOf, statusText, profitRow, tariffSummary,
+  projectionClass, exampleSample, statusOf, statusText, profitRow, tariffSummary,
   rangeText, changeWarnings, selectTariffHistory, historyRevert, historyValue, customRows,
   destinationOptions, parseCustomPackageInput, tariffSaveError, comparisonError, formatDay, TARIFF_SAVE_ERRORS,
   weightTabLabel, fieldHint, reliableRecommendation, noRecommendationText, classMetrics, classWarnings,
@@ -73,10 +73,10 @@ const klasse = (wc, x = {}) => ({
 });
 const PROJEKTION = {
   runId: "41", kind: "standard", createdAt: "2026-11-17T09:12:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z", destinationCountry: "DE",
-  collectionDate: "2026-11-18", scenarios: [{ id: "w2", weightClass: 1 }, { id: "w5", weightClass: 1 }], sameDayReference: { productKey: 22, feeNetCents: 390 },
+  collectionDate: "2026-11-18", scenarios: [{ id: "w2", weightClass: 1 }, { id: "w5", weightClass: 1 }],
   tariffs: [
     { provider: "transglobal", productKey: 22, label: "UPS Standard", classes: [
-      klasse(1, { sameDay: { feeNetCents: 390, ...klasse(1, { status: "good", comparisonStatus: "good", recommendedPercent: 25, suggestedPercent: null }) } }),
+      klasse(1),
       klasse(2, { status: "good", comparisonStatus: "good", suggestedPercent: null, recommendedPercent: 25 }),
       klasse(3, { status: "no_comparison", comparisonStatus: "no_comparison", recommendedPercent: null, suggestedPercent: null, comparedSamples: 0, exampleScenarioId: "w2",
         samples: [probe("w2", 12, [1500, 1800], null)] }),
@@ -181,16 +181,14 @@ test("Vergleichsbasis: Kunde, Zielland und Lebensdauer — eine Kontoänderung m
   assert.equal(selectComparison({ runId: 41, tariffs: [], scenarios: [] }, 7), null, "runId muss ein String sein");
 });
 
-test("Klassen der Projektion: UPS 22 wahlweise mit Abholzuschlag; Beispielpaket und Zustand", () => {
+test("Klassen der Projektion: Beispielpaket und Zustand; eine alte Variante mit Referenzgebühr wird nicht gelesen", () => {
   const ohne = projectionClass(PROJEKTION, "transglobal", 22, 1);
-  const mit = projectionClass(PROJEKTION, "transglobal", 22, 1, { sameDay: true });
   assert.equal(ohne.status, "more_profit");
-  assert.equal(mit.status, "good");
-  assert.equal(mit.sameDayFeeNetCents, 390);
-  assert.equal(mit.weightClass, 1);
-  assert.equal(hasSameDay(PROJEKTION, "transglobal", 22), true);
-  assert.equal(hasSameDay(PROJEKTION, "transglobal", 23), false);
-  assert.equal(projectionClass(PROJEKTION, "transglobal", 23, 1, { sameDay: true }).status, "good", "ohne Variante bleibt die Hauptauswertung");
+  // Ein älterer Server liefert `sameDay` und `sameDayReference` noch mit: Beides ändert keine Zahl der Fläche.
+  const alt = { ...PROJEKTION, sameDayReference: { productKey: 22, feeNetCents: 390 },
+    tariffs: PROJEKTION.tariffs.map((t) => ({ ...t, classes: t.classes.map((c) => ({ ...c, sameDay: { feeNetCents: 390, ...c, status: "good" } })) })) };
+  assert.equal(projectionClass(alt, "transglobal", 22, 1, { sameDay: true }).status, "more_profit");
+  assert.equal(projectionClass(PROJEKTION, "transglobal", 99, 1), null);
   assert.equal(exampleSample(ohne).scenarioId, "w5");
   assert.equal(statusOf(null), "not_compared");
   assert.equal(statusText(projectionClass(PROJEKTION, "transglobal", 22, 4), "transglobal"), `${STATUS_VIEW.at_risk.text} JUMiNGO kauft dieses Gewicht günstiger ein.`);
@@ -314,9 +312,6 @@ test("Kennzahlen je Gewichtsklasse: Ihr Aufschlag, Empfohlen, Mehr pro Sendung �
     recommendedPercent: 15, suggestedPercent: 15 });
   m = classMetrics({ tariff: t, weightClass: 1, baseClass: eng, hasBase: true });
   assert.deepEqual([m.recommended.percent, m.adoptPercent], [15, 15]);
-  // Mit Abholzuschlag (UPS 22): Variante des Servers, Hinweis an der Empfehlung.
-  m = classMetrics({ tariff: t, weightClass: 1, baseClass: k(1, { sameDay: true }), hasBase: true, sameDay: true });
-  assert.deepEqual(m.recommended, { percent: 25, note: "Passt bereits, mit Abholzuschlag" });
   // Entwurf: Wert aus der Vorschau, „mit Ihrer Eingabe“; solange die Vorschau aussteht, keine veraltete Zahl.
   const vorschau = klasse(1, { currentPercent: 30, draft: { percent: 30 }, samples: [probe("w2", 2, [938, 1219], [1158, 1390]), probe("w5", 5, [1062, 1381], [1300, 1560])] });
   m = classMetrics({ tariff: t, weightClass: 1, baseClass: k(1), previewClass: vorschau, hasBase: true });

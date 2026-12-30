@@ -40,6 +40,8 @@ export function OffersList({
   // Auftrag 2 / P5: der Hinweis des Servers, dass die Liste unvollständig sein kann (utils/sourceCoverageView.mjs).
   // Ein fertiger Text oder null — die Liste urteilt nicht selbst über die Quellenlage.
   coverageNotice = null,
+  // Der Stand einer Übernahme aus dem Preisrechner. Nach dem Vergleichen springt die Seite zur Liste; dort muss er sichtbar sein.
+  leadNotice = null,
   selected, onSelect, onBook,
   sortMode, onSortChange,
   onRecalculate,
@@ -250,6 +252,7 @@ export function OffersList({
           )}
         </div>
       </div>
+      {leadNotice && <div className="offers-lead">{leadNotice}</div>}
 
       {/* ── Sortier- + Filterzone (JUMiNGO-artige Filter-Chips mit rechts
              angedockten Dropdowns). Die Zone umschließt Leiste UND Dropdowns,

@@ -4,7 +4,8 @@ import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ErrorState, ListSkeleton } from "../../components/ui/StateView";
 import { searchAdmin } from "../../api/adminApi";
-import { money, dateDE } from "../../utils/formatters";
+import { dateDE } from "../../utils/formatters";
+import { formatInvoiceAmount } from "../../utils/invoiceView.mjs";
 import { userStatusMeta } from "../../utils/adminUsers";
 import { shipmentStatusMeta } from "../../utils/adminShipments";
 
@@ -12,12 +13,13 @@ import {
   SUCH_BEREICHE, SUCHE_TEXT, sucheAusAdresse, adresseAusSuche, begriffPruefen, typesFuerBereich,
   trefferAusAntwort, suchFehler,
 } from "../../utils/adminSuche.mjs";
+import { SUCHWORT_HINWEIS, ohneSuchtext } from "../../utils/suchSpeicher.mjs";
 
 /* ── Admin-Suche (/admin/suche) ───────────────────────────────────────────────
    Betreiberauftrag 2026-11-22 (D4): am Telefon steht neben den fünf Bereichen eine Suche über alle Kunden, Sendungen
-   und Rechnungen (GET /admin/search — nicht nur die geladene Seite einer Liste). Begriff und Bereich stehen in der
-   Adresse: Zurück, Neuladen und Teilen behalten den Zustand. Treffer führen in die bestehenden Detailseiten; Testdaten
-   tragen ihre Marke aus der Antwort, Trackingnummern kommen nur maskiert. Gesucht wird erst beim Absenden (Enter oder
+   und Rechnungen (POST /admin/search — nicht nur die geladene Seite einer Liste). Der Bereich steht in der Adresse, vom
+   Begriff nur eine Kennung (utils/suchSpeicher.mjs): Zurück zeigt dieselbe Suche, nach dem Neuladen ist das Feld leer.
+   Treffer führen in die bestehenden Detailseiten; Testdaten tragen ihre Marke aus der Antwort, Trackingnummern kommen nur maskiert. Gesucht wird erst beim Absenden (Enter oder
    „Suchen“) — kein Aufruf je Tastendruck. */
 export default function AdminSuchePage() {
   const location = useLocation();
@@ -26,6 +28,8 @@ export default function AdminSuchePage() {
   const ausAdresse = sucheAusAdresse(location.search);
   const [eingabe, setEingabe] = useState(ausAdresse.q);
   const [hinweis, setHinweis] = useState("");
+  // Geöffnet mit einer Suche, die dieser Tab nicht kennt (neu geladen, geteilter Link): einmal sagen, warum das Feld leer ist.
+  const [vergessen] = useState(() => !ausAdresse.q && ohneSuchtext(location.search) !== location.search);
   const [zustand, setZustand] = useState({ laedt: false, fehler: "", treffer: null });
   const feldRef = useRef(null);
   const lauf = useRef(0);
@@ -125,7 +129,7 @@ export default function AdminSuchePage() {
           <ErrorState title="Suche nicht möglich" text={fehler}
             action={<button type="button" className="btn btn-primary btn-sm" onClick={() => navigate({ search: location.search }, { replace: true, state: { neu: Date.now() } })}>{SUCHE_TEXT.erneut}</button>} />
         )}
-        {!laedt && !fehler && !treffer && !hinweis && <p className="adm-suche-start">{SUCHE_TEXT.start}</p>}
+        {!laedt && !fehler && !treffer && !hinweis && <p className="adm-suche-start">{vergessen ? SUCHWORT_HINWEIS : SUCHE_TEXT.start}</p>}
         {!laedt && !fehler && treffer && treffer.anzahl === 0 && <p className="adm-suche-leer" role="status">{SUCHE_TEXT.leer}</p>}
         {!laedt && !fehler && treffer && treffer.anzahl > 0 && (
           <>
@@ -185,7 +189,7 @@ export default function AdminSuchePage() {
                         <AdminDetailLink className="adm-suche-treffer" to={`/admin/invoices/${encodeURIComponent(i.id)}`}>
                           <span className="adm-suche-haupt">{i.nummer || `Beleg #${i.id}`}</span>
                           <span className="adm-suche-neben">
-                            {[i.firma, i.kundennummer, i.betrag !== null ? money(i.betrag) : null, i.erstellt ? dateDE(i.erstellt) : null].filter(Boolean).join(" · ")}
+                            {[i.firma, i.kundennummer, i.betrag !== null ? formatInvoiceAmount(i.betrag, i.waehrung) : null, i.rest ? `noch offen ${i.rest}` : null, i.erstellt ? dateDE(i.erstellt) : null].filter(Boolean).join(" · ")}
                           </span>
                           <span className="adm-suche-marken">
                             <span className={`badge ${badge} adm-suche-marke`}>{label}</span>

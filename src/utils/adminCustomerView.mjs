@@ -88,7 +88,9 @@ export const STATUS_FILTER_OPTIONS = Object.freeze([
 ]);
 
 // Paket F (2026-10-23): + `frame` — Buchungsrahmen „alle | ausgeschöpft | verfügbar" (creditLimitView.mjs).
-export const DEFAULT_FILTERS = Object.freeze({ query: "", status: "all", frame: "all" });
+// `konto` „kunden": nur Kundenkonten, wie die Kennzahl „Kunden" der Übersicht zählt (GET /admin/users?role=customer).
+export const DEFAULT_FILTERS = Object.freeze({ query: "", status: "all", frame: "all", konto: "all" });
+export const KONTO_FILTER_OPTIONS = Object.freeze([{ value: "all", label: "Alle Konten" }, { value: "kunden", label: "Nur Kundenkonten" }]);
 
 // ── Lokale Suche und Filter ─────────────────────────────────────────────────
 // Die Freitextsuche wirkt ausschließlich auf der aktuell geladenen Seite — die
@@ -112,20 +114,23 @@ export function matchesStatus(user, status) {
 
 export function filterCustomerRows(rows, filters = DEFAULT_FILTERS) {
   const list = Array.isArray(rows) ? rows : [];
-  const { query = "", status = "all", frame = "all" } = filters || {};
-  return list.filter((u) => matchesStatus(u, status) && matchesQuery(u, query) && matchesCreditFilter(u, frame));
+  const { query = "", status = "all", frame = "all", konto = "all" } = filters || {};
+  return list.filter((u) => matchesStatus(u, status) && matchesQuery(u, query) && matchesCreditFilter(u, frame)
+    && (konto !== "kunden" || customerFields(u).role === "customer"));
 }
 
 export function hasActiveFilters(filters = DEFAULT_FILTERS) {
-  const { query = "", status = "all", frame = "all" } = filters || {};
-  return str(query) !== "" || (str(status) !== "" && str(status) !== "all") || (str(frame) !== "" && str(frame) !== "all");
+  const { query = "", status = "all", frame = "all", konto = "all" } = filters || {};
+  return str(query) !== "" || [status, frame, konto].some((v) => str(v) !== "" && str(v) !== "all");
 }
 
 // Beschreibt die aktiven Filter als Chips — sichtbar und einzeln entfernbar.
 export function activeFilterChips(filters = DEFAULT_FILTERS) {
-  const { query = "", status = "all", frame = "all" } = filters || {};
+  const { query = "", status = "all", frame = "all", konto = "all" } = filters || {};
   const chips = [];
   if (str(query) !== "") chips.push({ key: "query", label: `Suche: „${str(query)}“` });
+  const kontoart = KONTO_FILTER_OPTIONS.find((o) => o.value === konto && o.value !== "all");
+  if (kontoart) chips.push({ key: "konto", label: kontoart.label });
   if (str(status) !== "" && str(status) !== "all") {
     const opt = STATUS_FILTER_OPTIONS.find((o) => o.value === status);
     chips.push({ key: "status", label: `Status: ${opt ? opt.label : status}` });
@@ -141,6 +146,9 @@ export function activeFilterChips(filters = DEFAULT_FILTERS) {
 // „für diese Suche und Filter nichts gefunden".
 export function listEmptyState({ loadedCount = 0, filteredCount = 0, filters = DEFAULT_FILTERS } = {}) {
   if (filteredCount > 0) return { show: false, title: "", text: "" };
+  if (loadedCount === 0 && hasActiveFilters(filters)) {
+    return { show: true, title: "Für die gewählten Filter gibt es keine Kunden.", text: "Setzen Sie die Filter zurück, um alle Kunden zu sehen." };
+  }
   if (loadedCount === 0) {
     return { show: true, title: "Noch keine Kunden vorhanden.", text: "Sobald sich Unternehmen registrieren, erscheinen sie hier." };
   }
@@ -298,12 +306,17 @@ export function activityMetrics(summary) {
     return Number.isFinite(n) ? n : null;
   };
   const overdue = numOrNull(s.invoices_overdue, s.invoicesOverdue);
+  // open_amount ist der Euro-Betrag. Offenes in anderer Währung steht daneben, nie darin.
+  const openOther = (Array.isArray(s.open_by_currency) ? s.open_by_currency : [])
+    .filter((w) => w && typeof w.currency === "string" && w.currency !== "EUR" && Number(w.open_amount) > 0)
+    .map((w) => ({ currency: w.currency, amount: Number(w.open_amount) }));
   return {
     shipmentsTotal: numOrNull(s.shipments_total, s.shipmentsTotal),
     invoicesTotal: numOrNull(s.invoices_total, s.invoicesTotal),
     invoicesUnpaid: numOrNull(s.invoices_unpaid, s.invoicesUnpaid),
     invoicesOverdue: overdue,
     openAmount: numOrNull(s.open_amount, s.openAmount),
+    openOther,
     // Nur Hervorhebung in der Anzeige — löst NICHTS aus.
     hasOverdue: overdue !== null && overdue > 0,
   };

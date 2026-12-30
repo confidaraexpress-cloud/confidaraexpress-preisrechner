@@ -19,6 +19,7 @@ import {
   selectPartnerRows,
   toSalesPartnerApiFilters,
 } from "../../utils/adminSalesPartnerView.mjs";
+import { SUCH_PARAMETER, SUCHE_FEHLT_HINWEIS, merkeSuchwort, suchwort } from "../../utils/suchSpeicher.mjs";
 
 const PAGE_SIZE = 25;
 const LIST_ERROR = "Die Vertriebspartner konnten nicht geladen werden.";
@@ -72,20 +73,20 @@ function RowAction({ row, from }) {
 }
 
 /* ── Admin · Vertriebspartner (Liste) ────────────────────────────────────────
-   Statusfilter und Suche laufen serverseitig (GET /admin/sales-partners mit
-   eigener Parameter-Allowlist). Kein Rohstatus im sichtbaren Text.
+   Statusfilter und Suche laufen serverseitig (GET /admin/sales-partners, mit
+   Suchtext POST …/search; eigene Parameter-Allowlist). Kein Rohstatus im sichtbaren Text.
 
    UX-Paket 2: sichtbar nur Partner, Status, Kunden, Pakete (Vormonat) und die
    wichtigste Aktion — Login, Team, Eigenprovision und Daten stehen im Detail.
-   Status und Suche stehen in der Adresse (?status=…&q=…): die Übersicht verlinkt
-   direkt auf die offenen Anträge, und der Rückweg aus dem Detail landet in
-   derselben gefilterten Liste. Der Statusfilter wirkt sofort. */
+   Der Status steht in der Adresse, vom Suchtext nur eine Kennung (?status=…&s=…,
+   utils/suchSpeicher.mjs): die Übersicht verlinkt direkt auf die offenen Anträge,
+   und der Rückweg aus dem Detail landet in derselben gefilterten Liste. Der Statusfilter wirkt sofort. */
 export default function AdminSalesPartnersPage() {
   const prelive = usePreliveStatus();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const statusParam = params.get("status") || "";
-  const qParam = params.get("q") || "";
+  const qParam = suchwort(params.get(SUCH_PARAMETER));
   // Nur bekannte Werte aus der Adresse — derselbe Filter wie für die Abfrage.
   const applied = useMemo(() => {
     const f = toSalesPartnerApiFilters({ status: statusParam, q: qParam });
@@ -107,12 +108,29 @@ export default function AdminSalesPartnersPage() {
   const [error, setError] = useState("");
   // Offene Anträge: Gesamtzähler der Liste mit status=pending (pageSize 1) — nie geschätzt.
   const [pendingCount, setPendingCount] = useState(null);
+  const [sucheFehlt, setSucheFehlt] = useState(false);
+
+  const setFilter = (next) => {
+    const p = new URLSearchParams();
+    if (next.status) p.set("status", next.status);
+    if (next.q) p.set(SUCH_PARAMETER, merkeSuchwort(next.q));
+    setParams(p, { replace: true });
+  };
+  // Über die Ref lädt die Liste nicht bei jeder Adressänderung zusätzlich neu.
+  const setFilterRef = useRef(setFilter);
+  setFilterRef.current = setFilter;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
       const r = await listAdminSalesPartners({ page, pageSize: PAGE_SIZE, ...toSalesPartnerApiFilters(applied) });
+      if (r.status === 404 && applied.q) {
+        // Der Server kennt die Suche noch nicht: Liste ohne Suchbegriff, sichtbar so benannt.
+        setSucheFehlt(true);
+        setFilterRef.current({ status: applied.status, q: "" });
+        return;
+      }
       if (!r.ok) {
         // 401/403 → zentraler Logout/Redirect via apiFetch; hier nichts anzeigen.
         if (r.status !== 401 && r.status !== 403) setError(ERROR_MESSAGES[r.status] || LIST_ERROR);
@@ -153,13 +171,7 @@ export default function AdminSalesPartnersPage() {
   const mitAntraegenGeoeffnet = useRef(applied.status === "pending");
   useEffect(() => { if (!mitAntraegenGeoeffnet.current) loadPending(); }, [loadPending]);
 
-  const setFilter = (next) => {
-    const p = new URLSearchParams();
-    if (next.status) p.set("status", next.status);
-    if (next.q) p.set("q", next.q);
-    setParams(p, { replace: true });
-  };
-  const applySearch = () => setFilter({ status: applied.status, q: draftQ.trim() });
+  const applySearch = () => { setSucheFehlt(false); setFilter({ status: applied.status, q: draftQ.trim() }); };
   const reset = () => { setDraftQ(""); setFilter({ status: "", q: "" }); };
   const showApplications = () => { setDraftQ(""); setFilter({ status: "pending", q: "" }); };
   const refresh = () => { load(); if (applied.status !== "pending") loadPending(); };
@@ -208,6 +220,7 @@ export default function AdminSalesPartnersPage() {
             placeholder="Name, Firma oder E-Mail"
             value={draftQ}
             maxLength={100}
+            autoComplete="off"
             onChange={(e) => setDraftQ(e.target.value)}
           />
         </div>
@@ -216,6 +229,8 @@ export default function AdminSalesPartnersPage() {
           {filterAktiv && <button type="button" className="btn btn-ghost btn-sm" onClick={reset} disabled={loading}>Zurücksetzen</button>}
         </div>
       </form>
+
+      {sucheFehlt && <div className="alert alert-info" role="status">{SUCHE_FEHLT_HINWEIS}</div>}
 
       {filterAktiv && (
         <div className="adm-filter-chips">

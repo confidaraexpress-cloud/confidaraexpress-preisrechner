@@ -21,7 +21,7 @@ export const OPERATIONS_QUEUES = Object.freeze([
     listTo: "/admin/reconciliation?overdue=true", tone: "warning" },
   { key: "booking_without_open_attempt", label: "Gesperrt ohne offenen Versuch", icon: "info",
     hint: "Buchung vor der Bestellung abgebrochen — Freigabe in der Buchungsklärung prüfen",
-    target: "shipment", listTo: "/admin/reconciliation", tone: "diagnostic" },
+    target: "shipment", listTo: "/admin/reconciliation#adm-stuck-claims", tone: "diagnostic" },
   { key: "invoice_drift_unreviewed", label: "Ungeprüfte Rechnungsabweichungen", icon: "euro",
     hint: "Anbieterrechnung weicht vom erwarteten Einkauf ab", target: "attempt", listTo: null, tone: "warning" },
   { key: "awb_missing", label: "Trackingnummer fehlt", icon: "mapPin",

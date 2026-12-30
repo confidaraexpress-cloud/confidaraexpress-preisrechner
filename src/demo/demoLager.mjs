@@ -31,7 +31,7 @@ export function lagerAnlegen(empfaenger) {
     stock: { onHand: bestand, reserved: reserviert, blocked: 0, available: bestand - reserviert },
   });
   const produkte = [
-    produkt("101", "ML-1001", "Barcode-Scanner Pro", 0.4, 129, 64, 4, 20, werktagStempel(4, 16)),
+    produkt("101", "ML-1001", "Barcode-Scanner Pro", 0.4, 129, 64, 10, 20, werktagStempel(4, 16)),
     produkt("102", "ML-1002", "Etikettendrucker 4 Zoll", 2.1, 289, 12, 2, 15, werktagStempel(8, 14)),
     produkt("103", "ML-1003", "Thermoetiketten 100 × 150 mm", 1.2, 18.5, 340, 40, 100, werktagStempel(2, 9)),
     produkt("104", "ML-1004", "Versandkarton M (Bündel)", 3.5, 24, 48, 0, 30, werktagStempel(5, 11)),
@@ -45,7 +45,7 @@ export function lagerAnlegen(empfaenger) {
     recipient: empfaenger(an), notes: null, positionen, sendungen, createdAt: angelegt, updatedAt: geaendert, cancelledAt: null,
   });
   const auftraege = [
-    auftrag("501", "SIM-AU26-00007", "open", "WEB-4471", 2, [position("5011", "101", 4), position("5012", "102", 2)],
+    auftrag("501", "SIM-AU26-00007", "open", "WEB-4471", 2, [position("5011", "101", 10), position("5012", "102", 2)],
       werktagStempel(1, 11), werktagStempel(1, 11)),
     auftrag("499", "SIM-AU26-00005", "partially_shipped", "WEB-4452", 5, [position("4991", "103", 42, 2)],
       werktagStempel(12, 9), werktagStempel(11, 9), [{ id: 7001, inhalt: { 4991: 2 } }]),
@@ -135,7 +135,7 @@ const positionsZeile = (lg, pos) => {
   const p = lg.produkte.find((x) => x.id === pos.productId);
   return { id: pos.id, productId: p.id, productDeleted: false, productStatus: p.status, quantity: pos.quantity, sku: p.sku, name: p.name,
     unitWeightKg: p.weightKg, unitValue: p.unitValue, hsCode: p.hsCode, countryOfOrigin: p.countryOfOrigin, customsDescription: p.customsDescription,
-    reservedQuantity: pos.reserved, shippedQuantity: pos.shipped, releasedQuantity: pos.released };
+    reservedQuantity: pos.reserved, shippedQuantity: pos.shipped, releasedQuantity: pos.released, inBooking: false };
 };
 
 export const auftragZu = (lg, id) => lg.auftraege.find((a) => a.id === String(id)) || null;
@@ -155,7 +155,7 @@ export function auftragsDetail(lg, auftrag, sendungZu, lieferscheinZu) {
       externalDeliveryNoteNumber: null,
     };
   });
-  return ok({ order: auftragsKopf(auftrag), items, shipments });
+  return ok({ partialSelection: true, order: auftragsKopf(auftrag), items, shipments });
 }
 
 const runde = (n) => Math.round(n * 1000) / 1000;
@@ -166,8 +166,9 @@ export function versandVorlage(lg, auftrag) {
   if (offen.length === 0) return fehler(409, "ORDER_NOT_SHIPPABLE", "Dieser Auftrag hat keine offenen Positionen.");
   return ok({
     order: { id: auftrag.id, orderNumber: auftrag.orderNumber, customerReference: auftrag.customerReference }, recipient: auftrag.recipient, warehouseId: LAGER_ID,
-    suggestedWeightKg: runde(offen.reduce((s, p) => s + p.reservedQuantity * p.unitWeightKg, 0)), weightComplete: true,
-    items: offen.map((p) => ({ orderItemId: p.id, productId: p.productId, quantity: p.reservedQuantity, sku: p.sku, name: p.name, unitWeightKg: p.unitWeightKg,
+    suggestedWeightKg: runde(offen.reduce((s, p) => s + p.reservedQuantity * p.unitWeightKg, 0)), weightComplete: true, partialSelection: true,
+    items: offen.map((p) => ({ orderItemId: p.id, productId: p.productId, quantity: p.reservedQuantity, orderedQuantity: p.quantity,
+      shippedQuantity: p.shippedQuantity, inBooking: false, sku: p.sku, name: p.name, unitWeightKg: p.unitWeightKg,
       unitValue: p.unitValue, hsCode: p.hsCode, countryOfOrigin: p.countryOfOrigin, customsDescription: p.customsDescription })),
   });
 }
@@ -304,7 +305,36 @@ export function auftragStornieren(lg, auftrag) {
   return ok({ alreadyCancelled: false, releasedQuantity: frei });
 }
 
-/** Eine gebuchte Sendung mit Lagerbezug: der offene Rest des Auftrags oder die gewählten Artikel gehen vom Bestand ab. */
+const AUFTRAG_GEAENDERT = "Der Auftrag hat sich seit Ihrer Auswahl geändert. Bitte wählen Sie die Mengen erneut.";
+
+/**
+ * Prüft den Lagerbezug eines Auftrags wie der Server: ohne `items` der ganze offene Rest, sonst genau die Auswahl.
+ * Liefert `{ mengen: Map(Position → Menge) }` oder `{ ablehnung: { status, body } }`; für andere Sendungen `{ mengen: null }`.
+ */
+export function auftragsmengen(lg, bezug) {
+  if (!bezug || !bezug.orderId) return { mengen: null };
+  const auftrag = auftragZu(lg, bezug.orderId);
+  if (!auftrag) return { ablehnung: fehler(404, "ORDER_NOT_FOUND", "Auftrag nicht gefunden") };
+  const offen = auftrag.positionen.filter((p) => p.reserved > 0);
+  if (bezug.items === undefined) {
+    return offen.length > 0 ? { mengen: new Map(offen.map((p) => [p, p.reserved])) }
+      : { ablehnung: fehler(404, "ORDER_NOT_FOUND", "Dieser Auftrag hat keine offenen Positionen mehr") };
+  }
+  if (!Array.isArray(bezug.items) || bezug.items.length === 0) return { ablehnung: fehler(400, "INVALID_QUANTITY", "items: mindestens eine Position erforderlich") };
+  const mengen = new Map();
+  for (const zeile of bezug.items) {
+    const n = menge(zeile && zeile.quantity);
+    const pos = auftrag.positionen.find((p) => p.id === String(zeile && zeile.orderItemId));
+    if (n === null || mengen.has(pos)) return { ablehnung: fehler(400, "INVALID_QUANTITY", "quantity: ganze Zahl größer null erforderlich") };
+    if (!pos || n > pos.reserved || (Number.isInteger(zeile.expectedOpen) && zeile.expectedOpen !== pos.reserved)) {
+      return { ablehnung: fehler(409, "ORDER_REMAINDER_CHANGED", AUFTRAG_GEAENDERT, pos ? { orderItemId: pos.id, available: pos.reserved, requested: n } : undefined) };
+    }
+    mengen.set(pos, n);
+  }
+  return { mengen };
+}
+
+/** Eine gebuchte Sendung mit Lagerbezug: die gewählten Mengen des Auftrags (ohne Auswahl der ganze Rest) oder die gewählten Artikel gehen vom Bestand ab. */
 export function versandAbgang(lg, bezug, sendung) {
   const auftrag = bezug.orderId ? auftragZu(lg, bezug.orderId) : null;
   const abgang = (p, n, reserviert) => {
@@ -319,15 +349,16 @@ export function versandAbgang(lg, bezug, sendung) {
     }
     return;
   }
+  const { mengen } = auftragsmengen(lg, bezug);
+  if (!mengen) return;
   const inhalt = {};
-  for (const pos of auftrag.positionen.filter((x) => x.reserved > 0)) {
-    inhalt[pos.id] = pos.reserved;
-    abgang(lg.produkte.find((x) => x.id === pos.productId), pos.reserved, pos.reserved);
-    pos.shipped += pos.reserved;
-    pos.reserved = 0;
+  for (const [pos, n] of mengen) {
+    inhalt[pos.id] = n;
+    abgang(lg.produkte.find((x) => x.id === pos.productId), n, n);
+    pos.shipped += n;
+    pos.reserved -= n;
   }
-  if (Object.keys(inhalt).length === 0) return;
   auftrag.sendungen.unshift({ id: sendung.id, inhalt });
-  auftrag.status = "shipped";
+  auftrag.status = auftrag.positionen.some((p) => p.reserved > 0) ? "partially_shipped" : "shipped";
   auftrag.updatedAt = jetzt();
 }

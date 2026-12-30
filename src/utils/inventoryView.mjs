@@ -16,6 +16,7 @@
      inventoryMovementsView.mjs   Bewegungstypen, Filter, Referenz, Notiz
      inventoryStockView.mjs       Mindestbestand, Vorschauen, Gründe, Sperren
      inventoryShipmentHandoff.mjs Lagerbezug + Prefill in den Versandprozess
+     orderSelectionView.mjs       Mengenwahl eines Auftrags (Regeln, Rest, Zusammenfassung)
      inventoryOverviewView.mjs    Kennzahlen der Lagerübersicht
      inventoryErrors.mjs          Backend-Fehlercode → Kundentext
      inventoryProductSections.mjs optionale Abschnitte des Artikelformulars
@@ -65,6 +66,7 @@ export {
   inventoryOriginNotice,
   mapOrderPrefillToShipment,
   mapProductToShipment,
+  weightAfterSelection,
 } from "./inventoryShipmentHandoff.mjs";
 
 export { inventoryErrorText } from "./inventoryErrors.mjs";

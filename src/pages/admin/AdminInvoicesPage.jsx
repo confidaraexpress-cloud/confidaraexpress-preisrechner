@@ -9,7 +9,8 @@ import { useListenAdresse } from "../../components/admin/useListenAdresse";
 import { listAdminInvoices, listManualInvoiceDrafts } from "../../api/adminApi";
 import { MANUAL_INVOICE_TEXT, formatCents } from "../../utils/manualInvoiceView.mjs";
 import { EDITOR_TEXT } from "../../utils/manualInvoiceEditor.mjs";
-import { money } from "../../utils/formatters";
+import { formatInvoiceAmount } from "../../utils/invoiceView.mjs";
+import { openRestText, refundDueText } from "../../utils/invoiceBalance.mjs";
 import {
   INVOICE_LIST_ERROR,
   INVOICE_STATUS_FILTER_OPTIONS,
@@ -59,7 +60,6 @@ const createdOf = (r) => firstDefined(r.created_at, r.createdAt, r.created);
 const rowKeyOf = (r, i) => firstDefined(r.id, r.invoice_id, r.invoice_number, r.uuid) ?? `row-${i}`;
 
 const dash = (v) => (v != null && String(v).trim() !== "" ? String(v) : "—");
-const moneyOrDash = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? money(v) : "—");
 
 function fmtDate(v) {
   if (!v) return "—";
@@ -107,9 +107,14 @@ function CustomerCell({ row }) {
 function AmountCell({ row, now }) {
   const productive = isProductiveInvoice(row);
   const overdue = isInvoiceOverdue(row, now);
+  // Nach Gutschrift oder Teilzahlung zusätzlich, was noch offen oder zu erstatten ist; sonst steht nur der Betrag.
+  const rest = productive ? openRestText(row) : null;
+  const erstattung = productive ? refundDueText(row) : null;
   return (
     <div className="adm-inv-amount">
-      <span className="adm-inv-sum">{moneyOrDash(amountOf(row))}</span>
+      <span className="adm-inv-sum">{formatInvoiceAmount(amountOf(row), row.currency)}</span>
+      {rest && <span className="adm-inv-rest">noch offen {rest}</span>}
+      {erstattung && <span className="adm-inv-rest">noch zu erstatten {erstattung}</span>}
       {productive ? (
         <span className={`adm-inv-due${overdue ? " adm-overdue" : ""}`}>
           {dueOf(row) ? `Fällig am ${fmtDate(dueOf(row))}` : "Ohne Fälligkeit"}

@@ -17,13 +17,18 @@
 //   K  lange E-Mail-Adresse: Umbruch vor dem „@“
 //   M  der Rückrufdialog liegt außerhalb der Leiste über allem
 //   N  Adminwechsel und öffentliche Demo (keine Person, kein Fotoabruf)
+//   O  Kontowechsel im selben Tab: neues Konto, neues Foto; eine Antwort von vor der Abmeldung kommt nie mehr an
+//   P  Bytes passen nicht zur Version: Initialen statt eines fremden Bildes, beim nächsten Aufbau der Karte das richtige
+//   Q  neue Fassung nach einer Auslieferung: nach dem Neuladen steht das neue Bild da
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
 import { chromium } from "playwright";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PORT = 5591, BASE = `http://127.0.0.1:${PORT}`;
 
@@ -32,8 +37,12 @@ function chromiumExecutablePath() {
   return root && existsSync(path.join(root, "chromium")) ? path.join(root, "chromium") : undefined;
 }
 
-// 2 × 2 PNG (deckend) — irgendein echtes Bild genügt; geprüft wird Abruf und Anzeige, nicht das Motiv.
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHwyBGEGEMWBgYAAAI5gMDX0fF0IAAAAASUVORK5CYII=", "base64");
+// Die echten Porträts; ihre Version ist wie auf dem Server die gekürzte SHA-256 der Bytes.
+const ordner = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "assets", "kontakte");
+const FOTO = { miguel: readFileSync(path.join(ordner, "miguel.webp")), patrick: readFileSync(path.join(ordner, "patrick.webp")) };
+const version = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+// 2 × 2 PNG (deckend): ein ladbares Bild, das zu keiner der beiden Versionen gehört.
+const FREMD = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHwyBGEGEMWBgYAAAI5gMDX0fF0IAAAAASUVORK5CYII=", "base64");
 
 const KUNDE = {
   id: 7, email: "einkauf@musterkunde.example", name: "Anna Berger", company_name: "Musterkunde GmbH", role: "customer",
@@ -42,11 +51,11 @@ const KUNDE = {
 };
 const PATRICK = {
   key: "patrick", name: "Patrick Werner", phone: { display: "0175 4167701", href: "tel:+491754167701" },
-  email: "p.werner@confidaraexpress.de", photo: { version: "f9f2e8726f13" },
+  email: "p.werner@confidaraexpress.de", photo: { version: version(FOTO.patrick) },
 };
 const MIGUEL = {
   key: "miguel", name: "Miguel Vance", phone: { display: "0160 92717124", href: "tel:+4916092717124" },
-  email: "m.vance@confidaraexpress.de", photo: { version: "a9e5f27c281f" },
+  email: "m.vance@confidaraexpress.de", photo: { version: version(FOTO.miguel) },
 };
 const ARTIKEL = Array.from({ length: 30 }, (_, i) => ({
   id: String(100 + i), sku: `VT-${String(i + 1).padStart(3, "0")}`, name: `Ventilsatz Edelstahl Größe ${i + 1}`,
@@ -68,7 +77,7 @@ const SENDUNGEN = Array.from({ length: 12 }, (_, i) => ({
 
 let server, browser;
 
-async function seite({ am = PATRICK, foto = 200, viewport = { width: 1440, height: 900 }, kontext = {}, ziel = "/dashboard", schrift = null, vorher = null, rechnungen = [], sendungen = [] } = {}) {
+async function seite({ am = PATRICK, foto = 200, viewport = { width: 1440, height: 900 }, kontext = {}, ziel = "/dashboard", schrift = null, vorher = null, rechnungen = [], sendungen = [], fotoAntwort = null, konten = null } = {}) {
   const context = await browser.newContext({ viewport, ...kontext });
   const page = await context.newPage();
   const zustand = { am, fotoAbrufe: [], fehler: [] };
@@ -82,11 +91,17 @@ async function seite({ am = PATRICK, foto = 200, viewport = { width: 1440, heigh
     const req = route.request();
     const pfad = new URL(req.url()).pathname;
     const json = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
-    if (pfad.endsWith("/kundenbereich")) return json({ user: KUNDE, pendingEmailChange: null, companyLogo: null, accountManager: zustand.am });
+    const wer = (req.headers().authorization || "").replace("Bearer ", "");
+    const konto = konten && konten[wer];
+    if (pfad.endsWith("/login")) return json({ token: "e2e-token-b" });
+    if (pfad.endsWith("/auth/logout")) return json({ ok: true, revoked: true });
+    if (pfad.endsWith("/kundenbereich")) return json({ user: konto ? { ...KUNDE, ...konto.user } : KUNDE, pendingEmailChange: null, companyLogo: null, accountManager: konto ? konto.am : zustand.am });
     if (pfad.endsWith("/api/kunde/account-manager/photo")) {
       zustand.fotoAbrufe.push(req.headers().authorization || "");
       if (foto !== 200) return json({ error: "Kein Foto vorhanden.", code: "ACCOUNT_MANAGER_NOT_ASSIGNED" }, foto);
-      return route.fulfill({ status: 200, contentType: "image/png", body: PNG, headers: { "cache-control": "private, no-store" } });
+      const am = konto ? konto.am : zustand.am;
+      const bytes = fotoAntwort ? await fotoAntwort({ wer, am, nr: zustand.fotoAbrufe.length }) : FOTO[am.key];
+      return route.fulfill({ status: 200, contentType: "image/webp", body: bytes, headers: { "cache-control": "private, no-store" } }).catch(() => {});
     }
     if (pfad.endsWith("/api/kunde/products")) return json({ products: ARTIKEL, nextCursor: null });
     const detail = pfad.match(/\/api\/kunde\/products\/(\d+)$/);
@@ -140,6 +155,17 @@ async function karte(page) {
     };
   });
 }
+
+// Version der Bytes, die gerade zu sehen sind; null, solange die Initialen stehen.
+async function gezeigt(page) {
+  const bytes = await page.evaluate(async () => {
+    const bild = document.querySelector("img.pp-ansprech-foto");
+    if (!bild || !bild.complete || bild.naturalWidth === 0) return null;
+    return [...new Uint8Array(await (await fetch(bild.src)).arrayBuffer())];
+  });
+  return bytes && version(Buffer.from(bytes));
+}
+const fotoDa = (page) => page.waitForFunction(() => { const i = document.querySelector("img.pp-ansprech-foto"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
 
 const zeile = (page) => page.locator(".pp-ansprech-zeile");
 const rueckruf = (page) => page.getByRole("button", { name: "Rückruf anfordern", exact: true });
@@ -196,7 +222,7 @@ test.after(async () => {
 test("A — eine Karte in der Leiste nach der Navigation: nichts schwebt, kein Punkt, kein Puls; offen nur mit genug Höhe", async () => {
   for (const [w, h, offen] of [[1920, 1080, "ja"], [1440, 1000, "ja"], [1440, 900, "nein"], [1366, 768, "nein"], [1280, 720, "nein"]]) {
     const { context, page, zustand } = await seite({ viewport: { width: w, height: h } });
-    await page.waitForFunction(() => { const i = document.querySelector("img.pp-ansprech-foto"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+    await fotoDa(page);
     const m = await karte(page);
     const wo = `${w}×${h}`;
     assert.deepEqual([m.anzahl, m.inLeiste, m.nachNavigation, m.schwebt, m.reste, m.bewegt], [1, true, true, false, 0, 0], wo);
@@ -476,4 +502,86 @@ test("N — Adminwechsel und öffentliche Demo (keine Person, kein Fotoabruf, ke
     assert.deepEqual(zustand.fotoAbrufe, [], "die Demo erreicht den Server nie");
     await context.close();
   }
+});
+
+// Abmelden in der Leiste, dann als zweites Konto anmelden: dieselbe Seite, kein Neuladen, der Modulspeicher lebt weiter.
+async function kontoWechseln(page) {
+  await page.evaluate(() => { window.__selbeSeite = true; });
+  await page.getByRole("button", { name: "Abmelden", exact: true }).click();
+  await page.locator('input[type="email"]').waitFor();
+  await page.fill('input[type="email"]', "versand@zweitkunde.example");
+  await page.fill('input[type="password"]', "geheim-123");
+  await page.getByRole("button", { name: /^Anmelden$/ }).last().click();
+  await page.waitForFunction(() => document.querySelector(".pp-ansprech")?.innerText.includes("Miguel Vance"));
+  assert.equal(await page.evaluate(() => window.__selbeSeite), true, "die Seite wurde neu geladen, der Fall prüft nichts");
+}
+const ZWEI_KONTEN = {
+  "e2e-token": { user: {}, am: PATRICK },
+  "e2e-token-b": { user: { id: 8, email: "versand@zweitkunde.example", name: "Jonas Keller", company_name: "Zweitkunde GmbH", customer_number: "CE-K-10032" }, am: MIGUEL },
+};
+
+test("O — Kontowechsel im selben Tab: nie das Foto des vorigen Kontos, auch nicht aus einer verspäteten Antwort", async () => {
+  // Zuerst mit fertigem Foto des ersten Kontos.
+  let { context, page, zustand } = await seite({ konten: ZWEI_KONTEN });
+  await fotoDa(page);
+  assert.equal(await gezeigt(page), PATRICK.photo.version);
+  await kontoWechseln(page);
+  await fotoDa(page);
+  assert.equal(await gezeigt(page), MIGUEL.photo.version);
+  assert.deepEqual(zustand.fotoAbrufe, ["Bearer e2e-token", "Bearer e2e-token-b"], "das zweite Konto holt sein eigenes Foto");
+  assert.deepEqual(zustand.fehler, []);
+  await context.close();
+
+  // Dann mit einer Antwort an das erste Konto, die erst nach dem Foto des zweiten eintrifft.
+  let freigeben;
+  const spaet = new Promise((r) => { freigeben = r; });
+  ({ context, page, zustand } = await seite({ konten: ZWEI_KONTEN, fotoAntwort: async ({ am, nr }) => { if (nr === 1) await spaet; return FOTO[am.key]; } }));
+  await page.waitForFunction(() => document.querySelector(".pp-ansprech-initialen")?.textContent === "PW");
+  await page.evaluate(() => {
+    window.__urls = { neu: 0, frei: 0 };
+    const neu = URL.createObjectURL.bind(URL), frei = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (b) => { window.__urls.neu += 1; return neu(b); };
+    URL.revokeObjectURL = (u) => { window.__urls.frei += 1; return frei(u); };
+  });
+  await kontoWechseln(page);
+  await fotoDa(page);
+  const erste = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/api/kunde/account-manager/photo"));
+  freigeben();
+  await erste;
+  await page.waitForTimeout(300);
+  assert.equal(await gezeigt(page), MIGUEL.photo.version, "das spätere Bild des ersten Kontos hat das zweite verdrängt");
+  assert.deepEqual(await page.evaluate(() => window.__urls), { neu: 1, frei: 0 }, "die überholte Antwort darf den Speicher nicht mehr anfassen");
+  assert.equal(zustand.fotoAbrufe.length, 2);
+  await context.close();
+});
+
+test("P — Bytes passen nicht zur Version: Initialen statt eines fremden Bildes, danach das richtige", async () => {
+  for (const [was, fremd] of [["Foto der anderen Person", FOTO.miguel], ["beliebiges Bild", FREMD]]) {
+    const { context, page, zustand } = await seite({ fotoAntwort: ({ am, nr }) => (nr === 1 ? fremd : FOTO[am.key]) });
+    for (let i = 0; i < 100 && zustand.fotoAbrufe.length === 0; i++) await page.waitForTimeout(50);
+    await page.waitForTimeout(300);
+    assert.deepEqual([await gezeigt(page), (await karte(page)).initialen], [null, "PW"], was);
+    // Nichts davon ist gespeichert: Der nächste Aufbau der Karte fragt neu und zeigt das passende Foto.
+    await page.evaluate(() => { window.history.pushState({}, "", "/calculator"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    await fotoDa(page);
+    assert.equal(await gezeigt(page), PATRICK.photo.version, was);
+    assert.equal(zustand.fotoAbrufe.length, 2, was);
+    await context.close();
+  }
+});
+
+test("Q — neue Fassung nach einer Auslieferung: nach dem Neuladen steht das neue Bild da, ohne Zwischenspeicher", async () => {
+  const alt = { ...PATRICK, photo: { version: version(FREMD) } };
+  let ausgeliefert = false;
+  const { context, page, zustand } = await seite({ am: alt, fotoAntwort: ({ am }) => (ausgeliefert ? FOTO[am.key] : FREMD) });
+  await fotoDa(page);
+  assert.equal(await gezeigt(page), version(FREMD));
+  ausgeliefert = true;
+  zustand.am = PATRICK;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await fotoDa(page);
+  assert.equal(await gezeigt(page), PATRICK.photo.version);
+  assert.equal(zustand.fotoAbrufe.length, 2, "das Foto kommt nach dem Neuladen vom Server, nicht aus einem Zwischenspeicher");
+  assert.deepEqual(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)].flat().filter((k) => /foto|photo/i.test(k))), []);
+  await context.close();
 });

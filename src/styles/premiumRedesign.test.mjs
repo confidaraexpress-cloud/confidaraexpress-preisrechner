@@ -381,7 +381,7 @@ test("14 — Auswahl: jede Gruppe trägt ihre Variante, die Bedienung bleibt nat
     ["components/offers/ShipmentFilterBar.jsx", [/service-filter-option--radio ce-wahl ce-wahl--zeile \$\{serviceFilter === opt\.id/, /service-filter-option--radio ce-wahl ce-wahl--zeile \$\{shippingModeFilter === opt\.id/, /role="radio"/, /aria-checked=\{serviceFilter === opt\.id\}/]],
     ["components/offers/OffersList.jsx", [/className="offers-segment offers-segment--primary ce-segment" role="group"/, /offers-segment-item ce-segment-option\$\{sortMode === o\.id/, /aria-pressed=\{sortMode === o\.id\}/, /className="date-quick-options ce-segment"/]],
     ["components/offers/VatModeToggle.jsx", [/offers-segment--secondary ce-segment"/, /aria-pressed=\{!brutto\}/, /aria-pressed=\{brutto\}/]],
-    ["components/dashboard/InvoicesList.jsx", [/className="inv-filters ce-segment" role="group"/, /inv-filter-chip ce-segment-option\$\{/, /aria-pressed=\{filter === f\.value\}/]],
+    ["components/dashboard/InvoicesList.jsx", [/className="inv-filters ce-segment" role="group"/, /inv-filter-chip ce-segment-option\$\{/, /aria-pressed=\{filterStatus === f\.value\}/]],
     ["components/addressbook/AddressFormDrawer.jsx", [/className="abk-role-options ce-segment" role="radiogroup"/, /abk-role-option ce-segment-option\$\{/, /type="radio" name="abk-role"/]],
   ];
   for (const [datei, muster] of ANKER) {

@@ -22,6 +22,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { bewegungZuEnde } from "./helpers/ruhe.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -112,9 +113,7 @@ async function oeffnen(page, { tippen = false } = {}) {
   if (tippen) await knopf.tap(); else await knopf.click();
   await dialog(page).waitFor({ timeout: 10000 });
   // Öffnungsbewegung des Dialogs (Skalierung 0,985 → 1) abwarten — sonst misst jedes Rechteck 1,5 % zu klein.
-  await page.evaluate(() => Promise.all(document.getAnimations()
-    .filter((a) => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".sup-dialog-overlay"))
-    .map((a) => a.finished.catch(() => {}))));
+  await bewegungZuEnde(page, { in: ".sup-dialog-overlay" });
 }
 
 test.before(async () => {

@@ -168,7 +168,7 @@ test("11 — gesperrte Partner: keine Konfiguration, kein Stand, kein Einschalte
   assert.equal(pushZustand({ gesperrt: true, unterstuetzung: "ok", konfiguration: { available: true } }), Z.GESPERRT);
   const panel = ohneKommentare(lies("src/components/partner/PartnerAccountPanel.jsx"));
   assert.match(panel, /<AppKarten app=\{APP_PARTNER\} gesperrt=\{partnerStatus !== "active"\}/);
-  assert.match(ohneKommentare(lies("src/pages/PartnerPortalPage.jsx")), /<PartnerAccountPanel user=\{user\} partnerStatus=\{status\} \/>/);
+  assert.match(ohneKommentare(lies("src/pages/PartnerPortalPage.jsx")), /<PartnerAccountPanel user=\{user\} partnerStatus=\{status\} overview=\{overview\} \/>/);
 });
 
 test("12 — Hauptdomain: nichts (kein Push, kein Verweis vor der Live-Prüfung); Admin nicht bei fehlendem Pflicht-Passkey", () => {

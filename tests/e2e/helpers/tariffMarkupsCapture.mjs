@@ -58,7 +58,7 @@ try {
       messung.ueberlauf[z] = await page.evaluate(() => ({ seite: document.documentElement.scrollWidth, fenster: document.documentElement.clientWidth }));
       messung.kleineZiele[z] = await page.evaluate(({ karte, mobil }) => {
         const wurzeln = [document.querySelector(karte), document.querySelector('[role="dialog"]')].filter(Boolean);
-        const ziele = wurzeln.flatMap((w) => [...w.querySelectorAll("button, input, select, summary, a[href], label.adm-po-radio, label.adm-po-cand")]);
+        const ziele = wurzeln.flatMap((w) => [...w.querySelectorAll("button, input, select, summary, a[href], label.adm-po-cand")]);
         return ziele.filter((el) => {
           const ueberLabel = el.matches("input[type=radio], input[type=checkbox]") && el.closest("label");
           const b = (ueberLabel || el).getBoundingClientRect();

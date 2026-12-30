@@ -5,6 +5,7 @@
    keine API, kein React, kein Zustand. */
 
 import { sanitizeReferenceInput } from "./referenceNumber.mjs";
+import { selectionContentText, selectionWeightKg, unitWeightsOf } from "./orderSelectionView.mjs";
 
 /* ══════════ Lagerbezug-Snapshot (Absicht) ═══════════════════════════════════
 
@@ -36,7 +37,19 @@ export function normalizeInventoryContext(raw) {
 
   if (raw.orderId !== undefined && raw.orderId !== null && raw.orderId !== "") {
     if (!isId(String(raw.orderId))) return null;
-    return { orderId: String(raw.orderId), orderNumber: typeof raw.orderNumber === "string" ? raw.orderNumber : null };
+    const auftrag = { orderId: String(raw.orderId), orderNumber: typeof raw.orderNumber === "string" ? raw.orderNumber : null };
+    // Ohne `items` versendet der Server den ganzen offenen Rest. Eine Mengenwahl bleibt deshalb vollständig
+    // erhalten oder der Lagerbezug entfällt — nie wird aus einer unbrauchbaren Auswahl ein Vollversand.
+    if (raw.items === undefined) return auftrag;
+    if (!Array.isArray(raw.items) || raw.items.length === 0 || raw.items.length > 100) return null;
+    const items = [];
+    for (const it of raw.items) {
+      if (!it || typeof it !== "object" || !isId(String(it.orderItemId)) || !isQty(it.quantity)) return null;
+      if (items.some((x) => x.orderItemId === String(it.orderItemId))) return null;
+      items.push({ orderItemId: String(it.orderItemId), quantity: it.quantity, expectedOpen: isQty(it.expectedOpen) ? it.expectedOpen : null,
+        name: dispStr(it.name), sku: dispStr(it.sku) });
+    }
+    return { ...auftrag, items };
   }
   if (!Array.isArray(raw.items) || raw.items.length === 0 || raw.items.length > 100) return null;
   const items = [];
@@ -68,6 +81,10 @@ export function normalizeInventoryContext(raw) {
 export function inventoryOriginNotice(context) {
   if (!context || typeof context !== "object") return "";
   if (context.orderId) {
+    const inhalt = selectionContentText(context.items);
+    if (inhalt) {
+      return `Versand aus ${context.orderNumber ? `Auftrag ${context.orderNumber}` : "einem Auftrag"}: ${inhalt}. Bitte Paketdaten prüfen und ergänzen.`;
+    }
     return context.orderNumber
       ? `Versand aus Auftrag ${context.orderNumber}. Bitte Paketdaten prüfen und ergänzen.`
       : "Versand aus einem Auftrag. Bitte Paketdaten prüfen und ergänzen.";
@@ -102,8 +119,12 @@ export function inventoryOriginNotice(context) {
  * Auftrag keine trägt. Sie wird NICHT gekürzt: ein Auftrag erlaubt 80 Zeichen, die Buchung 35; eine längere
  * Referenz steht vollständig im Feld, und die Feldmeldung sagt, dass sie vor der Buchung zu kürzen ist.
  * Ob der Vorschlag gilt, entscheidet der Aufrufer — eine bereits eingegebene Buchungsreferenz überschreibt er nicht.
+ *
+ * Mengenwahl: Mit `items` (utils/orderSelectionView.mjs `selectionItems`) reist die Auswahl im Lagerbezug mit, und
+ * das Gewicht gilt für die gewählten Mengen. Ohne `items` bleibt es der Vollversand des offenen Rests.
+ * `unitWeights` und `openWeightKg` braucht nur weightAfterSelection (unten), sie verlassen die Oberfläche nie.
  */
-export function mapOrderPrefillToShipment(prefill) {
+export function mapOrderPrefillToShipment(prefill, items = null) {
   if (!prefill || typeof prefill !== "object") return null;
   const r = prefill.recipient && typeof prefill.recipient === "object" ? prefill.recipient : null;
   if (!r) return null;
@@ -129,14 +150,27 @@ export function mapOrderPrefillToShipment(prefill) {
   // erfasst werden (Eingabe-Audit A7) kann die Summe unter der Paketgrenze von
   // 0,1 kg liegen: dann ebenfalls kein Vorschlag — dieselbe Regel wie beim
   // Direktversand eines Artikels (unten).
-  const vorschlag = prefill.suggestedWeightKg;
-  if (typeof vorschlag === "number" && vorschlag >= 0.1 && vorschlag <= 1000) {
-    form.weight = String(vorschlag);
-  }
+  const unitWeights = unitWeightsOf(prefill);
+  const gewicht = gewichtsvorschlag(items ? selectionWeightKg(unitWeights, items) : prefill.suggestedWeightKg);
+  if (gewicht) form.weight = gewicht;
 
   const orderNumber = prefill.order && typeof prefill.order.orderNumber === "string" ? prefill.order.orderNumber : null;
-  const inv = { orderId: String(prefill.order?.id ?? ""), orderNumber };
-  return { form, inventory: inv, notice: inventoryOriginNotice(inv), booking: orderReferenceProposal(prefill.order) };
+  const inv = { orderId: String(prefill.order?.id ?? ""), orderNumber, ...(items ? { items } : {}) };
+  return { form, inventory: inv, notice: inventoryOriginNotice(inv), booking: orderReferenceProposal(prefill.order),
+    unitWeights, openWeightKg: prefill.suggestedWeightKg ?? null };
+}
+
+const gewichtsvorschlag = (kg) => (typeof kg === "number" && kg >= 0.1 && kg <= 1000 ? String(kg) : "");
+
+/**
+ * Das Paketgewicht nach einer geänderten Mengenwahl DESSELBEN Auftrags. Es folgt der Auswahl nur, solange noch der
+ * frühere Vorschlag (oder nichts) im Feld steht; ein selbst eingegebenes Gewicht bleibt.
+ */
+export function weightAfterSelection(current, previousContext, payload) {
+  const frueher = previousContext && Array.isArray(previousContext.items)
+    ? selectionWeightKg(payload.unitWeights, previousContext.items) : payload.openWeightKg;
+  const wert = String(current ?? "").trim();
+  return wert === "" || wert === gewichtsvorschlag(frueher) ? (payload.form?.weight || "") : current;
 }
 
 /**

@@ -32,6 +32,15 @@ const VERSION_RE = /^[0-9a-f]{6,64}$/;
 
 const text = (w, max) => (typeof w === "string" && w.trim() !== "" && w.length <= max ? w.trim() : null);
 
+// Die Fotoversion ist der Anfang der SHA-256 der Bilddatei. Passen die Bytes nicht dazu, gehören sie zu einer anderen
+// Person oder Fassung (etwa während einer Auslieferung), und die Karte bleibt bei den Initialen. Ohne WebCrypto
+// (unverschlüsselte Adresse in der Entwicklung) entfällt die Probe.
+export async function fotoPasstZurVersion(bytes, version, subtle = globalThis.crypto?.subtle) {
+  if (!subtle) return true;
+  const summe = new Uint8Array(await subtle.digest("SHA-256", bytes));
+  return Array.from(summe, (b) => b.toString(16).padStart(2, "0")).join("").startsWith(version);
+}
+
 export function initialen(name) {
   const worte = String(name || "").trim().split(/\s+/).filter(Boolean);
   if (worte.length === 0) return "";

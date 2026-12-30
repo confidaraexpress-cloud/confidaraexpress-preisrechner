@@ -274,7 +274,7 @@ test("18 — .inv-filter-chip--active bleibt bei :hover lesbar (Regressionsschut
     "ohne diese Regel fällt der aktive Filterchip bei :hover auf den inaktiven Zustand zurück");
   assert.match(dashboardCss, /\.inv-filter-chip--active \{ background: var\(--ce-color-brand-soft\);/);
   // Die Filter bleiben Umschaltknöpfe mit aria-pressed — keine exklusiven Tabs.
-  assert.match(invoicesList, /aria-pressed=\{filter === f\.value\}/);
+  assert.match(invoicesList, /aria-pressed=\{filterStatus === f\.value\}/);
   assert.ok(!/role="tab"/.test(invoicesList), "die Statusfilter sind zu Tabs umgedeutet worden");
 });
 

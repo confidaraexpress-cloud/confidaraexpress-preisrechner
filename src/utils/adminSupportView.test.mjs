@@ -44,6 +44,7 @@ import {
   toSupportApiFilters,
   SUPPORT_NEEDS_ACTION,
 } from "./adminSupportView.mjs";
+import { SUCH_PARAMETER, merkeSuchwort } from "./suchSpeicher.mjs";
 import { adresseDerListe, leererFilter, listeAusAdresse } from "./adminListenAdresse.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -366,8 +367,10 @@ test("29 — die drei Adminendpunkte laufen über das zentrale apiFetch", () => 
   }
   assert.match(adminApi, /`\/admin\/support-requests\$\{buildQuery\(query, SUPPORT_PARAMS\)\}`/, "Listenpfad weicht ab");
   assert.match(adminApi, /`\/admin\/support-requests\/\$\{encodeURIComponent\(id\)\}`/, "Detailpfad weicht ab");
-  assert.match(adminApi, /const SUPPORT_PARAMS = \["status", "category", "userId", "q", "sort", "limit", "offset"\];/,
+  assert.match(adminApi, /const SUPPORT_PARAMS = \["status", "category", "userId", "sort", "limit", "offset"\];/,
     "Parameter-Allowlist weicht ab");
+  // Bewusste Ankeränderung (2026-12-30): Mit Suchtext geht dieselbe Allowlist samt Begriff im Body an …/search.
+  assert.match(adminApi, /if \(query\.q\) return sucheSenden\("\/admin\/support-requests\/search", query, \[\.\.\.SUPPORT_PARAMS, "q"\]\);/);
   assert.match(adminApi, /buildSupportPatchBody/, "zentraler PATCH-Body wird nicht genutzt");
 });
 
@@ -502,7 +505,7 @@ test("31j — die Suche wird NICHT bei jedem Tastendruck gesendet", () => {
   assert.match(listPage, /const \[draftQuery, setDraftQuery\] = useState\(filter\.q\)/, "kein Entwurfszustand");
   assert.match(listPage, /onChange=\{\(e\) => setDraftQuery\(e\.target\.value\)\}/, "onChange schreibt nicht den Entwurf");
   assert.ok(!/onChange=\{\(e\) => setzen\(\{ q:/.test(listPage), "onChange sendet direkt");
-  assert.match(listPage, /const applySearch = \(e\) => \{ e\.preventDefault\(\); setzen\(\{ q: normalizeSupportQuery\(draftQuery\) \}\); \};/);
+  assert.match(listPage, /const applySearch = \(e\) => \{ e\.preventDefault\(\); setSucheFehlt\(false\); setzen\(\{ q: normalizeSupportQuery\(draftQuery\) \}\); \};/);
   // Geladen wird nur der ANGEWENDETE Zustand aus der Adresse.
   assert.match(listPage, /schluessel: JSON\.stringify\(\[filter, seite\]\)/, "das Laden hängt am Entwurfszustand");
   assert.doesNotMatch(listPage.slice(listPage.indexOf("useAdminListe({"), listPage.indexOf("const { rows } = liste;")), /draftQuery/);
@@ -510,7 +513,8 @@ test("31j — die Suche wird NICHT bei jedem Tastendruck gesendet", () => {
 
 test("31k — Filter bleiben bei Pagination erhalten und werden beim Reset entfernt", () => {
   // Blättern ändert NUR die Seite …
-  const suche = "?status=open&kategorie=invoice&q=CE-SUP26&userId=7";
+  const suche = `?status=open&kategorie=invoice&${SUCH_PARAMETER}=${merkeSuchwort("CE-SUP26")}&userId=7`;
+  assert.equal(listeAusAdresse("support", suche).filter.q, "CE-SUP26");
   const seite2 = adresseDerListe("support", suche, {}, 2);
   assert.deepEqual(listeAusAdresse("support", seite2), { filter: listeAusAdresse("support", suche).filter, seite: 2 });
   assert.match(listPage, /onSeite=\{blaettern\}/, "Blättern setzt Filter zurück");

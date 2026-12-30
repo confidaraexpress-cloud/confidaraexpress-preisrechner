@@ -241,8 +241,8 @@ test("9 — Quelltextverträge: Route, A4-Einstieg, keine Summenrechnung, keine 
   assert.match(detail, /note=\{manual \? MI\.documentNoteManual : DOCUMENT_GENERATE\.note\}/);
   // API: die vereinbarten Pfade, keine zweite Abstraktion.
   const api = lies("../api/adminApi.js");
-  for (const pfad of ["/admin/manual-invoices/status", "/admin/manual-invoices/customers?q=", "/admin/manual-invoices/drafts",
-    "/issue", "/admin/manual-invoices/preview", "/review", "/admin/manual-invoices/sources?", "/reversal-record", "/reversal-invoice"]) {
+  for (const pfad of ["/admin/manual-invoices/status", "/admin/manual-invoices/customers/search", "/admin/manual-invoices/drafts",
+    "/issue", "/admin/manual-invoices/preview", "/review", "/admin/manual-invoices/sources/search", "/reversal-record", "/reversal-invoice"]) {
     assert.ok(api.includes(pfad), `Pfad fehlt im API-Vertrag: ${pfad}`);
   }
   assert.match(api, /JSON\.stringify\(\{ revision, fingerprint, confirm: true \}\)/);

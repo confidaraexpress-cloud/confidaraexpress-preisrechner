@@ -381,7 +381,7 @@ test("D — Zuordnung und Zustände: Kandidaten, JUMiNGO günstiger, gleich teue
   await page.close();
 });
 
-test("E — UPS Standard mit Abholzuschlag: Kernaussage, Zahlen, „Möglich“ und Übersicht folgen der Variante des Servers", async () => {
+test("E — UPS Standard: keine Ansicht mit alter Referenzgebühr, die Fläche zeigt nur den gespeicherten Preisvergleich", async () => {
   const { page, state, fehler } = await neueSeite();
   await oeffne(page);
   await vergleiche(page, state);
@@ -390,27 +390,12 @@ test("E — UPS Standard mit Abholzuschlag: Kernaussage, Zahlen, „Möglich“ 
   assert.equal((await zahlen(page, "transglobal:22", "transglobal")).purchase, "Unser Einkauf: 9,60 €");
   assert.deepEqual(await chancen(page, "transglobal:22"), ["Möglich: +2,88 € pro Sendung wenn der Transglobal-Aufschlag von 0 % auf 30 % steigt (Beispielpaket 5 kg)."]);
   await details(page, "transglobal:22").locator("> summary").click();
-  const sd = details(page, "transglobal:22").locator(".adm-po-sameday");
-  assert.equal(norm(await sd.locator("legend").innerText()), "Vergleich für UPS Standard");
-  assert.deepEqual((await sd.locator("label").allInnerTexts()).map(norm), ["Ohne Abholzuschlag", "Mit Abholzuschlag (3,90 €)"]);
-  await sd.locator("label", { hasText: "Mit Abholzuschlag" }).click();
-  assert.deepEqual(await urteil(page, "transglobal:22"), { art: "jumingo", text: "JUMiNGO kauft günstiger ein.", meta: "Gleichwertig Beispielpaket 5 kg" });
-  assert.deepEqual(await zahlen(page, "transglobal:22", "transglobal"), {
-    purchase: "Unser Einkauf: 13,50 €", customer: "Kunde zahlt: 13,50 €", earnings: "Unser Verdienst: 0,00 €", markup: "Ihr Aufschlag: 0 % | Satz für alle Gewichte",
-  });
-  assert.equal(norm(await spalte(page, "transglobal:22", "transglobal").locator(".adm-po-col-head").innerText()), "Transglobal UPS Standard mit Abholzuschlag");
-  // Sichere Obergrenze mit Abholzuschlag bis 5 kg: 0 % (früher als Untergrenze 25 % empfohlen — das hätte den Preisvorteil gekostet).
-  assert.deepEqual(await chancen(page, "transglobal:22"), ["Ein höherer Aufschlag wird nicht empfohlen."]);
-  assert.equal(await empfehlung(page, "transglobal:22", "transglobal"), "Empfohlen 0 % mit Abholzuschlag");
-  assert.deepEqual(await hinweise(page, "transglobal:22", "transglobal"), [["at_risk", `${GEFAEHRDET} JUMiNGO kauft dieses Gewicht günstiger ein.`], ["no_earnings", KEIN_VERDIENST]],
-    "0 % am Beispielpaket: kein Verdienst — ein Hinweis, keine Sperre");
-  assert.deepEqual((await detailListe(page, "transglobal:22")).find(([k]) => k === "Zuschläge"), ["Zuschläge", "Mit Abholzuschlag 3,90 € (Transglobal, UPS Standard)"]);
-  assert.equal(norm(await plus(page, "transglobal:22").innerText()), "Möglich bis +4,07 € pro Sendung", "die Übersicht folgt der Variante (über 20 kg: 0 % → 15 %)");
-  await sd.locator("label", { hasText: "Ohne Abholzuschlag" }).click();
-  assert.equal((await urteil(page, "transglobal:22")).art, "transglobal");
+  const flaeche = details(page, "transglobal:22");
+  assert.equal(await flaeche.locator("input[type=radio]").count(), 0);
+  assert.ok(!/Abholzuschlag/.test(await flaeche.innerText()));
+  assert.equal((await detailListe(page, "transglobal:22")).find(([k]) => k === "Zuschläge"), undefined);
   assert.equal(norm(await plus(page, "transglobal:22").innerText()), "Möglich bis +6,96 € pro Sendung");
-  await page.waitForTimeout(400);
-  assert.deepEqual(zaehlerstand(state), [1, 0, 0], "Umschalten rechnet nur die Anzeige um");
+  assert.deepEqual(zaehlerstand(state), [1, 0, 0], "Details öffnen fragt nichts an");
   assert.deepEqual(fehler, []);
   await page.close();
 });

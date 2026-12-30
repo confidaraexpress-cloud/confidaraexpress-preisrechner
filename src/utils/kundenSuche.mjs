@@ -6,6 +6,7 @@
 // festen Obergrenze (die Suche sagt, wenn sie nicht alles gesehen hat), Adressen über die Suche des Adressbuchs.
 // Keine Schnittstelle kommt hinzu, nichts wird gespeichert.
 import { customerShipmentNumbers, invoiceNumberOf, NO_ORDER_CONFIRMATION_TEXT } from "./businessNumbers.mjs";
+import { creditNotesOf } from "./invoiceBalance.mjs";
 import { trackingReferencesOf } from "./trackingReferencesView.mjs";
 import { ROLE_RECIPIENT, TAB_RECIPIENT, TAB_SENDER } from "./addressRoles.mjs";
 
@@ -75,15 +76,15 @@ export function sucheSendungen(liste, begriff) {
   return treffer;
 }
 
-/** Rechnungen und Testbelege: Belegnummer. */
+/** Rechnungen und Testbelege: Belegnummer, auch die einer Gutschrift zur Rechnung. */
 export function sucheRechnungen(liste, begriff) {
   if (!begriff || !Array.isArray(liste)) return [];
   const treffer = [];
   for (const r of liste) {
     if (!r || r.id == null) continue;
     const nummer = invoiceNumberOf(r);
-    if (!nummer || !enthaelt([nummer], begriff)) continue;
-    treffer.push({ art: "rechnung", id: r.id, titel: nummer, betrag: r.gross_amount ?? r.amount ?? null, objekt: r });
+    if (!nummer || !enthaelt([nummer, ...creditNotesOf(r).map((g) => g.number)], begriff)) continue;
+    treffer.push({ art: "rechnung", id: r.id, titel: nummer, betrag: r.gross_amount ?? r.amount ?? null, waehrung: r.currency || "EUR", objekt: r });
   }
   return treffer;
 }

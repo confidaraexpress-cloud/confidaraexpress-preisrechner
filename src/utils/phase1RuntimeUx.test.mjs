@@ -163,7 +163,9 @@ test("D2 — Deployment-Skew: fehlendes nextCursor/stats wird zu null, nie zu ei
 test("D3 — Nachladen hängt AN und ersetzt nie; der Cursor bleibt opak", () => {
   assert.match(dashSrc, /setShipments\(prev => \[\.\.\.prev, \.\.\.\(d\.shipments \|\| \[\]\)\]\)/);
   assert.match(rechnungenSrc, /invoices: \[\.\.\.l\.invoices, \.\.\.\(d\.invoices \|\| \[\]\)\]/);
-  assert.match(rechnungenSrc, /invoices: \[\.\.\.g\.invoices, \.\.\.\(d\.invoices \|\| \[\]\)\]/);
+  // Im Filter hängt nur eine Seite an, die der Server für genau diesen Filter bestätigt hat.
+  assert.match(rechnungenSrc, /const seite = confirmedInvoicePage\(d, filter\);\s*if \(!seite\) throw/);
+  assert.match(rechnungenSrc, /invoices: \[\.\.\.g\.invoices, \.\.\.seite\.invoices\]/);
   // Eine Seite, die zu einem überholten Lauf gehört, wird nicht mehr angehängt.
   assert.match(rechnungenSrc, /if \(seq !== zaehler\.current\) return;/);
   assert.match(dashSrc, /cursor=\$\{encodeURIComponent\(shipmentsCursor\)\}/);

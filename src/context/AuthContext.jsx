@@ -4,6 +4,7 @@ import { API, apiFetch, setAuthErrorHandler, token as getToken } from "../api/cl
 import { clearShippingFlowStorage } from "../utils/shippingFlowStorage";
 import { clearCompanyLogoCache } from "../api/companyLogoApi";
 import { clearAccountManagerPhotoCache } from "../api/accountManagerApi";
+import { leereSuchworte, ohneSuchtext } from "../utils/suchSpeicher.mjs";
 import { AuthSeite, AdminAnmeldungSeite, PartnerAnmeldungSeite } from "../pages/authSeite";
 import { PARTNER_LOGIN_PATH } from "../utils/partnerAnmeldung.mjs";
 import { anmeldeseiteFuer, ohneSitzungsweiterleitung } from "../utils/adminAnmeldung.mjs";
@@ -76,6 +77,7 @@ export function AuthProvider({ children }) {
       clearShippingFlowStorage();   // dieselbe Bereinigung wie beim Abmelden
       clearCompanyLogoCache();      // Object-URL des Firmenlogos freigeben
       clearAccountManagerPhotoCache(); // … und des Fotos des Ansprechpartners
+      leereSuchworte();             // Suchbegriffe dieses Tabs vergessen
       setAuthed(false);
       setUser(null);
       setSessionExpired(true);
@@ -87,8 +89,8 @@ export function AuthProvider({ children }) {
       else anmeldungVorladen();
       if (!ohneSitzungsweiterleitung(path)) {
         // Die gerade offene Adresse geht als Rücksprungwunsch mit; die Anmeldeseite
-        // steuert sie nach dem Login nur an, wenn die Allowlist sie erlaubt.
-        navigate(ziel, { replace: true, state: { from: `${path}${window.location.search}` } });
+        // steuert sie nach dem Login nur an, wenn die Allowlist sie erlaubt. Suchtext geht nicht mit.
+        navigate(ziel, { replace: true, state: { from: `${path}${ohneSuchtext(window.location.search)}` } });
       }
     });
     return () => setAuthErrorHandler(null);
@@ -170,6 +172,7 @@ export function AuthProvider({ children }) {
     // beim zentralen 401/403-Handler oben. Ebenso das Foto des Ansprechpartners.
     clearCompanyLogoCache();
     clearAccountManagerPhotoCache();
+    leereSuchworte();
     setAuthed(false);
     setUser(null);
     setSessionExpired(false);

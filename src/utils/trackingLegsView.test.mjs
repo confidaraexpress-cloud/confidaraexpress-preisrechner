@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import {
   trackingLegsOf, trackingStatusLabel, trackingStatusBadgeClass, eventWhenText, latestTrackingLegEvent, trackingLegEventCount,
   trackingLegHeading, hasTrackingLegs, TRACKING_LEGS_TEXT,
-  pickupIssueText,
+  pickupIssueText, paketstandText,
 } from "./trackingLegsView.mjs";
 import { buildTrackingView } from "../pages/trackingView.mjs";
 import { trackingReferencesOf } from "./trackingReferencesView.mjs";
@@ -73,7 +73,7 @@ test("(1) Status: nur Werte des internen Modells bekommen ein Label — unknown 
   // Die öffentliche Seite: delivered bleibt Zugestellt, in_transit mit Ereignissen Unterwegs.
   assert.equal(buildTrackingView(LIVE, { hasEvents: true }).heroStatus, "Zugestellt");
   assert.equal(buildTrackingView({ ...LIVE, trackingStatus: "in_transit" }, { hasEvents: true }).heroStatus, "Unterwegs");
-  assert.equal(buildTrackingView({ ...LIVE, trackingStatus: "unknown" }, { hasEvents: true }).heroStatus, "Daten übermittelt");
+  assert.equal(buildTrackingView({ ...LIVE, trackingStatus: "unknown" }, { hasEvents: true }).heroStatus, "Meldungen des Versanddienstleisters");
 });
 
 test("(2) Ereignis: Beschreibung, Ort, Datum und Uhrzeit, wie sie geliefert wurden", () => {
@@ -223,6 +223,17 @@ test("(11b) vergebliche Abholung: klarer Hinweis gegen eine zweite Buchung, unbe
   assert.equal(liste.split("{abholhinweis && <p").length - 1, 2, "Hinweis mit und ohne Trackingnummer");
 });
 
+test("(11c) mehrere Pakete: Teilzustellung und ein Stand für mehrere Pakete — sonst kein Hinweis", () => {
+  assert.equal(paketstandText({ deliveryProgress: { delivered: 1, total: 3 } }), "Für 1 von 3 Trackingnummern ist die Zustellung gemeldet.");
+  assert.match(paketstandText({ multiPackage: true }), /mehreren Paketen/);
+  // Nur eine echte Teilmenge ist eine Teilzustellung; unbekannte Formen und ein älterer Server ergeben nichts.
+  for (const p of [null, {}, [], "1/3", { delivered: 0, total: 3 }, { delivered: 3, total: 3 }, { delivered: 4, total: 3 }, { delivered: "1", total: 3 }, { delivered: 0.5, total: 3 }, { delivered: 1 }]) {
+    assert.equal(paketstandText({ deliveryProgress: p }), null, JSON.stringify(p));
+  }
+  for (const m of [undefined, null, false, "true", 1]) assert.equal(paketstandText({ multiPackage: m }), null, String(m));
+  for (const r of [null, undefined, "x", [], {}]) assert.equal(paketstandText(r), null);
+});
+
 test("(12) API-Client reicht Abschnitte und Stand durch — nie ein Rohobjekt, nur die oberste Ebene", () => {
   const c = ohneKommentare(lies("../api/client.js"));
   const sel = c.slice(c.indexOf("function selectTracking"), c.indexOf("export async function getTracking"));
@@ -230,6 +241,7 @@ test("(12) API-Client reicht Abschnitte und Stand durch — nie ein Rohobjekt, n
   assert.match(sel, /trackingStatusText:\s+pick\("trackingStatusText"\)/);
   assert.match(sel, /liveTracking:\s+pick\("liveTracking"\)/);
   assert.match(sel, /pickupIssue:\s+pick\("pickupIssue"\)/);
+  for (const f of ["deliveryProgress", "multiPackage"]) assert.match(sel, new RegExp(`${f}:\\s+pick\\("${f}"\\)`));
   assert.ok(!/\btracking:\s/.test(sel), "der Client reicht das Rohobjekt `tracking` weiter");
   assert.ok(!/payload\.tracking\b|nested/.test(sel), "der Client liest Felder aus einem verschachtelten Rohobjekt");
 });

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { AdminDisclosureCard, AdminSubDisclosure } from "./AdminDisclosureCard";
+import { ConditionOfferPointer } from "./SalesPartnerConditionOfferCard";
 import { createAdminSalesPartnerCap, getAdminSalesPartnerCaps } from "../../api/adminApi";
 import {
   CAP_TEXTS,
@@ -37,8 +38,8 @@ const FEHLER = "Die individuelle Obergrenze konnte nicht geladen werden.";
    übernimmt beim Öffnen die aktuell gültige Version — so verschwindet beim
    Ändern der einen Grenze die andere nicht unbemerkt. `refreshKey` lädt neu
    („Aktualisieren" der Seite), `onState` meldet den Ladezustand an die
-   Übersicht (kein zweiter Abruf). */
-export function SalesPartnerCapCard({ partnerId, allowPastDates = false, refreshKey = 0, onState }) {
+   Übersicht (kein zweiter Abruf). `directChanges` wie in der Satzkarte. */
+export function SalesPartnerCapCard({ partnerId, allowPastDates = false, directChanges = true, onOpenSection, refreshKey = 0, onState }) {
   const [state, setState] = useState({ loading: true, error: "", data: null });
   const [form, setForm] = useState(() => capFormFromCurrent(null));
   const [formOffen, setFormOffen] = useState(false);
@@ -190,7 +191,8 @@ export function SalesPartnerCapCard({ partnerId, allowPastDates = false, refresh
             </AdminSubDisclosure>
           )}
 
-          <AdminSubDisclosure id="adm-sp-pcap-new" title={DETAIL_TEXTS.newVersion} open={formOffen} onOpenChange={formular}>
+          {directChanges === false && <ConditionOfferPointer id="adm-sp-pcap-pointer" onOpen={onOpenSection} />}
+          {directChanges === true && <AdminSubDisclosure id="adm-sp-pcap-new" title={DETAIL_TEXTS.newVersion} open={formOffen} onOpenChange={formular}>
             <form className="adm-sp-form" onSubmit={pruefen} noValidate>
               <div className="adm-sp-datefield">
                 <DateField id="adm-sp-pcap-from" label="Gültig ab (Pflicht)" value={form.validFrom} min={allowPastDates === true ? undefined : heute}
@@ -229,7 +231,7 @@ export function SalesPartnerCapCard({ partnerId, allowPastDates = false, refresh
                 <button type="submit" className="btn btn-primary btn-sm" id="adm-sp-pcap-submit">Neue Version anlegen</button>
               </div>
             </form>
-          </AdminSubDisclosure>
+          </AdminSubDisclosure>}
         </div>
       </AdminDisclosureCard>
 

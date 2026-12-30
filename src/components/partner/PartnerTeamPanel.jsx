@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { Werte } from "../ui/Werte";
 import { ErrorState, ListSkeleton, NoResultsState } from "../ui/StateView";
 import { team as teamMotiv } from "../ui/raumsymbole.mjs";
 import { PartnerFilterLeiste } from "./PartnerFilterLeiste";
@@ -133,7 +134,7 @@ export function PartnerTeamPanel({ state, onRetry, overview = null }) {
   }
   const team = state.data;
   const gesamt = team.level1.length + team.level2.length;
-  const erklaerung = <p className="spp-hint" id="spp-team-explain">{teamExplanation(team, overview)}</p>;
+  const erklaerung = <p className="spp-hint" id="spp-team-explain"><Werte>{teamExplanation(team, overview)}</Werte></p>;
   if (gesamt === 0) {
     return (
       <div className="spp-panel">

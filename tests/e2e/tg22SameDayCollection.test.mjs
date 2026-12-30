@@ -471,7 +471,7 @@ test("C — Buchung heute + Privatadresse + Absicherung: Zeilen auf allen Fläch
   // Vorläufig: der Preis enthält den Zuschlag, die Zeilen stammen aus den Serverfeldern des Angebots.
   assert.equal(await inhalt(page.locator(".blsum-price-label")), "Vorläufiger Preis");
   assert.match(await inhalt(page.locator(".blsum-price-gross")), /18,28 €/);
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
   // G6/M9 (2026-10-27): der Zuschlagshinweis steht einmal, im Beleg; das ausgewählte Angebot nennt den Abholschluss.
   assert.equal(await page.locator("#offer-summary-sameday-note").count(), 0);
   assert.equal(await inhalt(page.locator("#offer-summary-sameday-until")), "Abholung heute bei Buchung bis 16:45 Uhr");
@@ -480,8 +480,8 @@ test("C — Buchung heute + Privatadresse + Absicherung: Zeilen auf allen Fläch
   await waehleLieferadresse(page, true);
   await warteAufText(page, ".blsum-price-gross", "22,06");
   assert.equal(await inhalt(page.locator(".blsum-price-label")), "Gesamt");
-  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 3,78 €");
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 3,78 € brutto");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
   // Die Bindung nennt die „bereit ab"-Zeit, die JETZT gälte.
   await warteAufText(page, ".blsum-handover", "bereit ab 11:45 Uhr");
 
@@ -500,7 +500,7 @@ test("C — Buchung heute + Privatadresse + Absicherung: Zeilen auf allen Fläch
   assert.match(await inhalt(page.locator('[data-component="same_day_collection_surcharge"]')), /3,02 €/);
   assert.match(await inhalt(page.locator('[data-component="transport_insurance"]')),
     /Zusätzliche Transportabsicherung\s*steuerfrei\s*10,00 €/);
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
   await keinAnbieter(page, "Schritt 2");
 
   await bestaetigen(page);

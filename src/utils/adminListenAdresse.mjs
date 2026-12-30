@@ -1,16 +1,17 @@
 /* ── Adresse der Adminlisten ────────────────────────────────────────────────
-   Filter, Suche und Seite einer Adminliste stehen in der Adresse: Neuladen, Zurück aus einem Detail und die Links der
-   Übersicht zeigen dieselbe Liste. Hier steht je Liste, welcher Parameter welches Filterfeld trägt; die erlaubten Werte
+   Filter und Seite einer Adminliste stehen in der Adresse: Neuladen, Zurück aus einem Detail und die Links der Übersicht
+   zeigen dieselbe Liste. Ein Suchtext steht dort nie, nur seine Kennung (utils/suchSpeicher.mjs). Hier steht je Liste, welcher Parameter welches Filterfeld trägt; die erlaubten Werte
    kommen aus den Auswahllisten der Seiten (eine Fassung). Ein unbekannter Wert gilt als „kein Filter“ und wird nie an
    den Server gereicht. Reine Hilfen ohne React. */
 import { INVOICE_STATUS_FILTER_OPTIONS } from "./adminInvoiceView.mjs";
 import { SUPPORT_CATEGORY_FILTER_OPTIONS, SUPPORT_SEARCH_MAX, SUPPORT_STATUS_FILTER_OPTIONS } from "./adminSupportView.mjs";
 import { CANCELLATION_STATUS_FILTER_OPTIONS } from "./adminCancellations.mjs";
 import { RECONCILIATION_PROVIDER_FILTER_OPTIONS } from "./adminReconciliation.mjs";
-import { STATUS_FILTER_OPTIONS } from "./adminCustomerView.mjs";
+import { KONTO_FILTER_OPTIONS, STATUS_FILTER_OPTIONS } from "./adminCustomerView.mjs";
 import { CREDIT_FILTER_OPTIONS } from "./creditLimitView.mjs";
 import { HAS_TRACKING_OPTIONS, SHIPMENT_STATUS_FILTER_OPTIONS } from "./adminShipmentView.mjs";
 import { BILLING_MODE_REQUEST_FILTER_OPTIONS } from "./adminBillingModeRequests.mjs";
+import { SUCH_PARAMETER, merkeSuchwort, suchwort } from "./suchSpeicher.mjs";
 
 const KENNUNG = /^[1-9]\d{0,14}$/;
 const TAG = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
@@ -21,6 +22,7 @@ const auswahl = (param, optionen, standard = "") =>
 const schalter = (param) => Object.freeze({ param, standard: false, schalter: true, gilt: (v) => v === "true" });
 const muster = (param, regel) => Object.freeze({ param, standard: "", gilt: (v) => regel.test(v) });
 const text = (param, max) => Object.freeze({ param, standard: "", max, gilt: (v) => v !== "" });
+const suche = (max) => Object.freeze({ param: SUCH_PARAMETER, standard: "", max, suche: true, gilt: (v) => v !== "" });
 
 export const ADMIN_LISTEN = Object.freeze({
   // Fallliste einer Aufgabe (/admin/aufgaben/:key): die Aufgabe steht im Pfad, in der Adresse nur die Seite.
@@ -38,7 +40,7 @@ export const ADMIN_LISTEN = Object.freeze({
     felder: Object.freeze({
       status: auswahl("status", SUPPORT_STATUS_FILTER_OPTIONS),
       category: auswahl("kategorie", SUPPORT_CATEGORY_FILTER_OPTIONS),
-      q: text("q", SUPPORT_SEARCH_MAX),
+      q: suche(SUPPORT_SEARCH_MAX),
       userId: muster("userId", KENNUNG),
     }),
   }),
@@ -58,7 +60,8 @@ export const ADMIN_LISTEN = Object.freeze({
     felder: Object.freeze({
       status: auswahl("status", STATUS_FILTER_OPTIONS, "all"),
       frame: auswahl("rahmen", CREDIT_FILTER_OPTIONS, "all"),
-      query: text("q", 100),
+      konto: auswahl("konto", KONTO_FILTER_OPTIONS, "all"),
+      query: suche(100),
     }),
   }),
   sendungen: Object.freeze({
@@ -86,7 +89,7 @@ export function listeAusAdresse(liste, search) {
   const p = parameter(search);
   const filter = {};
   for (const [name, f] of Object.entries(felderVon(liste))) {
-    const roh = (p.get(f.param) || "").trim().slice(0, f.max || 100);
+    const roh = ((f.suche ? suchwort(p.get(f.param)) : p.get(f.param)) || "").trim().slice(0, f.max || 100);
     const gueltig = roh !== "" && f.gilt(roh);
     filter[name] = f.schalter ? gueltig : gueltig ? roh : f.standard;
   }
@@ -104,7 +107,7 @@ export function adresseDerListe(liste, search, aenderung = {}, seite = 1) {
     if (!Object.prototype.hasOwnProperty.call(aenderung, name)) continue;
     const wert = aenderung[name];
     const v = f.schalter ? (wert === true ? "true" : "") : String(wert ?? "").trim().slice(0, f.max || 100);
-    if (v !== "" && v !== f.standard && f.gilt(v)) p.set(f.param, v); else p.delete(f.param);
+    if (v !== "" && v !== f.standard && f.gilt(v)) p.set(f.param, f.suche ? merkeSuchwort(v) : v); else p.delete(f.param);
   }
   if (Number.isInteger(seite) && seite > 1) p.set(SEITEN_PARAMETER, String(seite)); else p.delete(SEITEN_PARAMETER);
   const s = p.toString();

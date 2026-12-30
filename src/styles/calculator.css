@@ -499,7 +499,7 @@
    der Bestätigungskarte, durch eine Linie abgesetzt. */
 .booking-confirm-box { margin-bottom: 20px; padding-top: 20px; border-top: 1px solid var(--ce-color-border-subtle); }
 .booking-confirm-box:first-child { padding-top: 0; border-top: none; }
-.booking-confirm-row { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.booking-confirm-row { display: flex; justify-content: space-between; column-gap: 12px; margin-bottom: 8px; }
 .booking-confirm-val { color: var(--ce-color-text-primary); text-align: right; }
 .booking-total-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; padding-top: 12px; border-top: 1px solid var(--ce-color-border-default); }
 .booking-total-label { font-size: var(--ce-text-body-l-size); font-weight: 600; color: var(--ce-color-text-primary); }
@@ -1289,6 +1289,8 @@
    Statustokens, Text ohne Symbol (Redesign 2026-10). */
 .booking-conflict-box { background: var(--ce-color-status-info-surface); border: 1px solid var(--ce-color-status-info-border); border-radius: var(--ce-radius-md); padding: 16px; }
 .booking-conflict-text { margin: 0 0 12px 0; color: var(--ce-color-text-primary); font-size: var(--ce-text-body-size); line-height: 1.5; }
+/* Fehlende Angabe im Profil: Der Bestellknopf bleibt darunter stehen. */
+.booking-conflict-box--vor-aktion { margin-bottom: 12px; }
 /* Offene Preisänderung: zwei Handlungen untereinander (ansehen / neu berechnen). */
 .booking-conflict-actions { display: flex; flex-direction: column; gap: 8px; }
 /* Buchung wartet auf einen freien Platz: steht UNTER dem Bestellknopf, nicht an seiner Stelle. */

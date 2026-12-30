@@ -163,7 +163,8 @@ export function BookingSuccessStep({
             {/* Netto/Brutto (2026-10-02): der Gesamtbetrag netto erscheint nur in der Aufstellung — also nur, wenn
                 sie den gebuchten Bruttobetrag auf den Cent trägt — und stammt aus demselben bestätigten Preis. */}
             {betrag.showBreakdown ? (
-              <PriceSummaryModule priceView={{ ...priceView, totalGross: betrag.totalGross, components: bookingSuccessComponents(booking, priceView) }} paymentTerm={user?.payment_term || 7} vatMode={vatMode} />
+              <PriceSummaryModule priceView={{ ...priceView, totalGross: betrag.totalGross, components: bookingSuccessComponents(booking, priceView) }} paymentTerm={user?.payment_term || 7}
+                consolidated={bookingBillingNotice(booking).consolidated} vatMode={vatMode} />
             ) : betrag.hasAmount ? (
               <div className="booking-total-row" id="booking-success-amount">
                 <span className="booking-total-label">Gesamtbetrag brutto</span>

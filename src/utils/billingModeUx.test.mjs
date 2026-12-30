@@ -132,6 +132,14 @@ test("(C1) Sammelabrechnung zeigt KEINE Rechnungsnummer", () => {
   assert.ok(/Sammelrechnung/.test(n.text));
 });
 
+test("(C1b) Testbuchung auf einem Sammelkonto: eigener Testbeleg, keine Sammelrechnung", () => {
+  for (const test of [{ testBooking: true }, { invoicingPhase: "test_phase" }]) {
+    const n = bookingBillingNotice({ billingMode: "consolidated_7d", invoiceNumber: "TEST-1", ...test });
+    assert.deepEqual([n.consolidated, n.showsInvoiceNumber, n.text], [false, true, null]);
+  }
+  assert.equal(bookingBillingNotice({ billingMode: "consolidated_7d", testBooking: false, invoicingPhase: "regular" }).consolidated, true);
+});
+
 test("(C2) Einzelabrechnung zeigt die Nummer — aber nur, wenn es sie gibt", () => {
   assert.equal(bookingBillingNotice({ billingMode: "single", invoiceNumber: "CE-RE26-00001" }).showsInvoiceNumber, true);
   assert.equal(bookingBillingNotice({ billingMode: "single", invoiceNumber: null }).showsInvoiceNumber, false);

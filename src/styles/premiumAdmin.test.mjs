@@ -386,9 +386,9 @@ test("16 — die Kundensuche bleibt ehrlich beschriftet", () => {
   // Und sie wurde nicht heimlich zu einer Serverabfrage erweitert.
   assert.match(src, /const filtered = useMemo\(\(\) => filterCustomerRows\(rows, filters\), \[rows, filters\]\);/);
   // Bewusste Ankeränderung (2026-11-22): einzig der Status filtert serverseitig (BE-1); ein Suchparameter kam nicht dazu
-  // — die Suche über alle Kunden ist die eigene Seite /admin/suche.
+  // — die Suche über alle Kunden ist die eigene Seite /admin/suche. 2026-12-30: dazu die Rolle für „Nur Kundenkonten“.
   const api = read("../api/adminApi.js");
-  assert.match(api, /const USER_PARAMS = \["limit", "offset", "status"\];/,
+  assert.match(api, /const USER_PARAMS = \["limit", "offset", "status", "role"\];/,
     "GET /admin/users hat andere Query-Parameter bekommen");
 });
 

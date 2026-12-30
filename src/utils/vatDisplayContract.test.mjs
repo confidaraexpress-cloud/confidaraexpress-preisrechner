@@ -255,7 +255,7 @@ test("15 — Aufstellung: „Gesamtbetrag netto“ nur aus totalNet, vor „Gesa
 test("16 — Erfolg: gebuchter Bruttobetrag bleibt die Quelle; Netto nur in der cent-gleichen Aufstellung", () => {
   const q = code(ERFOLG);
   assert.match(q, /Gesamtbetrag brutto<\/span>\s*<span className="booking-total-amount">\{money\(betrag\.totalGross\)\}/);
-  assert.match(q, /<PriceSummaryModule priceView=\{\{ \.\.\.priceView, totalGross: betrag\.totalGross, components: bookingSuccessComponents\(booking, priceView\) \}\} paymentTerm=\{user\?\.payment_term \|\| 7\} vatMode=\{vatMode\} \/>/);
+  assert.match(q, /<PriceSummaryModule priceView=\{\{ \.\.\.priceView, totalGross: betrag\.totalGross, components: bookingSuccessComponents\(booking, priceView\) \}\} paymentTerm=\{user\?\.payment_term \|\| 7\}\s*consolidated=\{bookingBillingNotice\(booking\)\.consolidated\} vatMode=\{vatMode\} \/>/);
 });
 
 test("17 — Optionen (Art der Lieferadresse): Zuschlag im Modus vorn, der andere darunter — beide aus der Optionsantwort", () => {

@@ -18,7 +18,7 @@ import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { fuelleVersandformular, STANDARD_ABSENDER } from "./helpers/newShipmentForm.mjs";
+import { fuelleVersandformular, STANDARD_ABSENDER, STANDARD_EMPFAENGER } from "./helpers/newShipmentForm.mjs";
 import { TARIFE_41, VERSANDZEITPUNKT, LIEFERFRIST_TAG }
   from "../../src/utils/offersFilterFixture.mjs";
 
@@ -360,3 +360,110 @@ test("P9 — Serverfehler am Versanddatum: am Datumsfeld, bis ein neues Datum ge
     await page.close();
   }
 });
+
+// ── Stuttgart → Berlin, 30 × 20 × 10 cm, 2 kg auf 12 kg und zurück ─────────────────────────────
+// Ein Preis gilt nur für die Angaben, mit denen er berechnet wurde. Wer sie ändert, sieht nichts Altes mehr — auch
+// nicht, wenn er zu denselben Angaben zurückkehrt: Zwischen den beiden Ständen kann sich der Preis geändert haben.
+const ROUTE = {
+  "Neue Sendung": {
+    gewicht: "#ns-weight",
+    async fuelle(page) {
+      await page.goto(`${BASE}/dashboard?page=new`, { waitUntil: "domcontentloaded" });
+      await fuelleVersandformular(page, {
+        absender: { ...STANDARD_ABSENDER, street: "Königstraße 1", zip: "70173", city: "Stuttgart" },
+        empfaenger: { ...STANDARD_EMPFAENGER, street: "Invalidenstraße 1", zip: "10115", city: "Berlin" },
+        paket: { packageCount: "1", weight: "2", length: "30", width: "20", height: "10" },
+      });
+    },
+  },
+  Versandkostenrechner: {
+    gewicht: "#calc-weight",
+    async fuelle(page) {
+      await page.goto(`${BASE}/calculator`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#calc-to-zip", { timeout: 20000 });
+      for (const [feld, wert] of [["from-zip", "70173"], ["to-zip", "10115"], ["from-city", "Stuttgart"], ["to-city", "Berlin"],
+        ["weight", "2"], ["packageCount", "1"], ["length", "30"], ["width", "20"], ["height", "10"]]) await page.fill(`#calc-${feld}`, wert);
+    },
+  },
+};
+const keineAngebote = (page) => page.waitForFunction(() => document.querySelectorAll(".offer-card, .offers-result-count").length === 0, null, { timeout: 10000 });
+
+for (const [name, { gewicht, fuelle }] of Object.entries(ROUTE)) {
+  test(`P10 — ${name}: 2 kg, 12 kg und wieder 2 kg — kein altes Angebot, erst der Klick rechnet neu`, async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
+    const z = { n: 0 };
+    await setupRoutes(page, z);
+    await fuelle(page);
+    await cta(page).click();
+    await page.waitForSelector(".offer-card", { timeout: 20000 });
+    assert.deepEqual([z.n, Number(z.letzte.weight)], [1, 2]);
+
+    if (name === "Neue Sendung") {
+      // Ein gewähltes Angebot liegt bereits auf der Buchungsseite.
+      await page.locator(".offer-card button.offer-cta-btn").first().click();
+      await page.waitForSelector(".booking-wrap", { timeout: 20000 });
+      await page.goBack();
+      await page.waitForSelector(".offer-card", { timeout: 20000 });
+    }
+    await page.fill(gewicht, "12");
+    await keineAngebote(page);
+    await page.fill(gewicht, "2");
+    await page.waitForTimeout(800);
+    assert.equal(await anzahlKarten(page), 0, "mit den ersten Angaben kehren die ersten Angebote zurück");
+    assert.equal(z.n, 1, "eine Eingabe hat von selbst gerechnet");
+
+    if (name === "Neue Sendung") {
+      // Auch „Vorwärts“ führt nicht mehr zum verworfenen Angebot.
+      await page.goForward();
+      await page.getByText("Kein Angebot ausgewählt").waitFor({ timeout: 10000 });
+      await page.getByText("Die Angaben zur Sendung wurden geändert. Bitte vergleichen Sie die Angebote neu.").waitFor();
+      assert.equal(await page.getByRole("button", { name: /Weiter: Buchung|Kostenpflichtig buchen/ }).count(), 0);
+      await page.getByRole("button", { name: "Zu den Angaben" }).click();
+      await page.waitForSelector(gewicht, { timeout: 20000 });
+      assert.equal(await anzahlKarten(page), 0);
+      assert.equal(await page.inputValue(gewicht), "2");
+    }
+    await cta(page).click();
+    await page.waitForSelector(".offer-card", { timeout: 20000 });
+    assert.deepEqual([z.n, Number(z.letzte.weight)], [2, 2]);
+    await page.close();
+  });
+
+  test(`P11 — ${name}: Angaben wechseln während der Berechnung — weder die späte Antwort noch ein später Fehler erscheint`, async () => {
+    // Die Seite ist während der Berechnung gesperrt. Browser und Hilfsprogramme können Felder trotzdem füllen; dann
+    // gehört die Antwort zu Angaben, die nicht mehr dastehen.
+    for (const art of ["Antwort", "Fehler", "Abbruch"]) {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
+      const z = { n: 0 };
+      await setupRoutes(page, z);
+      await fuelle(page);
+      let erste = true, freigeben;
+      const gewechselt = new Promise((r) => { freigeben = r; });
+      await page.route("**/api/jumingo/calculate-price**", async (route) => {
+        if (!erste) return route.fallback();
+        erste = false;
+        await gewechselt;
+        if (art === "Antwort") return route.fallback();
+        if (art === "Abbruch") return route.abort("connectionreset");
+        return route.fulfill({ status: 504, contentType: "application/json", body: JSON.stringify({ error: "Zeitüberschreitung" }) });
+      });
+      await cta(page).click();
+      await page.waitForSelector(".calc-page-wrap[inert]", { timeout: 10000 });
+      await page.locator(gewicht).evaluate((el) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "12");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      freigeben();
+      await page.waitForSelector(".calc-page-wrap:not([inert])", { timeout: 10000 });
+      await page.waitForTimeout(300);
+      assert.equal(await page.inputValue(gewicht), "12");
+      assert.equal(await anzahlKarten(page), 0, `${art}: Angebote für 2 kg stehen bei 12 kg`);
+      assert.equal(await page.getByText(/Zeitüberschreitung|konnte nicht|nicht erreichbar|fehlgeschlagen/i).filter({ visible: true }).count(), 0, `${art}: eine fremde Fehlermeldung steht da`);
+      const vorher = z.n;
+      await cta(page).click();
+      await page.waitForSelector(".offer-card", { timeout: 20000 });
+      assert.deepEqual([z.n - vorher, Number(z.letzte.weight)], [1, 12], art);
+      await page.close();
+    }
+  });
+}

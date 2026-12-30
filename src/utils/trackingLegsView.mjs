@@ -29,7 +29,7 @@ export const TRACKING_LEGS_TEXT = Object.freeze({
   eventFallback: "Ereignis",
   noDate: "Ohne Datum",
   timeSuffix: "Uhr",
-  liveUnavailable: "Die aktuellen Sendungsereignisse sind gerade nicht abrufbar.",
+  liveUnavailable: "Es liegen noch keine Ereignisse vor oder sie sind gerade nicht abrufbar.",
 });
 
 // Anzeige des normalisierten Sendungsstands. Nur Werte des internen Modells — alles andere,
@@ -80,6 +80,19 @@ const PICKUP_ISSUE_TEXT = Object.freeze({
 export function pickupIssueText(result) {
   const w = result && typeof result === "object" ? result.pickupIssue : null;
   return typeof w === "string" && Object.hasOwn(PICKUP_ISSUE_TEXT, w) ? PICKUP_ISSUE_TEXT[w] : null;
+}
+
+// Mehrere Pakete (nur in angemeldeten Antworten, nur wenn zutreffend): eine Teilzustellung (`deliveryProgress`) oder ein
+// einziger Stand für mehrere Pakete (`multiPackage`). Alles andere ergibt keinen Hinweis.
+export function paketstandText(result) {
+  const r = result && typeof result === "object" ? result : {};
+  const { delivered, total } = r.deliveryProgress || {};
+  if (Number.isInteger(delivered) && Number.isInteger(total) && delivered > 0 && delivered < total) {
+    return `Für ${delivered} von ${total} Trackingnummern ist die Zustellung gemeldet.`;
+  }
+  return r.multiPackage === true
+    ? "Diese Sendung besteht aus mehreren Paketen. Der Stand gilt für die gemeldete Trackingnummer, einzelne Pakete können abweichen."
+    : null;
 }
 
 /** Trägt die Antwort überhaupt Transportabschnitte? */

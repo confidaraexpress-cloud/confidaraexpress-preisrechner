@@ -11,7 +11,7 @@ import {
   selectTariffMarkups, countOverrides, savedOverride, savedEffective, draftKey, draftValue, tariffKey, tariffInputValue,
   tariffDraftChanges, buildTariffEntriesBody, parseTariffInput, sourceText, fieldHint, weightTabLabel,
   formatCents, formatPercent, formatSignedCents, distanceText, kgText, packageLabel, formatStand, formatDay,
-  selectComparison, comparisonBaseStatus, projectionClass, hasSameDay, sampleById, statusText,
+  selectComparison, comparisonBaseStatus, projectionClass, sampleById, statusText,
   classMetrics, classWarnings, profitRow, tariffSummary, rangeText, changeWarnings,
   tariffAreas, areaCandidates, extraComparedWith, commonScenarioId, pairLink, verdictOf, chanceLine, chanceText, advantageText, scenarioOf, bestChanceCents,
   selectTariffHistory, historyRevert, historyValue, customRows, destinationOptions, parseCustomPackageInput,
@@ -77,7 +77,6 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
   const [kandidaten, setKandidaten] = useState({}); // { Bereich: gewählte JUMiNGO-Gruppe }
   const [weitereOffen, setWeitereOffen] = useState(false);
   const [klasse, setKlasse] = useState(1);
-  const [sameDay, setSameDay] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveMsg, setSaveMsg] = useState(null); // { type: "success"|"error"|"info", text }
@@ -134,7 +133,6 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
   const tariffById = useMemo(() => Object.fromEntries(tariffs.map((t) => [t.id, t])), [tariffs]);
   const entriesKey = JSON.stringify(changes.entries);
   const vorschau = preview && base && preview.key === entriesKey && preview.projection && preview.projection.runId === base.runId ? preview.projection : null;
-  const sdFuer = (t) => sameDay && baseOk && hasSameDay(base, t.provider, t.productKey);
 
   // Bereiche (je Transglobal-Produkt) und „Weitere JUMiNGO-Tarife“; Kandidaten nur aus Vergleichsurteilen des Servers.
   const { areas, extra } = useMemo(() => tariffAreas(tariffs), [tariffs]);
@@ -159,7 +157,7 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
     const tg = area.transglobal;
     const k = gewaehlt(area);
     return commonScenarioId(
-      projectionClass(base, tg.provider, tg.productKey, wc, { sameDay: sdFuer(tg) }),
+      projectionClass(base, tg.provider, tg.productKey, wc),
       k ? projectionClass(base, k.tariff.provider, k.tariff.productKey, wc) : null,
     );
   };
@@ -380,8 +378,8 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
 
   // ── Ableitungen für die Anzeige ────────────────────────────────────────────
   const summaries = useMemo(() => Object.fromEntries(tariffs.map((t) => [
-    t.id, tariffSummary(t, basis, { sameDay: sameDay && !!basis && hasSameDay(basis, t.provider, t.productKey) }),
-  ])), [tariffs, basis, sameDay]);
+    t.id, tariffSummary(t, basis),
+  ])), [tariffs, basis]);
   const geaenderteJeTarif = useMemo(() => {
     const out = {};
     for (const e of changes.entries) { const k = tariffKey(e.provider, e.productKey); out[k] = (out[k] || 0) + 1; }
@@ -399,12 +397,12 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
   const markeKurz = (status) => (status === "at_risk" ? <span className="adm-po-flag" data-status="at_risk">{STATUS_VIEW.at_risk.label}</span> : null);
 
   // Werte eines Anbieters in einer Klasse — alles Serverwerte, für das gezeigte Beispielpaket.
-  const auswertungFuer = (t, wc, sd, scenarioId) => {
-    const bk = baseOk ? projectionClass(base, t.provider, t.productKey, wc, { sameDay: sd }) : null;
-    const pk = vorschau ? projectionClass(vorschau, t.provider, t.productKey, wc, { sameDay: sd }) : null;
+  const auswertungFuer = (t, wc, scenarioId) => {
+    const bk = baseOk ? projectionClass(base, t.provider, t.productKey, wc) : null;
+    const pk = vorschau ? projectionClass(vorschau, t.provider, t.productKey, wc) : null;
     const wartet = !!geaenderteJeTarif[t.id] && !vorschau;
-    const m = classMetrics({ tariff: t, weightClass: wc, baseClass: bk, previewClass: pk, hasBase: baseOk, pending: wartet, previewFailed: !!previewError, sameDay: sd, scenarioId });
-    return { t, wc, sd, bk, pk, wartet, m };
+    const m = classMetrics({ tariff: t, weightClass: wc, baseClass: bk, previewClass: pk, hasBase: baseOk, pending: wartet, previewFailed: !!previewError, scenarioId });
+    return { t, wc, bk, pk, wartet, m };
   };
 
   // ── Reiter: Pfeiltasten, Pos1 und Ende wechseln die Gewichtsklasse (WAI-ARIA Tabs) ──
@@ -714,26 +712,13 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
     );
   };
 
-  // ── Details einer Klasse: Abholzuschlag (UPS Standard), Beispielpaket und Bedingungen, je Anbieter, Datenbasis ──
-  const details = ({ cols, sz, sd, tg }) => {
+  // ── Details einer Klasse: Beispielpaket und Bedingungen, je Anbieter, Datenbasis ──
+  const details = ({ cols, sz }) => {
     const szenario = scenarioOf(base, sz);
     const pkg = szenario && szenario.package ? szenario.package : null;
     const c = base.conditions || {};
-    const s = slug((tg || cols[0].t).id);
     return (
       <div className="adm-po-details">
-        {tg && hasSameDay(base, tg.provider, tg.productKey) && (
-          <fieldset className="adm-po-sameday">
-            <legend className="adm-edit-label">{T.sameDayLegend}</legend>
-            <label className="adm-po-radio">
-              <input type="radio" name={`adm-po-sameday-${s}`} checked={!sameDay} onChange={() => setSameDay(false)} /> {T.sameDayWithout}
-            </label>
-            <label className="adm-po-radio">
-              <input type="radio" name={`adm-po-sameday-${s}`} checked={sameDay} onChange={() => setSameDay(true)} />
-              {" "}{T.sameDayWith} ({formatCents(base.sameDayReference && base.sameDayReference.feeNetCents)})
-            </label>
-          </fieldset>
-        )}
         <section className="adm-po-detail-block">
           <h4 className="adm-po-detail-head">{T.detailExample}</h4>
           <dl className="adm-po-detail-list">
@@ -746,12 +731,6 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
             <div><dt>{T.detailSender}</dt><dd>{c.sender ? `${c.sender.street}, ${c.sender.postalCode} ${c.sender.city}` : "—"}</dd></div>
             <div><dt>{T.detailRecipient}</dt><dd>{c.recipient ? `${c.recipient.street}, ${c.recipient.postalCode} ${c.recipient.city}` : "—"}</dd></div>
             <div><dt>{T.detailConditions}</dt><dd>{T.detailConditionsText}</dd></div>
-            {sd && (
-              <div>
-                <dt>{T.detailSurcharges}</dt>
-                <dd>{T.sameDayWith} {formatCents(base.sameDayReference && base.sameDayReference.feeNetCents)} ({PROVIDER_LABELS.transglobal}, {tg.label})</dd>
-              </div>
-            )}
           </dl>
         </section>
         {cols.map((x) => anbieterDetails(x, sz))}
@@ -769,12 +748,11 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
     const wc = aktiveKlasse(tg);
     const kandidat = gewaehlt(area);
     const ju = kandidat ? kandidat.tariff : null;
-    const sd = sdFuer(tg);
-    const tgBk = baseOk ? projectionClass(base, tg.provider, tg.productKey, wc, { sameDay: sd }) : null;
+    const tgBk = baseOk ? projectionClass(base, tg.provider, tg.productKey, wc) : null;
     const juBk = baseOk && ju ? projectionClass(base, ju.provider, ju.productKey, wc) : null;
     const sz = baseOk ? commonScenarioId(tgBk, juBk) : null;
-    const a = auswertungFuer(tg, wc, sd, sz);
-    const b = ju ? auswertungFuer(ju, wc, false, sz) : null;
+    const a = auswertungFuer(tg, wc, sz);
+    const b = ju ? auswertungFuer(ju, wc, sz) : null;
     const link = baseOk && ju ? pairLink({ tgClass: tgBk, juClass: juBk, tgProductKey: tg.productKey, isPair: !!area.pair && ju.id === area.pair.id, scenarioId: sz }) : null;
     const urteil = verdictOf({
       hasBase: baseOk, link,
@@ -801,7 +779,7 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
           </div>
           {chancen([a, b])}
           <div className="adm-po-cols">
-            {spalte(a, <><span className="adm-po-col-tariff">{tg.label}</span>{sd && <span className="adm-po-src">{T.withSameDay}</span>}</>)}
+            {spalte(a, <span className="adm-po-col-tariff">{tg.label}</span>)}
             {b ? spalte(b, kandidatKopf(area, kandidat)) : (
               <section className="adm-po-col adm-po-col--empty" data-provider="jumingo" aria-labelledby={`adm-po-col-${s}-ju`}>
                 <div className="adm-po-col-head"><h3 className="adm-po-col-title" id={`adm-po-col-${s}-ju`}>{PROVIDER_LABELS.jumingo}</h3></div>
@@ -809,7 +787,7 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
               </section>
             )}
           </div>
-          {baseOk && <AdminSubDisclosure id={`adm-po-details-${s}`} title={T.details}>{details({ cols: [a, b].filter(Boolean), sz, sd, tg })}</AdminSubDisclosure>}
+          {baseOk && <AdminSubDisclosure id={`adm-po-details-${s}`} title={T.details}>{details({ cols: [a, b].filter(Boolean), sz })}</AdminSubDisclosure>}
         </div>
         {speicherLeiste()}
       </>
@@ -850,7 +828,7 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
           </div>
           {chancen([x])}
           <div className="adm-po-cols adm-po-cols--single">{spalte(x, <span className="adm-po-col-tariff">{j.label}</span>)}</div>
-          {baseOk && <AdminSubDisclosure id={`adm-po-details-${s}`} title={T.details}>{details({ cols: [x], sz, sd: false, tg: null })}</AdminSubDisclosure>}
+          {baseOk && <AdminSubDisclosure id={`adm-po-details-${s}`} title={T.details}>{details({ cols: [x], sz })}</AdminSubDisclosure>}
         </div>
         {speicherLeiste()}
       </>
@@ -952,14 +930,13 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
           const eff = savedEffective(t, e.weightClass);
           const bisher = gespeichert !== null ? formatPercent(gespeichert) : `${T.noInput} (${formatPercent(eff.percent)})`;
           const neu = e.markupPercent === null ? T.noInput : formatPercent(e.markupPercent);
-          const sd = sdFuer(t);
           const betroffen = e.weightClass === WEIGHT_CLASS_ALL ? t.classes.map((c) => c.weightClass) : [e.weightClass];
           const wirkungen = [];
           const warnungen = new Set();
           if (baseOk && vorschau) {
             for (const wc of betroffen) {
-              const pk = projectionClass(vorschau, t.provider, t.productKey, wc, { sameDay: sd });
-              const r = profitRow(projectionClass(base, t.provider, t.productKey, wc, { sameDay: sd }), pk, paketFuer(t, wc));
+              const pk = projectionClass(vorschau, t.provider, t.productKey, wc);
+              const r = profitRow(projectionClass(base, t.provider, t.productKey, wc), pk, paketFuer(t, wc));
               if (r.available && r.art === "draft") {
                 wirkungen.push({ wc, r });
                 for (const w of changeWarnings(pk, r)) warnungen.add(w);
@@ -1051,7 +1028,7 @@ export function CustomerTariffMarkupSection({ userId, pricing, customerLabel = "
                 return zeile({
                   id: area.id, label: area.label, relation: kandidat ? kandidat.relation : "none",
                   zellen: [area.transglobal, kandidat ? kandidat.tariff : null], gezaehlt: bereichsTarife(area), panel: () => bereichPanel(area),
-                  plus: bestChanceCents({ base: basis, transglobal: area.transglobal, jumingo: kandidat ? kandidat.tariff : null, sameDay: sdFuer(area.transglobal) }),
+                  plus: bestChanceCents({ base: basis, transglobal: area.transglobal, jumingo: kandidat ? kandidat.tariff : null }),
                 });
               })}
             </ul>

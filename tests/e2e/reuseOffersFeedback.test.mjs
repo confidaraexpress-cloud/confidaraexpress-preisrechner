@@ -12,6 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { bewegungZuEnde } from "./helpers/ruhe.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -159,9 +160,7 @@ const oeffneLieferzeit = (page) =>
 
 // Die Wirtsfläche animiert beim Aufklappen 160 ms — erst danach steht der
 // Auslöser still. Reine Testsynchronisation.
-const ruhig = (page) => page.evaluate(() => Promise.all(
-  (document.querySelector(".offers-delivery-dropdown")?.getAnimations() || [])
-    .map((a) => a.finished.catch(() => {}))));
+const ruhig = (page) => bewegungZuEnde(page, { in: ".offers-delivery-dropdown" });
 
 async function waehleDatum(page, tag) {
   await oeffneLieferzeit(page);

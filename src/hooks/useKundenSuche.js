@@ -12,11 +12,11 @@ import {
 const HALTBARKEIT_MS = 60000;
 let ablage = null; // { nutzer, zeit, sendungen, rechnungen, vollstaendig }
 
-async function alleSeiten(pfad, feld) {
+async function alleSeiten(pfad, feld, zusatz = "") {
   const liste = [];
   let cursor = null;
   for (let seite = 0; seite < SUCHE_SEITEN_HOECHSTENS; seite++) {
-    const r = await apiFetch(`${pfad}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { auth: true });
+    const r = await apiFetch(`${pfad}?limit=100${zusatz}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { auth: true });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
     if (Array.isArray(d?.[feld])) liste.push(...d[feld]);
@@ -33,7 +33,7 @@ export function useKundenSuche(nutzerId) {
 
   const listen = useCallback(async () => {
     if (ablage && ablage.nutzer === nutzerId && Date.now() - ablage.zeit < HALTBARKEIT_MS) return ablage;
-    const [s, r] = await Promise.all([alleSeiten("/kunde/shipments", "shipments"), alleSeiten("/kunde/invoices", "invoices")]);
+    const [s, r] = await Promise.all([alleSeiten("/kunde/shipments", "shipments"), alleSeiten("/kunde/invoices", "invoices", "&open_amounts=1")]);
     ablage = { nutzer: nutzerId, zeit: Date.now(), sendungen: s.liste, rechnungen: r.liste, vollstaendig: s.vollstaendig && r.vollstaendig };
     return ablage;
   }, [nutzerId]);

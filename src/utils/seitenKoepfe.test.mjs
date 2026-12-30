@@ -91,7 +91,10 @@ test("4 — Leseseiten: Tabelle ↔ nginx, Dokumente nur intern, vollständiger 
   assert.match(block.inhalt, /^\s*try_files \$uri \/index\.html;$/m);
   const koepfe = (s) => (s.match(/^\s*add_header .+ always;$/gm) || []).map((z) => z.trim());
   assert.equal(koepfe(block.inhalt).length, 7);
-  assert.deepEqual(koepfe(block.inhalt), koepfe(ORTE.find((o) => o.mod === "=" && o.muster === "/index.html").inhalt));
+  // Bewusste Ankeränderung (2026-12-30): /index.html trägt genau einen Header mehr — noindex für angemeldete Bereiche.
+  const start = koepfe(ORTE.find((o) => o.mod === "=" && o.muster === "/index.html").inhalt);
+  assert.deepEqual(start.filter((z) => !koepfe(block.inhalt).includes(z)), ["add_header X-Robots-Tag $ce_robots always;"]);
+  assert.deepEqual(koepfe(block.inhalt), start.filter((z) => !z.startsWith("add_header X-Robots-Tag ")));
 });
 
 test("5 — jede Leseseite: eigener Titel mit der Überschrift der Seite, eigene Beschreibung", () => {

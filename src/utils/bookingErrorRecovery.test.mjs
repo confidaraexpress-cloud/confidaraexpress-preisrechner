@@ -55,6 +55,17 @@ test("L3 — gehaltene Auftragsmenge, fehlender Artikel, unbrauchbare Menge: eig
   assert.match(menge.text, /Bitte berechnen Sie die Angebote neu\.$/);
 });
 
+test("L3b — geänderter Auftrag nach der Mengenwahl: eigener Satz; mit bekanntem Auftrag führt der Weg direkt dorthin", () => {
+  const body = lager("ORDER_REMAINDER_CHANGED", { orderItemId: "5", name: "Ersatzteil A", available: 6, requested: 4 });
+  const r = lagerkonfliktBeimBuchen(409, body, "7");
+  assert.deepEqual(r, { ziel: "order",
+    text: `Der Auftrag hat sich seit Ihrer Auswahl geändert. ${NICHTS} Bitte prüfen Sie den Auftrag und berechnen Sie die Angebote danach neu.` });
+  assert.equal(LAGERKONFLIKT_ZIEL_TEXT.order, "Auftrag prüfen");
+  assert.equal(lagerkonfliktBeimBuchen(409, body).ziel, "orders", "ohne bekannten Auftrag die Auftragsliste");
+  assert.equal(lagerkonfliktBeimBuchen(409, lager("RESERVATION_CLAIMED"), "7").ziel, "order");
+  assert.equal(lagerkonfliktBeimBuchen(409, lager("INSUFFICIENT_STOCK"), "7").ziel, "stock", "ein Bestandsmangel bleibt beim Bestand");
+});
+
 test("L4 — nur ein 409 mit einem Bestandscode: jeder andere Status oder Code ist kein Lagerkonflikt", () => {
   assert.equal(lagerkonfliktBeimBuchen(400, lager("INVALID_QUANTITY")), null);
   assert.equal(lagerkonfliktBeimBuchen(404, lager("PRODUCT_NOT_FOUND")), null);
@@ -157,7 +168,7 @@ const nach = (text, von, nadel) => text.indexOf(nadel, text.indexOf(von));
 test("V1 — 409-Zweig: der Lagerkonflikt steht VOR den Absicherungszweigen und vor dem Sammelzweig", () => {
   const block = SEITE.indexOf("if (r.status === 409) {");
   assert.ok(block > 0);
-  const lagerStelle = nach(SEITE, "if (r.status === 409) {", "lagerkonfliktBeimBuchen(r.status, d)");
+  const lagerStelle = nach(SEITE, "if (r.status === 409) {", "lagerkonfliktBeimBuchen(r.status, d, flowShipment?.inventoryContext?.orderId)");
   const deckung = nach(SEITE, "if (r.status === 409) {", "isInsured && coverModel && isCoverBookError(d)");
   const versichert = nach(SEITE, "if (r.status === 409) {", "if (isInsured) {");
   const sammel = nach(SEITE, "if (r.status === 409) {", "Diese Sendung wurde bereits verarbeitet");
@@ -182,5 +193,6 @@ test("V3 — die Lagerfläche ersetzt den Bestellknopf und bietet Korrekturweg u
   assert.match(flaeche, /onNavigateInventory\(inventoryNotice\.ziel\)/);
   assert.match(flaeche, /onClick=\{onRecalculate\}/);
   assert.doesNotMatch(flaeche, /onNavigateShipments|onBook/);
-  assert.match(SEITE, /onNavigateInventory=\{\(ziel\) => navigate\(`\/dashboard\?page=\$\{ziel\}`\)\}/);
+  // Aus einem bekannten Auftrag führt der Weg zu genau diesem Auftrag, sonst auf die Seite des Lagermoduls.
+  assert.match(SEITE, /onNavigateInventory=\{\(ziel\) => navigate\(ziel === "order"\s+\? `\/inventory\/orders\/\$\{flowShipment\.inventoryContext\.orderId\}` : `\/dashboard\?page=\$\{ziel\}`\)\}/);
 });

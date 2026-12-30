@@ -1,15 +1,13 @@
 import React from "react";
 import { RaumSymbol } from "../ui/RaumSymbol";
-import { useLebendig } from "../../hooks/useLebendig";
 
 export const KOPFSYMBOL = 52;
 
 /** Großes Symbol eines Kartenkopfs; mit `lebt` läuft das Licht darüber und pausiert außerhalb des Sichtfelds. */
 export function PartnerSymbol({ m, s = KOPFSYMBOL, lebt = false, className = "" }) {
-  const lebendig = useLebendig();
   return (
     <span className={`spp-symbol${className ? ` ${className}` : ""}`}>
-      <RaumSymbol m={m} s={s} lebt={lebt} licht={lebt} innenRef={lebt ? lebendig : undefined} />
+      <RaumSymbol m={m} s={s} lebt={lebt} licht={lebt} />
     </span>
   );
 }

@@ -13,12 +13,15 @@ import { Werte } from "../ui/Werte";
 //
 // Unterschiedliche Pakete (Canonical v2.79): `packageLines` trägt die Zeilentexte — unter der Summe
 // („3 Pakete · 31 kg gesamt“) steht dann „Pakete anzeigen“.
-export function ShipmentSummaryModule({ senderAddr, recipientAddr, packageInfo, packageLines = null }) {
+//
+// `orderContent`: die gewählten Mengen eines Auftrags („4 × Artikel A“) — nur bei einer Mengenwahl.
+export function ShipmentSummaryModule({ senderAddr, recipientAddr, packageInfo, packageLines = null, orderContent = "" }) {
   const paketZeilen = Array.isArray(packageLines) && packageLines.length > 1 ? packageLines : null;
   const rows = [
     ["Absender",  senderAddr],
     ["Empfänger", recipientAddr],
     ...(packageInfo ? [["Paket", packageInfo, paketZeilen ? <PackageLinesDisclosure lines={paketZeilen} /> : null]] : []),
+    ...(orderContent ? [["Aus dem Auftrag", orderContent]] : []),
   ];
   return (
     <div className="calc-panel shipment-summary-card mb-16">

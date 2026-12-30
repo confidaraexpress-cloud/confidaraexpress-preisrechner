@@ -352,6 +352,12 @@ test("29 — Paket F: 409 CREDIT_LIMIT_EXCEEDED nennt Betrag, Spielraum und Rahm
   assert.doesNotMatch(alt.message, /SERVERTEXT/);
 });
 
+test("Mengenwahl: 409 ORDER_REMAINDER_CHANGED behält Code und Kundentext, kein allgemeiner Konflikt", () => {
+  const satz = "Der Auftrag hat sich seit Ihrer Auswahl geändert. Bitte wählen Sie die Mengen erneut.";
+  const e = normalizeApiError({ status: 409, body: { code: "ORDER_REMAINDER_CHANGED", error: satz, details: { orderItemId: "5" } } });
+  assert.deepEqual([e.code, e.message, e.type, e.retryable], ["ORDER_REMAINDER_CHANGED", satz, ERROR_TYPE.BUSINESS, false]);
+});
+
 test("fehlende Ausstellerangaben: kein Hinweis auf das Kundenkonto, keine Feldnamen", () => {
   const koerper = (missingFields) => ({ error: "invoice_data_incomplete", message: "Rechnung kann nicht erstellt werden.", missingFields });
   for (const felder of [["issuer.registerNumber"], ["bank.iban"], ["recipient.city", "issuer.legalName"]]) {

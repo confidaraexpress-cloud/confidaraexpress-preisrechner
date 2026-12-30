@@ -21,6 +21,8 @@ import {
   teamKpi,
 } from "../../utils/salesPartnerView.mjs";
 import { LINK_TEXTS, partnerLinkStates } from "../../utils/salesPartnerLinks.mjs";
+import { PARTNER_CONDITION_TEXTS, overviewOfferText } from "../../utils/partnerConditionsView.mjs";
+import { CONDITIONS_ANCHOR } from "./PartnerConditionsSection";
 
 /* ── Partnerportal · Übersicht (Startseite) ──────────────────────────────────
    Rangfolge seit dem Betreiberauftrag 2026-11-22 (BERICHT D.3/D.4): zuerst der Verdienst des laufenden Monats als ein
@@ -222,6 +224,17 @@ export function PartnerOverviewPanel({ state, onRetry, team = null }) {
 
   return (
     <div className="spp-panel spp-startseite">
+      {/* Offenes Konditionsangebot: ein Hinweis, die Entscheidung steht im Konto. */}
+      {o.conditionOffer && (
+        <section className="ce-card spp-card spp-angebot" id="spp-offer-hint" aria-labelledby="spp-offer-hint-title">
+          <div>
+            <h2 className="spp-card-title" id="spp-offer-hint-title">{PARTNER_CONDITION_TEXTS.hintTitle}</h2>
+            <p className="kon-text">{overviewOfferText(o.conditionOffer)}</p>
+          </div>
+          <Link className="btn btn-primary" id="spp-offer-hint-action" replace
+            to={{ pathname: "/partner", search: partnerTabSearch("account"), hash: `#${CONDITIONS_ANCHOR}` }}>{PARTNER_CONDITION_TEXTS.hintAction}</Link>
+        </section>
+      )}
       <div className={erstbesuch ? "spp-startseite-oben spp-startseite-oben--erstbesuch" : "spp-startseite-oben"}>
         {erstbesuch ? <>{werben}{held}</> : <>{held}{werben}</>}
       </div>

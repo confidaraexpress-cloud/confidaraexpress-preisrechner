@@ -105,6 +105,7 @@ export default function AdminManualInvoicePage() {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState(null);
+  const [searchError, setSearchError] = useState("");
   const issueInFlight = useRef(false);
   const skipLoadFor = useRef(null);
 
@@ -174,14 +175,18 @@ export default function AdminManualInvoicePage() {
   useEffect(() => {
     if (form.recipientKind !== "customer" || form.recipientUserId != null) return undefined;
     const q = query.trim();
+    setSearchError("");
     if (q.length < 2) { setHits(null); return undefined; }
     let aus = false;
     const t = setTimeout(async () => {
       try {
         const r = await searchManualInvoiceCustomers(q);
         const d = await r.json().catch(() => ({}));
-        if (!aus && r.ok) setHits(Array.isArray(d.customers) ? d.customers : []);
-      } catch { if (!aus) setHits([]); }
+        if (aus) return;
+        // Ein Fehler ist kein leeres Ergebnis: „Kein passender Kunde“ steht nur nach einer echten Antwort.
+        if (!r.ok) { setHits(null); if (r.status !== 401 && r.status !== 403) setSearchError(T.customerSearchFailed); return; }
+        setHits(Array.isArray(d.customers) ? d.customers : []);
+      } catch { if (!aus) { setHits(null); setSearchError(T.customerSearchFailed); } }
     }, 300);
     return () => { aus = true; clearTimeout(t); };
   }, [query, form.recipientKind, form.recipientUserId]);
@@ -594,6 +599,7 @@ export default function AdminManualInvoicePage() {
                     id="mi-customer-search" label={T.customerSearchLabel} hint={T.customerSearchHint}
                     value={query} onChange={setQuery} autoComplete="off" error={fe("recipientUserId")}
                   />
+                  {searchError && <p className="field-error" role="alert" id="mi-customer-error">{searchError}</p>}
                   {hits && hits.length === 0 && <p className="adm-support-hint" id="mi-customer-empty">{T.customerSearchEmpty}</p>}
                   {hits && hits.length > 0 && (
                     <ul className="adm-mi-hits" aria-label="Suchergebnis">

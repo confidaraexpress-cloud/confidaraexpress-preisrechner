@@ -37,9 +37,9 @@
       "brotli": 2531
     },
     "assets/miguel.webp": {
-      "raw": 5998,
-      "gzip": 5643,
-      "brotli": 5405
+      "raw": 10792,
+      "gzip": 10815,
+      "brotli": 10796
     },
     "assets/nachtkarte-eu.svg": {
       "raw": 109146,
@@ -47,9 +47,9 @@
       "brotli": 16226
     },
     "assets/patrick.webp": {
-      "raw": 5172,
-      "gzip": 5045,
-      "brotli": 4972
+      "raw": 8026,
+      "gzip": 8049,
+      "brotli": 8030
     },
     "assets/public-calculator.css": {
       "raw": 115433,

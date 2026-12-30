@@ -159,7 +159,7 @@ test("Q3 — DER GANZE WEG live privat (RES 5,00): Bindung mit genau dem bestät
     const v = buildBookingPriceView({ tariff: gebunden, insuranceType: "none", priceInputsRequired: false });
     assert.equal(v.status, PRICE_STATUS.BASE_CONFIRMED, prod.name);
     assert.equal(nbsp(surchargeSummaryNote(v)), nbsp(`inkl. Zuschlag Privatadresse ${differenz(prod.live.p, prod.live.b).gross
-      .toFixed(2).replace(".", ",")} €`), prod.name);
+      .toFixed(2).replace(".", ",")} € brutto`), prod.name);
     assert.equal(tarif.surchargeFreePriceInputs.length, 0);
   }
 });

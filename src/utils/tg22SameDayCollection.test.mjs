@@ -330,12 +330,12 @@ test("9 — Zusammenfassungen: vorläufig aus dem Angebot, bestätigt aus dem Se
   const vorlaeufig = buildBookingPriceView({ tariff: TG22_HEUTE, insuranceType: "none", priceInputsRequired: true });
   assert.equal(vorlaeufig.status, PRICE_STATUS.PRICE_INPUTS_REQUIRED);
   assert.equal(priceInfo(vorlaeufig).gross, S.gross, "der vorläufige Preis ist nicht der Serverpreis mit Zuschlag");
-  assert.equal(nbsp(sameDaySummaryNote(vorlaeufig, TG22_HEUTE)), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(nbsp(sameDaySummaryNote(vorlaeufig, TG22_HEUTE)), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
 
   const gebunden = gebundenAn(false);
   const bestaetigt = buildBookingPriceView({ tariff: gebunden, insuranceType: "none" });
   assert.equal(bestaetigt.status, PRICE_STATUS.BASE_CONFIRMED);
-  assert.equal(nbsp(sameDaySummaryNote(bestaetigt, gebunden)), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(nbsp(sameDaySummaryNote(bestaetigt, gebunden)), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
   assert.deepEqual(priceSummaryComponents(bestaetigt).taxable.map((k) => [k.label, k.net]),
     [["Versand", 12.34], ["Zuschlag für Abholung am selben Tag", 3.02]]);
 
@@ -433,7 +433,7 @@ test("12 — heute + Absicherung: Bestandteile der Neubepreisung, Absicherung st
   assert.deepEqual(zeilen.taxable.map((k) => k.type), ["shipping_base", "same_day_collection_surcharge"]);
   assert.deepEqual(zeilen.taxFree.map((k) => [k.label, k.gross]), [["Zusätzliche Transportabsicherung", 10]]);
   assert.equal(v.totalGross, 28.28);
-  assert.equal(nbsp(sameDaySummaryNote(v, gebunden)), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(nbsp(sameDaySummaryNote(v, gebunden)), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
   assert.equal(surchargeSummaryNote(v), null, "ohne Privatadresse erscheint ein Zuschlag Privatadresse");
 });
 
@@ -448,8 +448,8 @@ test("13 — heute + Privatadresse + Absicherung: vier Bestandteile, zwei Zuschl
   const zeilen = priceSummaryComponents(v);
   assert.deepEqual(zeilen.taxable.map((k) => k.label), ["Versand", "Zuschlag für Abholung am selben Tag", "Zuschlag Privatadresse"]);
   assert.equal(zeilen.taxFree.length, 1);
-  assert.equal(nbsp(surchargeSummaryNote(v)), "inkl. Zuschlag Privatadresse 3,78 €");
-  assert.equal(nbsp(sameDaySummaryNote(v, gebunden)), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(nbsp(surchargeSummaryNote(v)), "inkl. Zuschlag Privatadresse 3,78 € brutto");
+  assert.equal(nbsp(sameDaySummaryNote(v, gebunden)), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
 
   const buchung = residentialBookPayload(gebunden);
   assert.deepEqual(buchung, { offerRevision: 1, priceInputs: { deliveryIsResidential: true } });

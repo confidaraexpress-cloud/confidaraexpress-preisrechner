@@ -9,7 +9,7 @@ const stufenLabel = (i) => `Level ${i + 1}`;
 // dass ab ihrem Tag die globalen Regeln gelten.
 const geltung = (rs) => {
   if (rs.mode === "inherit") return "Dieser Partner: globale Regeln übernommen";
-  if (rs.scope === "global") return "Global";
+  if (rs.scope === "global") return rs.newPartnersOnly ? "Global, nur für ab diesem Tag freigegebene Partner" : "Global";
   if (rs.scope === "partner") return "Dieser Partner: eigene Regeln";
   return "—";
 };

@@ -11,6 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { bewegungZuEnde } from "./helpers/ruhe.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -130,9 +131,7 @@ async function oeffneZeitliste(page) {
   // Erst danach steht der Auslöser still — sonst klickt der Test in eine noch
   // wandernde Liste. Reine Testsynchronisation; das Bauteil misst im nächsten
   // Frame ohnehin nach.
-  await page.evaluate(() => Promise.all(
-    (document.querySelector(".offers-delivery-dropdown")?.getAnimations() || [])
-      .map((a) => a.finished.catch(() => {}))));
+  await bewegungZuEnde(page, { in: ".offers-delivery-dropdown" });
   await scrollBeruhigt(page);
   await page.locator(".offers-time-trigger").click();
   await page.waitForSelector(".offers-time-list", { timeout: 10000 });

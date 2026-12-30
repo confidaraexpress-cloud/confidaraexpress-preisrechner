@@ -76,11 +76,12 @@ test("6 — Schutzrouten und zentraler 401-Handler geben das Ziel mit, AuthPage 
   assert.match(protectedRoute, /<Navigate to="\/login" replace state=\{\{ from: `\$\{location\.pathname\}\$\{location\.search\}` \}\} \/>/,
     "ProtectedRoute gibt das Ziel nicht mit");
   // Bewusste Ankeränderung (Admin-Anmeldung, Canonical v2.130): der Adminbereich führt auf /admin/login.
-  assert.match(adminRoute, /<Navigate to="\/admin\/login" replace state=\{\{ from: `\$\{location\.pathname\}\$\{location\.search\}` \}\} \/>/,
+  // Bewusste Ankeränderung (2026-12-30): Der Rücksprungwunsch nimmt keinen Suchtext mit (utils/suchSpeicher.mjs).
+  assert.match(adminRoute, /<Navigate to="\/admin\/login" replace state=\{\{ from: `\$\{location\.pathname\}\$\{ohneSuchtext\(location\.search\)\}` \}\} \/>/,
     "AdminRoute gibt das Ziel nicht mit");
   // Der zentrale Handler wählt die Anmeldeseite nach der Adresse (anmeldeseiteFuer) und gibt das Ziel mit.
   assert.match(ctx, /const ziel = anmeldeseiteFuer\(path\);/);
-  assert.match(ctx, /navigate\(ziel, \{ replace: true, state: \{ from: `\$\{path\}\$\{window\.location\.search\}` \} \}\);/);
+  assert.match(ctx, /navigate\(ziel, \{ replace: true, state: \{ from: `\$\{path\}\$\{ohneSuchtext\(window\.location\.search\)\}` \} \}\);/);
   // Das Ziel wird einmal gelesen, SOFORT geprüft und nur geprüft verwendet.
   assert.match(page, /useState\(\(\) => safeReturnTarget\(location\.state\?\.from\)\)/);
   assert.match(page, /navigate\(returnTarget \|\| landingPathFor\(ok\)\);/);
@@ -216,7 +217,7 @@ test("12 — Partnerportal (UX-Paket 6): Bereich aus der Allowlist, Rücksprung 
   // Die Schutzroute gibt die Adresse samt Bereich mit; AuthPage prüft sie für Partner nur so. Bewusste Ankeränderung
   // (2026-11-22): Gäste landen auf der eigenen Anmeldung des Partnerbereichs (/partner/login), dieselbe Rücksprungadresse.
   const route = ohneKommentare(read("routes/PartnerRoute.jsx"));
-  assert.match(route, /<Navigate to=\{PARTNER_LOGIN_PATH\} replace state=\{\{ from: `\$\{location\.pathname\}\$\{location\.search\}` \}\} \/>/);
+  assert.match(route, /<Navigate to=\{PARTNER_LOGIN_PATH\} replace state=\{\{ from: `\$\{location\.pathname\}\$\{ohneSuchtext\(location\.search\)\}` \}\} \/>/);
   const page = ohneKommentare(read("pages/AuthPage.jsx"));
   assert.match(page, /navigate\(partnerReturnTarget\(returnTarget\) \|\| landingPathFor\(ok\)\)/);
   assert.equal((page.match(/partnerReturnTarget\(/g) || []).length, 1, "genau ein Aufruf");

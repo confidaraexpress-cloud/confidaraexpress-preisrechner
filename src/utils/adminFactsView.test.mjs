@@ -44,6 +44,9 @@ test("Offener Betrag: nur mit Serverwert; überfällige Rechnungen färben den W
   const ueber = openAmountFact({ openAmount: 99, invoicesUnpaid: 3, invoicesOverdue: 2 });
   assert.equal(ueber.hint, "2 überfällig");
   assert.equal(ueber.tone, "danger");
+  // Offenes in anderer Währung verschwindet nicht und wird nicht addiert.
+  const gemischt = openAmountFact({ openAmount: 18.5, invoicesUnpaid: 2, invoicesOverdue: 0, openOther: [{ currency: "CHF", amount: 40 }] });
+  assert.deepEqual([euro(gemischt.value), euro(gemischt.hint)], ["18,50 €", "dazu 40,00 CHF · 2 offene Rechnungen"]);
 });
 
 test("Abrechnung: Alltagssprache für die zwei belegten Modi, sonst kein Eintrag", () => {

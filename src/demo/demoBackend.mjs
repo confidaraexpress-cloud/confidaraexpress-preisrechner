@@ -9,7 +9,7 @@ import { DEMO_TEXTE } from "./demoModus.mjs";
 import { demoPdf } from "./demoPdf.mjs";
 import { geschehen, isoDatum, tagVerschoben, uhrzeit, werktag, werktagStempel, werktagZuvor, zeitstempel } from "./demoZeit.mjs";
 import {
-  artikelListe, auftragAnlegen, auftragStornieren, auftragZu, auftragsDetail, auftragsListe, bestandBuchen,
+  artikelListe, auftragAnlegen, auftragStornieren, auftragZu, auftragsDetail, auftragsListe, auftragsmengen, bestandBuchen,
   bestandsListe, bewegungsListe, lagerAnlegen, lagerUebersicht, versandAbgang, versandVorlage,
 } from "./demoLager.mjs";
 
@@ -693,6 +693,11 @@ function buchen(body) {
   if (typeof body.price_final === "number" && Math.abs(body.price_final - angebot.finalPrice) >= 0.005) {
     return json({ error: "Der Preis hat sich geändert.", code: "PRICE_CHANGED", oldPrice: body.price_final, newPrice: angebot.finalPrice }, 409);
   }
+  // Wie der Server: Vor der Buchung zählt der Auftrag von jetzt, nicht der von der Preisberechnung.
+  if (auftragsmengen(st.lager, st.anfrage && st.anfrage.inventory).ablehnung) {
+    return json({ error: "Der Auftrag hat sich seit Ihrer Auswahl geändert. Es wurde nichts beauftragt.",
+      code: st.anfrage.inventory.items ? "ORDER_REMAINDER_CHANGED" : "RESERVATION_CLAIMED" }, 409);
+  }
   const nr = st.naechsteNummer++;
   const id = 7000 + nr;
   const laufend = String(nr).padStart(5, "0");
@@ -1021,7 +1026,8 @@ function route(methode, pfad, query, optionen) {
   }
   if (pfad === "/api/offers/prepare") return new Response(null, { status: 204 });
   if (pfad === "/api/jumingo/calculate-price") {
-    return json(demoBerechnen(body));
+    const { ablehnung } = auftragsmengen(st.lager, body.inventory);
+    return ablehnung ? ausLager(ablehnung) : json(demoBerechnen(body));
   }
   if (pfad === "/api/jumingo/draft/pickup-window") {
     if (methode === "POST") return json({ pickupWindow: { from: body.pickupTimeFrom, until: body.pickupTimeUntil } });

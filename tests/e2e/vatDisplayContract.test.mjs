@@ -681,7 +681,7 @@ test("N10 — Privatadresse + Abholung heute: Zuschlagskarten im Modus, Hinweise
   assert.equal(await inhalt(page.locator(".blsum-price-label")), "Vorläufiger Preis");
   assert.equal(await inhalt(page.locator(".blsum-price-net")), "15,36 € netto");
   assert.equal(await inhalt(page.locator(".blsum-price-gross")), "18,28 € brutto");
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
 
   const optionen = p.lz.optionsCalls.length;
   await schalte(page, p, BRUTTO, "Art der Lieferadresse");
@@ -689,7 +689,7 @@ test("N10 — Privatadresse + Abholung heute: Zuschlagskarten im Modus, Hinweise
   assert.deepEqual(z.privat, ["+ 3,78 € brutto", "3,18 € netto"]);
   assert.equal(z.geschaeft[0], "+ 0,00 € brutto");
   assert.equal((await flaechen(page)).kopf.nettoVorn, false);
-  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 €");
+  assert.equal(await inhalt(page.locator("#booking-live-sameday-note")), "inkl. Zuschlag für Abholung am selben Tag 3,60 € brutto");
   // Auch das Öffnen der Liste lädt nichts nach und bindet nichts.
   assert.equal(p.lz.optionsCalls.length, optionen, "das Umschalten hat die Optionen neu geladen");
   assert.equal(p.lz.bindCalls.length, 0, "das Umschalten hat eine Art gebunden");
@@ -701,7 +701,7 @@ test("N10 — Privatadresse + Abholung heute: Zuschlagskarten im Modus, Hinweise
   await warteBis(async () => (await inhalt(page.locator(".blsum-price-net"))) === "18,54 € netto", "gebundener Nettopreis");
   assert.equal(await inhalt(page.locator(".blsum-price-label")), "Gesamt");
   assert.equal(await inhalt(page.locator(".blsum-price-gross")), "22,06 € brutto");
-  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 3,78 €");
+  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 3,78 € brutto");
   const revision = p.lz.revision;
 
   await schalte(page, p, BRUTTO, "gebundene Privatadresse");
@@ -709,7 +709,7 @@ test("N10 — Privatadresse + Abholung heute: Zuschlagskarten im Modus, Hinweise
   assert.equal(p.lz.optionsCalls.length, optionen);
   assert.equal(p.lz.revision, revision, "das Umschalten hat die Revision verändert");
   assert.equal(await lieferadressWert(page), "true", "die gebundene Privatadresse steht nicht mehr im Feld");
-  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 3,78 €");
+  assert.equal(await inhalt(page.locator("#booking-live-surcharge-note")), "inkl. Zuschlag Privatadresse 3,78 € brutto");
   await schalte(page, p, NETTO, "gebundene Privatadresse");
 
   await zuSchritt2(page);

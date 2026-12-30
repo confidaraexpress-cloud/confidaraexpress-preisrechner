@@ -321,6 +321,8 @@ function selectTracking(d) {
     trackingLegs:        Array.isArray(payload.trackingLegs) ? payload.trackingLegs : undefined,
     trackingStatusText:  pick("trackingStatusText"),
     pickupIssue:         pick("pickupIssue"),
+    deliveryProgress:    pick("deliveryProgress"),
+    multiPackage:        pick("multiPackage"),
     carrier:             pick("carrier"),
     liveTracking:        pick("liveTracking"),
   };

@@ -375,7 +375,8 @@ test("11 — weder API noch Routen wurden im Abschlusspaket verändert", () => {
   assert.match(client, /localStorage\.getItem\("ce_token"\)/);
   // Adminverträge unberührt.
   // Bewusste Ankeränderung (Admin-/Partner-Apps 2026-11-22): GET /admin/users filtert serverseitig nach Status (BE-1).
-  assert.match(api, /const USER_PARAMS = \["limit", "offset", "status"\];/);
+  // 2026-12-30: dazu `role` (einziger Wert customer) für die gezählten Konten der Kennzahl „Kunden“.
+  assert.match(api, /const USER_PARAMS = \["limit", "offset", "status", "role"\];/);
   assert.match(api, /const SETTABLE_USER_STATUS = \["pending", "approved", "blocked"\];/);
   assert.match(api, /const ANONYMIZE_CONFIRM = "ANONYMIZE_USER";/);
   // Routenbestand vollständig — und zwar GENAU dieser. Der Vergleich läuft in

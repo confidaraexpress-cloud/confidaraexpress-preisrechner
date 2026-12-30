@@ -28,18 +28,25 @@ export const STATUS_LABELS = {
 
 // Kurze, kundenfreundliche Beschreibung je bekanntem Anzeige-Status (reine Darstellung).
 export const STATUS_DESCRIPTIONS = {
-  "Zugestellt":         "Ihre Sendung wurde erfolgreich zugestellt.",
+  // Nur die gesuchte Nummer: Ob eine Sendung weitere Pakete hat, weiß die öffentliche Seite nicht.
+  "Zugestellt":         "Zu dieser Trackingnummer ist die Zustellung gemeldet.",
   "In Zustellung":      "Ihre Sendung befindet sich in der Zustellung.",
   "Unterwegs":          "Ihre Sendung befindet sich aktuell im Transport.",
   "Sendung übernommen": "Der Versanddienstleister hat Ihre Sendung übernommen.",
   "Daten übermittelt":  "Ihre Sendungsdaten wurden übermittelt.",
   "Nicht zustellbar":   "Ihre Sendung konnte leider nicht zugestellt werden.",
   "Ausnahme":           "Bei der Zustellung Ihrer Sendung ist eine Ausnahme aufgetreten.",
+  "Keine neuen Meldungen": "Der Versanddienstleister meldet zu dieser Sendung keinen neuen Stand mehr.",
+  "Meldungen des Versanddienstleisters": "Die Meldungen zu Ihrer Sendung stehen unten. Ein zusammengefasster Stand liegt nicht vor.",
+  "Stand derzeit nicht abrufbar": "Bitte versuchen Sie es in einigen Minuten erneut.",
 };
 
 // Neutrale Hero-Zustände, wenn (noch) kein echter Transportstatus vorliegt.
 const HERO_DATA_RECEIVED = "Daten übermittelt";              // Trackingnummer vorhanden
 const HERO_UNAVAILABLE   = "Tracking noch nicht verfügbar";  // keine Trackingnummer
+const HERO_EXPIRED       = "Keine neuen Meldungen";          // Stand „expired“
+const HERO_EVENTS_ONLY   = "Meldungen des Versanddienstleisters"; // Ereignisse, deren Stand niemand benennen kann
+const HERO_NOT_REACHABLE = "Stand derzeit nicht abrufbar";   // Störung, und gespeichert ist auch nichts
 
 // Feste Stufen-Zuordnung je exaktem Transportstatus (verhindert Substring-Fallen wie
 // "undelivered" ⊃ "delivered"). Nicht gelistete Werte → 0 (sicherer Initialzustand).
@@ -95,28 +102,32 @@ export function heroTimeLegs(legs, isDelivered) {
 // (utils/trackingLegsView.mjs, trackingEventTone). Es gibt keinen eigenen Verzögerungsstand.
 const PROBLEM_STATUS = "exception";
 
+// Der Kopf, wenn der Stand kein Label trägt. Eine Aussage über den Fortschritt („Daten übermittelt“, Stufe 0) nur, wenn nichts
+// dagegen spricht: Liegen Ereignisse vor oder ist der Stand gerade nicht abrufbar, bleibt die Leiste ohne Stufe.
+function kopfOhneLabel(result, transportStatus, hasEvents) {
+  if (transportStatus === "expired") return { heroStatus: HERO_EXPIRED, stepIndex: -1 };
+  if (transportStatus !== "pending") {
+    if (hasEvents) return { heroStatus: HERO_EVENTS_ONLY, stepIndex: -1 };
+    if (result?.liveTracking === false) return { heroStatus: HERO_NOT_REACHABLE, stepIndex: -1 };
+  }
+  return { heroStatus: resolveTrackingNumber(result) ? HERO_DATA_RECEIVED : HERO_UNAVAILABLE, stepIndex: 0 };
+}
+
 // Komponiert die reine Anzeige-Sicht. hasEvents = ob die Timeline echte Carrier-Events hat.
 // Regeln:
-//  - „Zugestellt"/Stufe 3 NUR bei explizitem Transport-„delivered" (auch bei leerer Eventliste).
-//  - Ohne Events UND ohne explizites delivered bleibt die Timeline auf Stufe 0 und der Hero wird
-//    NIE „Zugestellt" (kein künstlicher Fortschritt) → nie „Zugestellt" + „Keine Ereignisse" zugleich.
-//  - Belegte Ausnahme (Events + `exception`): keine Stufe markiert (`stepIndex: -1`, `problem: true`) —
-//    es wird keine normale Stufe geraten.
-//  - Unbekannt/fehlend: Trackingnummer vorhanden → „Daten übermittelt"; sonst „Tracking noch nicht verfügbar".
+//  - Ein benannter Stand des Servers gilt immer, auch ohne Ereignisse: Bei einer Störung nennt der Server den gespeicherten
+//    Stand. Fiele er hier auf „Daten übermittelt“ zurück, liefe die Anzeige rückwärts.
+//  - „Zugestellt"/Stufe 3 NUR bei explizitem Transport-„delivered".
+//  - Ausnahme: keine Stufe markiert (`stepIndex: -1`, `problem: true`) — es wird keine normale Stufe geraten.
+//  - Kein benannter Stand: kopfOhneLabel. Der Text eines Ereignisses wird nie zum Stand.
 export function buildTrackingView(result, opts = {}) {
-  const hasEvents = Boolean(opts.hasEvents);
   const transportStatus = resolveTransportStatus(result);
   const isDelivered = transportStatus === "delivered";
-  const hasNumber = Boolean(resolveTrackingNumber(result));
-  const advanced = hasEvents || isDelivered;             // Fortschritt nur mit Beleg (Events) ODER explizitem delivered
-  const problem = advanced && transportStatus === PROBLEM_STATUS;
-  const stepIndex = problem ? -1 : advanced ? resolveStepIndex(transportStatus) : 0;
+  const problem = transportStatus === PROBLEM_STATUS;
   const knownLabel = statusLabelFor(transportStatus);
-  const heroStatus = isDelivered
-    ? "Zugestellt"
-    : (advanced && knownLabel)
-      ? knownLabel
-      : (hasNumber ? HERO_DATA_RECEIVED : HERO_UNAVAILABLE);
+  const { heroStatus, stepIndex } = knownLabel
+    ? { heroStatus: knownLabel, stepIndex: problem ? -1 : resolveStepIndex(transportStatus) }
+    : kopfOhneLabel(result, transportStatus, Boolean(opts.hasEvents));
   const heroDesc = STATUS_DESCRIPTIONS[heroStatus] || null;
   return { transportStatus, isDelivered, problem, stepIndex, statusLabel: knownLabel, heroStatus, heroDesc };
 }

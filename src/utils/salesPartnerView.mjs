@@ -229,7 +229,17 @@ export function normalizeOverview(raw) {
     customersAssigned: int(obj(d.customers).assigned),
     // Nur exakt true: ein Testkonto des Pre-Live-Testmodus.
     preliveTest: d.preliveTest === true,
+    // Kennt der Server Konditionsangebote (das Feld ist da, auch als null)? Erst dann fragt das Konto danach.
+    conditionsAvailable: Object.prototype.hasOwnProperty.call(d, "conditionOffer"),
+    conditionOffer: normalizeOfferHint(d.conditionOffer),
   };
+}
+
+/** Hinweis auf ein offenes, annehmbares Konditionsangebot { version, effectiveFrom } oder null. */
+function normalizeOfferHint(raw) {
+  const o = obj(raw);
+  const effectiveFrom = str(o.effectiveFrom);
+  return int(o.version) !== null && effectiveFrom && TAG.test(effectiveFrom) ? { version: o.version, effectiveFrom } : null;
 }
 
 // Die Monate der Startseite — ausschließlich aus der Antwort, nie aus der

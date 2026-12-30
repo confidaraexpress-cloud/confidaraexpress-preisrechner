@@ -117,6 +117,10 @@ export function readShipmentComparison(body) {
   };
 }
 
+/** Bietet der gelesene Vergleich „einzeln mit Daily Pickup“ an? `null` ohne Vergleich: dann ist nichts bekannt. */
+export const offersSeparateOwnPickup = (comparison) =>
+  (comparison && Array.isArray(comparison.comparisons) ? comparison.comparisons.some((v) => Boolean(v.separateOwnPickup)) : null);
+
 const TEIL_STATUS = ["open", "rejected", "running", "unclear", "booked", "label_ready", "missing"];
 
 /** Liest den Stand einer Auswahl. `null` bei jeder unbekannten Form: Die Seite bucht dann nichts. */

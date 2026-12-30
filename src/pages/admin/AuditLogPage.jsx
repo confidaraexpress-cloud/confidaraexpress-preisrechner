@@ -15,6 +15,11 @@ const PAGE_SIZE = 25;
 const ACTION_LABELS = {
   "user.status_change": "Kundenstatus geändert",
   "invoice.mark_paid": "Rechnung als bezahlt markiert",
+  "invoice.credit_note": "Gutschrift zur Rechnung ausgestellt",
+  "invoice.credit_note_reversal": "Gutschrift zur Rechnung aufgehoben",
+  "invoice.payment_record": "Zahlung zur Rechnung erfasst",
+  "invoice.refund_record": "Erstattung zur Rechnung erfasst",
+  "invoice.payment_reversal": "Zahlung oder Erstattung aufgehoben",
   "user.delete": "Kunde gelöscht",
   "user.delete_denied": "Löschung abgelehnt",
   "admin.user_anonymize": "Kunde anonymisiert",
@@ -44,6 +49,11 @@ const ACTION_LABELS = {
   "sales_partner.level_rules_version": "Level-Regeln eines Partners: neue Version",
   "sales_partner.level_rules_global_version": "Globale Level-Regeln: neue Version",
   "sales_partner.cap_version": "Obergrenzen: neue Version",
+  "sales_partner.condition_offer_created": "Konditionsangebot erstellt",
+  "sales_partner.condition_offer_superseded": "Konditionsangebot durch neue Fassung ersetzt",
+  "sales_partner.condition_offer_withdrawn": "Konditionsangebot zurückgezogen",
+  "sales_partner.condition_offer_accepted": "Konditionsangebot vom Partner angenommen",
+  "sales_partner.condition_offer_declined": "Konditionsangebot vom Partner abgelehnt",
   // … Zuordnung und Provisionen …
   "sales_partner.attribution_change": "Vertriebspartner-Zuordnung geändert",
   "sales_partner.commission_reversal": "Provisionsentscheidung zurückgenommen",

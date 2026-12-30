@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import {
-  confirmedInvoicePage, invoiceListView, isInvoiceFilter, mergeFirstInvoicePage, LOAD_ERROR_TEXT,
+  confirmedInvoicePage, invoiceFilterParts, invoiceListView, isInvoiceFilter, mergeFirstInvoicePage, LOAD_ERROR_TEXT,
 } from "../utils/customerInvoiceView.mjs";
 
 // Rechnungen des Kontos für Übersicht und Rechnungsliste: alle Rechnungen seitenweise, die Summe des Servers und — mit
@@ -15,11 +15,18 @@ const OHNE_FILTER = Object.freeze({ key: null, status: "idle", invoices: [], cur
 const MEHR_FEHLER = "Weitere Rechnungen konnten nicht geladen werden. Bitte versuchen Sie es erneut.";
 const abgemeldet = (e) => e?.status === 401 || e?.status === 403;   // apiFetch meldet dann zentral ab
 
+// `open_amounts=1`: Rechnungsbetrag und offener Rest stehen getrennt in der Antwort. Ohne die Angabe nennt der Server für
+// ältere Fassungen des Portals nur den Rest; ein Server, der sie nicht kennt, übergeht sie.
 async function hole(query) {
-  const r = await apiFetch(`/kunde/invoices?${query}`, { auth: true });
+  const r = await apiFetch(`/kunde/invoices?${query}&open_amounts=1`, { auth: true });
   if (!r.ok) { const e = new Error(String(r.status)); e.status = r.status; throw e; }
   return r.json();
 }
+
+const filterQuery = (filter) => {
+  const { status, currency } = invoiceFilterParts(filter);
+  return `status=${encodeURIComponent(status)}${currency ? `&currency=${encodeURIComponent(currency)}` : ""}`;
+};
 
 export function useRechnungen(filter) {
   const invoicesReq = useRef(0);
@@ -55,7 +62,7 @@ export function useRechnungen(filter) {
     if (!still) setGefiltert({ ...OHNE_FILTER, key, status: "loading" });
     setMehrFehler("");
     try {
-      const d = await hole(`status=${encodeURIComponent(key)}&limit=50`);
+      const d = await hole(`${filterQuery(key)}&limit=50`);
       if (seq !== filterReq.current) return true;
       const seite = confirmedInvoicePage(d, key);
       setGefiltert(seite ? { key, status: "ready", ...seite } : { ...OHNE_FILTER, key, status: "partial" });
@@ -104,11 +111,12 @@ export function useRechnungen(filter) {
     setMehrLaedt(true);
     setMehrFehler("");
     try {
-      const d = await hole(`${imFilter ? `status=${encodeURIComponent(filter)}&` : ""}limit=50&cursor=${encodeURIComponent(cursor)}`);
+      const d = await hole(`${imFilter ? `${filterQuery(filter)}&` : ""}limit=50&cursor=${encodeURIComponent(cursor)}`);
       if (seq !== zaehler.current) return;
       if (imFilter) {
-        if (d?.filter?.status !== filter) throw new Error("filter");
-        setGefiltert((g) => ({ ...g, invoices: [...g.invoices, ...(d.invoices || [])], cursor: d.nextCursor ?? null, total: d.filter.total ?? g.total }));
+        const seite = confirmedInvoicePage(d, filter);
+        if (!seite) throw new Error("filter");
+        setGefiltert((g) => ({ ...g, invoices: [...g.invoices, ...seite.invoices], cursor: seite.cursor, total: seite.total }));
       } else {
         setListe((l) => ({ ...l, invoices: [...l.invoices, ...(d.invoices || [])], cursor: d.nextCursor ?? null }));
       }

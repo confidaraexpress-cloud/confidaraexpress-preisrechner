@@ -114,6 +114,9 @@ function authSeitengeruest() {
 
 export default defineConfig({
   plugins: [authSeitengeruest()],
+  // Browsertests (tests/e2e/helpers/devServer.mjs setzt CE_E2E_SERVER): Eine Dateiänderung im Arbeitsbaum darf die
+  // laufende Testseite nicht neu laden, ihre Eingaben wären sonst weg.
+  server: process.env.CE_E2E_SERVER === "1" ? { watch: null } : {},
   build: {
     rolldownOptions: {
       input: {

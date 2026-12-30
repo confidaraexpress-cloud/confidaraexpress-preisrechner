@@ -266,7 +266,7 @@ test("14 — die Kontofläche spricht nur den Partnerendpunkt an; Steuer- und Ba
   // Kontodaten und Sicherheit als eigene Gruppen.
   const konto = ohneKommentare(read("components/partner/PartnerAccountPanel.jsx"));
   assert.match(konto,
-    /id="spp-account">\s*<PartnerBillingDetailsSection \/>\s*<PartnerAgreementSection \/>\s*<SettingsSection title="Kontodaten"[\s\S]*<SettingsSection title="Sicherheit"/);
+    /id="spp-account">\s*<PartnerBillingDetailsSection \/>\s*<PartnerAgreementSection \/>\s*\{overview\?\.data\?\.conditionsAvailable === true && <PartnerConditionsSection [^>]*\/>\}[\s\S]*<SettingsSection title="Kontodaten"[\s\S]*<SettingsSection title="Sicherheit"/);
   assert.match(ohneKommentare(read("components/partner/PartnerAgreementSection.jsx")), /<SettingsSection title="Vereinbarung"/);
 });
 

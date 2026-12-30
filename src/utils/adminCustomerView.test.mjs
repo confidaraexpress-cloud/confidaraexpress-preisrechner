@@ -142,21 +142,24 @@ test("6 — Suche wirkt lokal auf der geladenen Seite und ist als solche beschri
   assert.match(listSrc, /placeholder="Firma, Name, E-Mail oder USt-ID"/);
   assert.match(listSrc, /Suche und Buchungsrahmen wirken nur auf die angezeigte Seite\./);
   // Der Weg zu allen Kunden steht daneben und nimmt den getippten Begriff mit.
-  assert.match(listSrc, /<Link to=\{query\.trim\(\) \? `\/admin\/suche\?q=\$\{encodeURIComponent\(query\.trim\(\)\)\}` : "\/admin\/suche"\}>Suche<\/Link>/);
+  // Bewusste Ankeränderung (2026-12-30): Der Begriff steht nie im Link, nur seine Kennung geht beim Klick mit.
+  assert.match(listSrc, /<Link to=\{SUCHE_PFAD\} onClick=\{zurSuche\}>Suche<\/Link>/);
+  assert.match(listSrc, /navigate\(`\$\{SUCHE_PFAD\}\$\{adresseAusSuche\(\{ q: query \}\)\}`\);/);
   // Bewusste Ankeränderung (Admin-/Partner-Apps, 2026-11-22): der Status ist ein echter Serverfilter
   // (GET /admin/users?status=, Backend BE-1) — die Freitextsuche bleibt lokal, kein erfundener Suchparameter.
-  assert.match(listSrc, /listAdminUsers\(\{ page: seite, pageSize: PAGE_SIZE, status: serverStatus \}\)/);
+  assert.match(listSrc, /listAdminUsers\(\{ page: seite, pageSize: PAGE_SIZE, status: serverStatus, nurKunden \}\)/);
   assert.equal(/listAdminUsers\([^)]*(query|search)/.test(listSrc), false, "kein erfundener Server-Suchparameter");
   const apiSrc = readFileSync(new URL("../api/adminApi.js", import.meta.url), "utf8");
-  assert.match(apiSrc, /const USER_PARAMS = \["limit", "offset", "status"\];/);
+  assert.match(apiSrc, /const USER_PARAMS = \["limit", "offset", "status", "role"\];/);
+  assert.match(apiSrc, /if \(nurKunden === true\) query\.role = "customer";/);
   assert.match(apiSrc, /ADMIN_USER_STATUS_FILTER = Object\.freeze\(\["pending", "approved", "blocked", "anonymized"\]\)/);
-  // Filter, Suche und Seite stehen in der Adresse (Zurück, Neuladen, Verweis aus der Übersicht).
+  // Filter und Seite stehen in der Adresse (Zurück, Neuladen, Verweis aus der Übersicht).
   assert.equal(listeAusAdresse("kunden", "?status=pending").filter.status, "pending");
   assert.equal(listeAusAdresse("kunden", "?status=erfunden").filter.status, "all");
   assert.equal(adresseDerListe("kunden", "?seite=2", { status: "blocked" }), "?status=blocked", "ein neuer Filter beginnt auf Seite 1");
   assert.equal(adresseDerListe("kunden", "?status=blocked", { status: "all" }), "");
   // Der Serverfilter lädt neu; Suche und Buchungsrahmen lassen die Seite stehen, auf die sie wirken.
-  assert.match(listSrc, /schluessel: JSON\.stringify\(\[serverStatus, seite\]\)/);
+  assert.match(listSrc, /schluessel: JSON\.stringify\(\[serverStatus, nurKunden, seite\]\)/);
   assert.match(listSrc, /setzen\(\{ query \}, \{ seiteBleibt: true \}\)/);
   assert.match(listSrc, /setzen\(\{ frame: e\.target\.value \}, \{ seiteBleibt: true \}\)/);
   // Und die tatsächlich durchsuchten Felder entsprechen dem Platzhalter.
@@ -194,6 +197,13 @@ test("8 — aktive Filter sind sichtbar und zurücksetzbar", () => {
   const chips = activeFilterChips({ query: "acme", status: "blocked" });
   assert.deepEqual(chips.map((c) => c.key), ["query", "status"]);
   assert.equal(chips[1].label, "Status: Blockiert");
+  // „Nur Kundenkonten“ (Ziel der Kennzahl „Kunden“): sichtbar, entfernbar, auch gegen ein Backend ohne diesen Filter richtig.
+  assert.equal(hasActiveFilters({ konto: "kunden" }), true);
+  assert.deepEqual(activeFilterChips({ konto: "kunden", status: "pending" }).map((c) => c.label), ["Nur Kundenkonten", "Status: Ausstehend"]);
+  assert.deepEqual(activeFilterChips({ konto: "erfunden" }), []);
+  const konten = [ACME, { ...ACME, id: 90, role: "admin" }, { ...ACME, id: 91, role: "sales_partner" }, { ...ACME, id: 92, role: undefined }];
+  assert.deepEqual(filterCustomerRows(konten, { konto: "kunden" }).map((r) => r.id), [ACME.id]);
+  assert.equal(filterCustomerRows(konten, { konto: "all" }).length, 4);
   // Jeder Filter einzeln entfernbar (components/admin/adminListe.test.mjs); Zurücksetzen räumt Adresse und Suchfeld.
   assert.match(listSrc, /<AktiveFilter chips=\{chips\} onZuruecksetzen=\{resetFilters\} onEntfernen=\{filterEntfernen\} \/>/);
   assert.match(listSrc, /const resetFilters = \(\) => \{ geschrieben\.current = ""; setQuery\(""\); zuruecksetzen\(\); \};/);
@@ -203,6 +213,9 @@ test("9 — Leerzustände unterscheiden „keine Kunden“ von „keine Treffer�
   const none = listEmptyState({ loadedCount: 0, filteredCount: 0, filters: DEFAULT_FILTERS });
   assert.equal(none.show, true);
   assert.equal(none.title, "Noch keine Kunden vorhanden.");
+  // Ein Serverfilter ohne Treffer ist keine leere Kundenliste.
+  assert.equal(listEmptyState({ loadedCount: 0, filteredCount: 0, filters: { status: "pending" } }).title,
+    "Für die gewählten Filter gibt es keine Kunden.");
   const noHit = listEmptyState({ loadedCount: 25, filteredCount: 0, filters: { query: "zzz", status: "all" } });
   assert.equal(noHit.show, true);
   assert.equal(noHit.title, "Für diese Suche und die gewählten Filter wurden keine Kunden gefunden.");
@@ -362,7 +375,9 @@ test("19 — Zahlungswerte stehen genau einmal auf der Seite", () => {
   assert.match(detailSrc, /title="Aktivität und Zahlung"/);
   // Eine Quelle für alle Werte.
   const m = activityMetrics({ shipments_total: 4, invoices_total: 3, invoices_unpaid: 2, invoices_overdue: 1, open_amount: "199.5" });
-  assert.deepEqual(m, { shipmentsTotal: 4, invoicesTotal: 3, invoicesUnpaid: 2, invoicesOverdue: 1, openAmount: 199.5, hasOverdue: true });
+  assert.deepEqual(m, { shipmentsTotal: 4, invoicesTotal: 3, invoicesUnpaid: 2, invoicesOverdue: 1, openAmount: 199.5, openOther: [], hasOverdue: true });
+  const gemischt = activityMetrics({ open_amount: 18.5, open_by_currency: [{ currency: "EUR", open_amount: 18.5, open_count: 1 }, { currency: "CHF", open_amount: 40, open_count: 1 }] });
+  assert.deepEqual([gemischt.openAmount, gemischt.openOther], [18.5, [{ currency: "CHF", amount: 40 }]], "Fremdwährung steht neben dem Euro-Betrag, nie darin");
   const empty = activityMetrics(undefined);
   assert.equal(empty.shipmentsTotal, null);
   assert.equal(empty.hasOverdue, false, "unbekannt ist nicht „überfällig“");

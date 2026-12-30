@@ -237,6 +237,27 @@ test("V7 — angemeldeter Rechner: Vergleich ohne Vorbereitung, der Wunsch reist
   await p.ende();
 });
 
+test("V7b — Wunsch „einzeln mit Daily Pickup“: Der Hinweis nennt den Weg nur dann nicht verfügbar, wenn er im neuen Vergleich fehlt", async () => {
+  const eigen = { ...weg("separate", 2, 1, euro(2468, 469)), handover: "own_daily_pickup", shippingDate: "2026-10-27", comparedTo: "separate",
+    difference: { status: "confirmed", comparedKind: "separate", netCents: 348, grossCents: 415 } };
+  for (const [vorhanden, erwartet, verboten] of [[true, /Den neu berechneten Vergleich finden Sie über der Angebotsliste\. Ausgewählt ist noch nichts\./, /nicht zur Verfügung/],
+    [false, /Daily Pickup steht dafür mit Ihren jetzigen Angaben an diesem Versandtag nicht zur Verfügung/, /Den neu berechneten Vergleich/]]) {
+    // Die erste Antwort gilt dem Rechner: Dort fehlen die Adressen, vorbereiten lässt sich noch nichts.
+    const imRechner = () => { const x = vergleich(); x.booking.needsDetails = true; Object.assign(x.comparisons[0], { separate: { ...x.comparisons[0].separate, guided: false }, separateOwnPickup: { ...eigen, guided: false } }); return x; };
+    const mitAdressen = () => { const x = vergleich(); if (vorhanden) x.comparisons[0].separateOwnPickup = eigen; return x; };
+    const p = await seite({ compare: (nr) => ({ body: nr === 1 ? imRechner() : mitAdressen() }) });
+    await p.page.goto(`${BASE}/calculator`, { waitUntil: "domcontentloaded" });
+    for (const [id, w] of Object.entries({ "from-zip": "10115", "from-city": "Berlin", "to-zip": "80331", "to-city": "München", packageCount: "2", weight: "6", length: "30", width: "20", height: "15" })) await p.page.fill(`#calc-${id}`, w);
+    await p.page.getByRole("button", { name: /Angebote vergleichen/i }).first().click();
+    await p.page.click("#vpl-weiter-separate-daily"); await p.page.waitForURL(/page=new/); await p.page.waitForSelector("#ns-weight");
+    await fuelleVersandformular(p.page, {}); await berechneAngebote(p.page); await p.page.waitForSelector("#paketvergleich");
+    assert.equal(await p.page.locator("#vpl-vorbereiten-separate-daily").count(), vorhanden ? 1 : 0);
+    const hinweis = norm(await p.page.locator(".ns-calculator-intent").innerText());
+    assert.match(hinweis, erwartet); assert.doesNotMatch(hinweis, verboten);
+    await p.ende();
+  }
+});
+
 test("V8 — Demo: Vergleich mit Beispielpreisen, nichts vorzubereiten, kein Aufruf des Servers", async () => {
   const p = await seite();
   await p.page.goto(`${BASE}/demo/calculator`, { waitUntil: "domcontentloaded" });

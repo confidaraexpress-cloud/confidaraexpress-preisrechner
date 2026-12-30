@@ -89,7 +89,9 @@ test("6 — Sendungsdetail und Mobilkarte zeigen ALLE Nummern, die Live-Ansicht 
   assert.ok(/alleNummern\.map\(\(nr\) => \(\s*<li key=\{nr\}/.test(liste), "das Detail listet nicht jede Nummer");
   assert.ok(/alleNummern\.map\(\(nr\) => \(\s*<span key=\{nr\}/.test(liste), "die Mobilkarte listet nicht jede Nummer");
   assert.ok(liste.includes("const liveNummern = multiTrackingReferencesOf(tracking);"));
-  assert.ok(liste.includes('{TRACKING_REFERENCES_TEXT.plural}: <strong style={{ wordBreak: "break-all" }}>{liveNummern.join(", ")}</strong>'));
+  // Umbruch nur zwischen den Nummern: je Nummer ein eigener Block, getrennt durch Komma und Leerzeichen.
+  assert.ok(/\{TRACKING_REFERENCES_TEXT\.plural\}: <strong>\s*\{liveNummern\.map\(\(nr, i\) => \(/.test(liste), "die Live-Ansicht listet nicht jede Nummer");
+  assert.ok(liste.includes('{nr}{i < liveNummern.length - 1 && ","}</span>'));
   assert.ok(liste.includes("Trackingnummer: <strong>{number}</strong>"), "die Einzelanzeige der Live-Ansicht ist weg");
   // Keine Ableitung aus Buchungszustand oder Etiketten.
   assert.ok(!/shippingDocuments|carrierReference|booking\?\./.test(liste));

@@ -43,7 +43,7 @@ const SHIPMENTS = [
 
 let server, browser;
 
-async function setupRoutes(page, { protokoll } = {}) {
+async function setupRoutes(page, { protokoll, zusatz = {} } = {}) {
   await page.route("**/api.confidaraexpress.de/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     const json = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
@@ -51,11 +51,12 @@ async function setupRoutes(page, { protokoll } = {}) {
 
     if (p === `/api/shipments/${MULTI_ID}/tracking`) return json({
       shipmentId: MULTI_ID, tracking: null, trackingAvailable: true, trackingNumber: DREI[0],
-      trackingReferences: DREI, trackingStatus: null, carrier: "UPS", carrierTrackingPage: null, source: "local",
+      trackingReferences: DREI, trackingStatus: null, carrier: "UPS", carrierTrackingPage: null, source: "local", ...zusatz.multi,
     });
+    if (p.startsWith("/api/tracking/public/")) return json({ error: "Sendung nicht gefunden" }, 404);
     if (p === `/api/shipments/${EINZEL_ID}/tracking`) return json({
       shipmentId: EINZEL_ID, tracking: null, trackingAvailable: true, trackingNumber: "1ZEINZEL0001",
-      trackingReferences: ["1ZEINZEL0001"], trackingStatus: null, carrier: "UPS", carrierTrackingPage: null, source: "local",
+      trackingReferences: ["1ZEINZEL0001"], trackingStatus: null, carrier: "UPS", carrierTrackingPage: null, source: "local", ...zusatz.einzel,
     });
     if (p.endsWith("/kundenbereich")) return json({ user: USER });
     if (p.endsWith("/kunde/shipments")) return json({ shipments: SHIPMENTS, nextCursor: null });
@@ -137,6 +138,51 @@ test("2 — nach einem Reload kommt die vollständige Liste wieder aus der API",
   const multiZeile = page.locator("table tbody tr", { hasText: "CE-AB-2026-000001" }).first();
   assert.match(await multiZeile.innerText(), /3 Trackingnummern/);
   await page.close();
+});
+
+test("4 — Teilzustellung und ein Stand für mehrere Pakete: Hinweis in der richtigen Sendung, ohne Feld kein Hinweis", async () => {
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 1000 } });
+    const zusatz = {
+      multi: { trackingStatus: "in_transit", deliveryProgress: { delivered: 1, total: 3 } },
+      einzel: { trackingStatus: "delivered", multiPackage: true },
+    };
+    await setupRoutes(page, { zusatz });
+    await page.goto(`${BASE}/dashboard?page=shipments`, { waitUntil: "domcontentloaded" });
+    const zeile = (nr) => (width > 800 ? page.locator("table tbody tr", { hasText: nr }) : page.locator(".ce-list-card", { hasText: nr })).first();
+    const verfolgen = (nr) => zeile(nr).getByRole("button", { name: "Verfolgen", exact: true }).click();
+    const hinweis = page.locator(".shipment-track-detail .alert-info:visible");
+    await zeile("CE-AB-2026-000001").waitFor({ timeout: 20000 });
+    // A, B, A: Der Hinweis gehört immer zur geöffneten Sendung.
+    for (const [nr, text, stand] of [["000001", /^Für 1 von 3 Trackingnummern ist die Zustellung gemeldet\.$/, "Unterwegs"],
+      ["000002", /mehreren Paketen/, "Zugestellt"], ["000001", /^Für 1 von 3/, "Unterwegs"]]) {
+      await verfolgen(`CE-AB-2026-${nr}`);
+      await hinweis.filter({ hasText: text }).waitFor({ timeout: 15000 });
+      assert.equal(await hinweis.count(), 1);
+      assert.equal((await page.locator(".shipment-track-head .badge:visible").innerText()).trim(), stand);
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `Querüberlauf bei ${width} px`);
+    // Ein älterer Server nennt die Felder nicht.
+    zusatz.multi = {}; zusatz.einzel = {};
+    await verfolgen("CE-AB-2026-000002");
+    await page.locator(".shipment-track-detail:visible", { hasText: "1ZEINZEL0001" }).waitFor({ timeout: 15000 });
+    assert.equal(await hinweis.count(), 0);
+    await page.close();
+  }
+});
+
+test("5 — Direktlink im Kundenbereich: jede gültige Nummernform wird genau einmal gesucht", async () => {
+  for (const nummer of ["AB.12_34/56-7", "1Z999AA10000000001"]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const protokoll = [];
+    await setupRoutes(page, { protokoll });
+    await page.goto(`${BASE}/dashboard?page=tracking&nummer=${encodeURIComponent(nummer)}`, { waitUntil: "domcontentloaded" });
+    await page.locator("#tracking-number-input").waitFor({ timeout: 20000 });
+    await page.locator(".tracking-search-error").waitFor({ timeout: 10000 });
+    assert.equal(await page.locator("#tracking-number-input").inputValue(), nummer);
+    assert.deepEqual(protokoll.filter((p) => p.startsWith("/api/tracking/public/")), [`/api/tracking/public/${encodeURIComponent(nummer)}`]);
+    await page.close();
+  }
 });
 
 test("3 — auf 390 px steht jede Nummer lesbar in der Karte, ohne Querüberlauf", async () => {

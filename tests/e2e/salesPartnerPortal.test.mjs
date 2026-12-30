@@ -836,18 +836,27 @@ test("19 — ein Server ohne Geldstufen: die bisherige Anzeige, keine leeren Stu
 // Die Adresse wechselt vor dem nächsten Bild: auf die Zeilen warten statt sie sofort zu zählen.
 const zeilen = (page, tabelle, n) => page.waitForFunction(([t, soll]) => document.querySelectorAll(`${t} tbody tr`).length === soll, [tabelle, n]);
 
-test("20 — Filter: in der Adresse, einzeln entfernbar, „keine Treffer“ getrennt von „keine Einträge“; Summen bleiben", async () => {
+const PARTNER_SUCHE = /\/partner\?page=customers&s=[0-9a-f]{16}$/;
+
+test("20 — Filter: in der Adresse (vom Suchtext nur eine Kennung), einzeln entfernbar, „keine Treffer“ getrennt von „keine Einträge“; Summen bleiben", async () => {
   const page = await browser.newPage();
   await setup(page);
   await page.goto(`${BASE}/partner?page=customers`, { waitUntil: "networkidle" });
   await page.fill("#spp-customers-filter-q", "nordlicht");
-  await page.waitForURL(`${BASE}/partner?page=customers&q=nordlicht`);
+  await page.waitForURL(PARTNER_SUCHE);
   await zeilen(page, "#spp-customers-table", 1);
   assert.match(await page.locator("#spp-customers-filter .spp-filter-treffer").innerText(), /1 von 3/);
 
-  // Neuladen behält den Filter; der Chip entfernt ihn und gibt den Fokus an die Trefferzeile, nicht an den Seitenanfang.
+  // Bewusste Verhaltensänderung (2026-12-30): Neuladen beginnt mit leerem Suchfeld, der Text wird nirgends gespeichert.
   await page.reload({ waitUntil: "networkidle" });
-  assert.equal(await page.inputValue("#spp-customers-filter-q"), "nordlicht");
+  await page.waitForURL(`${BASE}/partner?page=customers`);
+  assert.equal(await page.inputValue("#spp-customers-filter-q"), "");
+  await zeilen(page, "#spp-customers-table", 3);
+
+  await page.fill("#spp-customers-filter-q", "nordlicht");
+  await page.waitForURL(PARTNER_SUCHE);
+  await zeilen(page, "#spp-customers-table", 1);
+  // Der Chip entfernt ihn und gibt den Fokus an die Trefferzeile, nicht an den Seitenanfang.
   await page.locator('#spp-customers-filter .spp-chip[data-filter="q"]').click();
   await page.waitForURL(`${BASE}/partner?page=customers`);
   await zeilen(page, "#spp-customers-table", 3);
@@ -861,7 +870,9 @@ test("20 — Filter: in der Adresse, einzeln entfernbar, „keine Treffer“ get
 
   // Provisionen: der Filter wirkt auf die Buchungen, nie auf die Monatssumme.
   await page.goto(`${BASE}/partner?page=commissions&q=Tom`, { waitUntil: "networkidle" });
-  assert.equal(await page.locator("#spp-commission-table tbody tr").count(), 1);
+  await page.waitForURL(`${BASE}/partner?page=commissions`); // ein Suchtext aus einem früheren Lesezeichen gilt nicht
+  await page.fill("#spp-commission-filter-q", "Tom");
+  await zeilen(page, "#spp-commission-table", 1);
   assert.equal(glatt(await page.locator("#spp-commission-earned").innerText()), "50,00 €");
   // Beim Wechsel des Bereichs bleibt kein fremder Filter stehen.
   await page.locator("#spp-tab-team").click();

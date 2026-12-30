@@ -17,6 +17,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { adminAngebote, neueWelt } from "./helpers/partnerConditionsMock.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -77,6 +78,8 @@ async function setup(page, {
     const post = req.method() === "POST";
     if (p.endsWith("/kundenbereich")) return json({ user: ADMIN });
     if (p.endsWith("/admin/sales-partners/5") && !post) return json(DETAIL);
+    // Karte „Konditionen“ des Partnerdetails: Stand und Angebote, hier ohne offenes Angebot.
+    if (p.endsWith("/admin/sales-partners/5/condition-offers") && !post) return json(adminAngebote(neueWelt()));
     if (p.endsWith("/admin/sales-partners/5/commissions")) return json({ month: "2026-10", totals: { accruedCents: 0, payableCents: 0 }, entries: [] });
     // Karte „Individuelle Obergrenze“ des Partnerdetails (eigener Abruf je Partner).
     if (p.endsWith("/admin/sales-partner-caps") && !post && new URL(req.url()).searchParams.get("partnerUserId") === "5") {

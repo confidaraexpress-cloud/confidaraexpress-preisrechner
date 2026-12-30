@@ -43,8 +43,6 @@ const KEIN_VERGLEICH = new Set(["transglobal:86:4", "jumingo:6:4", "transglobal:
 const NICHT_VERFUEGBAR = new Set(["transglobal:87:4"]);
 // Abruf fehlgeschlagen (eigene Preise fehlen, die Gegenseite hat dann kein Vergleichsangebot) — Zustand „Providerfehler“.
 const AUSFALL = new Set(["jumingo:6:3"]);
-// Erfundener Abholzuschlag (nicht der echte Betrag des Kontos — dieses Repository ist öffentlich).
-export const SAME_DAY_FEE = 390;
 export const STANDARD_AUDIT = [
   { id: 3, created_at: "2026-11-12T09:30:00.000Z", actor_user_id: 1, actor: { id: 1, name: "Anna Admin" }, target_user_id: 7, action: "user.tariff_markup_change", result: "success",
     metadata: { tariff_provider: "jumingo", tariff_product_key: 1, tariff_weight_class: 1, tariff_markup_percent: 30, tariff_markup_change: "set" } },
@@ -124,7 +122,7 @@ export function createTariffMock({ overrides = STANDARD_OVERRIDES, konto = { sta
   };
 
   // Auswertung eines Tarifs in einer Klasse — dieselben Regeln wie werteKlasseAus (Backend).
-  const auswertung = (run, provider, key, wc, draft, aufschlag = 0) => {
+  const auswertung = (run, provider, key, wc, draft) => {
     const eigen = satz(run.uid, provider, key, wc, draft);
     const samples = [];
     let obergrenze = null;
@@ -135,7 +133,7 @@ export function createTariffMock({ overrides = STANDARD_OVERRIDES, konto = { sta
       const leer = { upperBoundPercent: null, belowFloor: false, differencePercent: null };
       if (!verfuegbar(run.land, provider, key, wc)) { samples.push({ ...basis, own: null, comparison: null, reason: "own_unavailable", ...leer }); continue; }
       if (AUSFALL.has(`${provider}:${key}:${wc}`)) { samples.push({ ...basis, own: null, comparison: null, reason: "fetch_failed", ...leer }); continue; }
-      const eigenEk = ek(provider, key, sz) + aufschlag;
+      const eigenEk = ek(provider, key, sz);
       const eigenNetto = netto(eigenEk, eigen.percent);
       const own = { purchaseNetCents: eigenEk, customerNetCents: eigenNetto, contributionCents: eigenNetto - eigenEk, pickupDate: "2026-11-18" };
       const partner = partnerVon(provider, key);
@@ -200,7 +198,6 @@ export function createTariffMock({ overrides = STANDARD_OVERRIDES, konto = { sta
       weightClasses: KLASSEN.map(([weightClass, label, shortLabel]) => ({ weightClass, label, shortLabel })),
       minimumMarkupPercent: 0,
       recommendationParameters: { priceAdvantagePercent: 1, purchaseBufferPercent: 3, stepPercent: 5, maxPercent: 100 },
-      sameDayReference: { productKey: 22, feeNetCents: SAME_DAY_FEE },
       tariffs: alleTarife().map((t) => ({
         provider: t.provider, productKey: t.key, kind: t.kind, label: t.label, carrier: t.carrier, pricingClass: t.pc, note: t.note,
         classes: KLASSEN.map(([wc]) => {
@@ -215,7 +212,6 @@ export function createTariffMock({ overrides = STANDARD_OVERRIDES, konto = { sta
             draft: c,
             ...auswertung(run, t.provider, t.key, wc, draft),
           };
-          if (t.provider === "transglobal" && t.key === 22) out.sameDay = { feeNetCents: SAME_DAY_FEE, ...auswertung(run, t.provider, t.key, wc, draft, SAME_DAY_FEE) };
           return out;
         }),
       })),

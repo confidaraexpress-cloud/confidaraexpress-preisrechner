@@ -545,6 +545,38 @@
   font-variant-numeric: tabular-nums; font-feature-settings: "tnum";
 }
 
+/* ── Mengenwahl eines Auftrags (OrderPartialShipDialog) ──
+   Dieselben Positionszeilen wie im Auftragsformular, davor das Ankreuzfeld. Der ganze Artikelname ist die
+   Trefferfläche; die Menge steht rechts neben dem Rest, zu dem sie gehört, und rückt auf schmalen Geräten darunter.
+   Eine abgewählte Position bleibt lesbar — sie ist nicht gesperrt, sondern bleibt offen. */
+.ops-alle { align-self: flex-start; padding-inline: 0; }
+.ops-position { gap: var(--ce-space-2) var(--ce-space-4); }
+.ops-position--aus { background: var(--ce-color-surface-subtle); }
+.ops-wahl { flex: 1 1 220px; display: flex; align-items: flex-start; gap: var(--ce-space-3); min-width: 0; }
+.ops-wahl input[type="checkbox"] { margin: 3px 0 0; }
+.ops-wahl input[type="checkbox"]:disabled + label { cursor: not-allowed; }
+.ops-wahl label { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; cursor: pointer; }
+.ops-menge { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ce-space-2); flex: 0 1 auto; min-width: 0; }
+.ops-menge .field-label { margin: 0; }
+.ops-menge .field-input { width: 104px; text-align: right; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.ops-von {
+  font-family: var(--fs); font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line);
+  color: var(--ce-color-text-muted); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; white-space: nowrap;
+}
+.ops-zeile { flex: 1 0 100%; }
+.ops-summe { flex: 0 0 auto; }
+.ops-summe p {
+  margin: 0; font-family: var(--fs); font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line);
+  min-width: 0; overflow-wrap: break-word;
+}
+.ops-summe .inv-stock-explain-title { margin-bottom: 4px; font-size: var(--ce-text-body-size); }
+/* Flaches Fenster (Telefon quer, starke Vergrößerung): Neben Kopf, Zusammenfassung und Knöpfen bliebe für die
+   Positionen kein Platz. Dann scrollt der ganze Dialog statt nur die Liste. */
+@media (max-height: 560px) {
+  .inv-dialog-split:has(.ops-form) { display: block; overflow-y: auto; }
+  .inv-dialog-split:has(.ops-form) .inv-form-scroll { overflow: visible; }
+}
+
 /* ── „Was passiert mit dem Bestand?" ──
    Eine ruhige, vertiefte Fläche unter den Positionen — sie erklärt den einzigen
    Nebeneffekt des Anlegens. Sie ersetzt den früheren Fußzeilensatz unter den

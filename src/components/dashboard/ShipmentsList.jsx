@@ -25,7 +25,7 @@ import {
   multiTrackingReferencesOf, trackingReferencesSummary, TRACKING_REFERENCES_TEXT,
 } from "../../utils/trackingReferencesView.mjs";
 import {
-  trackingLegsOf, trackingStatusLabel, trackingStatusBadgeClass, eventWhenText, trackingLegHeading, trackingEventTone, TRACKING_LEGS_TEXT, pickupIssueText,
+  trackingLegsOf, trackingStatusLabel, trackingStatusBadgeClass, eventWhenText, trackingLegHeading, trackingEventTone, TRACKING_LEGS_TEXT, pickupIssueText, paketstandText,
 } from "../../utils/trackingLegsView.mjs";
 import {
   canRequestCancellation,
@@ -197,6 +197,7 @@ function ShipmentTrackingDetail({ tracking, loading, onRefresh }) {
   }));
   const eventCount = sections.reduce((n, sec) => n + sec.events.length, 0);
   const abholhinweis = pickupIssueText(tracking);
+  const pakethinweis = paketstandText(tracking);
 
   // Backend sagt explizit „noch nicht verfügbar“ → freundlicher Hinweis
   // statt „Keine Events“. Manuelles Aktualisieren, kein Auto-Polling.
@@ -221,7 +222,14 @@ function ShipmentTrackingDetail({ tracking, loading, onRefresh }) {
         <div className="shipment-track-head">
           {liveNummern ? (
             <span className="shipment-track-number">
-              {TRACKING_REFERENCES_TEXT.plural}: <strong style={{ wordBreak: "break-all" }}>{liveNummern.join(", ")}</strong>
+              {TRACKING_REFERENCES_TEXT.plural}: <strong>
+                {liveNummern.map((nr, i) => (
+                  <React.Fragment key={nr}>
+                    {i > 0 && " "}
+                    <span style={{ display: "inline-block", maxWidth: "100%", wordBreak: "break-all" }}>{nr}{i < liveNummern.length - 1 && ","}</span>
+                  </React.Fragment>
+                ))}
+              </strong>
             </span>
           ) : number && (
             <span className="shipment-track-number">
@@ -236,6 +244,7 @@ function ShipmentTrackingDetail({ tracking, loading, onRefresh }) {
           )}
         </div>
       )}
+      {pakethinweis && <p className="alert alert-info" role="status">{pakethinweis}</p>}
       {eventCount > 0 ? sections.map((section) => (
         <div key={section.key} className="tracking-timeline">
           {/* Mehrere Abschnitte: je Abschnitt Carrier und Nummer — nie „Paket 2". */}

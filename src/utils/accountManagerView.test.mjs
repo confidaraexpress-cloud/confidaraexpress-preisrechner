@@ -2,11 +2,12 @@
 // Quelltextanker der Karte, des Datenflusses (/kundenbereich → AuthContext → Seitenleiste) und der Stile.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
-  ANSPRECH_TEXT, ansprechpartnerAnsicht, emailTeile, initialen, KARTE_SPEICHER_SCHLUESSEL, PLATZ_FUER_KARTE,
+  ANSPRECH_TEXT, ansprechpartnerAnsicht, emailTeile, fotoPasstZurVersion, initialen, KARTE_SPEICHER_SCHLUESSEL, PLATZ_FUER_KARTE,
   karteOffen, karteWahl, karteWahlMerken,
 } from "./accountManagerView.mjs";
 import * as ansichtsmodul from "./accountManagerView.mjs";
@@ -17,13 +18,13 @@ const ohneKommentare = (q) => q.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:
 
 const PATRICK = {
   key: "patrick", name: "Patrick Werner", phone: { display: "0175 4167701", href: "tel:+491754167701" },
-  email: "p.werner@confidaraexpress.de", photo: { version: "f9f2e8726f13" },
+  email: "p.werner@confidaraexpress.de", photo: { version: "f2f3d6da025d" },
 };
 
 test("1 — Person: Anzeige nur aus dem Serverfeld, Links fertig, Initialen, Fotoversion", () => {
   const a = ansprechpartnerAnsicht(PATRICK);
   assert.equal(a.art, "person");
-  assert.deepEqual([a.name, a.rolle, a.initialen, a.fotoVersion], ["Patrick Werner", "Ihr persönlicher Ansprechpartner", "PW", "f9f2e8726f13"]);
+  assert.deepEqual([a.name, a.rolle, a.initialen, a.fotoVersion], ["Patrick Werner", "Ihr persönlicher Ansprechpartner", "PW", "f2f3d6da025d"]);
   assert.deepEqual(a.telefon, { anzeige: "0175 4167701", href: "tel:+491754167701" });
   assert.deepEqual(a.email, { adresse: "p.werner@confidaraexpress.de", href: "mailto:p.werner@confidaraexpress.de", lokal: "p.werner", domain: "@confidaraexpress.de" });
   assert.equal(ansprechpartnerAnsicht({ ...PATRICK, photo: null }).fotoVersion, null, "ohne Foto Initialen");
@@ -45,6 +46,16 @@ test("2 — ohne oder mit unvollständiger Zuordnung: Kundenservice, nie eine ge
 test("3 — Hilfen: Initialen aus erstem und letztem Wort, E-Mail an der Umbruchstelle vor dem @", () => {
   assert.deepEqual(["Miguel Vance", "Anna Maria Berger", "Cher", "", null].map(initialen), ["MV", "AB", "C", "", ""]);
   assert.deepEqual(emailTeile("m.vance@confidaraexpress.de"), { lokal: "m.vance", domain: "@confidaraexpress.de" });
+});
+
+test("3b — Foto und Version: nur Bytes, deren Prüfsumme mit der Version beginnt; ohne WebCrypto entfällt die Probe", async () => {
+  const foto = (key) => readFileSync(path.join(SRC, "assets", "kontakte", `${key}.webp`));
+  const version = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+  assert.equal(version(foto("patrick")), PATRICK.photo.version, "die Beispielversion ist die des ausgelieferten Fotos");
+  assert.equal(await fotoPasstZurVersion(foto("patrick"), PATRICK.photo.version), true);
+  assert.equal(await fotoPasstZurVersion(foto("miguel"), PATRICK.photo.version), false, "das Foto der anderen Person");
+  assert.equal(await fotoPasstZurVersion(foto("patrick").subarray(0, 4000), PATRICK.photo.version), false, "abgeschnittene Antwort");
+  assert.equal(await fotoPasstZurVersion(foto("miguel"), PATRICK.photo.version, null), true);
 });
 
 test("6 — Datenfluss: AuthContext faltet accountManager und gibt das Foto beim Abmelden und bei 401/403 frei", () => {

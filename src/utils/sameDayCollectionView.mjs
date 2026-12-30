@@ -170,7 +170,7 @@ export function sameDayUntilText(tariff) {
 }
 
 /**
- * Die kurze Zeile der Buchungszusammenfassungen: „inkl. Zuschlag für Abholung am selben Tag X,XX €".
+ * Die kurze Zeile der Buchungszusammenfassungen: „inkl. Zuschlag für Abholung am selben Tag X,XX € brutto“.
  *
  * Zum bestätigten Preis aus dem Serverbestandteil. Solange der Preis nicht bestätigt ist (Art der
  * Lieferadresse offen, Absicherung wird bepreist), aus den Serverfeldern des Angebots — dessen Preis den
@@ -183,11 +183,11 @@ export function sameDaySummaryNote(priceView, tariff) {
     const liste = readPriceComponents(v.components);
     if (liste) {
       const k = liste.find((b) => b.type === PRICE_COMPONENT_TYPE.SAME_DAY_COLLECTION_SURCHARGE);
-      return k ? `inkl. ${k.label} ${money(k.gross)}` : null;
+      return k ? `inkl. ${k.label} ${money(k.gross)} brutto` : null;
     }
   }
   const angebot = sameDayOfferView(tariff);
-  return angebot ? `inkl. ${SAME_DAY_TEXT.surchargeLabel} ${money(angebot.surchargeGross)}` : null;
+  return angebot ? `inkl. ${SAME_DAY_TEXT.surchargeLabel} ${money(angebot.surchargeGross)} brutto` : null;
 }
 
 /**

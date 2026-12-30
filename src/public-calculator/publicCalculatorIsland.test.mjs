@@ -518,7 +518,7 @@ test("10 — Demo-Hinweis: nur in der Insel, genau ein Storage-Schlüssel in gen
   assert.equal(hinweis.DEMO_HINWEIS_SCHLUESSEL, "ce-preisrechner-demo-hinweis");
 
   // Gerendert nur im Einstieg der Insel, als Geschwister des Rechners — kein anderer Teil der Anwendung (also auch
-  // nicht der angemeldete Kundenbereich) kennt den Dialog.
+  // nicht der angemeldete Kundenbereich) kennt den Dialog. Prüfdateien gehören nicht zur Anwendung.
   assert.match(MAIN, /import \{ DemoHinweisDialog \} from "\.\/DemoHinweisDialog\.jsx";/);
   assert.match(MAIN, /<PublicCalculatorApp[\s\S]*?\/>\s*(\{\}\s*)?<DemoHinweisDialog \/>\s*<\/ContentErrorBoundary>/);
   const ausserhalb = [];
@@ -526,7 +526,7 @@ test("10 — Demo-Hinweis: nur in der Insel, genau ein Storage-Schlüssel in gen
     for (const e of fs.readdirSync(ordner, { withFileTypes: true })) {
       const p = path.join(ordner, e.name);
       if (e.isDirectory()) { if (p !== HIER) durchsuche(p); continue; }
-      if (/\.(jsx|js|mjs)$/.test(e.name) && /DemoHinweis|demoHinweis/.test(ohneKommentare(lies(p)))) ausserhalb.push(path.relative(SRC, p));
+      if (/\.(jsx|js|mjs)$/.test(e.name) && !/\.test\.mjs$/.test(e.name) && /DemoHinweis|demoHinweis/.test(ohneKommentare(lies(p)))) ausserhalb.push(path.relative(SRC, p));
     }
   };
   durchsuche(SRC);

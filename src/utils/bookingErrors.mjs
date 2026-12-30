@@ -399,22 +399,25 @@ export function erlaubtSpaeterenVersuch(body) {
 // Server den Sendungs-Claim zurück und antwortet 409 mit dem Code der Bestandslogik; bestellt wurde NICHTS.
 // Erreichbar sind dort genau diese Codes (lib/inventoryShipment.js `reserveShipmentInventory` →
 // lib/inventory.js `claimReservation`/`reserve`): zu wenig Bestand, eine von einer anderen Sendung gehaltene
-// Auftragsmenge, ein nicht mehr vorhandener Artikel oder Lagerplatz, eine unbrauchbare Menge.
+// Auftragsmenge, ein seit der Mengenwahl geänderter Auftrag, ein nicht mehr vorhandener Artikel oder Lagerplatz, eine
+// unbrauchbare Menge.
 //
 // Bis hierher lief dieser 409 in den Sammelzweig der Buchungsseite („bereits verarbeitet", „Zu meinen
 // Sendungen") — bei versicherter Buchung sogar in eine Neubepreisung, die nichts löst. Der Weg ist: Bestand
-// bzw. Auftrag prüfen, danach neu berechnen. Wohin der Korrekturweg führt, sagt `ziel` (Seite des Lagermoduls);
-// ohne Ziel bleibt allein die Neuberechnung.
+// bzw. Auftrag prüfen, danach neu berechnen. Wohin der Korrekturweg führt, sagt `ziel` (Seite des Lagermoduls, bei
+// bekanntem Auftrag `order`: der Auftrag selbst); ohne Ziel bleibt allein die Neuberechnung.
 const LAGERKONFLIKT_ZIEL = Object.freeze({
   INSUFFICIENT_STOCK: "stock",
   PRODUCT_NOT_FOUND: "stock",
   RESERVATION_CLAIMED: "orders",
+  ORDER_REMAINDER_CHANGED: "orders",
   INVALID_QUANTITY: null,
 });
 
 const LAGERKONFLIKT_HANDLUNG = Object.freeze({
   stock: "Bitte prüfen Sie den Bestand und berechnen Sie die Angebote danach neu.",
   orders: "Bitte prüfen Sie den Auftrag und berechnen Sie die Angebote danach neu.",
+  order: "Bitte prüfen Sie den Auftrag und berechnen Sie die Angebote danach neu.",
   ohne: "Bitte berechnen Sie die Angebote neu.",
 });
 
@@ -422,6 +425,7 @@ const LAGERKONFLIKT_HANDLUNG = Object.freeze({
 export const LAGERKONFLIKT_ZIEL_TEXT = Object.freeze({
   stock: "Bestand prüfen",
   orders: "Aufträge prüfen",
+  order: "Auftrag prüfen",
 });
 
 // Der Bestandssatz: derselbe Text wie im Lagermodul (inventoryErrors.mjs). Nennt der Server den Artikel, nennt
@@ -434,17 +438,19 @@ function lagerkonfliktSatz(body) {
     if (name) return `Für „${name.trim()}“ ist nicht genügend Bestand verfügbar.`;
   }
   if (body.code === "RESERVATION_CLAIMED") return "Diese Auftragsmenge wird bereits für eine andere Sendung verwendet.";
+  if (body.code === "ORDER_REMAINDER_CHANGED") return "Der Auftrag hat sich seit Ihrer Auswahl geändert.";
   return inventoryErrorText(body);
 }
 
 /**
  * Ein Lagerkonflikt der Buchung — `{ text, ziel }` — oder `null` für jede andere Antwort. Nur ein 409 mit einem
- * der Codes oben: ein anderer Status oder Code ist keine Aussage über den Bestand.
+ * der Codes oben: ein anderer Status oder Code ist keine Aussage über den Bestand. Kommt die Sendung aus einem
+ * bekannten Auftrag (`orderId`), führt der Korrekturweg zu genau diesem Auftrag statt in die Liste.
  */
-export function lagerkonfliktBeimBuchen(status, body) {
+export function lagerkonfliktBeimBuchen(status, body, orderId = null) {
   if (status !== 409 || !body || typeof body !== "object" || typeof body.code !== "string") return null;
   if (!Object.prototype.hasOwnProperty.call(LAGERKONFLIKT_ZIEL, body.code)) return null;
-  const ziel = LAGERKONFLIKT_ZIEL[body.code];
+  const ziel = LAGERKONFLIKT_ZIEL[body.code] === "orders" && orderId ? "order" : LAGERKONFLIKT_ZIEL[body.code];
   return {
     text: `${lagerkonfliktSatz(body)} Es wurde nichts beauftragt und nichts berechnet. ${LAGERKONFLIKT_HANDLUNG[ziel || "ohne"]}`,
     ziel,

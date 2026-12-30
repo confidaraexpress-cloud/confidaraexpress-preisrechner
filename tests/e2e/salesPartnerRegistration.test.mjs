@@ -4,7 +4,7 @@
 // entsteht zu keinem Zeitpunkt eine echte Registrierung, kein echter Request
 // verlässt den Browser. Geprüft wird:
 //   1. /register?ref=… mit Freigabe → Code im Register-POST, Adresse ohne ref,
-//      Code im Speicher der Art „customer".
+//      Code im Speicher der Art „customer" erst nach der Einwilligung.
 //   2. Ohne Freigabe → nichts in localStorage, der Sitzungswert gilt trotzdem.
 //   3. /registrieren ist ein Alias mit Suchteil (ohne ref).
 //   4. /partner-registrieren geschlossen → neutraler Hinweis, kein Formular.
@@ -18,6 +18,10 @@
 //      prüfbare Fassung bleibt geschlossen (nie stattdessen der Testweg).
 //  10. Leeres Absenden (UX-Paket 6): jeder Fehler am Feld (aria-describedby),
 //      Sammelhinweis, Fokus im ersten Feld, kein Request.
+//  11. Ohne Einwilligung und nach Ablehnung liegt nie etwas im Speicher; die
+//      Zuordnung im selben Besuch gelingt, nach einem Neuladen gibt es keine.
+//  12. Einwilligung, späterer Besuch, Widerruf: beide Schlüssel sind gelöscht.
+//  13. Hinweis bei 390 und 1440 Breite: per Tastatur bedienbar, ohne Überlauf.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -87,6 +91,16 @@ const speicher = (page) => page.evaluate(() => ({
 // Die Kundenregistrierung in drei Schritten (Premium UX 4.0, A3): Zugang, Unternehmen (Firma, USt-IdNr. — Pflicht seit
 // Auftrag 2 / P10 —, Versandvolumen — Pflicht seit Phase 1), Prüfen mit beiden Pflichterklärungen (Unternehmer, AGB),
 // dann „Konto beantragen“ — über den gemeinsamen Bedienvertrag.
+// Die ausdrückliche Einwilligung auf der Registrierungsseite; erst sie legt den Code in den Speicher.
+async function empfehlungSpeichern(page, schluessel) {
+  const knopf = page.locator("#auth-referral").getByRole("button", { name: "Empfehlung speichern", exact: true });
+  await knopf.waitFor({ state: "visible" });
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ce_ref_"))), [],
+    "vor der Einwilligung liegt nichts im Speicher");
+  await knopf.click();
+  await page.waitForFunction((k) => localStorage.getItem(k) !== null, schluessel);
+}
+
 async function kundenformularAbsenden(page) {
   await page.waitForSelector("#reg-name");
   await registrierungAbsenden(page);
@@ -110,15 +124,16 @@ test.after(async () => {
   }
 });
 
-test("1 — /register?ref=… mit Freigabe: Code im Register-POST, Adresse ohne ref, Kundenspeicher belegt", async () => {
+test("1 — /register?ref=… mit Freigabe und Einwilligung: Code im Register-POST, Adresse ohne ref, Kundenspeicher belegt", async () => {
   const page = await browser.newPage();
   const calls = await setup(page);
   await page.goto(`${BASE}/register?ref=ABCDEFGH`, { waitUntil: "networkidle" });
   assert.equal(new URL(page.url()).search, "", `ref steht noch in der Adresse: ${page.url()}`);
   assert.equal(new URL(page.url()).pathname, "/register");
-  await page.waitForFunction(() => localStorage.getItem("ce_ref_customer_v1") !== null);
+  await empfehlungSpeichern(page, "ce_ref_customer_v1");
   const vorher = await speicher(page);
   assert.equal(JSON.parse(vorher.customer).code, "ABCDEFGH");
+  assert.ok(JSON.parse(vorher.customer).consentAt > 0, "der Zeitpunkt der Einwilligung steht im Eintrag");
   assert.equal(vorher.partner, null, "ein Kundencode belegt nie den Partnerschlüssel");
 
   await kundenformularAbsenden(page);
@@ -145,6 +160,7 @@ test("2 — ohne Freigabe landet nichts in localStorage; der Sitzungswert wird t
   assert.equal(s.partner, null);
   const keys = await page.evaluate(() => Object.keys(localStorage));
   assert.deepEqual(keys.filter((k) => k.startsWith("ce_ref_")), []);
+  assert.equal(await page.locator("#auth-referral").count(), 0, "bei ausgeschalteter Funktion erscheint keine Frage");
 
   await kundenformularAbsenden(page);
   await page.waitForFunction(() => document.querySelector(".auth-alert-success") !== null);
@@ -160,7 +176,7 @@ test("3 — /registrieren leitet auf /register und behält den übrigen Suchteil
   const url = new URL(page.url());
   assert.equal(url.pathname, "/register");
   assert.equal(url.search, "?utm_source=flyer");
-  await page.waitForFunction(() => localStorage.getItem("ce_ref_customer_v1") !== null);
+  await empfehlungSpeichern(page, "ce_ref_customer_v1");
   await page.close();
 });
 
@@ -181,7 +197,8 @@ test("5 — /partner-registrieren geöffnet: Absenden mit Sponsorcode, Erfolg oh
   await page.goto(`${BASE}/partner-registrieren?ref=wxyz6789`, { waitUntil: "networkidle" });
   assert.equal(new URL(page.url()).search, "");
   await page.waitForSelector("#sp-form");
-  await page.waitForFunction(() => localStorage.getItem("ce_ref_partner_v1") !== null);
+  await empfehlungSpeichern(page, "ce_ref_partner_v1");
+  assert.equal(await page.locator("#sp-name-error").count(), 0, "die Wahl per Maus löst am leeren Namensfeld keinen Fehler aus");
 
   await page.fill("#sp-name", "Petra Partner");
   await page.fill("#sp-email", "petra@partner-vertrieb.de");
@@ -229,17 +246,19 @@ test("5 — /partner-registrieren geöffnet: Absenden mit Sponsorcode, Erfolg oh
 test("6 — keine Vermischung: ein Kundencode wird nie zum Sponsorcode", async () => {
   const page = await browser.newPage();
   const calls = await setup(page);
-  await page.goto(`${BASE}/register?ref=AAAA2222`, { waitUntil: "networkidle" });
-  await page.waitForFunction(() => localStorage.getItem("ce_ref_customer_v1") !== null);
-  await page.goto(`${BASE}/partner-registrieren`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/register?ref=AAAA2222`, { waitUntil: "domcontentloaded" });
+  await empfehlungSpeichern(page, "ce_ref_customer_v1");
+  await page.goto(`${BASE}/partner-registrieren`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#sp-form");
   await page.fill("#sp-name", "Paul Partner");
   await page.fill("#sp-email", "paul@partner-vertrieb.de");
   await page.fill("#sp-password", "EinSicheresPasswort2026");
   await page.fill("#sp-password-repeat", "EinSicheresPasswort2026");
   await page.locator("#sp-agreement").press("Space");
+  // Erst mit vollständigem Formular absenden: Sonst wartet der Fall bis zum Zeitlimit auf einen Antrag, der nie ausging.
+  assert.deepEqual([await page.locator("#sp-name").inputValue(), await page.locator("#sp-agreement").getAttribute("aria-checked")], ["Paul Partner", "true"]);
   await page.locator("#sp-submit").click();
-  await page.waitForSelector("#sp-state");
+  await page.waitForSelector("#sp-state", { timeout: 10000 });
   assert.equal(calls.partnerRegister.length, 1);
   assert.equal("sponsorCode" in calls.partnerRegister[0], false, "der Kundencode darf nicht als Sponsorcode mitgehen");
   const s = await speicher(page);
@@ -363,4 +382,95 @@ test("10 — leeres Absenden: jeder Fehler am Feld, Sammelhinweis, Fokus im erst
   assert.ok(await tablet.locator(".auth-field-error").count() >= 4, "nicht alle Pflichtfehler stehen am Feld");
   assert.equal(anfragen.partnerRegister.length, 0);
   await tablet.close();
+});
+
+const refSchluessel = (page) => page.evaluate(() => [localStorage, sessionStorage]
+  .flatMap((s) => Object.keys(s)).filter((k) => k.startsWith("ce_ref_")));
+
+test("11 — Ablehnung: nichts im Speicher, Zuordnung im selben Besuch, nach einem Neuladen keine", async () => {
+  const page = await browser.newPage();
+  const calls = await setup(page);
+  await page.goto(`${BASE}/register?ref=ABCDEFGH`, { waitUntil: "networkidle" });
+  const hinweis = page.locator("#auth-referral");
+  await hinweis.waitFor({ state: "visible" });
+  assert.match(await hinweis.innerText(), /ordnen wir Ihr Konto dem Vertriebspartner zu, der Sie zuerst empfohlen hat/);
+  assert.match(await hinweis.innerText(), /bis zu 30 Tage/);
+  assert.deepEqual(await refSchluessel(page), [], "die Freigabe allein speichert nichts");
+  await hinweis.getByRole("button", { name: "Nicht speichern", exact: true }).click();
+  await page.waitForFunction(() => /Sie gilt nur für diesen Besuch\./.test(document.querySelector("#auth-referral-status")?.textContent || ""));
+  assert.deepEqual(await refSchluessel(page), []);
+  await kundenformularAbsenden(page);
+  await page.waitForFunction(() => document.querySelector(".auth-alert-success") !== null);
+  assert.equal(calls.register[0].referralCode, "ABCDEFGH", "im selben Besuch bleibt die Zuordnung");
+  await page.close();
+
+  const spaeter = await browser.newPage();
+  await setup(spaeter);
+  await spaeter.goto(`${BASE}/register?ref=ABCDEFGH`, { waitUntil: "networkidle" });
+  await spaeter.locator("#auth-referral").waitFor({ state: "visible" });
+  await spaeter.reload({ waitUntil: "networkidle" });
+  await spaeter.waitForSelector("#reg-name");
+  assert.equal(await spaeter.locator("#auth-referral").count(), 0, "ohne Einwilligung überlebt der Code kein Neuladen");
+  assert.deepEqual(await refSchluessel(spaeter), []);
+  await spaeter.close();
+});
+
+test("12 — Einwilligung, späterer Besuch ohne Link, Widerruf: beide Schlüssel sind gelöscht", async () => {
+  const kontext = await browser.newContext();
+  const page = await kontext.newPage();
+  const calls = await setup(page);
+  await page.goto(`${BASE}/partner-registrieren?ref=WXYZ6789`, { waitUntil: "networkidle" });
+  await empfehlungSpeichern(page, "ce_ref_partner_v1");
+  await page.goto(`${BASE}/register?ref=ABCDEFGH`, { waitUntil: "networkidle" });
+  const speichern = page.locator("#auth-referral").getByRole("button", { name: "Empfehlung speichern", exact: true });
+  await speichern.waitFor({ state: "visible" });
+  await speichern.click();
+  await page.waitForFunction(() => localStorage.getItem("ce_ref_customer_v1") !== null);
+
+  // Späterer Besuch: eine neue Seite ohne Link im selben Browser.
+  const spaeter = await kontext.newPage();
+  const spaeterCalls = await setup(spaeter);
+  await spaeter.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  const hinweis = spaeter.locator("#auth-referral");
+  await hinweis.waitFor({ state: "visible" });
+  assert.match(await hinweis.innerText(), /Ihr Browser speichert die Empfehlung bis zu 30 Tage\./);
+  await hinweis.getByRole("button", { name: "Nicht mehr speichern", exact: true }).click();
+  await spaeter.waitForFunction(() => document.querySelector("#auth-referral-status")?.textContent === "Die gespeicherte Empfehlung ist gelöscht.");
+  assert.deepEqual(await refSchluessel(spaeter), [], "der Widerruf löscht beide Arten");
+  assert.equal(await hinweis.getByRole("button").count(), 0);
+  await kundenformularAbsenden(spaeter);
+  await spaeter.waitForFunction(() => document.querySelector(".auth-alert-success") !== null);
+  assert.equal("referralCode" in spaeterCalls.register[0], false, "nach dem Widerruf wird nichts mehr übermittelt");
+  assert.equal("referralCandidates" in spaeterCalls.register[0], false);
+  assert.equal(calls.register.length, 0);
+  await kontext.close();
+});
+
+test("13 — der Hinweis bei 390 und 1440 Breite: per Tastatur bedienbar, gleich große Wahlen, kein Überlauf", async () => {
+  const bilder = process.env.CE_REF_BILDER;
+  for (const width of [390, 1440]) {
+    for (const [pfad, name] of [["/register?ref=ABCDEFGH", "kunde"], ["/partner-registrieren?ref=WXYZ6789", "partner"]]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      await setup(page);
+      await page.goto(`${BASE}${pfad}`, { waitUntil: "networkidle" });
+      const hinweis = page.locator("#auth-referral");
+      await hinweis.waitFor({ state: "visible" });
+      if (bilder) await page.screenshot({ path: path.join(bilder, `empfehlung-${name}-${width}-frage.png`), fullPage: true });
+      const knoepfe = await hinweis.getByRole("button").evaluateAll((liste) => liste.map((b) => {
+        const s = getComputedStyle(b);
+        return { h: b.getBoundingClientRect().height, farbe: s.color, grund: s.backgroundColor, rand: s.borderColor };
+      }));
+      assert.equal(knoepfe.length, 2);
+      assert.deepEqual({ ...knoepfe[0], h: 0 }, { ...knoepfe[1], h: 0 }, "keine Wahl ist hervorgehoben");
+      for (const k of knoepfe) assert.ok(k.h >= 44, `Trefferfläche ${k.h}px`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, "seitlicher Überlauf");
+
+      await hinweis.getByRole("button", { name: "Empfehlung speichern", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      await hinweis.getByRole("button", { name: "Nicht mehr speichern", exact: true }).waitFor({ state: "visible" });
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "auth-referral", "der Fokus bleibt am Hinweis");
+      if (bilder) await page.screenshot({ path: path.join(bilder, `empfehlung-${name}-${width}-gespeichert.png`), fullPage: true });
+      await page.close();
+    }
+  }
 });

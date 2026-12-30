@@ -116,6 +116,9 @@ export function passkeyNameEingabe(text) {
   return t.length >= 1 && t.length <= PASSKEY_NAME_MAX ? t : null;
 }
 
+/** Kritische Aktion ohne frische Passkey-Bestätigung: Die Frage wurde abgebrochen, der Server hat nichts ausgeführt. */
+export const STEP_UP_OFFEN_TEXT = "Die Aktion wurde nicht bestätigt und deshalb nicht ausgeführt.";
+
 /** Fachfehler des Servers → Satz für die Seite. */
 export function sicherheitsFehlertext(status, d) {
   const code = d && typeof d.code === "string" ? d.code : "";
@@ -132,7 +135,7 @@ export function sicherheitsFehlertext(status, d) {
     PASSKEY_NOT_FOUND: "Dieser Passkey existiert nicht mehr. Die Liste wurde aktualisiert.",
     SESSION_NOT_FOUND: "Diese Sitzung ist bereits beendet. Die Liste wurde aktualisiert.",
     NO_PASSKEY: "Richten Sie zuerst einen Passkey ein.",
-    STEP_UP_REQUIRED: "Die Aktion wurde nicht bestätigt und deshalb nicht ausgeführt.",
+    STEP_UP_REQUIRED: STEP_UP_OFFEN_TEXT,
   };
   if (texte[code]) return texte[code];
   if (status === 429) return "Zu viele Versuche. Bitte warten Sie 15 Minuten.";

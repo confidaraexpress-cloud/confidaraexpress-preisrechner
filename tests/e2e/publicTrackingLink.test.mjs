@@ -298,6 +298,58 @@ test("T9 — Verlassen während der Abfrage bricht sie ab; die Rückkehr zeigt k
   await ctx.close();
 });
 
+test("T12 — Direktlink A läuft noch, die Suche nach B ist schneller: die späte Störung zu A ändert nichts", async () => {
+  for (const spaet of [{ status: 502, body: { error: "x" } }, { body: sendung(A, "delivered") }]) {
+    const { ctx, page, fehler, state } = await neueSeite({ antworten: { [A]: { ...spaet, delayMs: 1500 }, [B]: { body: sendung(B) } } });
+    await page.addInitScript(() => { AbortController.prototype.abort = () => {}; });
+    await page.goto(`${BASE}/tracking?nummer=${A}`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => /Suche/.test(document.querySelector(".tracking-search-btn")?.textContent || ""), null, { timeout: 15000 });
+    await suche(page, B);
+    await pruefeNur(page, B, "B ist da");
+    await kurz(1800);
+    await pruefeNur(page, B, "nach der späten Antwort zum Direktlink");
+    assert.equal(await page.locator(".tracking-hero-status").innerText(), "Unterwegs");
+    assert.deepEqual(state.publicCalls.map((c) => c.path.split("/").pop()), [A, B]);
+    assert.deepEqual(fehler, []);
+    await ctx.close();
+  }
+});
+
+test("T11 — jeder Stand hat seine eigene Aussage: Meldungen ohne Stand, abgelaufen, gespeicherter Stand, Störung, ungültige Nummer", async () => {
+  const meldung = [{ status: null, description: "Information received", location: "DE", dateTime: { date: "2026-08-22", time: "10:15" } }];
+  const antwort = (trackingStatus, events, over = {}) => ({ body: { ...sendung(A, trackingStatus), trackingStatus, trackingLegs: events.length ? [{ carrier: "DPD", trackingReference: A, status: trackingStatus, carrierTrackingPage: null, events }] : [], ...over } });
+  const lokal = { liveTracking: false, source: "local" };
+  const { ctx, page, fehler, state } = await neueSeite({ antworten: { [A]: antwort("unknown", meldung) } });
+  await page.goto(`${BASE}/tracking?nummer=${A}`, { waitUntil: "domcontentloaded" });
+  const stufen = () => page.locator(".tracking-steps .step-circle.active, .tracking-steps .step-circle.done").count();
+  for (const [name, a, kopf, anzahl] of [
+    ["unbekannt mit Meldungen", antwort("unknown", meldung), "Meldungen des Versanddienstleisters", 0],
+    ["abgelaufen", antwort("expired", meldung), "Keine neuen Meldungen", 0],
+    ["gespeichert unterwegs", antwort("in_transit", [], lokal), "Unterwegs", 2],
+    ["gespeicherte Ausnahme", antwort("exception", [], lokal), "Ausnahme", 0],
+    ["Störung ohne Stand", antwort(null, [], lokal), "Stand derzeit nicht abrufbar", 0],
+    ["noch keine Meldung", antwort("pending", []), "Daten übermittelt", 1],
+  ]) {
+    state.antworten[A] = a;
+    if (name !== "unbekannt mit Meldungen") await feld(page).press("Enter");
+    await page.waitForSelector(`.tracking-hero-status >> text="${kopf}"`, { timeout: 15000 });
+    assert.equal(await stufen(), anzahl, name);
+    assert.ok(!/Zugestellt|erfolgreich/.test(await page.locator(".tracking-hero").innerText()), name);
+  }
+  // Unmögliche Eingabe, unbekannte Nummer und Störung sind drei verschiedene Auskünfte.
+  for (const [status, text] of [[400, /gültige Trackingnummer/], [404, /./], [502, /aktuell nicht verfügbar/]]) {
+    state.antworten[A] = { status, body: { error: "x" } };
+    await feld(page).press("Enter");
+    await page.waitForSelector(".tracking-search-error", { timeout: 10000 });
+    const meldungstext = await page.locator(".tracking-search-error").innerText();
+    assert.match(meldungstext, text);
+    if (status === 404) assert.doesNotMatch(meldungstext, /gültige Trackingnummer|aktuell nicht verfügbar/);
+    assert.equal(await page.locator(".tracking-result").count(), 0);
+  }
+  assert.deepEqual(fehler, []);
+  await ctx.close();
+});
+
 test("T10 — „Zugestellt“ trägt nur die Zeit der Zustellung; eine Antwort ohne Inhalt ist ein Fehler, keine Sendung", async () => {
   const ereignis = (status, description, time) => ({ status, description, location: "DE", dateTime: { date: "2026-08-22", time } });
   const zugestellt = (events) => ({ ...sendung(A, "delivered"), trackingLegs: [{ carrier: "DPD", trackingReference: A, status: "delivered", carrierTrackingPage: null, events }] });

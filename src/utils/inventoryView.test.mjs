@@ -23,6 +23,8 @@ import {
   mapOrderPrefillToShipment, mapProductToShipment, inventoryErrorText,
 } from "./inventoryView.mjs";
 import { emptyScope, normalizeScope, dropOffers, normalizeInventoryContext } from "./shippingFlowState.mjs";
+import { getShipmentFormSnapshot } from "./shipmentFormSnapshot.mjs";
+import { buildResumeInitialState } from "./formDraftsView.mjs";
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const lies = (rel) => fs.readFileSync(path.join(hier, rel), "utf8");
@@ -226,6 +228,16 @@ test("17 — der Lagerbezug überlebt dropOffers (er gehört zum Formular, nicht
     "der Lagerbezug darf bei einer erneuten Preisberechnung nicht verloren gehen");
 });
 
+test("17a — eine Mengenwahl überlebt Vorgang, Entwurf und Fortsetzen unverändert", () => {
+  const inventoryContext = { orderId: "7", orderNumber: "CE-AU26-00001",
+    items: [{ orderItemId: "5", quantity: 4, expectedOpen: 10, name: "Tisch", sku: "ART-1" }] };
+  assert.deepEqual(normalizeScope({ form: {}, shippingDate: null, inventoryContext }, "shipment").inventoryContext, inventoryContext);
+  assert.deepEqual(dropOffers({ ...emptyScope("shipment"), inventoryContext, tariffs: [{ a: 1 }] }).inventoryContext, inventoryContext);
+  const entwurf = getShipmentFormSnapshot({ form: {}, shippingDate: "", serviceFilter: "all", shippingModeFilter: "all", selectedPublicCarrierIds: [], inventoryContext });
+  assert.deepEqual(entwurf.inventoryContext, inventoryContext);
+  assert.deepEqual(buildResumeInitialState(JSON.parse(JSON.stringify(entwurf))).inventoryContext, inventoryContext);
+});
+
 test("18 — ein kaputter oder halber Lagerbezug wird VERWORFEN, nie teilweise übernommen", () => {
   for (const schlecht of [
     null, undefined, "", 0, [], "orderId",
@@ -244,6 +256,20 @@ test("18 — ein kaputter oder halber Lagerbezug wird VERWORFEN, nie teilweise �
   assert.deepEqual(
     normalizeInventoryContext({ warehouseId: "3", items: [{ productId: "11", quantity: 5, name: "Tisch", sku: "ART-1" }] }),
     { warehouseId: "3", items: [{ productId: "11", quantity: 5, name: "Tisch", sku: "ART-1" }] });
+});
+
+test("18a — Mengenwahl eines Auftrags: vollständig übernommen oder ganz verworfen, nie still zum Vollversand", () => {
+  const items = [{ orderItemId: "5", quantity: 4, expectedOpen: 10, name: "Tisch", sku: "ART-1", unitValue: 9 }, { orderItemId: 6, quantity: 1 }];
+  const n = normalizeInventoryContext({ orderId: "7", orderNumber: "CE-AU26-00001", items });
+  assert.deepEqual(n, { orderId: "7", orderNumber: "CE-AU26-00001", items: [
+    { orderItemId: "5", quantity: 4, expectedOpen: 10, name: "Tisch", sku: "ART-1" },
+    { orderItemId: "6", quantity: 1, expectedOpen: null, name: null, sku: null },
+  ] });
+  assert.deepEqual(normalizeInventoryContext(n), n, "Speichern und Wiederherstellen ändern nichts");
+  for (const schlecht of [null, [], "x", [{ orderItemId: "5" }], [{ orderItemId: "5", quantity: 0 }], [{ orderItemId: "5", quantity: 1.5 }],
+    [{ orderItemId: "5", quantity: "4" }], [{ quantity: 1 }], [{ orderItemId: "5", quantity: 1 }, { orderItemId: "5", quantity: 1 }]]) {
+    assert.equal(normalizeInventoryContext({ orderId: "7", items: schlecht }), null, JSON.stringify(schlecht));
+  }
 });
 
 test("18b — name/sku sind kosmetisch: kein Einfluss auf Gültigkeit, werden auf 200 Zeichen gekappt", () => {

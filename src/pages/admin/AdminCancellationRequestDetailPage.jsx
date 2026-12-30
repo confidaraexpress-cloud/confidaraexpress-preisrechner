@@ -66,6 +66,7 @@ function selectRequest(d) {
           shipment: inner.shipment ?? d.shipment,
           customer: inner.customer ?? d.customer,
           invoice: inner.invoice ?? d.invoice,
+          invoices: inner.invoices ?? d.invoices,
           notification: inner.notification ?? d.notification,
         };
       }
@@ -134,7 +135,7 @@ export default function AdminCancellationRequestDetailPage() {
   // Rechnung und Benachrichtigung aus dem Detailabruf bleiben dann stehen.
   const adopt = useCallback((canonical, { keepContext = false } = {}) => {
     setReq((prev) => (keepContext && prev
-      ? { ...canonical, shipment: prev.shipment, customer: prev.customer, invoice: prev.invoice, notification: prev.notification }
+      ? { ...canonical, shipment: prev.shipment, customer: prev.customer, invoice: prev.invoice, invoices: prev.invoices, notification: prev.notification }
       : canonical));
     const status = canonical.status ?? "";
     const adminNote = canonical.adminNote ?? null;
@@ -392,7 +393,18 @@ export default function AdminCancellationRequestDetailPage() {
                   <span className={`badge ${s.badge}`}>{s.label}</span>
                   {s.at && <span className="adm-folge-zeit">{fmtDateTime(s.at)}{s.by ? ` · ${s.by}` : ""}</span>}
                   {s.text && <span className="adm-folge-text">{s.text}</span>}
-                  {s.key === "beleg" && req.invoice?.id != null && (
+                  {s.belege && (
+                    <ul className="adm-folge-belege">
+                      {s.belege.map((b) => (
+                        <li key={b.id} data-beleg={b.id}>
+                          <AdminDetailLink className="adm-folge-weg" to={`/admin/invoices/${encodeURIComponent(b.id)}`}>{b.titel}</AdminDetailLink>
+                          {b.hinweis && <span className="adm-folge-belegzeile">{b.hinweis}</span>}
+                          {b.zeilen.map((z) => <span key={z} className="adm-folge-belegzeile">{z}</span>)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {s.key === "beleg" && !s.belege && req.invoice?.id != null && (
                     <AdminDetailLink className="adm-folge-weg" to={`/admin/invoices/${encodeURIComponent(req.invoice.id)}`}>Rechnung öffnen</AdminDetailLink>
                   )}
                 </li>

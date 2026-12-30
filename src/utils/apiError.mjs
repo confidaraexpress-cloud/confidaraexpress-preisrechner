@@ -139,6 +139,10 @@ const CODE_MAP = {
   FORM_DRAFT_CONVERSION_IN_PROGRESS: { type: ERROR_TYPE.BUSINESS, title: "Entwurf wird verarbeitet", retryable: true,
     message: "Dieser Entwurf wird gerade verarbeitet. Bitte versuchen Sie es in einem Moment erneut." },
 
+  // Mengenwahl eines Auftrags (409 bei der Preisberechnung): der Servertext ist der Kundentext, „Neue Sendung“ bietet
+  // dazu die neue Auswahl an.
+  ORDER_REMAINDER_CHANGED: { type: ERROR_TYPE.BUSINESS, title: "Auftrag geändert", retryable: false },
+
   PICKUP_WINDOW_CHANGED: { type: ERROR_TYPE.BUSINESS, title: "Abholzeitfenster geändert", retryable: false,
     message: "Das Abholzeitfenster hat sich geändert. Bitte prüfen Sie die Angaben und bestätigen Sie erneut." },
 

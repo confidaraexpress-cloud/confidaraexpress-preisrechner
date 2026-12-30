@@ -9,14 +9,17 @@ import { AdminFacts } from "../../components/admin/AdminFacts";
 import { getAdminInvoice, markAdminInvoicePaid, generateAdminInvoiceDocument, sendAdminInvoiceEmail, resendAdminInvoiceEmail, recordInvoiceReversal, createInvoiceReversalInvoice } from "../../api/adminApi";
 import { Field } from "../../components/ui/Field";
 import { DateField } from "../../components/admin/DateField";
+import { InvoiceCreditNotes, InvoicePayments, InvoiceShipments } from "../../components/admin/InvoiceLedger";
 // Auftrag 2 / P1: manuell erstellte Rechnungen — Herkunft, Stornovermerk, Texte ohne automatische E-Mail.
 import {
   MANUAL_INVOICE_TEXT as MI, EMPTY_REVERSAL_FORM, EMPTY_STORNO_FORM, berlinToday, cancellationInfo, isCancelledInvoice,
   isManualInvoice, reversalError, reversalPayload, stornoPayload,
 } from "../../utils/manualInvoiceView.mjs";
-import { money } from "../../utils/formatters";
+import { ledgerView, manualSourceView } from "../../utils/adminInvoiceLedgerView.mjs";
+import { formatInvoiceAmount } from "../../utils/invoiceView.mjs";
 import { resolveCarrierName } from "../../utils/carrierMap";
 import { downloadAdminInvoicePdf, downloadAdminReversalInvoicePdf, fetchAdminInvoicePdf } from "../../utils/downloadInvoicePdf";
+import { useDialogFehler } from "../../hooks/useDialogFehler";
 import { InvoicePdfPreviewModal } from "../../components/dashboard/InvoicePdfPreviewModal";
 import { NUMBER_LABELS } from "../../utils/businessNumbers.mjs";
 import { paymentTermLabel } from "../../utils/paymentTerm.mjs";
@@ -86,7 +89,6 @@ const jumingoOrderOf = (r) => firstDefined(r.jumingo_order_number, r.jumingoOrde
 const docModeRawOf = (r) => firstDefined(r.document_mode, r.documentMode);
 
 const dash = (v) => (v != null && String(v).trim() !== "" ? String(v) : "—");
-const moneyOrDash = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? money(v) : "—");
 
 function fmtDate(v) {
   if (!v) return "—";
@@ -114,6 +116,11 @@ function KV({ items }) {
     </dl>
   );
 }
+
+// Eingaben der beiden Stornodialoge in Anzeigereihenfolge (hooks/useDialogFehler.js).
+const VERMERK_FELDER = Object.freeze([["externalDocumentNumber", "adm-rev-number"], ["cancellationDate", "adm-rev-date"], ["reason", "adm-rev-reason"],
+  ["approvedBy", "adm-rev-approved"], ["acknowledgePaid", "adm-rev-paid-ack"]]);
+const STORNO_FELDER = Object.freeze([["reason", "adm-storno-reason"], ["approvedBy", "adm-storno-approved"], ["acknowledgePaid", "adm-storno-paid-ack"]]);
 
 function Alert({ msg }) {
   if (!msg) return null;
@@ -160,6 +167,11 @@ export default function AdminInvoiceDetailPage() {
   const [stornoForm, setStornoForm] = useState(EMPTY_STORNO_FORM);
   const [stornoErrors, setStornoErrors] = useState({});
   const [stornoDownloadBusy, setStornoDownloadBusy] = useState(false);
+  const dialogMeldung = reversalMsg?.type === "error" ? reversalMsg.text : "";
+  const vermerkFehler = useDialogFehler(VERMERK_FELDER, reversalErrors, reversalOpen ? dialogMeldung : "");
+  const stornoFehler = useDialogFehler(STORNO_FELDER, stornoErrors, stornoOpen ? dialogMeldung : "");
+  // Gutschriften, Zahlungen und Erstattungen (components/admin/InvoiceLedger.jsx).
+  const [ledgerMsg, setLedgerMsg] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -193,6 +205,7 @@ export default function AdminInvoiceDetailPage() {
     setPreviewOpen(false);
     setReversalOpen(false); setReversalMsg(null); setReversalErrors({});
     setStornoOpen(false); setStornoErrors({});
+    setLedgerMsg(null);
   }, [id]);
 
   // Rückweg zur Herkunft (UX-Paket 2), sonst zur Liste.
@@ -248,6 +261,9 @@ export default function AdminInvoiceDetailPage() {
   const status = paymentStatus(inv, now);
   const overdue = isInvoiceOverdue(inv, now);
   const amounts = amountFields(inv);
+  const moneyOrDash = (v) => formatInvoiceAmount(v, amounts.currency);   // immer in der Währung der Rechnung
+  const ledger = ledgerView(inv);   // null: das Backend nennt Zahlungen und Gutschriften noch nicht
+  const quelle = manualSourceView(inv);
   const doc = documentState(inv);
   const mail = emailState(inv);
   const pay = payability(inv);
@@ -260,6 +276,9 @@ export default function AdminInvoiceDetailPage() {
   const source = invoiceSourceMeta(inv);
   const number = dash(invoiceNoOf(inv));
   const subline = `Rechnung ${number} · #${dash(idOf(inv))}`;
+
+  const hatZahlung = status.kind === "paid" || (ledger !== null && ledger.paid > 0);
+  const ledgerFertig = (text) => { setLedgerMsg({ type: "success", text }); load(); };
 
   // ── Als bezahlt markieren ──
   const confirmPay = async () => {
@@ -362,10 +381,11 @@ export default function AdminInvoiceDetailPage() {
   const setReversalField = (key, value) => setReversalForm((p) => ({ ...p, [key]: value }));
   const confirmReversal = async () => {
     if (reversalBusy) return;
-    const geprueft = reversalPayload(reversalForm, { paid: status.kind === "paid" });
-    if (!geprueft.ok) { setReversalErrors(geprueft.errors); return; }
+    const geprueft = reversalPayload(reversalForm, { paid: hatZahlung });
+    if (!geprueft.ok) { vermerkFehler.zeigeFehler(); setReversalErrors(geprueft.errors); return; }
     setReversalBusy(true);
     setReversalErrors({});
+    setReversalMsg(null);
     try {
       const r = await recordInvoiceReversal(id, geprueft.body);
       let d = {};
@@ -373,6 +393,7 @@ export default function AdminInvoiceDetailPage() {
       if (!r.ok) {
         if (r.status === 401 || r.status === 403) return;
         const e = reversalError(r.status, d);
+        vermerkFehler.zeigeFehler();
         setReversalErrors(e.fieldErrors || {});
         setReversalMsg({ type: "error", text: e.text });
         return;
@@ -381,6 +402,7 @@ export default function AdminInvoiceDetailPage() {
       setReversalMsg({ type: "success", text: MI.reversalDone });
       load();
     } catch {
+      vermerkFehler.zeigeFehler();
       setReversalMsg({ type: "error", text: MI.failed });
     } finally {
       setReversalBusy(false);
@@ -397,10 +419,11 @@ export default function AdminInvoiceDetailPage() {
   const setStornoField = (key, value) => setStornoForm((p) => ({ ...p, [key]: value }));
   const confirmStorno = async () => {
     if (stornoBusy) return;
-    const geprueft = stornoPayload(stornoForm, { paid: status.kind === "paid" });
-    if (!geprueft.ok) { setStornoErrors(geprueft.errors); return; }
+    const geprueft = stornoPayload(stornoForm, { paid: hatZahlung });
+    if (!geprueft.ok) { stornoFehler.zeigeFehler(); setStornoErrors(geprueft.errors); return; }
     setStornoBusy(true);
     setStornoErrors({});
+    setReversalMsg(null);
     try {
       const r = await createInvoiceReversalInvoice(id, geprueft.body);
       let d = {};
@@ -408,6 +431,7 @@ export default function AdminInvoiceDetailPage() {
       if (!r.ok) {
         if (r.status === 401 || r.status === 403) return;
         const e = reversalError(r.status, d);
+        stornoFehler.zeigeFehler();
         setStornoErrors(e.fieldErrors || {});
         setReversalMsg({ type: "error", text: e.text });
         return;
@@ -416,6 +440,7 @@ export default function AdminInvoiceDetailPage() {
       setReversalMsg({ type: "success", text: MI.stornoDone(typeof d.cancellationNumber === "string" ? d.cancellationNumber : "") });
       load();
     } catch {
+      stornoFehler.zeigeFehler();
       setReversalMsg({ type: "error", text: MI.failed });
     } finally {
       setStornoBusy(false);
@@ -472,12 +497,15 @@ export default function AdminInvoiceDetailPage() {
       )}
 
       <Alert msg={payMsg} />
+      <Alert msg={ledgerMsg} />
 
       {/* Das Wichtigste auf einen Blick — Beträge und Zustände der Rechnung, nichts gerechnet. */}
       <AdminFacts
         id="adm-inv-facts"
         items={[
           { label: "Betrag", value: moneyOrDash(amounts.gross), hint: "brutto" },
+          ledger?.abweichend ? { label: "Noch offen", value: ledger.openText, hint: ledger.credited > 0 ? "nach Gutschrift" : "nach Teilzahlung" } : null,
+          ledger?.refundDue > 0 ? { label: "Noch zu erstatten", value: ledger.refundText, tone: "danger" } : null,
           productive && dueOf(inv) ? {
             label: "Fällig am",
             value: fmtDate(dueOf(inv)),
@@ -529,10 +557,11 @@ export default function AdminInvoiceDetailPage() {
         <div className="adm-card" id="adm-inv-payment">
           <div className="adm-card-head">Zahlung</div>
           <div className="adm-card-body">
+            {ledger && productive && <KV items={ledger.stand} />}
             {pay.payable ? (
               <>
-                <p className="adm-support-hint" style={{ marginTop: 0 }}>
-                  Setzt die Rechnung auf bezahlt und speichert das Zahlungsdatum. Das kann nicht rückgängig gemacht werden.
+                <p className="adm-support-hint" style={{ marginTop: ledger ? undefined : 0 }}>
+                  {ledger ? PAY_DIALOG.restHint : "Setzt die Rechnung auf bezahlt und speichert das Zahlungsdatum. Das kann nicht rückgängig gemacht werden."}
                 </p>
                 {/* Bewusst KEINE normale Primäraktion: das Markieren einer
                     Rechnung als bezahlt ist unumkehrbar und zahlungswirksam.
@@ -564,8 +593,13 @@ export default function AdminInvoiceDetailPage() {
                 <p className="adm-support-hint" id="adm-pay-blocked">{pay.reason}</p>
               </>
             )}
+            {ledger && productive && <InvoicePayments ledger={ledger} invoiceId={id} subline={subline} onDone={ledgerFertig} />}
           </div>
         </div>
+        {/* 2c) Gutschriften: Teilbeträge einer gültigen Rechnung; der Vollstorno bleibt eine eigene Karte. */}
+        {ledger && productive && (ledger.kannGutschrift || ledger.gutschriften.length > 0) && (
+          <InvoiceCreditNotes ledger={ledger} invoiceId={id} subline={subline} onDone={ledgerFertig} />
+        )}
         {/* 6) Rechnungsdokument */}
         <div className="adm-card">
           <div className="adm-card-head">Rechnungsdokument</div>
@@ -653,7 +687,8 @@ export default function AdminInvoiceDetailPage() {
           <div className="adm-card" id="adm-inv-reversal">
             <div className="adm-card-head">{MI.reversalTitle}</div>
             <div className="adm-card-body">
-              <Alert msg={reversalMsg} />
+              {/* Solange ein Stornodialog offen ist, steht seine Ablehnung im Dialog. */}
+              <Alert msg={reversalOpen || stornoOpen ? null : reversalMsg} />
               {storno ? (
                 <>
                   <KV items={[
@@ -736,7 +771,7 @@ export default function AdminInvoiceDetailPage() {
 
         {/* 5) Zugehörige Sendung */}
         <div className="adm-card">
-          <div className="adm-card-head">Zugehörige Sendung</div>
+          <div className="adm-card-head">{ledger?.sendungen.length > 1 ? "Zugehörige Sendungen" : "Zugehörige Sendung"}</div>
           <div className="adm-card-body">
             {shipment.linked ? (
               <>
@@ -757,7 +792,20 @@ export default function AdminInvoiceDetailPage() {
                 </div>
               </>
             ) : (
-              <p className="adm-addr-note">{manual ? MI.noShipment : "Keine Sendung verknüpft."}</p>
+              ledger?.sendungen.length > 0 ? <InvoiceShipments ledger={ledger} />
+                : quelle ? (
+                  <>
+                    <p className="adm-addr-note">{quelle.bezug}</p>
+                    {quelle.hinweis && <p className="adm-nonproductive-note" role="note" id="adm-inv-amount-differs">{quelle.hinweis}</p>}
+                    {quelle.shipmentId != null && (
+                      <div className="adm-track-link">
+                        <AdminDetailLink className="btn btn-outline btn-sm" to={`/admin/shipments/${encodeURIComponent(quelle.shipmentId)}`}>
+                          Sendung öffnen
+                        </AdminDetailLink>
+                      </div>
+                    )}
+                  </>
+                ) : <p className="adm-addr-note">{manual ? MI.noShipment : "Keine Sendung verknüpft."}</p>
             )}
           </div>
         </div>
@@ -793,7 +841,7 @@ export default function AdminInvoiceDetailPage() {
       {payOpen && (
         <ConfirmDialog
           title={PAY_DIALOG.title}
-          text={PAY_DIALOG.text}
+          text={ledger ? PAY_DIALOG.restText(ledger.openText) : PAY_DIALOG.text}
           subline={subline}
           note="Die Aktion wird im Protokoll festgehalten."
           confirmLabel={PAY_DIALOG.confirm}
@@ -862,6 +910,7 @@ export default function AdminInvoiceDetailPage() {
           onCancel={() => { if (!reversalBusy) setReversalOpen(false); }}
           onConfirm={confirmReversal}
         >
+          {dialogMeldung && <p className="field-error" role="alert" id="adm-rev-fehler" tabIndex={-1} ref={vermerkFehler.meldungRef}>{dialogMeldung}</p>}
           <Field
             id="adm-rev-number" label="Nummer des Stornobelegs" required maxLength={60}
             value={reversalForm.externalDocumentNumber} onChange={(v) => setReversalField("externalDocumentNumber", v)}
@@ -881,7 +930,7 @@ export default function AdminInvoiceDetailPage() {
             id="adm-rev-approved" label="Freigegeben durch (zweite Person)" required maxLength={120}
             value={reversalForm.approvedBy} onChange={(v) => setReversalField("approvedBy", v)} error={reversalErrors.approvedBy}
           />
-          {status.kind === "paid" && (
+          {hatZahlung && (
             <label className="adm-mi-radio" htmlFor="adm-rev-paid-ack">
               <input type="checkbox" id="adm-rev-paid-ack" checked={reversalForm.acknowledgePaid === true}
                 onChange={(e) => setReversalField("acknowledgePaid", e.target.checked)} />
@@ -905,6 +954,7 @@ export default function AdminInvoiceDetailPage() {
           onCancel={() => { if (!stornoBusy) setStornoOpen(false); }}
           onConfirm={confirmStorno}
         >
+          {dialogMeldung && <p className="field-error" role="alert" id="adm-storno-fehler" tabIndex={-1} ref={stornoFehler.meldungRef}>{dialogMeldung}</p>}
           <Field
             id="adm-storno-reason" as="textarea" rows={2} label="Begründung (steht auf der Stornorechnung)" required maxLength={300}
             value={stornoForm.reason} onChange={(v) => setStornoField("reason", v)} error={stornoErrors.reason}
@@ -913,7 +963,7 @@ export default function AdminInvoiceDetailPage() {
             id="adm-storno-approved" label="Freigegeben durch (zweite Person)" required maxLength={120}
             value={stornoForm.approvedBy} onChange={(v) => setStornoField("approvedBy", v)} error={stornoErrors.approvedBy}
           />
-          {status.kind === "paid" && (
+          {hatZahlung && (
             <label className="adm-mi-radio" htmlFor="adm-storno-paid-ack">
               <input type="checkbox" id="adm-storno-paid-ack" checked={stornoForm.acknowledgePaid === true}
                 onChange={(e) => setStornoField("acknowledgePaid", e.target.checked)} />

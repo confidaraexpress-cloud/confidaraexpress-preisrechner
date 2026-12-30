@@ -12,6 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { bewegungZuEnde, pruefeRuheregeln } from "./helpers/ruhe.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -84,7 +85,7 @@ function stats(z) {
 const sortiert = (z) => [...z].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 
 // fehlerEinmal: die erste Anfrage mit ?kpi= antwortet 500 · halten: Kennzahlen, deren Antwort erst nach freigeben(kpi) kommt
-async function setupRoutes(page, { daten = standardDaten(), fehlerEinmal = false, halten = [], protokoll = [] } = {}) {
+async function setupRoutes(page, { daten = standardDaten(), fehlerEinmal = false, halten = [], protokoll = [], carriers = [] } = {}) {
   const zeilen = sortiert(daten);
   const freigaben = new Map(halten.map((k) => { let f; const p = new Promise((r) => { f = r; }); return [k, { p, f }]; }));
   let fehlerOffen = fehlerEinmal;
@@ -107,7 +108,7 @@ async function setupRoutes(page, { daten = standardDaten(), fehlerEinmal = false
     if (p.endsWith("/kunde/invoices")) return json({ invoices: [], summary: null, nextCursor: null });
     if (p.includes("/kunde/notifications/unread-count")) return json({ unreadCount: 0, snapshotAt: "2026-11-07T10:00:00Z" });
     if (p.includes("/kunde/notifications")) return json({ notifications: [], unreadCount: 0, snapshotAt: "", pagination: {} });
-    if (p.endsWith("/kunde/carriers")) return json({ carriers: [] });
+    if (p.endsWith("/kunde/carriers")) return json({ carriers });
     if (p.endsWith("/kunde/credit")) return json({});
     if (p.includes("/api/kunde/")) return json({ items: [], drafts: [], addresses: [], nextCursor: null, pagination: { total: 0 } });
     return json({});
@@ -118,10 +119,7 @@ async function setupRoutes(page, { daten = standardDaten(), fehlerEinmal = false
 
 const karte = (page, kpi) => page.locator(`.ov-kpi[data-kpi="${kpi}"]`);
 const fenster = (page) => page.locator(".kpf");
-async function ruhig(page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-    .map((a) => a.finished.catch(() => null))));
-}
+const ruhig = (page) => bewegungZuEnde(page);
 async function uebersicht(page) {
   await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll(".ov-kpi").length === 4
@@ -400,4 +398,14 @@ test("I — Demo: dieselben Fenster mit den Beispieldaten, ohne Serververbindung
     assert.match(await page.locator(".kpf-zeile").first().innerText(), /Von\s+70173 Stuttgart, DE/);
     assert.deepEqual(extern.filter((u) => /confidaraexpress\.de\/(api|kunde)|api\.confidaraexpress/.test(u)), [], "keine Anfrage an die API");
   } finally { await page.close(); }
+});
+
+test("J — wiederkehrende Bewegung der Übersicht ruht im Hintergrundtab und außerhalb des Sichtfelds", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 420 } });
+  await setupRoutes(page, { carriers: [{ id: "ups", name: "UPS" }, { id: "dhl", name: "DHL" }] });
+  await uebersicht(page);
+  await page.waitForSelector(".ov-carrier-fracht", { state: "attached", timeout: 10000 });
+  const geprueft = await pruefeRuheregeln(page);
+  for (const teil of ["ov-kpi-motiv", "ov-carrier-fracht"]) assert.ok(geprueft.some((n) => n.includes(teil)), `${teil}: ${geprueft.join(", ")}`);
+  await page.close();
 });

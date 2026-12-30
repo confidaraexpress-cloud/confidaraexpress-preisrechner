@@ -749,7 +749,7 @@ test("45 — die bestehende Kundenliste funktioniert unverändert", () => {
   assert.equal((body.match(/<td[\s>]/g) || []).length, headers);
   // Laden, Suche, Pagination und der Blockieren-Ablauf sind unangetastet.
   // Bewusste Ankeränderung (2026-11-22): der Statusfilter wirkt serverseitig (GET /admin/users?status=, BE-1).
-  assert.match(listSrc, /abfrage: \(\) => listAdminUsers\(\{ page: seite, pageSize: PAGE_SIZE, status: serverStatus \}\)/);
+  assert.match(listSrc, /abfrage: \(\) => listAdminUsers\(\{ page: seite, pageSize: PAGE_SIZE, status: serverStatus, nurKunden \}\)/);
   assert.match(listSrc, /filterCustomerRows\(rows, filters\)/);
   // Die Seitennavigation gehört zum gemeinsamen Rahmen (components/admin/adminListe.test.mjs, 7).
   assert.match(listSrc, /<ListenRahmen[\s\S]*?onSeite=\{blaettern\}/);

@@ -618,6 +618,8 @@ for (const [breite, hoehe] of [[1440, 900], [390, 844]]) {
     assert.match(await ohneVersuch.textContent(), /Beginn unbekannt/);
     assert.doesNotMatch(await ohneVersuch.textContent(), /Ältester Fall:/);
     assert.match(await page.locator('#adm-diag .adm-ops-item[data-queue="contradictory_evidence"]').textContent(), /Ältester Fall:/);
+    // Die Diagnose öffnet genau ihre Fälle, nicht die offenen Buchungsversuche darüber.
+    assert.equal(await ohneVersuch.locator("a").first().getAttribute("href"), "/admin/reconciliation#adm-stuck-claims");
     // Die Kennzahlen sind nur der Bestand — die Queues sind keine Kennzahlen.
     assert.equal(await page.locator(".adm-metric-value").count(), 2);
     assert.equal(await page.locator(".adm-inline-error").count(), 0);
@@ -735,7 +737,7 @@ test("390px: gesperrt ohne offenen Versuch und Altbestand — Hinweise ohne Frei
   assert.match(text, /ohne offenen Buchungsversuch\. Ob sie freigegeben werden kann, steht unter „Gesperrte Sendungen“\./);
   assert.match(text, /Altbestand – kein Booking Attempt vorhanden\./);
   assert.match(text, /Noch kein gebuchter Anbieter/);
-  assert.equal(await karte.getByRole("link", { name: "Zur Buchungsklärung" }).getAttribute("href"), "/admin/reconciliation", "der Weg zur Freigabe fehlt");
+  assert.equal(await karte.getByRole("link", { name: "Zur Buchungsklärung" }).getAttribute("href"), "/admin/reconciliation#adm-stuck-claims", "der Weg zur Freigabe fehlt");
   await keinUeberlauf(page, "Sendungsdetail 390px");
   await page.close();
 });

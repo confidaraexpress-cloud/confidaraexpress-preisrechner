@@ -35,6 +35,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
+import { pruefeRuheregeln } from "./helpers/ruhe.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -165,6 +166,14 @@ async function aufgabenWert(page, key, label) {
   return "?";
 }
 
+// Filterhinweis und Adresse wechseln beim Zeichnen, der Abruf startet erst danach: auf den Abruf warten, statt das
+// Protokoll sofort zu lesen. Kommt er nicht, scheitert der Fall mit der zuletzt gesendeten Abfrage.
+async function letzterAbruf(aufrufe, erfuellt, wo) {
+  const passt = () => aufrufe.length > 0 && erfuellt(new URLSearchParams(aufrufe.at(-1)));
+  for (const bis = Date.now() + 10000; !passt() && Date.now() < bis;) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(passt(), `${wo}: zuletzt ${aufrufe.at(-1)}`);
+}
+
 // Die fünf Kennzahlen-Requests in der bisherigen Reihenfolge: Kunden, offene
 // Rechnungen (Kennzahlen), überfällige Rechnungen, Stornierungen, Support (Aufgaben).
 async function fuenfWerte(page) {
@@ -259,10 +268,25 @@ test("alle fünf Requests treffen den realen Vertrag; die Werte stammen aus der 
   await page.waitForURL(`${BASE}/admin/invoices?overdue=true`);
   const hinweis = page.locator('.adm-chip[data-filter="overdue"]');
   await hinweis.waitFor({ state: "visible" });
-  assert.match(state.calls.invoices.at(-1), /overdue=true/);
+  await letzterAbruf(state.calls.invoices, (q) => q.get("overdue") === "true", "überfällige Rechnungen");
   await hinweis.click();
   await page.waitForURL(`${BASE}/admin/invoices`);
   await hinweis.waitFor({ state: "detached" });
+  await letzterAbruf(state.calls.invoices, (q) => !q.has("overdue"), "alle Rechnungen");
+
+  // Kennzahl „Kunden“: die Liste fragt genau die gezählten Kundenkonten ab; entfernt man den Filter, wieder alle Konten.
+  await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
+  const kunden = page.locator('a.adm-metric[href="/admin/users?konto=kunden"]');
+  assert.equal((await kunden.locator(".adm-metric-value").innerText()).trim(), String(TOTALS.customerAccounts));
+  await kunden.click();
+  await page.waitForURL(`${BASE}/admin/users?konto=kunden`);
+  const konto = page.locator('.adm-chip[data-filter="konto"]');
+  await konto.waitFor({ state: "visible" });
+  await letzterAbruf(state.calls.users, (q) => q.get("role") === "customer", "nur Kundenkonten");
+  await konto.click();
+  await page.waitForURL(`${BASE}/admin/users`);
+  await konto.waitFor({ state: "detached" });
+  await letzterAbruf(state.calls.users, (q) => !q.has("role"), "alle Konten");
   await page.close();
 });
 
@@ -463,5 +487,14 @@ test("Partneranträge und Versandnachweise: Zähler der vorhandenen Listen mit p
   // Der Weg führt direkt in die gefilterte Liste der offenen Anträge.
   await page.locator('[data-task="partnerApplications"] a', { hasText: "Anträge prüfen" }).click(); // die Karte ist der Link
   await page.waitForURL(`${BASE}/admin/partners?status=pending`);
+  await page.close();
+});
+
+test("Wiederkehrende Bewegung ruht im Hintergrundtab und außerhalb des Sichtfelds", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 420 } });
+  await setupRoutes(page);
+  await openOverview(page);
+  const geprueft = await pruefeRuheregeln(page);
+  assert.ok(geprueft.some((n) => n.includes("adm-todo-zeichen")), geprueft.join(", "));
   await page.close();
 });

@@ -20,6 +20,7 @@ import {
   IMMEDIATE_PAYMENT_TERM_TEXT,
   resolvePaymentTermDays,
   paymentTermLabel,
+  bookingTermSentence, bookingTermListItem,
   paymentTermSentence,
 } from "./paymentTerm.mjs";
 import { paymentTermValue } from "./profileView.mjs";
@@ -67,6 +68,18 @@ test("(A5) fehlend/kaputt fällt auf die Regel zurück, nie auf 0", () => {
   assert.equal(resolvePaymentTermDays(0), 0);
   assert.equal(resolvePaymentTermDays("0"), 0);
   assert.equal(resolvePaymentTermDays(14), 14);
+});
+
+test("(A6) Bestellübersicht: Bei Sammelabrechnung gilt die Fälligkeit der Sammelrechnung", () => {
+  assert.equal(bookingTermSentence({ paymentTerm: 7 }), paymentTermSentence(7));
+  assert.equal(bookingTermSentence({ consolidated: true, paymentTerm: 7 }), "Abrechnung über Ihre nächste Sammelrechnung, sofort fällig");
+  // In der Aufzählung beginnt nur das Verb klein, „Abrechnung“ bleibt ein Substantiv.
+  assert.equal(bookingTermListItem({ paymentTerm: 7 }), "zahlbar innerhalb von 7 Tagen rein netto nach Rechnungserhalt");
+  assert.equal(bookingTermListItem({ consolidated: true, paymentTerm: 7 }), "Abrechnung über Ihre nächste Sammelrechnung, sofort fällig");
+  assert.match(read("components/booking/PriceSummaryModule.jsx"), /Zahlung auf Rechnung · \{bookingTermListItem\(\{ consolidated, paymentTerm \}\)\}/);
+  // Vor der Bestellung zählt das Konto, danach die gebuchte Sendung.
+  assert.match(read("pages/BookingPage.jsx"), /consolidated=\{isConsolidatedBilling\(user\)\}/);
+  assert.match(read("components/booking/BookingSuccessStep.jsx"), /consolidated=\{bookingBillingNotice\(booking\)\.consolidated\}/);
 });
 
 // ── B. Eine Quelle, keine zweite Fassung ────────────────────────────────────

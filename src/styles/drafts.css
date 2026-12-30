@@ -177,6 +177,9 @@
   padding: var(--ce-space-3) var(--ce-space-4); margin-bottom: var(--ce-space-4); border-radius: var(--ce-radius-sm);
   font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line);
 }
+/* Lagerbezug mit „Mengen ändern“: auf schmalen Geräten rückt die Aktion unter den Satz. */
+.ns-lagerbezug { flex-wrap: wrap; }
+.ns-lagerbezug > span { flex: 1 1 240px; min-width: 0; }
 .dft-resume-note svg, .dft-resume-info svg, .dft-resume-conflict svg { flex-shrink: 0; }
 .dft-resume-note { background: var(--ce-color-brand-soft); border: 1px solid var(--ce-color-brand-border-soft); color: var(--ce-color-text-primary); }
 .dft-resume-info { background: var(--ce-color-surface-subtle); border: 1px solid var(--ce-color-border-subtle); color: var(--ce-color-text-primary); }

@@ -125,6 +125,16 @@ const GRUENDE = Object.freeze({
       return `Zusatzrechnung${r.number ? ` ${r.number}` : ""}${Number.isInteger(r.netCents) ? ` über ${formatCents(r.netCents)} netto` : ""}, gebuchte Provision ${formatCents(f.commissionCents)}`;
     },
   },
+  customer_credit_note: {
+    title: "Kunde hat eine Gutschrift erhalten",
+    text: "Nach der Provisionsentscheidung wurde dem Kunden ein Teil der Rechnung gutgeschrieben. Prüfen Sie, ob die Provision anzupassen ist.",
+    detail: (f) => {
+      const r = f.invoice || {};
+      const betrag = Number.isInteger(r.netCents) ? `${formatCents(r.netCents)} netto gutgeschrieben` : "Gutschrift";
+      const sendung = Number.isInteger(f.shipmentNetCents) ? `, Sendung ${formatCents(f.shipmentNetCents)} netto` : "";
+      return `${betrag}${r.number ? ` zu Rechnung ${r.number}` : ""}${sendung}, gebuchte Provision ${formatCents(f.commissionCents)}`;
+    },
+  },
   invoice_amount_differs: {
     title: "Rechnung weicht vom Sendungsbetrag ab",
     text: "Die Provision beruht auf dem Betrag der Sendung, die Rechnung nennt einen anderen Nettobetrag. Prüfen Sie, welcher Betrag gilt, und ob die Provision anzupassen ist.",

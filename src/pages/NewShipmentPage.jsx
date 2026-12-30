@@ -17,6 +17,7 @@ import { validatePostalCode, postalCodeExample, postalCodeHint, postalCodeInputM
 import { OffersList } from "../components/offers/OffersList";
 import { ShipmentCompareCard } from "../components/plans/ShipmentCompareCard";
 import { useShipmentComparison } from "../hooks/useShipmentComparison";
+import { offersSeparateOwnPickup } from "../utils/shipmentPlanView.mjs";
 import { useHandoverChoices } from "../hooks/useHandoverChoices";
 import { OWN_DAILY_PICKUP, OWN_PICKUP_NOT_FOUND_NOTICE, readOwnPickupOffer, showsOwnPickup, withOwnPickupContract, withoutHandoverChoice } from "../utils/ownPickupOffer.mjs";
 import { ShipmentFilterBar } from "../components/offers/ShipmentFilterBar";
@@ -121,7 +122,8 @@ const SHIPMENT_FIELD_ORDER = [
 const firstShipmentErrorField = (errs) =>
   SHIPMENT_FIELD_ORDER.find((k) => errs[k]) || Object.keys(errs)[0] || null;
 import { hasSavableShipmentId } from "../utils/draftsView.mjs";
-import { inventoryOriginNotice } from "../utils/inventoryView.mjs";
+import { inventoryOriginNotice, weightAfterSelection } from "../utils/inventoryView.mjs";
+import OrderPartialShipDialog from "../components/inventory/OrderPartialShipDialog";
 import { requiresState, statesForCountry, stateFieldError } from "../utils/stateCodes.mjs";
 import {
   buildResumeInitialState, resumeSourceFromDraft, isValidResumeDraft, buildResumePayload,
@@ -329,7 +331,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   // — es wird nichts gemischt.
   const { shipment: flowShipment, setScope: setFlowScope, clearScope: clearFlowScope,
           setBooking: setFlowBooking, booking: flowBookingState,
-          setStep: setFlowStep, droppedReason, consumeDroppedReason } = useShippingFlow();
+          setStep: setFlowStep, droppedReason, consumeDroppedReason, markShipmentDiscarded } = useShippingFlow();
   const flowInitRef = useRef(undefined);
   if (flowInitRef.current === undefined) {
     const hatVorgang = !!flowShipment
@@ -487,6 +489,9 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const [coverageNotice, setCoverageNotice] = useState(null);
   // TG22 Paket B: die letzte Preisberechnung scheiterte an fehlenden Profilangaben (422).
   const [profileIncomplete, setProfileIncomplete] = useState(false);
+  // Mengenwahl eines Auftrags: der Dialog und der Fall, dass sich der Auftrag seit der Auswahl geändert hat (409).
+  const [mengenOffen, setMengenOffen] = useState(false);
+  const [mengenVeraltet, setMengenVeraltet] = useState(false);
   const [hasResults, setHasResults] = useState(!!(flowInit && flowInit.tariffs.length > 0));
   // Zeitpunkt der Preisberechnung — trägt die Ablauffrist des Vorgangs.
   const calculatedAtRef = useRef(flowInit ? flowInit.calculatedAt : null);
@@ -776,6 +781,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const buildParty = (p) => buildPartyPayload(form, p);
 
   const resetResults = () => {
+    markShipmentDiscarded(ceShipmentId, true); // auch ein Buchungseintrag im Browserverlauf gilt nicht mehr
     setHasResults(false);
     setTariffs([]);
     setCoverageNotice(null);
@@ -867,8 +873,21 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   // Der Unterschied zum Adressbuch ist nur der zusätzliche Lagerbezug; das
   // Formular selbst wird auf demselben Weg befüllt. Es entsteht keine zweite
   // Formularlogik.
+  //
+  // Kommt der Kunde mit geänderten Mengen DESSELBEN Auftrags zurück, bleiben seine Eingaben stehen (Kontaktdaten,
+  // Paketmaße): Es wechseln nur der Lagerbezug und das vorgeschlagene Gewicht.
+  const uebernehmeMengenwahl = (payload) => {
+    upd("weight", weightAfterSelection(form.weight, inventoryContext, payload));
+    setInventoryContext(payload.inventory);
+    setMengenOffen(false); setMengenVeraltet(false); setError("");
+  };
   useEffect(() => {
     if (!prefillInventory || !prefillInventory.inventory) return;
+    if (inventoryContext?.orderId && inventoryContext.orderId === prefillInventory.inventory.orderId) {
+      uebernehmeMengenwahl(prefillInventory);
+      onInventoryPrefillApplied?.();
+      return;
+    }
     const merged = { ...form, ...(prefillInventory.form || {}) };
     setForm(merged);
     setInventoryContext(prefillInventory.inventory);
@@ -1294,7 +1313,36 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   // Abgeleitet, keine eigene Wahrheit; ohne Übergabe ist er leer und erscheint nicht.
   const calculatorHinweis = calculatorIntentNotice({
     intent: calculatorIntent, resolution: calculatorIntentResolution, selected, comparison: paketvergleich.status,
+    separateOwnPickup: offersSeparateOwnPickup(paketvergleich.comparison),
   });
+  // Nach dem Vergleichen steht der Stand der Übernahme am Kopf der Liste, denn dorthin springt die Seite. Vorher steht er oben
+  // am Formular. Es ist immer dieselbe eine Darstellung.
+  const uebernahmeAnListe = hasResults && !loading;
+  const uebernahmeHinweise = (calculatorHinweis || preisvergleich) ? (
+    <>
+      {calculatorHinweis && (
+        <div className="dft-resume-info ns-calculator-intent" role="status">
+          <span>{calculatorHinweis}</span>
+        </div>
+      )}
+      {preisvergleich && (
+        <div className={`${preisvergleich.changed ? "dft-resume-conflict" : "dft-resume-info"} ns-public-price-compare`}
+          role="status" id="ns-public-price-compare" data-changed={preisvergleich.changed ? "true" : "false"}>
+          <p className="ns-public-price-compare-title">{PUBLIC_PRICE_COMPARISON_TEXT.title}</p>
+          <p>
+            {PUBLIC_PRICE_COMPARISON_TEXT.publicLabel}: {preisvergleich.publicNet} netto
+            {preisvergleich.publicGross && <> · {preisvergleich.publicGross} brutto</>}
+          </p>
+          <p>
+            {PUBLIC_PRICE_COMPARISON_TEXT.customerLabel}: {preisvergleich.customerNet} netto
+            {preisvergleich.customerGross && <> · {preisvergleich.customerGross} brutto</>}
+          </p>
+          {preisvergleich.fromNote && <p>{preisvergleich.fromNote}</p>}
+          <p className="ns-public-price-compare-note">{preisvergleich.note}</p>
+        </div>
+      )}
+    </>
+  ) : null;
 
   // TG-L2: die zu späten Angebote — eingeklappt in der Gruppe „Zu spät", sortiert wie die sichtbare Liste.
   // Dieselbe Regel wie `filtered` (utils/offersFilterView.mjs), rein clientseitig, kein Request.
@@ -1413,6 +1461,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
       return;
     }
     setHasResults(false); setTariffs([]);
+    markShipmentDiscarded(ceShipmentId, true);
     lastCalcKeyRef.current = "";
     // Ungültige oder fehlende Angaben: KEIN Request. Alle Pflichtfelder zeigen ihren Fehler
     // (submitted), der Sammeltext nennt die Zahl, und nach dem Rendern springt der Fokus sanft
@@ -1433,7 +1482,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     // der Validierung, unmittelbar vor dem Request. Der Einblende-Zweig oben rechnet nicht neu und behält
     // die Wahl des Kunden; ein abgelehnter Klick ändert sie ebenfalls nicht.
     setVatMode("net");
-    setError(""); setProfileIncomplete(false); setLoading(true); setSelected(null);
+    setError(""); setProfileIncomplete(false); setMengenVeraltet(false); setLoading(true); setSelected(null);
     setResumeNotice(""); setResumeConflict(false);
     // Ein früheres Auflösungsergebnis gehört zur vorigen Liste. Eine noch offene Absicht bleibt
     // stehen, bis eine Berechnung tatsächlich Angebote liefert.
@@ -1527,6 +1576,8 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
         // TG22 Paket B: 422 BUSINESS_PROFILE_INCOMPLETE ist keine abgelaufene Sitzung — der Kunde
         // bleibt angemeldet und bekommt den direkten Weg ins Unternehmensprofil.
         setProfileIncomplete(norm.code === "BUSINESS_PROFILE_INCOMPLETE");
+        // Der Auftrag hat sich seit der Mengenwahl geändert: Das Formular bleibt, der Weg zur neuen Auswahl steht am Hinweis.
+        setMengenVeraltet(norm.code === "ORDER_REMAINDER_CHANGED");
         setError(norm.message);
         setLoading(false);
         return;
@@ -1766,6 +1817,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     firmenAbsichtRef.current = null;
     setSelected(tariff);
     if (authed) {
+      markShipmentDiscarded(ceShipmentId, false);
       // Vorgang festhalten, BEVOR der Teilbaum abgehängt wird: Auswahl,
       // Schritt und Scrollposition. Ohne diesen Schritt käme der Kunde zwar
       // mit Formular und Angeboten zurück, aber ganz oben und ohne Markierung.
@@ -1792,7 +1844,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     } else {
       navigate("/login");
     }
-  }, [authed, ceShipmentId, form, customs, navigate, setFlowScope, setFlowStep]);
+  }, [authed, ceShipmentId, form, customs, navigate, setFlowScope, setFlowStep, markShipmentDiscarded]);
 
   // Stabiles senderPrefill-Objekt (nur Paketshop-Suche bei Dropoff nutzt es) →
   // sonst bräche ein neues Objekt bei jedem Render den React.memo-Vergleich der
@@ -2008,6 +2060,10 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
 
       {/* Bewusstes Zurücksetzen des laufenden Vorgangs — nur mit Rückfrage,
           wenn tatsächlich Angaben oder Angebote verloren gingen. */}
+      {mengenOffen && inventoryContext?.orderId && (
+        <OrderPartialShipDialog orderId={inventoryContext.orderId} previousItems={inventoryContext.items}
+          onClose={() => setMengenOffen(false)} onChoose={uebernehmeMengenwahl} />
+      )}
       <ShipmentResetConfirmDialog
         open={resetConfirmOpen}
         hasOffers={hasResults || tariffs.length > 0}
@@ -2060,32 +2116,15 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
               keine zweite Hinweisdarstellung. Bei jeder normalen Sendung ist der
               Text leer und die Zeile erscheint nicht. */}
           {inventoryNotice && (
-            <div className="dft-resume-info" role="status">
+            <div className="dft-resume-info ns-lagerbezug" role="status">
               <span>{inventoryNotice}</span>
+              {inventoryContext?.orderId && inventoryContext.items && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setMengenOffen(true)} disabled={loading}>Mengen ändern</button>
+              )}
             </div>
           )}
-          {/* Angebot aus dem Preisrechner — derselbe Hinweisstil, keine zweite Darstellung. */}
-          {calculatorHinweis && (
-            <div className="dft-resume-info ns-calculator-intent" role="status">
-              <span>{calculatorHinweis}</span>
-            </div>
-          )}
-          {preisvergleich && (
-            <div className={`${preisvergleich.changed ? "dft-resume-conflict" : "dft-resume-info"} ns-public-price-compare`}
-              role="status" id="ns-public-price-compare" data-changed={preisvergleich.changed ? "true" : "false"}>
-              <p className="ns-public-price-compare-title">{PUBLIC_PRICE_COMPARISON_TEXT.title}</p>
-              <p>
-                {PUBLIC_PRICE_COMPARISON_TEXT.publicLabel}: {preisvergleich.publicNet} netto
-                {preisvergleich.publicGross && <> · {preisvergleich.publicGross} brutto</>}
-              </p>
-              <p>
-                {PUBLIC_PRICE_COMPARISON_TEXT.customerLabel}: {preisvergleich.customerNet} netto
-                {preisvergleich.customerGross && <> · {preisvergleich.customerGross} brutto</>}
-              </p>
-              {preisvergleich.fromNote && <p>{preisvergleich.fromNote}</p>}
-              <p className="ns-public-price-compare-note">{preisvergleich.note}</p>
-            </div>
-          )}
+          {/* Angebot aus dem Preisrechner: vor dem Vergleichen hier, danach am Kopf der Angebotsliste. */}
+          {!uebernahmeAnListe && uebernahmeHinweise}
           {/* F1: Konto noch nicht buchungsbereit (z. B. Rechnungsanschrift fehlt). Bewusst der
               vorhandene Warnstil mit Aktion — keine zweite Darstellung. Fehlt nur die Anschrift,
               bleibt der Preisvergleich möglich; der Weg ins Profil steht direkt am Hinweis. */}
@@ -2475,6 +2514,11 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
               </div>
             )}
             {error && <div className="alert alert-error mt-16" role="alert">{error}</div>}
+            {error && mengenVeraltet && (
+              <div className="dft-resume-info mt-8" role="note" id="ns-mengen-veraltet">
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setMengenOffen(true)}>Mengen neu wählen</button>
+              </div>
+            )}
             {/* TG22 Paket B: fehlende Profilangaben (422) — der Weg ins Profil steht direkt am Hinweis.
                 Keine Abmeldung, der Vorgang bleibt erhalten. */}
             {error && profileIncomplete && (
@@ -2510,6 +2554,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
             loading={loading}
             hasResults={hasResults}
             coverageNotice={coverageNotice}
+            leadNotice={uebernahmeAnListe ? uebernahmeHinweise : null}
             selected={selected}
             onSelect={setSelected}
             onBook={handleBook}

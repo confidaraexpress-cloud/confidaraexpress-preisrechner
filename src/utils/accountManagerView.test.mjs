@@ -136,7 +136,9 @@ test("9 — Stile: Teil der Leiste statt eigener Ebene, nichts wird unter dem In
   assert.match(grob, /\.pp-ansprech-rueckruf \{ min-height: var\(--ce-size-touch-target\); \}/);
   // Platzreservierung, Dock und seine Token sind überall entfallen.
   for (const datei of ["premium-editorial.css", "premium-redesign.css", "kunde-obsidian.css", "kunde-arbeit.css", "variables.css", "demo.css"]) {
-    assert.doesNotMatch(stil(datei), /pp-ansprech-(?:dock|punkt|puls)|--ce-ansprech-|--ce-pr-ed-ansprech-|scroll-padding-bottom/, datei);
+    // Die Demoleiste ist eine eigene, fixierte Leiste: Nur ihre Höhe hält den Tastaturfokus frei.
+    const regeln = stil(datei).replace(/scroll-padding-bottom: calc\(var\(--demo-leiste-hoehe\)[^;]*;/, "");
+    assert.doesNotMatch(regeln, /pp-ansprech-(?:dock|punkt|puls)|--ce-ansprech-|--ce-pr-ed-ansprech-|scroll-padding-bottom/, datei);
   }
 });
 

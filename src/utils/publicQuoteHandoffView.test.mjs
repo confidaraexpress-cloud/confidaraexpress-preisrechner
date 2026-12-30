@@ -64,7 +64,7 @@ test("(4) Anmeldeseite: Hinweisband, Übernahmeseite für jede Rolle, nach der R
   assert.ok(umleitung > 0 && weiche > umleitung);
   // Nach dem Antrag im selben Tab gibt es keine Auswahl mehr: die erste Anmeldung beginnt mit der Übersicht. Ohne
   // Antrag (neu geladen) erklärt die Übernahmeseite weiterhin, was fehlt.
-  assert.match(src, /navigate\(\(returnTarget === HANDOFF_PATH && uebernahmeVerworfen \? null : returnTarget\) \|\| landingPathFor\(ok\)\)/);
+  assert.match(src, /setUebernahmeVerworfen\(true\);\s*\n\s*setReturnTarget\(\(ziel\) => \(ziel === HANDOFF_PATH \? null : ziel\)\);/);
   // Ein noch nicht freigeschaltetes Konto liest keine Zusage zur Übernahme.
   assert.match(src, /uebernahmeWartet && !\(tab === "login" && wartetAufFreigabe\) && \(/);
   assert.match(src, /setTab\("login"\);\s*\n\s*if \(hasPendingHandoff\(\)\) \{\s*\n\s*clearPendingHandoff\(\);\s*\n\s*setUebernahmeWartet\(false\);\s*\n\s*setUebernahmeVerworfen\(true\);/);

@@ -106,7 +106,7 @@ export default function AuthPage() {
   // Rücksprungziel einer geschützten Adresse (ProtectedRoute/AdminRoute bzw.
   // zentraler 401-Handler). Einmal beim Mount gelesen und SOFORT über die
   // Allowlist geprüft — alles Übrige ergibt null und damit die Übersicht.
-  const [returnTarget] = useState(() => safeReturnTarget(location.state?.from));
+  const [returnTarget, setReturnTarget] = useState(() => safeReturnTarget(location.state?.from));
   const [rememberMe, setRememberMe] = useState(false);
   const [step, setStep] = useState("credentials");
   const [resetToken, setResetToken] = useState("");
@@ -222,8 +222,7 @@ export default function AuthPage() {
       // Partnerportal — auf Wunsch der zuletzt geöffnete Bereich (UX-Paket 6),
       // nie ein (für ihn gesperrtes) Kunden-Rücksprungziel.
       if (isSalesPartner(ok)) navigate(partnerReturnTarget(returnTarget) || landingPathFor(ok));
-      // Die beim Antrag verworfene Tarifwahl hat kein Ziel mehr: dann beginnt der Kundenbereich mit der Übersicht.
-      else navigate((returnTarget === HANDOFF_PATH && uebernahmeVerworfen ? null : returnTarget) || landingPathFor(ok));
+      else navigate(returnTarget || landingPathFor(ok));
     } catch (e) { setError(mapAuthThrownError(e)); }
     setLoading(false);
   };
@@ -295,6 +294,8 @@ export default function AuthPage() {
         clearPendingHandoff();
         setUebernahmeWartet(false);
         setUebernahmeVerworfen(true);
+        // Mit der Tarifwahl entfällt ihr Ziel: Die erste Anmeldung in diesem Tab beginnt mit der Übersicht.
+        setReturnTarget((ziel) => (ziel === HANDOFF_PATH ? null : ziel));
       }
       // Der Antrag ist gestellt: das Formular steht wieder leer am ersten Schritt — kein Passwort bleibt im Zustand.
       setRegForm(leeresRegFormular()); setRegPasswordRepeat(""); setRegDeclarations(emptyRegistrationDeclarations());

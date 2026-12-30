@@ -156,7 +156,7 @@ test("7 — /partnervereinbarung: öffentliche Route im Rechtslayout, Dokument n
 test("Pre-Live — Vertrag: Testkonto ohne rechtsverbindliche Vereinbarung", () => {
   const test = normalizePartnerAgreement({ acceptedVersion: null, acceptedAt: null, document: null, preliveTest: true });
   assert.equal(test.preliveTest, true);
-  assert.equal(partnerAgreementMissingText(test), "Pre-Live-Testkonto – keine rechtsverbindliche Partnervereinbarung hinterlegt.");
+  assert.equal(partnerAgreementMissingText(test), "Testkonto – keine rechtsverbindliche Partnervereinbarung hinterlegt.");
   assert.equal(partnerAgreementMissingText(normalizePartnerAgreement({ document: null })), AGREEMENT_TEXTS.noDocument);
   assert.equal(normalizePartnerAgreement({ preliveTest: "true" }).preliveTest, false, "kein truthy-String");
   assert.equal(partnerAgreementDocumentPath(test), null);

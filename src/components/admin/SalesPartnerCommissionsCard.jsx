@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { AdminDisclosureCard, AdminSubDisclosure } from "./AdminDisclosureCard";
+import { PartnerGeldstufen } from "../partner/PartnerGeldstufen";
 import { returnState } from "../../utils/adminBackLink.mjs";
 import { DETAIL_TEXTS, commissionsSummary, sectionSummary } from "../../utils/adminPartnerDetailView.mjs";
 import {
@@ -10,13 +11,17 @@ import {
   reverseAdminSalesPartnerDecision,
 } from "../../api/adminApi";
 import {
+  BASIS_TEXTS,
   PARTNER_TEXTS,
   commissionCounterpart,
   commissionLevelLabel,
+  commissionSummary,
   commissionTypeMeta,
+  entryStageMeta,
   formatCents,
   formatMonth,
   formatPercent,
+  isAfterOwnBasis,
   levelText,
   monthOptions,
   payableLabel,
@@ -39,6 +44,12 @@ const MONATE = 24;
 function TypeBadge({ type }) {
   const [cls, label] = commissionTypeMeta(type);
   return <span className={`badge ${cls}`}>{label}</span>;
+}
+
+// Stand einer Buchung: die Geldstufe des Servers; ein Server ohne Stufen nennt weiter nur Ja oder Nein.
+function Stand({ entry }) {
+  const meta = entryStageMeta(entry);
+  return meta ? <span className={`badge ${meta[0]}`}>{meta[1]}</span> : payableLabel(entry);
 }
 
 // Berechnungsgrundlage einer Entscheidung — ausschließlich Serverwerte.
@@ -75,8 +86,9 @@ const LEERE_KORREKTUR = { amount: "", reason: "", shipmentId: "" };
    UX-Paket 4: eingeklappt, der Kopf nennt die Summen des gewählten Monats; die
    Korrekturbuchung ist ein eigener eingeklappter Teil. Mobil wird die Tabelle
    zu Karten (jede Zelle mit ihrer Spaltenbeschriftung). `refreshKey` lädt neu
-   („Aktualisieren" der Seite). */
-export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
+   („Aktualisieren" der Seite), `onBooked` meldet eine Rücknahme oder Korrektur.
+   Die vier Geldstufen sind dieselben wie im Partnerportal. */
+export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0, onBooked }) {
   // „Zurück" im Sendungsdetail führt wieder zum Partner (UX-Paket 2).
   const from = returnState(useLocation());
   // Startwert: der laufende Monat aus Sicht des Admins — die Detailantwort
@@ -119,6 +131,8 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
   useEffect(() => { load(); return () => { lauf.current += 1; }; }, [load, refreshKey]);
 
   const data = state.data;
+  const summen = data ? commissionSummary(data) : null;
+  const standSpalte = summen?.stages ? "Stand" : "Auszahlbar";
   const zurueck = reversedDecisionIds(data?.entries || []);
   const optionen = monthOptions(anker, MONATE);
   const gewaehlt = month || data?.month || "";
@@ -150,6 +164,7 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
       setReverse(null);
       setMessage(reverseOutcomeMessage(d));
       load();
+      onBooked?.();
     } catch {
       setReverse((x) => (x ? { ...x, error: "Die Rücknahme wurde nicht ausgeführt. Bitte versuchen Sie es erneut." } : x));
     } finally {
@@ -186,6 +201,7 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
       setKorrekturOffen(false);
       setMessage({ type: "success", text: "Die Korrekturbuchung wurde angelegt." });
       load();
+      onBooked?.();
     } catch {
       setMessage({ type: "error", text: "Die Korrekturbuchung wurde nicht angelegt. Bitte versuchen Sie es erneut." });
       setKorrekturConfirm(null);
@@ -218,11 +234,14 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
           )}
           {data && (
             <dl className="adm-kv adm-sp-totals">
-              <div className="adm-kv-item"><dt>Provision gesamt</dt><dd>{formatCents(data.totals.accruedCents)}</dd></div>
-              <div className="adm-kv-item"><dt>Davon auszahlbar</dt><dd>{formatCents(data.totals.payableCents)}</dd></div>
+              <div className="adm-kv-item"><dt>Provision gesamt</dt><dd>{summen.earned}</dd></div>
+              {summen.stages
+                ? summen.breakdown.map((b) => <div className="adm-kv-item" key={b.key}><dt>{b.label}</dt><dd>{b.value}</dd></div>)
+                : <div className="adm-kv-item"><dt>Davon auszahlbar</dt><dd>{formatCents(data.totals.payableCents)}</dd></div>}
             </dl>
           )}
         </div>
+        {summen?.stages && data.entries.length > 0 && <PartnerGeldstufen stufen={summen.stages} id="adm-sp-commission-stages" />}
 
         {state.loading && !data ? (
           <div className="loading-center" role="status"><span className="spinner spinner-dark" /> Wird geladen…</div>
@@ -237,7 +256,7 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
           <div className="table-scroll adm-sp-mini-table adm-sp-cardtable">
             <table>
               <caption className="sr-only">
-                Provisionsbuchungen {formatMonth(data.month)}: Datum, Ebene, Art, Kunde bzw. Teammitglied, {PARTNER_TEXTS.basisLabel}, Satz, Betrag, auszahlbar, Aktion.
+                Provisionsbuchungen {formatMonth(data.month)}: Datum, Ebene, Art, Kunde bzw. Teammitglied, {PARTNER_TEXTS.basisLabel}, Satz, Betrag, {standSpalte}, Aktion.
               </caption>
               <thead>
                 <tr>
@@ -248,7 +267,7 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
                   <th scope="col" className="adm-num">{PARTNER_TEXTS.basisLabel}</th>
                   <th scope="col" className="adm-num">Satz</th>
                   <th scope="col" className="adm-num">Betrag</th>
-                  <th scope="col">Auszahlbar</th>
+                  <th scope="col">{standSpalte}</th>
                   <th scope="col">Aktion</th>
                 </tr>
               </thead>
@@ -262,10 +281,13 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0 }) {
                         <td data-label="Ebene">{commissionLevelLabel(e.level)}</td>
                         <td data-label="Art"><TypeBadge type={e.type} />{e.note && <span className="adm-sp-sub adm-sp-block">{e.note}</span>}</td>
                         <td data-label="Kunde bzw. Teammitglied">{commissionCounterpart(e)}</td>
-                        <td data-label={PARTNER_TEXTS.basisLabel} className="adm-num">{formatCents(e.basisCents)}</td>
+                        <td data-label={PARTNER_TEXTS.basisLabel} className="adm-num">
+                          {formatCents(e.basisCents)}
+                          {isAfterOwnBasis(e) && <span className="adm-sp-sub adm-sp-block">{BASIS_TEXTS.afterOwn}</span>}
+                        </td>
                         <td data-label="Satz" className="adm-num">{formatPercent(e.ratePercent)}</td>
                         <td data-label="Betrag" className="adm-num">{formatCents(e.amountCents)}</td>
-                        <td data-label="Auszahlbar">{payableLabel(e)}</td>
+                        <td data-label={standSpalte}><Stand entry={e} /></td>
                         <td data-label="Aktion">
                           <div className="adm-sp-row-actions">
                             {(e.decision || e.shipmentId != null) && (

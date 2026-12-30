@@ -424,6 +424,20 @@ test("18 — Rücknahme nur für Provisionsbuchungen mit offener Entscheidung", 
   assert.equal(canReverseEntry(c.entries[3], zurueck), false, "Korrekturen haben keine Entscheidung");
 });
 
+test("18b — Provisionen: Stufen, Korrektur und Rechenbasis nur auf Aussage des Servers", () => {
+  const stages = { waitingPaymentCents: 1000, readyCents: 2000, settledCents: 3000, paidOutCents: 3000 };
+  const c = normalizeAdminCommissions({ month: "2027-01",
+    totals: { accruedCents: 9000, payableCents: 8000, byLevel: { 0: 10000, 1: 0, 2: 0 }, adjustmentCents: -1000, stages },
+    entries: [{ id: 1, level: 1, type: "accrual", state: "settled", basisKind: "after_own" }, { id: 2, level: 0, type: "accrual", state: "x", basisKind: "x" }] });
+  assert.deepEqual(c.totals.stages, { waitingPayment: 1000, ready: 2000, settled: 3000, paidOut: 3000 });
+  assert.equal(c.totals.adjustmentCents, -1000);
+  assert.deepEqual([c.entries[0].state, c.entries[0].basisKind], ["settled", "after_own"]);
+  assert.deepEqual([c.entries[1].state, c.entries[1].basisKind], [null, null], "Unbekanntes wird nicht geraten");
+  // Eine Antwort ohne die Felder: keine Stufen, keine erfundene Null.
+  const alt = normalizeAdminCommissions({ month: "2026-10", totals: { accruedCents: 9000, payableCents: 8000 }, entries: [{ id: 1 }] });
+  assert.deepEqual([alt.totals.stages, alt.totals.adjustmentCents, alt.totals.byLevel[0], alt.entries[0].state], [null, null, null, null]);
+});
+
 test("19 — Queue und Zuordnung", () => {
   assert.equal(normalizeQueueItem({ provider: "transglobal" }), null, "ohne Sendung keine Zeile");
   const q = normalizeQueueItem({ shipmentId: 77, trackingReferences: ["1Z1", "", 5], evidenceStatus: null });

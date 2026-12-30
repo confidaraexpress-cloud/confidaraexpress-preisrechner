@@ -129,7 +129,7 @@ test("P1 — jede Regel hängt am Partnerbereich und gilt nur am Bildschirm; die
   assert.doesNotMatch(NACHT, /@media[^{]*\bprint\b/, "eigene Druckregel");
   const hook = read("../hooks/useCeBereich.js");
   assert.match(hook, /BLUE_LIGHT_FAMILIE = Object\.freeze\(\["kunde", "oeffentlich"\]\)/);
-  for (const seite of ["../components/layout/PartnerLayout.jsx", "../pages/PartnerAnmeldungPage.jsx"]) {
+  for (const seite of ["../components/layout/PartnerLayout.jsx", "../pages/PartnerAnmeldungPage.jsx", "../pages/PartnerVereinbarungPage.jsx"]) {
     assert.match(read(seite), /useCeBereich\("partner"\)/, seite);
   }
   assert.doesNotMatch(ohneKommentare(read("./kunde-obsidian.css")), /data-ce-bereich="partner"|\.spp-/,

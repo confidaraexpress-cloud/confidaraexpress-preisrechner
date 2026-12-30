@@ -6,6 +6,7 @@ import { useCeBereich } from "../../hooks/useCeBereich";
 import { LegalLinks } from "./LegalLinks";
 import { ContentErrorBoundary } from "../common/ContentErrorBoundary";
 import { AppStatusNotice } from "../common/AppStatusNotice";
+import { BewegungSchalter } from "../common/BewegungSchalter";
 import { NavSymbol } from "./NavSymbol";
 import { ICON_SIZE } from "../ui/Icon";
 import { accountDisplayName, accountInitials } from "../../utils/accountIdentity.mjs";
@@ -66,6 +67,7 @@ export function PartnerLayout({ children, aktiverBereich = "overview" }) {
               <span className="spp-identity-role">Vertriebspartner</span>
             </span>
           </div>
+          <BewegungSchalter className="spp-foot-btn" />
           <button type="button" id="spp-logout" className="spp-foot-btn" onClick={handleLogout}>Abmelden</button>
         </div>
       </div>

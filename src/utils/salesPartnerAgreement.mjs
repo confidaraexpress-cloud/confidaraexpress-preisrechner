@@ -39,7 +39,7 @@ export const AGREEMENT_TEXTS = Object.freeze({
   retryHint: "Bitte versuchen Sie es erneut.",
   accountLoadError: "Ihre Vertragsangaben konnten nicht geladen werden.",
   notRecorded: "Nicht hinterlegt",
-  preliveNoAgreement: "Pre-Live-Testkonto – keine rechtsverbindliche Partnervereinbarung hinterlegt.",
+  preliveNoAgreement: "Testkonto – keine rechtsverbindliche Partnervereinbarung hinterlegt.",
 });
 
 const objOrNull = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);

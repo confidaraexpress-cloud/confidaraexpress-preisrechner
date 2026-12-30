@@ -25,7 +25,9 @@
 // Framework-frei (.mjs), damit `node --test` es ohne DOM prüfen kann.
 
 import { customerText } from "./apiError.mjs";
-import { formatPercent, partnerStatusMeta, statusMetaFrom } from "./salesPartnerView.mjs";
+import {
+  entryBasisKind, entryState, formatPercent, normalizeCommissionTotals, partnerStatusMeta, statusMetaFrom,
+} from "./salesPartnerView.mjs";
 import { agreementDocumentPath } from "./salesPartnerAgreement.mjs";
 import { trackingStatusLabel } from "./trackingLegsView.mjs";
 
@@ -166,7 +168,7 @@ export function evidenceStatusMeta(status) {
   return statusMetaFrom(EVIDENCE_STATUS_META, status);
 }
 export const EVIDENCE_TYPE_OPTIONS = Object.freeze([
-  Object.freeze({ value: "carrier_portal", label: "Carrier-Portal" }),
+  Object.freeze({ value: "carrier_portal", label: "Portal des Versanddienstleisters" }),
   Object.freeze({ value: "handover_receipt", label: "Übergabebeleg" }),
   Object.freeze({ value: "customer_confirmation", label: "Bestätigung des Kunden" }),
   Object.freeze({ value: "other", label: "Sonstiger Nachweis" }),
@@ -176,9 +178,9 @@ export const EVIDENCE_TYPE_OPTIONS = Object.freeze([
 // nicht, gelesen werden sie verständlich (Vertrag: shipment_dispatch_evidence_type_check).
 const EVIDENCE_TYPE_READONLY = Object.freeze([
   Object.freeze({ value: "carrier_pickup_scan", label: "Abholscan des Carriers" }),
-  Object.freeze({ value: "carrier_in_transit", label: "Carrier meldet: unterwegs" }),
-  Object.freeze({ value: "carrier_out_for_delivery", label: "Carrier meldet: in Zustellung" }),
-  Object.freeze({ value: "carrier_delivered", label: "Carrier meldet: zugestellt" }),
+  Object.freeze({ value: "carrier_in_transit", label: "Versanddienstleister meldet: unterwegs" }),
+  Object.freeze({ value: "carrier_out_for_delivery", label: "Versanddienstleister meldet: in Zustellung" }),
+  Object.freeze({ value: "carrier_delivered", label: "Versanddienstleister meldet: zugestellt" }),
   Object.freeze({ value: "admin_decision", label: "Admin-Entscheidung" }),
 ]);
 export const evidenceTypeLabel = (v) => labelAus([...EVIDENCE_TYPE_OPTIONS, ...EVIDENCE_TYPE_READONLY], v, "Unbekannte Nachweisart");
@@ -199,7 +201,7 @@ export const EVIDENCE_DECISION_EFFECTS = Object.freeze({
 export const evidenceDecisionEffect = (status) => (typeof status === "string"
   && Object.prototype.hasOwnProperty.call(EVIDENCE_DECISION_EFFECTS, status) ? EVIDENCE_DECISION_EFFECTS[status] : null);
 
-/** Zusammenfassung vor dem Speichern: „Gespeichert wird: Versendet am 02.10.2026 · Carrier-Portal." — oder null. */
+/** Zusammenfassung vor dem Speichern: „Gespeichert wird: Versendet am 02.10.2026 · Portal des Versanddienstleisters." — oder null. */
 export function evidenceDecisionSummary(form = {}) {
   const f = form && typeof form === "object" ? form : {};
   const option = EVIDENCE_DECISION_OPTIONS.find((o) => o.value === f.status);
@@ -407,11 +409,11 @@ export function buildRatesBody(form = {}, opts = {}) {
   return ergebnis(errors, body);
 }
 
-// Texte zu Provisionssätzen (Freigabe und Satzkarte). Die Teamprovision ist der
-// eigene Satz des Begünstigten auf dieselbe Basis (lib/salesPartner/commission.js).
+// Texte zu Provisionssätzen (Freigabe und Satzkarte). Worauf die Teamebenen
+// rechnen, legt der Server je Sendung fest (lib/salesPartner/commissionRules.js).
 // Sätze legt der Server nur für freigegebene Partner an (aktiv oder inaktiv).
 export const RATE_TEXTS = Object.freeze({
-  teamExplain: "Teamprovision Ebene 1 gilt für Sendungen der Kunden direkt geworbener Partner, Ebene 2 für die der von ihnen geworbenen Partner – jeweils auf dieselbe Basis wie die eigene Provision.",
+  teamExplain: "Teamprovision Ebene 1 gilt für Sendungen der Kunden direkt geworbener Partner, Ebene 2 für die der von ihnen geworbenen Partner. Für Sendungen ab dem 01.01.2027 rechnen beide Ebenen auf der Basis nach Abzug der Direktprovision. Vor diesem Tag gebuchte oder versendete Sendungen und Partner mit einer älteren Vereinbarung behalten die volle Basis.",
   teamDefault: "Ohne Angabe gelten für die Teamebenen die Standard-Teamsätze des Programms.",
   teamDefaultInline: "ohne Angabe gelten für die Teamebenen die Standard-Teamsätze des Programms.",
   noneYet: "Noch keine Provisionssätze – sie werden bei der Freigabe festgelegt.",
@@ -957,10 +959,9 @@ export function normalizeAdminPartnerDetail(raw) {
 /** Admin-Provisionen eines Monats, inklusive Berechnungsgrundlage. */
 export function normalizeAdminCommissions(raw) {
   const d = obj(raw);
-  const t = obj(d.totals);
   return {
     month: str(d.month),
-    totals: { accruedCents: int(t.accruedCents), payableCents: int(t.payableCents) },
+    totals: normalizeCommissionTotals(d.totals),
     entries: arr(d.entries).map((e) => {
       const x = obj(e);
       const dec = x.decision && typeof x.decision === "object" ? obj(x.decision) : null;
@@ -975,6 +976,8 @@ export function normalizeAdminCommissions(raw) {
         ratePercent: str(x.ratePercent),
         amountCents: int(x.amountCents),
         payable: x.payable === true,
+        state: entryState(x.state),
+        basisKind: entryBasisKind(x.basisKind),
         customerName: str(x.customerName),
         teamMemberName: str(x.teamMemberName),
         reasonCode: str(x.reasonCode),

@@ -1,9 +1,14 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { EmptyState, ErrorState, ListSkeleton } from "../ui/StateView";
+import { ErrorState, ListSkeleton, NoResultsState } from "../ui/StateView";
+import { sammelrechnung } from "../ui/raumsymbole.mjs";
+import { PartnerFilterLeiste } from "./PartnerFilterLeiste";
+import { PartnerKopf } from "./PartnerKopf";
 import { getPartnerCreditNotes } from "../../api/partnerApi";
 import { usePartnerData } from "../../hooks/usePartnerData";
 import { useGutschriftDownload } from "../../hooks/useGutschriftDownload";
+import { usePartnerFilter } from "../../hooks/usePartnerFilter";
+import { filterCreditNotes, filterFelder, trefferText } from "../../utils/salesPartnerFilter.mjs";
 import { formatCents, partnerTabPath } from "../../utils/salesPartnerView.mjs";
 import {
   CREDIT_NOTE_TEXTS,
@@ -73,6 +78,7 @@ export function PartnerCreditNotesPanel() {
   const { loading, error, data, reload } = usePartnerData(
     (opts) => getPartnerCreditNotes(opts), normalisieren, [], CREDIT_NOTE_TEXTS.loadError,
   );
+  const [werte, setze, zuruecksetzen] = usePartnerFilter("credit-notes");
   // PDF-Abruf: eine Stelle für diesen Bereich und die letzten Gutschriften der Übersicht (hooks/useGutschriftDownload).
   const { laedt, fehler: downloadFehler, herunterladen } = useGutschriftDownload();
 
@@ -108,14 +114,24 @@ export function PartnerCreditNotesPanel() {
     );
   } else if (data.creditNotes.length === 0) {
     inhalt = (
-      <div className="ce-card" id="spp-cn-empty">
-        <EmptyState title={CREDIT_NOTE_TEXTS.empty} />
-      </div>
+      <PartnerKopf m={sammelrechnung} id="spp-cn-empty" titel={CREDIT_NOTE_TEXTS.emptyTitle}>
+        <p className="spp-kopf-satz">{CREDIT_NOTE_TEXTS.emptyText}</p>
+      </PartnerKopf>
     );
   } else {
-    const liste = data.creditNotes;
+    const liste = filterCreditNotes(data.creditNotes, werte);
     inhalt = (
       <>
+        <PartnerFilterLeiste id="spp-cn-filter" felder={filterFelder("credit-notes", { creditNotes: data.creditNotes })} werte={werte}
+          setze={setze} zuruecksetzen={zuruecksetzen} treffer={trefferText(liste.length, data.creditNotes.length, ["Gutschrift", "Gutschriften"])} />
+        {liste.length === 0 && (
+          <div className="ce-card" id="spp-cn-gefiltert-leer">
+            <NoResultsState title="Keine Gutschrift passt zu Ihrer Auswahl" text="Ändern Sie die Suche oder entfernen Sie einen Filter."
+              action={<button type="button" className="btn btn-outline btn-sm" onClick={zuruecksetzen}>Alle Gutschriften zeigen</button>} />
+          </div>
+        )}
+        {liste.length > 0 && (
+        <>
         <div className="table-card ce-list-table spp-table" id="spp-cn-table">
           <table>
             <caption className="sr-only">
@@ -183,6 +199,8 @@ export function PartnerCreditNotesPanel() {
             </li>
           ))}
         </ul>
+        </>
+        )}
       </>
     );
   }

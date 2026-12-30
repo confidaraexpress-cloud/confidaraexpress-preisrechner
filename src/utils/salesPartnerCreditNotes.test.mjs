@@ -54,13 +54,13 @@ test("1 — Hinweis zum offenen Saldo: Vortrag, nächste Gutschrift oder nichts"
   assert.equal(openSettlementHint({ readyNetCents: -500, readyEntryCount: 2, carriedForward: true }),
     "Ihre noch nicht abgerechneten Provisionen ergeben derzeit keinen positiven Betrag. Er wird mit der nächsten Gutschrift verrechnet.");
   assert.equal(openSettlementHint({ readyNetCents: 12345, readyEntryCount: 3, carriedForward: false }),
-    `Noch nicht abgerechnet: auszahlbare Provisionen von ${euro(123.45)}. Sie werden mit der nächsten Gutschrift abgerechnet.`);
+    `Bereit zur Abrechnung: ${euro(123.45)}. Der Betrag kommt auf Ihre nächste Gutschrift.`);
   assert.equal(openSettlementHint({ readyNetCents: 0, readyEntryCount: 0, carriedForward: false }), null);
   // Ohne lesbaren Betrag kein Satz mit erfundener Zahl.
   assert.equal(openSettlementHint({ readyNetCents: null, readyEntryCount: 3, carriedForward: false }), null);
   assert.equal(openSettlementHint(null), null);
   assert.equal(CREDIT_NOTE_TEXTS.settlementNote,
-    "Auszahlbare Provisionen werden einmal im Monat mit einer Gutschrift abgerechnet. Voraussetzung sind bestätigte Abrechnungsdaten.");
+    "Provisionen, die bereit zur Abrechnung sind, werden einmal im Monat mit einer Gutschrift abgerechnet. Voraussetzung sind bestätigte Abrechnungsdaten.");
   assert.equal(CREDIT_NOTE_TEXTS.billingLink, "Abrechnungsdaten ansehen");
   assert.equal(CREDIT_NOTE_TEXTS.empty, "Noch keine Gutschriften.");
   // Kein Text des Bereichs nutzt mehr das Sonderwort oder setzt Gutschrift und Auszahlung gleich.

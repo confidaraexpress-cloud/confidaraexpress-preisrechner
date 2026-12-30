@@ -1,16 +1,24 @@
 import React from "react";
-import { ErrorState, LoadingState } from "../ui/StateView";
+import { Link } from "react-router-dom";
+import { ErrorState, ListSkeleton, NoResultsState } from "../ui/StateView";
+import { team as teamMotiv } from "../ui/raumsymbole.mjs";
+import { PartnerFilterLeiste } from "./PartnerFilterLeiste";
+import { PartnerKopf } from "./PartnerKopf";
+import { usePartnerFilter } from "../../hooks/usePartnerFilter";
+import { filterFelder, filterTeam, trefferText } from "../../utils/salesPartnerFilter.mjs";
 import {
   TEAM_TEXTS,
   formatCents,
   formatIsoDate,
   partnerMonths,
   partnerStatusMeta,
+  partnerTabSearch,
   relevanceLabel,
   teamExplanation,
   teamLevelSummary,
   teamLevelTitle,
   teamMonthLabel,
+  teamTitle,
 } from "../../utils/salesPartnerView.mjs";
 
 function StatusBadge({ status }) {
@@ -20,15 +28,17 @@ function StatusBadge({ status }) {
 
 // Eine Teamebene: wer dazugehört, ob aktiv, ob der Partner für die
 // Teamprovision zählt (`relevant` des Servers) und die Teamprovision — alles
-// aus der Serverantwort, nichts nachgerechnet, keine Obergrenze.
-function TeamLevel({ level, team, monatSpalte }) {
-  const liste = level === 1 ? team.level1 : team.level2;
+// aus der Serverantwort, nichts nachgerechnet, keine Obergrenze. `sicht` ist
+// die gefilterte Auswahl; die Zusammenfassung zählt immer die ganze Ebene.
+function TeamLevel({ level, team, sicht, monatSpalte }) {
+  const alle = level === 1 ? team.level1 : team.level2;
+  const liste = level === 1 ? sicht.level1 : sicht.level2;
   const titelId = `spp-team-${level}-title`;
   return (
     <section aria-labelledby={titelId} id={`spp-team-${level}`} className="spp-team-level">
       <h2 id={titelId} className="spp-section-title">{teamLevelTitle(level)}</h2>
       {level === 2 && <p className="spp-hint spp-team-note">{TEAM_TEXTS.level2Note}</p>}
-      {liste.length === 0 ? (
+      {alle.length === 0 ? (
         <p className="spp-hint">{TEAM_TEXTS.emptyLevel}</p>
       ) : (
         <>
@@ -104,10 +114,12 @@ function TeamLevel({ level, team, monatSpalte }) {
    Partner (Ebene 2)"; oben steht die Regel der Teamprovision (alle aktiven
    Partner beider Ebenen, ohne Platzgrenze — 2026-10-13) mit den Sätzen der
    Übersicht. Die Teamlogik bleibt beim Server — die Oberfläche zählt nur seine
-   Kennzeichen. */
+   Kennzeichen. Ohne Partner steht statt zweier leerer Ebenen, wie ein Team
+   entsteht und wo der Partnerlink liegt. */
 export function PartnerTeamPanel({ state, onRetry, overview = null }) {
+  const [werte, setze, zuruecksetzen] = usePartnerFilter("team");
   if (state.loading && !state.data) {
-    return <div className="ce-card"><LoadingState text="Team wird geladen …" /></div>;
+    return <div className="table-card"><ListSkeleton rows={4} label="Team wird geladen …" /></div>;
   }
   if (state.error || !state.data) {
     return (
@@ -119,12 +131,39 @@ export function PartnerTeamPanel({ state, onRetry, overview = null }) {
       </div>
     );
   }
+  const team = state.data;
+  const gesamt = team.level1.length + team.level2.length;
+  const erklaerung = <p className="spp-hint" id="spp-team-explain">{teamExplanation(team, overview)}</p>;
+  if (gesamt === 0) {
+    return (
+      <div className="spp-panel">
+        <PartnerKopf m={teamMotiv} lebt id="spp-team-empty" titel={TEAM_TEXTS.emptyTitle}>
+          <p className="spp-kopf-satz">{TEAM_TEXTS.emptyText}</p>
+          {erklaerung}
+          <Link className="btn btn-primary spp-kopf-aktion" id="spp-team-link" to={{ pathname: "/partner", search: partnerTabSearch("overview") }} replace>
+            {TEAM_TEXTS.emptyAction}
+          </Link>
+        </PartnerKopf>
+      </div>
+    );
+  }
   const monatSpalte = teamMonthLabel(partnerMonths(overview));
+  const sicht = filterTeam(team, werte);
+  const treffer = sicht.level1.length + sicht.level2.length;
+  const gefiltert = Boolean(werte.q || werte.status || werte.ebene);
   return (
     <div className="spp-panel">
-      <p className="spp-hint spp-explain" id="spp-team-explain">{teamExplanation(state.data, overview)}</p>
-      <TeamLevel level={1} team={state.data} monatSpalte={monatSpalte} />
-      <TeamLevel level={2} team={state.data} monatSpalte={monatSpalte} />
+      <PartnerKopf m={teamMotiv} lebt id="spp-team-kopf" titel={teamTitle(team)}>{erklaerung}</PartnerKopf>
+      <PartnerFilterLeiste id="spp-team-filter" felder={filterFelder("team")} werte={werte} setze={setze}
+        zuruecksetzen={zuruecksetzen} treffer={trefferText(treffer, gesamt, ["Partner", "Partnern"])} />
+      {treffer === 0 ? (
+        <div className="ce-card" id="spp-team-gefiltert-leer">
+          <NoResultsState title="Kein Partner passt zu Ihrer Auswahl" text="Ändern Sie die Suche oder entfernen Sie einen Filter."
+            action={<button type="button" className="btn btn-outline btn-sm" onClick={zuruecksetzen}>Ganzes Team zeigen</button>} />
+        </div>
+      ) : [1, 2].filter((ebene) => !gefiltert || sicht[`level${ebene}`].length > 0).map((ebene) => (
+        <TeamLevel key={ebene} level={ebene} team={team} sicht={sicht} monatSpalte={monatSpalte} />
+      ))}
     </div>
   );
 }

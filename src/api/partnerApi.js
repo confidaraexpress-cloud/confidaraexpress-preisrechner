@@ -70,6 +70,16 @@ export function registerSalesPartner(body) {
   });
 }
 
+/** POST /api/sales-partner/accept-agreement — öffentlich: nachträgliche Zustimmung eines wartenden Bewerbers. Body aus
+ *  zustimmungsBody, Antwort über zustimmungsAntwort (utils/partnerVereinbarung.mjs). */
+export function acceptPartnerAgreement(body) {
+  return apiFetch("/api/sales-partner/accept-agreement", {
+    method: "POST",
+    headers: jsonH,
+    body: JSON.stringify(body),
+  });
+}
+
 /** GET /api/sales-partner/me/overview — Kennzahlen, Links, Sätze, Monat. */
 export function getPartnerOverview({ signal } = {}) {
   return apiFetch("/api/sales-partner/me/overview", { auth: true, signal });

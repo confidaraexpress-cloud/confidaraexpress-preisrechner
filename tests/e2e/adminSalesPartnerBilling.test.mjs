@@ -129,6 +129,9 @@ async function setup(page, {
       if (status === 200) Object.assign(eintrag, { documentStatus: "ready", documentReady: true, notifiedAt: "2026-10-07T10:00:00.000Z" });
       return json(body, status);
     }
+    // Vom Partnerdetail zusätzlich gelesen: Klärliste und Stand des öffentlichen Programms (Links).
+    if (!post && p.endsWith("/admin/sales-partners/5/review")) return json({ items: [], total: 0 });
+    if (!post && p.endsWith("/api/sales-partner/public-config")) return json({ registrationEnabled: false, referralsEnabled: false });
     state.other.push(`${req.method()} ${p}`);
     return json({});
   });

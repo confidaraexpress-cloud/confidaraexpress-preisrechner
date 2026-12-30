@@ -10,6 +10,8 @@ import path from "node:path";
 
 import {
   DETAIL_TEXTS,
+  adminLinkStates,
+  agreementOpen,
   agreementSummary,
   allVersionsLabel,
   assessmentSummary,
@@ -33,6 +35,7 @@ import {
 } from "./adminPartnerDetailView.mjs";
 import { normalizeRuleSet, normalizeStartDefaults } from "./adminSalesPartnerView.mjs";
 import { formatCents } from "./salesPartnerView.mjs";
+import { LINK_TEXTS } from "./salesPartnerLinks.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(path.join(here, "..", rel), "utf8");
@@ -88,6 +91,9 @@ test("2 — Kurzfassungen geben Serverwerte wieder, Unbekanntes bleibt erkennbar
   assert.equal(commissionsSummary({ month: "2026-10", totals: { accruedCents: 12345, payableCents: 10000 } }),
     `Oktober 2026: ${formatCents(12345)} · davon auszahlbar ${formatCents(10000)}`, "die Beträge des Servers, unverändert formatiert");
   assert.equal(commissionsSummary({ month: "2026-10", totals: { accruedCents: null, payableCents: null } }), "Oktober 2026: — · davon auszahlbar —");
+  assert.equal(commissionsSummary({ month: "2026-10", totals: { accruedCents: 9000, payableCents: 9000,
+    stages: { waitingPayment: 1000, ready: 2000, settled: 3000, paidOut: 3000 } } }),
+    `Oktober 2026: ${formatCents(9000)} · bereit zur Abrechnung ${formatCents(2000)}`, "mit Stufen: ohne bereits Abgerechnetes");
 
   const gs = (x) => ({ id: 1, kind: "regular", cancelled: false, payoutStatus: "paid", ...x });
   assert.equal(creditNotesSummary({ creditNotes: [] }), "Noch keine Gutschriften");
@@ -102,6 +108,11 @@ test("2 — Kurzfassungen geben Serverwerte wieder, Unbekanntes bleibt erkennbar
   assert.equal(agreementSummary({ agreementVersion: "2026-10" }), "Partnervereinbarung Fassung 2026-10");
   assert.equal(agreementSummary({ agreementVersion: null, preliveTest: true }), "Testkonto (TEST / PRE-LIVE) – ohne Partnervereinbarung");
   assert.equal(agreementSummary({ agreementVersion: null, preliveTest: "true" }), "Keine Zustimmung hinterlegt", "nur die strikte Kennzeichnung");
+  // Fehlt die Zustimmung, nennt „Antrag prüfen“ die Adresse, unter der der Bewerber sie nachholt (Regel des Servers vor der Freigabe).
+  assert.equal(agreementOpen({ agreementVersion: null, agreementAcceptedAt: null }), true);
+  assert.equal(agreementOpen({ agreementVersion: "2026-10", agreementAcceptedAt: "2026-10-01T09:30:00Z" }), false);
+  assert.equal(agreementOpen({ agreementAcceptedAt: null, preliveTest: true }), false);
+  assert.equal(agreementOpen({ agreementAcceptedAt: null, preliveTest: "true" }), true);
   assert.equal(codesSummary({ referralCode: "ABCD2345" }), "Empfehlungscode ABCD2345");
   assert.equal(codesSummary({ referralCode: null }), "Kein Empfehlungscode");
 
@@ -133,6 +144,41 @@ test("3 — nächster Schritt: nur aus gemeldeten Zuständen, nie „nichts zu e
   assert.equal(partnerNextStep({ billing: fehler, creditNotes: keine }).key, "unknown");
   assert.equal(partnerNextStep({ billing: bestaetigt, creditNotes: fehler }).key, "unknown");
   assert.equal(partnerNextStep().key, "loading");
+
+  // Klärliste: nach Abrechnungsdaten und Dokument, mit eigenem Ladezustand; ein Server ohne sie ändert nichts.
+  const faelle = (total, contractEnd = null) => ok({ items: [], total, contractEnd });
+  const s3 = partnerNextStep({ billing: bestaetigt, creditNotes: keine, review: faelle(3) });
+  assert.deepEqual([s3.key, s3.text, s3.target], ["review", "3 Provisionsfälle sind zu klären.", "adm-sp-review-card"]);
+  assert.equal(partnerNextStep({ billing: bestaetigt, creditNotes: keine, review: faelle(1) }).text, "Ein Provisionsfall ist zu klären.");
+  assert.equal(partnerNextStep({ billing: eingereicht, creditNotes: keine, review: faelle(3) }).key, "billing");
+  assert.equal(partnerNextStep({ billing: bestaetigt, creditNotes: fehlgeschlagen, review: faelle(3) }).key, "document");
+  assert.equal(partnerNextStep({ billing: bestaetigt, creditNotes: keine, review: faelle(0) }).key, "none");
+  assert.equal(partnerNextStep({ billing: bestaetigt, creditNotes: keine, review: { loading: true, error: "", data: null } }).key, "loading");
+  assert.equal(partnerNextStep({ billing: bestaetigt, creditNotes: keine, review: fehler }).key, "unknown");
+  assert.equal(partnerNextStep({ billing: bestaetigt, creditNotes: keine, review: { loading: false, error: "", data: null, absent: true } }).key, "none");
+});
+
+test("3b — Empfehlungslinks der Partnerakte: ein Link nur, wenn er wirkt", () => {
+  const links = { customer: "https://beispiel.example/register?ref=ABCD2345", partner: "https://beispiel.example/partner-registrieren?ref=ABCD2345" };
+  const cfg = (x = {}) => ({ ok: true, config: { referralsEnabled: true, registrationEnabled: true, registrationMode: "production", agreementVersion: "2026-10",
+    agreement: { version: "2026-10", documentPath: "/api/sales-partner/agreement/document" }, ...x } });
+  const echt = { status: "active", preliveTest: false };
+  assert.equal(adminLinkStates(echt, links, cfg()).customer.ready, true);
+  assert.equal(adminLinkStates(echt, links, cfg()).partner.url, links.partner);
+  // Nicht ladbare Konfiguration: kein Link, dafür „Erneut versuchen“.
+  const fehler = adminLinkStates(echt, links, { ok: false, config: null });
+  assert.deepEqual([fehler.retry, fehler.customer, fehler.partner], [true, null, null]);
+  assert.equal(fehler.notice, LINK_TEXTS.checkFailed);
+  assert.equal(adminLinkStates(echt, links, null).customer.pending, true);
+  // Ausgeschaltete Zuordnung: sachlicher Hinweis ohne Link.
+  assert.deepEqual(adminLinkStates(echt, links, cfg({ referralsEnabled: false })).customer, { ready: false, notice: LINK_TEXTS.referralsOff });
+  // Nicht aktiver Partner: der Hinweis der Partnerakte, nicht die Anrede des Portals.
+  for (const status of ["pending", "inactive", "rejected"]) {
+    const s = adminLinkStates({ status }, links, cfg());
+    assert.deepEqual([s.notice, s.customer, s.partner], [DETAIL_TEXTS.linksInactive, null, null], status);
+  }
+  const kein = adminLinkStates(echt, { customer: null, partner: null }, cfg());
+  assert.equal(kein.customer.notice, LINK_TEXTS.unavailable);
 });
 
 test("4 — Vorbelegung: aktuelle Version des Servers, „Gültig ab“ bleibt bewusst leer", () => {
@@ -180,7 +226,7 @@ test("6 — Seite: Antrag oben, Überblick für freigegebene Partner, Gruppen st
   assert.match(seite, /const antrag = p\.status === "pending";/);
   assert.match(seite, /const freigegeben = p\.status === "active" \|\| p\.status === "inactive";/);
   assert.match(seite, /\{freigegeben && \(\s*<SalesPartnerOverviewCard /, "Überblick nur für freigegebene Partner");
-  assert.match(seite, /title=\{DETAIL_TEXTS\.applicationTitle\}\s*intro=\{<PartnerFacts p=\{p\} from=\{from\} id="adm-sp-application-facts" \/>\}/);
+  assert.match(seite, /title=\{DETAIL_TEXTS\.applicationTitle\}\s*intro=\{\(\s*<>\s*<PartnerFacts p=\{p\} from=\{from\} id="adm-sp-application-facts" \/>\s*\{agreementOpen\(p\) && \(/);
   // Die Statuskarte bleibt an einer Stelle (key), damit ihre Meldung nach der Freigabe stehen bleibt.
   assert.equal((seite.match(/<SalesPartnerStatusCard key="status" \{\.\.\.statusKarte\}/g) || []).length, 2);
   for (const gruppe of ["groupBilling", "groupConditions", "groupNetwork", "groupData"]) {
@@ -195,14 +241,16 @@ test("7 — „Aktualisieren“ lädt das Detail und jeden selbst ladenden Berei
   const seite = ohneKommentare(read("pages/admin/AdminSalesPartnerDetailPage.jsx"));
   assert.match(seite, /const aktualisieren = \(\) => \{\s*load\(\);\s*setRefreshKey\(\(k\) => k \+ 1\);\s*\};/);
   assert.match(seite, /id="adm-sp-refresh" onClick=\{aktualisieren\}/);
-  for (const [datei, karte] of [
+  // Die Klärliste lädt zusätzlich nach einer Buchung oder Statusänderung (klaerStand).
+  for (const [datei, karte, stand = "refreshKey"] of [
     ["components/admin/SalesPartnerCapCard.jsx", "SalesPartnerCapCard"],
     ["components/admin/SalesPartnerBillingDetailsCard.jsx", "SalesPartnerBillingDetailsCard"],
     ["components/admin/SalesPartnerCommissionsCard.jsx", "SalesPartnerCommissionsCard"],
     ["components/admin/SalesPartnerCreditNotesCard.jsx", "SalesPartnerCreditNotesCard"],
+    ["components/admin/SalesPartnerReviewCard.jsx", "SalesPartnerReviewCard", "refreshKey \\+ klaerStand"],
   ]) {
     assert.match(ohneKommentare(read(datei)), /useEffect\(\(\) => \{ load\(\); return \(\) => \{ lauf\.current \+= 1; \}; \}, \[load, refreshKey\]\);/, `${datei}: lädt nicht neu`);
-    assert.match(seite, new RegExp(`<${karte} [^>]*refreshKey=\\{refreshKey\\}`), `${karte}: ohne refreshKey`);
+    assert.match(seite, new RegExp(`<${karte} [^>]*refreshKey=\\{${stand}\\}`), `${karte}: ohne refreshKey`);
   }
 });
 
@@ -218,6 +266,7 @@ test("8 — eingeklappt statt dauerhaft sichtbar; keine Funktion entfällt", () 
     ["components/admin/SalesPartnerCommissionsCard.jsx", "adm-sp-commissions-card", "adm-sp-adjust-section", "korrekturOffen"],
     ["components/admin/SalesPartnerBillingDetailsCard.jsx", "adm-sp-billing-card", null, null],
     ["components/admin/SalesPartnerCreditNotesCard.jsx", "adm-sp-credit-notes-card", null, null],
+    ["components/admin/SalesPartnerReviewCard.jsx", "adm-sp-review-card", null, null],
   ];
   for (const [datei, karte, formular, zustand] of KARTEN) {
     const src = ohneKommentare(read(datei));

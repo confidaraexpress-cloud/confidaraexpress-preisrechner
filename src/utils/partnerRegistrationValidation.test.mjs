@@ -54,6 +54,25 @@ test("2 — ein gültiger Code kommt als eigenes Feld in Großbuchstaben hinzu",
   assert.notEqual(mit, basis, "der Basispayload wird nicht verändert");
 });
 
+test("2b — mehrere gemerkte Codes gehen zusätzlich mit ihrem Zeitpunkt mit; bei nur einem bleibt der Payload der bisherige", () => {
+  const basis = buildRegistrationPayload({ name: "Max", email: "a@b.de", password: "x", company_name: "Acme" });
+  const t1 = Date.UTC(2026, 9, 6, 10, 0, 0);
+  const t2 = Date.UTC(2026, 9, 7, 11, 30, 0);
+  const einer = [{ code: "ABCD2345", capturedAt: t1 }];
+  assert.equal("referralCandidates" in withReferralCode(basis, "ABCD2345", einer), false);
+  const mit = withReferralCode(basis, "ABCD2345", [...einer, { code: "WXYZ6789", capturedAt: t2 }]);
+  assert.equal(mit.referralCode, "ABCD2345", "der erste Klick bleibt das Einzelfeld");
+  assert.deepEqual(mit.referralCandidates, [
+    { code: "ABCD2345", capturedAt: "2026-10-06T10:00:00.000Z" }, { code: "WXYZ6789", capturedAt: "2026-10-07T11:30:00.000Z" },
+  ]);
+  // Unbrauchbares fällt weg; ohne gültigen Einzelcode geht gar nichts mit.
+  const teils = withReferralCode(basis, "ABCD2345", [...einer, { code: "kaputt", capturedAt: t2 }, { code: "WXYZ6789", capturedAt: NaN }, null]);
+  assert.equal("referralCandidates" in teils, false);
+  assert.deepEqual(withReferralCode(basis, null, [...einer, { code: "WXYZ6789", capturedAt: t2 }]), basis);
+  const viele = Array.from({ length: 7 }, (_, i) => ({ code: `ABCD234${i + 2}`, capturedAt: t1 + i }));
+  assert.equal(withReferralCode(basis, "ABCD2342", viele).referralCandidates.length, 5);
+});
+
 /* ══════════ Partnerregistrierung: Validierung ═══════════════════════════ */
 
 test("3 — vollständiges Formular ist fehlerfrei; Firma und Telefon sind optional", () => {
@@ -147,6 +166,15 @@ test("9 — sponsorCode nur formal gültig; Vereinbarung nur bei Zustimmung", ()
   assert.equal("acceptedAgreementVersion" in ohne, false);
   assert.equal("referralCode" in mit, false, "kein Kundenfeld im Partnerpayload");
   assert.equal("agreementAccepted" in mit, false, "kein Formularzustand im Payload");
+});
+
+test("9b — sponsorCandidates nach derselben Regel, unter dem Partnerfeldnamen", () => {
+  const liste = [{ code: "WXYZ6789", capturedAt: Date.UTC(2026, 9, 6) }, { code: "ABCD2345", capturedAt: Date.UTC(2026, 9, 8) }];
+  const mit = buildPartnerRegistrationPayload(VALID, { sponsorCode: "WXYZ6789", sponsorCandidates: liste, agreementVersion: "2026-10" });
+  assert.equal(mit.sponsorCode, "WXYZ6789");
+  assert.deepEqual(mit.sponsorCandidates.map((k) => k.code), ["WXYZ6789", "ABCD2345"]);
+  assert.equal("referralCandidates" in mit, false);
+  assert.equal("sponsorCandidates" in buildPartnerRegistrationPayload(VALID, { sponsorCode: "WXYZ6789", sponsorCandidates: liste.slice(0, 1) }), false);
 });
 
 /* ══════════ Partnerregistrierung: Fehlerantworten ═══════════════════════ */

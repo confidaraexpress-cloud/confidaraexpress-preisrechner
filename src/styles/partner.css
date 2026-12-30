@@ -169,6 +169,16 @@
   line-height: var(--ce-text-body-s-line);
 }
 
+/* Seitenkopf: der Status gehört zum Konto der angemeldeten Person — der Satz sagt es, das Abzeichen trägt den Wert. */
+.spp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ce-space-2);
+  padding-bottom: var(--ce-space-3);
+  font-size: var(--ce-text-body-s-size);
+  line-height: var(--ce-text-body-s-line);
+}
+
 /* Kennzahlen der Übersicht — flache Kacheln aus dem Kartenmaterial. Bewusst
    NICHT die --ce-kpi-*-Familie: die gehört ausschließlich dem Kennzahlenband
    der Kundenübersicht. */
@@ -177,12 +187,13 @@
   margin: 0;
   padding: 0;
   display: grid;
-  /* Betreiberauftrag 2026-11-22: drei Kennzahlen in einer Reihe — der Verdienst
-     des Monats steht als größtes Element darüber (.spp-held). */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Vier Kennzahlen in einer Reihe — der Verdienst des Monats steht als größtes
+     Element darüber (.spp-held). */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--ce-space-3);
 }
-.spp-kpi { display: flex; flex-direction: column; gap: var(--ce-space-1); padding: var(--ce-space-4); min-width: 0; }
+.spp-kpi-platz { display: grid; min-width: 0; }
+.spp-kpi { position: relative; display: flex; flex-direction: column; gap: var(--ce-space-1); padding: var(--ce-space-4); min-width: 0; }
 .spp-kpi-label {
   font-size: var(--ce-text-label-size);
   font-weight: var(--ce-text-label-weight);
@@ -205,6 +216,88 @@
 }
 /* Zweite Zeile einer Kennzahl (z. B. „Aktiv im September: 12"). */
 .spp-kpi-detail { color: var(--ce-color-text-secondary); }
+/* Kennzahl mit Ziel: die ganze Karte ist der Link. */
+.spp-kpi--ziel { color: inherit; text-decoration: none; }
+.spp-kpi--ziel:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
+/* Winkel am Namen: Hier geht es weiter. */
+.spp-kpi--ziel .spp-kpi-label::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--ce-space-2);
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.spp-kpi-symbol { position: absolute; top: var(--ce-space-4); right: var(--ce-space-4); }
+
+/* ── Motive der gemeinsamen Symbolfamilie in Kartenköpfen ────────────────── */
+.spp-symbol { display: inline-flex; flex-shrink: 0; }
+.spp-card-title--symbol { display: flex; align-items: center; gap: var(--ce-space-2); }
+
+/* ── Kopf einer Liste: Motiv, eine Aussage, Erklärung, Fortschritt ───────── */
+.spp-kopf { display: flex; align-items: flex-start; gap: var(--ce-space-5); padding: var(--ce-space-5); min-width: 0; }
+.spp-kopf-text { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--ce-space-2); min-width: 0; }
+.spp-kopf-text > .spp-card-title,
+.spp-kopf-text > .spp-hint { margin: 0; }
+.spp-kopf-satz { max-width: 68ch; margin: 0; font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); color: var(--ce-color-text-secondary); }
+.spp-kopf-text > .spp-hint { max-width: 76ch; }
+.spp-kopf-aktion { margin-top: var(--ce-space-2); }
+
+/* ── Bonusfortschritt: der Text trägt die Aussage, der Balken nur das Verhältnis ── */
+.spp-fortschritt { display: flex; flex-direction: column; gap: var(--ce-space-2); width: 100%; min-width: 0; }
+.spp-fortschritt-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--ce-space-4);
+  font-size: var(--ce-text-caption-size);
+  line-height: var(--ce-text-caption-line);
+  color: var(--ce-color-text-muted);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+.spp-fortschritt-ziel { color: var(--ce-color-text-secondary); }
+.spp-fortschritt-balken { display: block; height: 6px; border-radius: var(--ce-radius-full); background: var(--ce-color-border-subtle); overflow: hidden; }
+.spp-fortschritt-balken > span { display: block; height: 100%; border-radius: inherit; background: var(--ce-color-status-progress-fg); }
+.spp-fortschritt--voll .spp-fortschritt-balken > span { background: var(--ce-color-status-success-fg); }
+
+/* ── Die vier Stufen der Provision (Portal und Partnerakte) ──────────────────
+   Farbe und Punkt gehören zur Stufe, Name und Betrag stehen immer als Text. */
+.spp-stufen { display: flex; flex-direction: column; gap: var(--ce-space-3); min-width: 0; }
+.spp-stufen [data-stufe="waitingPayment"] { --spp-stufe: var(--ce-color-status-warning-fg); }
+.spp-stufen [data-stufe="ready"] { --spp-stufe: var(--ce-color-status-info-fg); }
+.spp-stufen [data-stufe="settled"] { --spp-stufe: var(--ce-color-status-progress-fg); }
+.spp-stufen [data-stufe="paidOut"] { --spp-stufe: var(--ce-color-status-success-fg); }
+.spp-stufen-balken { display: flex; gap: 3px; height: 8px; }
+.spp-stufen-balken > span { flex: 0 1 0; min-width: 6px; border-radius: var(--ce-radius-full); background: var(--spp-stufe); }
+.spp-stufen-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ce-space-3) var(--ce-space-5); margin: 0; }
+.spp-stufen-liste > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.spp-stufen-liste dt {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ce-space-2);
+  font-size: var(--ce-text-body-s-size);
+  line-height: var(--ce-text-body-s-line);
+  color: var(--ce-color-text-secondary);
+}
+.spp-stufen-liste dt::before { content: ""; width: 8px; height: 8px; flex-shrink: 0; border-radius: var(--ce-radius-full); background: var(--spp-stufe); }
+.spp-stufen-liste dd {
+  margin: 0;
+  padding-left: calc(8px + var(--ce-space-2));
+  font-size: var(--ce-text-body-size);
+  font-weight: 600;
+  line-height: var(--ce-text-body-line);
+  color: var(--ce-color-text-primary);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+@media (forced-colors: active) {
+  .spp-stufen-balken > span,
+  .spp-stufen-liste dt::before,
+  .spp-fortschritt-balken > span { forced-color-adjust: none; }
+}
 
 /* Geldbegriffe: eine aufklappbare Erklärung unter den Kennzahlen. */
 .spp-terms { margin-top: var(--ce-space-2); }
@@ -291,13 +384,48 @@
   font-feature-settings: "tnum";
   white-space: nowrap;
 }
+.spp-compose-row:has(.spp-compose-fortschritt) { flex-wrap: wrap; }
+.spp-compose-row dd.spp-compose-fortschritt { flex-basis: 100%; padding-bottom: var(--ce-space-1); white-space: normal; }
 .spp-compose-total { border-bottom: 0; }
 .spp-compose-total dt { font-weight: 600; color: var(--ce-color-text-primary); }
 .spp-compose-total dd { font-weight: 600; }
 
-/* Listen: Kopfzeile mit Monatsauswahl und Summen. */
-.spp-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ce-space-3) var(--ce-space-5); }
-.spp-toolbar .field { margin-bottom: 0; min-width: 220px; }
+/* Listen: Filterleiste (Suche, Monat, Status), darunter Trefferzahl und die gesetzten Filter. */
+.spp-filter { display: flex; flex-direction: column; min-width: 0; }
+.spp-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ce-space-3); }
+.spp-toolbar .field { flex: 0 1 200px; margin-bottom: 0; min-width: 0; }
+.spp-toolbar .spp-filter-suche { flex: 1 1 240px; }
+@media (max-width: 1100px) {
+  .spp-toolbar .field { flex-basis: 170px; }
+  .spp-toolbar .spp-filter-suche { flex-basis: 200px; }
+}
+.spp-filter-stand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ce-space-2) var(--ce-space-3); margin-top: var(--ce-space-3); outline: none; }
+.spp-filter-stand--leer { margin-top: 0; }
+.spp-filter-treffer { font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-secondary); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.spp-filter-treffer:empty { display: none; }
+.spp-chips { display: flex; flex-wrap: wrap; gap: var(--ce-space-2); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.spp-chips li { min-width: 0; max-width: 100%; }
+.spp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ce-space-2);
+  max-width: 100%;
+  min-height: var(--ce-size-control-sm);
+  padding: 0 var(--ce-space-3);
+  border: 1px solid var(--ce-color-border-default);
+  border-radius: var(--ce-radius-full);
+  background: var(--ce-color-surface-subtle);
+  color: var(--ce-color-text-primary);
+  font-family: inherit;
+  font-size: var(--ce-text-caption-size);
+  font-weight: 600;
+  line-height: var(--ce-text-caption-line);
+  cursor: pointer;
+}
+.spp-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spp-chip > svg { flex-shrink: 0; }
+.spp-chip:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
+@media (pointer: coarse) { .spp-chip { min-height: var(--ce-size-touch-target); } }
 .spp-totals { display: flex; flex-wrap: wrap; gap: var(--ce-space-2) var(--ce-space-5); margin: 0; }
 .spp-totals div { display: flex; flex-direction: column; gap: 2px; }
 .spp-totals dt { font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line); color: var(--ce-color-text-muted); }
@@ -309,7 +437,9 @@
 .spp-table td { vertical-align: top; }
 .spp-cell-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 /* Gestapelte Zahlenzelle (Betrag, darunter Netto/Steuer bzw. Satz) rechtsbündig. */
-.spp-cell-main--num { align-items: flex-end; }
+.spp-cell-main--num,
+.ce-list-card-val > .spp-cell-main { align-items: flex-end; }
+.spp-cell-zeile { display: block; white-space: normal; }
 .spp-cell-sub { font-size: var(--ce-text-caption-size); line-height: var(--ce-text-caption-line); color: var(--ce-color-text-muted); }
 
 /* Erklärung über einer Liste (UX-Paket 6): Begriffe bzw. Regel in einer leisen
@@ -321,11 +451,13 @@
   border-radius: var(--ce-radius-sm);
   background: var(--ce-color-surface-subtle);
 }
-.spp-hint.spp-explain { color: var(--ce-color-text-secondary); }
 
-/* Provisionen (UX-Paket 6): Monat, verdient und auszahlbar zuerst — eine Karte
-   mit der Summe des Servers, die Aufteilung nach Ebenen darunter. */
-.spp-summary { display: flex; flex-direction: column; gap: var(--ce-space-1); padding: var(--ce-space-5); min-width: 0; }
+/* Provisionen: links der Monat mit der Summe des Servers und ihrer Herkunft,
+   rechts, in welcher Stufe sie steht; ohne Stufen nur die linke Hälfte. */
+.spp-summary { display: flex; gap: var(--ce-space-6); padding: var(--ce-space-5); min-width: 0; }
+.spp-summary-betrag,
+.spp-summary-stufen { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--ce-space-1); min-width: 0; }
+.spp-summary-stufen { gap: var(--ce-space-3); padding-left: var(--ce-space-6); border-left: 1px solid var(--ce-color-border-subtle); }
 .spp-summary-label {
   margin: 0;
   font-size: var(--ce-text-label-size);
@@ -436,12 +568,32 @@
   font-feature-settings: "tnum";
   overflow-wrap: break-word;
 }
+/* Auf den schmalsten Geräten gehört die Zeile dem Betrag: sonst bricht das Eurozeichen um. */
+@media (max-width: 359px) { .spp-held-symbol { display: none; } }
+.spp-held-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ce-space-4); width: 100%; min-width: 0; }
+.spp-held-kopf > div { display: flex; flex-direction: column; gap: var(--ce-space-2); min-width: 0; }
+/* Stand über alle Monate: Summe und „Noch auszuzahlen“ nebeneinander, darunter die vier Stufen. */
+.spp-konto { display: flex; flex-direction: column; gap: var(--ce-space-3); width: 100%; min-width: 0; margin-top: var(--ce-space-1); }
+.spp-konto-summen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ce-space-3) var(--ce-space-5); margin: 0; }
+.spp-konto-summen > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.spp-konto-summen dt { font-size: var(--ce-text-label-size); font-weight: var(--ce-text-label-weight); line-height: var(--ce-text-label-line); color: var(--ce-color-text-secondary); }
+.spp-konto-summen dd {
+  margin: 0;
+  font-size: var(--ce-text-title-card-size);
+  font-weight: 600;
+  line-height: var(--ce-text-title-card-line);
+  color: var(--ce-color-text-primary);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
 .spp-held-band { display: block; width: min(180px, 50%); height: 1px; margin: var(--ce-space-1) 0; }
 .spp-held-zeile { margin: 0; font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); }
 .spp-held .spp-hint { margin: 0; }
 .spp-held-aktion { margin-top: auto; }
 .spp-held .spp-terms { margin-top: 0; }
 .spp-kennzahlen { min-width: 0; }
+/* Links nicht prüfbar: der Hinweis und der Weg, es erneut zu versuchen — kein Link, kein Kopierknopf. */
+.spp-links-hinweis { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ce-space-3); }
 /* Teilen (Telefon, Systemdialog) und Kopieren nebeneinander, umbrechend. */
 .spp-linkcopy-knoepfe { display: flex; flex-wrap: wrap; gap: var(--ce-space-2); }
 /* Letzte Gutschriften: zwei ruhige Zeilen mit Nummer, Zeitraum und PDF. */
@@ -458,7 +610,10 @@
 .spp-letzte-zeile:last-child { border-bottom: 0; }
 .spp-letzte-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .spp-letzte-pdf { flex-shrink: 0; }
+.spp-letzte-naechste { margin: var(--ce-space-4) 0 0; font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-secondary); }
+/* Textlinks beginnen an der Textkante, nicht am Innenabstand des Knopfs. */
 .spp-letzte-alle { margin-top: var(--ce-space-3); align-self: flex-start; }
+.spp-panel :is(.spp-letzte-alle, .spp-filter-reset, .spp-hint-link) { padding-inline: 0; }
 .spp-letzte { display: flex; flex-direction: column; }
 
 /* ── Anmeldung des Partnerbereichs (/partner/login) ────────────────────────
@@ -643,6 +798,58 @@
 }
 /* Der Verweis bricht als Einheit um und ist am Telefon ein volles Ziel (44 px), nicht nur eine Textzeile. */
 .spp-anmeldung-fuss a { display: inline-flex; align-items: center; min-height: var(--ce-size-touch-target); }
+/* Nachträgliche Zustimmung (/partner/vereinbarung): dieselbe Bühne. Der Titel ist länger als der Satz der Anmeldung und
+   darf am Telefon trennen; die Fassung steht als eine Verweisfläche unter dem Text, vor dem Blatt. */
+@media (min-width: 640px) { .spp-anmeldung-buehnentitel.spp-zustimmung-buehnentitel { hyphens: manual; } }
+@media (min-width: 640px) and (max-width: 63.9375em) { .spp-anmeldung-buehnentitel.spp-zustimmung-buehnentitel { font-size: 2.5rem; } }
+.spp-zustimmung-buehnentitel { font-size: clamp(2rem, 1.7vw + 1.1rem, 3rem); line-height: 1.1; hyphens: auto; overflow-wrap: break-word; }
+.spp-zustimmung-dokument {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ce-space-4);
+  max-width: 34rem;
+  margin-top: var(--ce-space-6);
+  padding: var(--ce-space-4) var(--ce-space-5);
+  border: 1px solid transparent;
+  border-radius: var(--ce-radius-lg);
+  text-decoration: none;
+}
+.spp-zustimmung-dokument:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
+.spp-zustimmung-dokument > svg { flex-shrink: 0; }
+.spp-zustimmung-dokument-text { display: grid; gap: var(--ce-space-1); min-width: 0; }
+.spp-zustimmung-dokument-titel { font-size: var(--ce-text-body-l-size); font-weight: 600; line-height: var(--ce-text-body-l-line); overflow-wrap: break-word; }
+.spp-zustimmung-dokument-stand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ce-space-4);
+  font-size: var(--ce-text-body-s-size);
+  line-height: var(--ce-text-body-s-line);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+/* Der Satz der Zustimmung: volle Zeile als Ziel, das Kästchen an der ersten Textzeile. */
+.spp-zustimmung-satz {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ce-space-3);
+  min-height: var(--ce-size-touch-target);
+  margin-top: var(--ce-space-4);
+  padding: var(--ce-space-3) var(--ce-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ce-radius-md);
+  font-size: var(--ce-text-body-size);
+  line-height: var(--ce-text-body-line);
+  cursor: pointer;
+}
+.spp-zustimmung-satz input { width: 20px; height: 20px; margin: 2px 0 0; flex-shrink: 0; }
+.spp-zustimmung-satz input:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
+.spp-zustimmung-satz > span { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.spp-zustimmung-beleg { display: grid; gap: var(--ce-space-2); margin: var(--ce-space-3) 0 0; }
+.spp-zustimmung-beleg > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ce-space-4); padding-top: var(--ce-space-2); border-top: 1px solid transparent; }
+.spp-zustimmung-beleg :is(dt, dd) { margin: 0; font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.spp-zustimmung-beleg dd { font-weight: 600; }
+.spp-anmeldung-titel:focus { outline: none; }
 /* Rechtliches an der linken Kante der Bühne. */
 .spp-anmeldung-recht {
   display: flex;
@@ -702,6 +909,7 @@
 @media (max-width: 1100px) {
   .spp-startseite-oben,
   .spp-startseite-oben--erstbesuch { grid-template-columns: minmax(0, 1fr); }
+  .spp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ── Telefon und schmales Fenster: Marke oben, fünf Bereiche als Leiste unten ─
@@ -757,8 +965,9 @@
   .spp-nitem-lang { display: none; }
   .spp-nitem-kurz { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .spp-main { padding-bottom: calc(56px + var(--ce-space-2) + env(safe-area-inset-bottom, 0px)); }
-  .spp-konto-abmelden { display: flex; }
+  .spp-konto-abmelden { display: flex; flex-direction: column; align-items: center; gap: var(--ce-space-2); }
   .spp-konto-abmelden .btn { width: 100%; min-height: var(--ce-size-touch-target); }
+  .spp-konto-abmelden .ce-bewegung-schalter { min-height: var(--ce-size-touch-target); }
 }
 
 /* Niedrige Fenster (Telefon quer, 200 % Zoom): die Markenzeile scrollt mit, statt mit der Leiste ein Drittel der Höhe
@@ -773,6 +982,10 @@
   .spp-summary-value { font-size: var(--ce-text-title-page-size-mobile); }
   .spp-held-zahl { font-size: var(--ce-text-numeric-display-size-mobile); }
   .spp-held { padding: var(--ce-space-5); }
+  .spp-summary { flex-direction: column; gap: var(--ce-space-4); }
+  .spp-summary-betrag,
+  .spp-summary-stufen { flex: none; }
+  .spp-summary-stufen { padding: var(--ce-space-4) 0 0; border-left: 0; border-top: 1px solid var(--ce-color-border-subtle); }
   /* Die Hauptaktion in voller Breite und mit 44-px-Ziel — unabhängig vom
      Zeigertyp, auch im schmalen Desktopfenster (WCAG 2.5.5). */
   .spp-linkcopy { align-items: stretch; width: 100%; }
@@ -781,7 +994,7 @@
   .spp-held-aktion { align-self: stretch; min-height: var(--ce-size-touch-target); }
 }
 @media (max-width: 560px) {
-  /* Drei Kennzahlen als Zeilen: Bezeichnung links, Wert rechts, Hinweis darunter. */
+  /* Kennzahlen als Zeilen: Bezeichnung links, Wert rechts, Hinweis darunter. */
   .spp-kpis { grid-template-columns: minmax(0, 1fr); gap: var(--ce-space-2); }
   .spp-kpi {
     display: grid;
@@ -791,11 +1004,21 @@
     padding: var(--ce-space-3) var(--ce-space-4);
   }
   .spp-kpi-hint { grid-column: 1 / -1; }
+  .spp-kpi-symbol { display: none; }
+  /* Stufen als Zeilen: Name links, Betrag rechts. */
+  .spp-stufen-liste { grid-template-columns: minmax(0, 1fr); gap: var(--ce-space-2); }
+  .spp-stufen-liste > div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--ce-space-3); }
+  .spp-stufen-liste dd { padding-left: 0; white-space: nowrap; }
+  .spp-kopf { gap: var(--ce-space-4); padding: var(--ce-space-4); }
+  .spp-kopf-aktion { width: 100%; min-height: var(--ce-size-touch-target); }
   .spp-segmente { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .spp-letzte-zeile { align-items: flex-start; }
   .spp-anmeldung-mitte { padding-top: var(--ce-space-5); }
   .spp-anmeldung-panel { padding: var(--ce-space-6) var(--ce-space-5) var(--ce-space-5); }
-  .spp-toolbar .field { min-width: 0; width: 100%; }
+  /* Suche und Monat in voller Breite, zwei Auswahlen nebeneinander. */
+  .spp-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spp-toolbar .field:is(.spp-filter-suche, :first-child),
+  .spp-toolbar .spp-filter-suche + .field:last-child { grid-column: 1 / -1; }
   .spp-terms-item { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .spp-summary { padding: var(--ce-space-4); }
 }

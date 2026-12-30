@@ -6,6 +6,8 @@ import { mapLoginError } from "./authErrors.mjs";
 
 export const PARTNER_LOGIN_PATH = "/partner/login";
 export const PARTNER_PORTAL_PATH = "/partner";
+/** Nachträgliche Zustimmung zur Vertriebspartnervereinbarung (Texte und Regeln: partnerVereinbarung.mjs). */
+export const ZUSTIMMUNG_PATH = "/partner/vereinbarung";
 
 export const PARTNER_ANMELDE_TEXT = Object.freeze({
   bereich: "Partnerbereich",
@@ -28,6 +30,8 @@ export const PARTNER_ANMELDE_TEXT = Object.freeze({
   sitzungAbgelaufen: "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
   partnerWerden: "Noch kein Partner?",
   partnerWerdenLink: "Jetzt Vertriebspartner werden",
+  zustimmungFrage: "Haben Sie der Vertriebspartnervereinbarung noch nicht zugestimmt?",
+  zustimmungLink: "Zustimmung nachholen",
   nichtGeladen: "Die Anmeldung war erfolgreich, das Partnerportal konnte aber nicht geladen werden. Bitte versuchen Sie es erneut.",
 });
 
@@ -59,6 +63,11 @@ export function mapPartnerAnmeldeFehler(status, body) {
   const code = body && typeof body.code === "string" ? body.code : null;
   if (code && PARTNER_ANMELDE_FEHLER[code]) return PARTNER_ANMELDE_FEHLER[code];
   return mapLoginError(status, body);
+}
+
+/** Wartet das Konto auf Freigabe (nur nach richtigem Passwort bekannt), nennt die Anmeldung den Weg zur Zustimmung. */
+export function brauchtZustimmung(body) {
+  return !!body && typeof body === "object" && body.code === "ACCOUNT_PENDING_APPROVAL";
 }
 
 /** Pfade, deren Sitzungsende auf die Partner-Anmeldung führt (nicht: /partner-registrieren, /partnervereinbarung). */

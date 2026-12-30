@@ -22,6 +22,7 @@ import {
   partnerTabSearch,
   visiblePartnerTabs,
 } from "../utils/salesPartnerView.mjs";
+import { partnerAnsichtSearch } from "../utils/salesPartnerFilter.mjs";
 
 const FEHLER_UEBERSICHT = "Die Übersicht konnte nicht geladen werden.";
 const FEHLER_TEAM = "Ihr Team konnte nicht geladen werden.";
@@ -41,8 +42,8 @@ const UNTERTITEL = Object.freeze({
    (Telefon, PartnerLayout). „Verdienst“ fasst die beiden Ansichten Provisionen und Gutschriften zusammen; ein
    Umschalter wechselt zwischen ihnen. Jede Ansicht behält ihre Adresse `?page=<Kennung>` aus PARTNER_TABS (seit
    UX-Paket 6): nach dem Neuladen und nach dem Login (Rücksprung über utils/loginReturnTarget.mjs) öffnet dieselbe
-   Ansicht. Gelesen wird nur eine bekannte Kennung (partnerTabFromSearch); alles andere ist die Übersicht, und die
-   Adresse wird auf die gültige Form gebracht. Ein Wechsel ersetzt den Verlaufseintrag — „Zurück“ verlässt das Portal.
+   Ansicht. Gelesen wird nur eine bekannte Kennung (partnerTabFromSearch); alles andere ist die Übersicht. Daneben
+   stehen nur die Filter der Ansicht (utils/salesPartnerFilter.mjs); die Adresse wird auf die gültige Form gebracht. Ein Wechsel ersetzt den Verlaufseintrag — „Zurück“ verlässt das Portal.
 
    Die Bereiche rufen /api/sales-partner/me/* auf; „Konto“ nutzt zusätzlich genau die für Partner freigegebenen
    Kontoendpunkte (Passwort, Login-E-Mail, Sitzungen). Kein Kundenlayout, keine Kundenroute. Übersicht und Team laden
@@ -60,9 +61,9 @@ export default function PartnerPortalPage() {
   const aktiv = tabs.some((t) => t.id === gewuenscht) ? gewuenscht : "overview";
   const bereich = partnerBereichVon(aktiv);
 
-  // Die Adresse trägt nur die gültige Form: „?page=team" bzw. für die Übersicht
-  // nichts. Unbekannte Werte und Zusatzparameter verschwinden (ersetzend).
-  const sauber = partnerTabSearch(aktiv);
+  // Die Adresse trägt nur die gültige Form: „?page=team" samt den Filtern der
+  // Ansicht bzw. für die Übersicht nichts. Alles andere verschwindet (ersetzend).
+  const sauber = partnerAnsichtSearch(aktiv, location.search);
   useEffect(() => {
     if (location.search !== sauber) navigate({ pathname: location.pathname, search: sauber }, { replace: true });
   }, [location.search, location.pathname, sauber, navigate]);
@@ -76,7 +77,11 @@ export default function PartnerPortalPage() {
       <PageHeader
         title={bereich.label}
         subtitle={UNTERTITEL[bereich.id]}
-        meta={status ? <span className={`badge ${statusCls}`} id="spp-status">{statusLabel}</span> : null}
+        meta={status ? (
+          <span className="spp-status" id="spp-status">
+            {PARTNER_TEXTS.statusLabel} <span className={`badge ${statusCls}`}>{statusLabel}</span>
+          </span>
+        ) : null}
       />
 
       {/* Pre-Live-Testkonto: dauerhaft über allen Bereichen (nur bei exakt true). */}
@@ -107,7 +112,7 @@ export default function PartnerPortalPage() {
       )}
 
       <div id="spp-tabpanel" className="spp-bereich" data-ansicht={aktiv}>
-        {aktiv === "overview" && <PartnerOverviewPanel state={overview} onRetry={overview.reload} />}
+        {aktiv === "overview" && <PartnerOverviewPanel state={overview} onRetry={overview.reload} team={team} />}
         {aktiv === "customers" && <PartnerCustomersPanel overview={overview.data} />}
         {aktiv === "commissions" && (
           <PartnerCommissionsPanel currentMonth={overview.data?.currentMonth.month || null} />

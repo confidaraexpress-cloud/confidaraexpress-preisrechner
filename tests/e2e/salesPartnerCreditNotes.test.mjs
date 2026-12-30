@@ -204,9 +204,9 @@ test("1 — Gutschriften: Liste mit Auszahlung, Korrekturen, „Wird erstellt“
 
   // UX-Paket 6 (bewusste Ankeränderung): dieselben Geldbegriffe wie die Übersicht.
   assert.match(await page.locator("#spp-cn-settlement").innerText(),
-    /^Noch nicht abgerechnet: auszahlbare Provisionen von 45,50\s€\. Sie werden mit der nächsten Gutschrift abgerechnet\.$/);
+    /^Bereit zur Abrechnung: 45,50\s€\. Der Betrag kommt auf Ihre nächste Gutschrift\.$/);
   assert.equal(await page.locator("#spp-cn-note").innerText(),
-    "Auszahlbare Provisionen werden einmal im Monat mit einer Gutschrift abgerechnet. Voraussetzung sind bestätigte Abrechnungsdaten.");
+    "Provisionen, die bereit zur Abrechnung sind, werden einmal im Monat mit einer Gutschrift abgerechnet. Voraussetzung sind bestätigte Abrechnungsdaten.");
   assert.doesNotMatch(await page.locator("#spp-tabpanel").innerText(), /abrechnungsreif/i);
   const alles = await page.locator("#spp-tabpanel").innerText();
   assert.doesNotMatch(alles, /Anna Admin|INTERN-REF-77/, "Adminangaben gehören nicht ins Partnerportal");
@@ -244,7 +244,7 @@ test("3 — Vortrag des nicht positiven Saldos und Leerzustand", async () => {
   await setup(page, { creditNotes: { creditNotes: [], openSettlement: { readyNetCents: -1200, readyEntryCount: 2, carriedForward: true } } });
   await zumBereich(page, "credit-notes");
   await page.locator("#spp-cn-empty").waitFor({ state: "visible" });
-  assert.match(await page.locator("#spp-cn-empty").innerText(), /Noch keine Gutschriften\./);
+  assert.equal(await page.locator("#spp-cn-empty h2").innerText(), "Noch keine Gutschriften");
   assert.equal(await page.locator("#spp-cn-settlement").innerText(),
     "Ihre noch nicht abgerechneten Provisionen ergeben derzeit keinen positiven Betrag. Er wird mit der nächsten Gutschrift verrechnet.");
   await page.close();
@@ -444,7 +444,7 @@ test("9 — Pre-Live: Vertrag eines Testkontos ohne rechtsverbindliche Vereinbar
   await zumBereich(page, "account");
   await page.locator("#spp-agreement-prelive").waitFor({ state: "visible" });
   assert.equal(await page.locator("#spp-agreement-prelive").innerText(),
-    "Pre-Live-Testkonto – keine rechtsverbindliche Partnervereinbarung hinterlegt.");
+    "Testkonto – keine rechtsverbindliche Partnervereinbarung hinterlegt.");
   assert.equal(await page.locator("#spp-agreement-no-document").count(), 0, "statt des Hinweises „kein Dokument“");
   assert.equal(await page.locator("#spp-agreement-document").count(), 0);
   assert.equal(await page.locator("#spp-agreement-version .profile-row-val").innerText(), "Nicht hinterlegt");

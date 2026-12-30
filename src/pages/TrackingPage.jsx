@@ -121,9 +121,7 @@ export default function TrackingPage({ utility = null, schnellwahl = null, start
   const carrierName = typeof result?.carrier === "string" && result.carrier.trim() ? result.carrier.trim() : null;
 
   // ── Anzeige-Sicht aus REINER, unit-getesteter Logik (./trackingView) ─────────────────────────
-  // Statusquelle ist AUSSCHLIESSLICH der Transportstatus result.trackingStatus. Ohne Events UND
-  // ohne explizites Carrier-„delivered" bleibt die Timeline auf Stufe 0 — so entsteht nie
-  // „Zugestellt" + „Keine Ereignisse" zugleich; ein echtes delivered bleibt auch bei leerer Liste sichtbar.
+  // Statusquelle ist AUSSCHLIESSLICH der Transportstatus result.trackingStatus, nie der Text eines Ereignisses.
   const { heroStatus, heroDesc, stepIndex, isDelivered } = buildTrackingView(result, { hasEvents: eventCount > 0 });
 
   // Zeitpunkt des neuesten Ereignisses, wie er geliefert wurde — ohne Zone. Unter „Zugestellt“ nur die Zeit der Zustellung selbst.
@@ -229,8 +227,8 @@ export default function TrackingPage({ utility = null, schnellwahl = null, start
 
             {/* Fortschritt in vier Stufen — Zahl statt Häkchen, der Zustand steht zusätzlich
                 im Text der Stufe. Erreichte und aktuelle Stufe grün (dashboard.css, nur
-                .tracking-steps); bei einer belegten Ausnahme ist keine Stufe markiert
-                (stepIndex -1, ./trackingView) — die Ausnahme steht im Hero. */}
+                .tracking-steps). Bei einer Ausnahme oder ohne benannten Stand ist keine Stufe
+                markiert (stepIndex -1, ./trackingView) — die Aussage steht im Hero. */}
             <div className="steps-bar tracking-steps">
               {STATUS_STEPS.map((label, i) => (
                 <div key={label} className="step-item">

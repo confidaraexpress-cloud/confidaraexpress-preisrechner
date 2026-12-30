@@ -116,11 +116,11 @@ test("(8) exception mit Ereignissen: KEINE Stufe markiert — die Ausnahme steht
   assert.equal(v.isDelivered, false);
 });
 
-test("(9) exception OHNE Ereignis: unverändert der neutrale Anfangszustand — kein Fortschritt, keine Ausnahme behauptet", () => {
+test("(9) exception OHNE Ereignis: Der Server hat sie festgestellt — sie steht im Hero, keine Stufe wird geraten", () => {
   const v = buildTrackingView({ trackingNumber: "1ZTEST0000000001", trackingStatus: "exception", trackingLegs: [] }, { hasEvents: false });
-  assert.equal(v.problem, false);
-  assert.equal(v.stepIndex, 0);
-  assert.equal(v.heroStatus, "Daten übermittelt");
+  assert.equal(v.problem, true);
+  assert.deepEqual(stufen(v.stepIndex), ["", "", "", ""]);
+  assert.equal(v.heroStatus, "Ausnahme");
 });
 
 test("(10) Leistenfarbe nur unter .tracking-steps — der Buchungs-Stepper bleibt unverändert", () => {

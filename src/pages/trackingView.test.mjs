@@ -143,10 +143,47 @@ test("(H2) nur exakte Standwerte: ein Satz, der eine Stufe nur erwähnt, ergibt 
     "zugestellt", "in transit", "nicht unterwegs", "returned to sender", "constructor", "toString", "hasOwnProperty"]) {
     assert.equal(resolveStepIndex(satz), 0, satz);
     assert.equal(statusLabelFor(satz), null, satz);
+    // Meldungen liegen vor, ihr Stand ist unbekannt: keine Stufe, auch nicht die erste.
     const v = buildTrackingView({ trackingStatus: satz, trackingNumber: "1Z" }, { hasEvents: true });
-    assert.deepEqual([v.heroStatus, v.isDelivered, v.stepIndex], ["Daten übermittelt", false, 0], satz);
+    assert.deepEqual([v.heroStatus, v.isDelivered, v.stepIndex, v.problem], ["Meldungen des Versanddienstleisters", false, -1, false], satz);
   }
   assert.equal(resolveStepIndex(" Delivered "), 3);
+});
+
+const sicht = (over, hasEvents) => {
+  const v = buildTrackingView({ trackingNumber: "1Z", liveTracking: true, ...over }, { hasEvents });
+  return [v.heroStatus, v.stepIndex, v.problem];
+};
+
+test("(F1) Meldungen ohne benennbaren Stand: nie „Daten übermittelt“, keine geratene Stufe", () => {
+  for (const s of ["unknown", null, undefined, ""]) assert.deepEqual(sicht({ trackingStatus: s }, true), ["Meldungen des Versanddienstleisters", -1, false], String(s));
+  assert.deepEqual(sicht({ trackingStatus: "pending" }, true), ["Daten übermittelt", 0, false], "„In Vorbereitung“ ist ein benannter Stand");
+  for (const hasEvents of [true, false]) assert.deepEqual(sicht({ trackingStatus: "expired" }, hasEvents), ["Keine neuen Meldungen", -1, false]);
+});
+
+test("(F2) der Stand des Servers gilt auch ohne Ereignisse — bei einer Störung kein Rückschritt", () => {
+  for (const liveTracking of [true, false]) {
+    assert.deepEqual(sicht({ trackingStatus: "in_transit", liveTracking }, false), ["Unterwegs", 1, false]);
+    assert.deepEqual(sicht({ trackingStatus: "exception", liveTracking }, false), ["Ausnahme", -1, true]);
+    assert.deepEqual(sicht({ trackingStatus: "delivered", liveTracking }, false), ["Zugestellt", 3, false]);
+    assert.deepEqual(sicht({ trackingStatus: "pending", liveTracking }, false), ["Daten übermittelt", 0, false]);
+  }
+});
+
+test("(F3) weder Stand noch Ereignisse: erreichbar „Daten übermittelt“, bei einer Störung „Stand derzeit nicht abrufbar“", () => {
+  for (const s of ["unknown", null, "wibble"]) {
+    assert.deepEqual(sicht({ trackingStatus: s }, false), ["Daten übermittelt", 0, false]);
+    assert.deepEqual(sicht({ trackingStatus: s, liveTracking: false }, false), ["Stand derzeit nicht abrufbar", -1, false]);
+  }
+  assert.equal(sicht({ trackingStatus: null, trackingNumber: null }, false)[0], "Tracking noch nicht verfügbar");
+});
+
+test("(F4) jeder Kopf hat einen Satz; „Zugestellt“ spricht nur von dieser Trackingnummer", () => {
+  for (const [over, hasEvents] of [[{ trackingStatus: "unknown" }, true], [{ trackingStatus: "expired" }, true], [{ trackingStatus: null, liveTracking: false }, false]]) {
+    const { heroDesc } = buildTrackingView({ trackingNumber: "1Z", ...over }, { hasEvents });
+    assert.ok(heroDesc && heroDesc.endsWith("."), JSON.stringify(over));
+  }
+  assert.equal(buildTrackingView({ trackingNumber: "1Z", trackingStatus: "delivered" }, {}).heroDesc, "Zu dieser Trackingnummer ist die Zustellung gemeldet.");
 });
 
 test("(Z) Zeit im Kopf: unter „Zugestellt“ zählen nur Ereignisse, die der Server als Zustellung ausweist", () => {

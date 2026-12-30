@@ -138,7 +138,7 @@ for (const [name, quelle] of SEITEN) {
 
   test(`8c — ${name}: ein vergangenes Versanddatum steht am Datumsfeld, vor jeder Anfrage`, () => {
     const rechnen = quelle.slice(ankerPosition(quelle, "const calculate = async () => {", `${name}: calculate (8c)`));
-    const pruefung = rechnen.indexOf("shippingDateAllowed(shippingDate, todayISO())");
+    const pruefung = rechnen.indexOf("shippingDateAllowed(shippingDate, businessTodayISO())");
     assert.ok(pruefung > 0 && pruefung < rechnen.indexOf("apiFetch("), `${name}: das vergangene Datum wird nicht vor der Anfrage geprüft`);
     assert.match(quelle, /dateError=\{(fieldErrors|errors)\.shippingDate\}/, `${name}: der Fehler erreicht das Datumsfeld nicht`);
   });

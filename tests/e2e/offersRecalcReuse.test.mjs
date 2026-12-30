@@ -299,7 +299,8 @@ for (const [name, ersteRechnung] of SEITEN) {
   });
 
   test(`P8 — ${name}: ein inzwischen vergangenes Versanddatum steht am Datumsfeld, ohne Anfrage; ein neues Datum rechnet`, async () => {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
+    // Der Tageswechsel ist einer der Berliner Geschäftszeit; der Prüfrechner kann in einer anderen Zeitzone stehen.
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 }, timezoneId: "Europe/Berlin" });
     const z = { n: 0 };
     await setupRoutes(page, z);
     await ersteRechnung(page);
@@ -324,6 +325,21 @@ for (const [name, ersteRechnung] of SEITEN) {
     await page.close();
   });
 }
+
+test("P8b — ein Gerät in einer anderen Zeitzone sperrt den laufenden Berliner Geschäftstag nicht", async () => {
+  for (const [name, ersteRechnung] of SEITEN) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 }, timezoneId: "Asia/Tokyo" });
+    const z = { n: 0 };
+    await setupRoutes(page, z);
+    await ersteRechnung(page);
+    assert.equal(z.letzte.shippingDate, "2026-08-28");
+    await page.clock.setFixedTime(new Date("2026-08-28T20:00:00+02:00"));   // in Tokio bereits der 29.
+    await klickUndAbwarten(page);
+    assert.equal(await page.locator('[data-field="shippingDate"]').getAttribute("aria-invalid"), null, `${name}: heute gilt als vergangen`);
+    assert.ok(await anzahlKarten(page) > 0, `${name}: die Angebote sind weg`);
+    await page.close();
+  }
+});
 
 test("P9 — Serverfehler am Versanddatum: am Datumsfeld, bis ein neues Datum gewählt ist", async () => {
   for (const [name, ersteRechnung] of SEITEN) {

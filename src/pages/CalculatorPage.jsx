@@ -20,6 +20,7 @@ import { useComparisonLoadingFocus } from "../hooks/useComparisonLoadingFocus";
 import { useShippingWarmup } from "../hooks/useShippingWarmup";
 import { useAuth } from "../context/AuthContext";
 import { todayISO } from "../utils/date";
+import { businessTodayISO } from "../utils/businessDate.mjs";
 import { FormAlert } from "../components/ui/FormAlert";
 import { errorFromResponse, normalizeThrownError, summaryMessage } from "../utils/apiError.mjs";
 import { sourceCoverageNotice } from "../utils/sourceCoverageView.mjs";
@@ -328,7 +329,7 @@ export default function CalculatorPage() {
   // entscheidet über Markierung, Klickprüfung und Request.
   const liveFieldErrors = useMemo(() => getCalculatorErrors(form).fieldErrors, [form]);
   // Über Mitternacht oder aus einem älteren Vorgang kann das Versanddatum vergangen sein. Es wird nicht still ersetzt.
-  const datumVorbei = !shippingDateAllowed(shippingDate, todayISO());
+  const datumVorbei = !shippingDateAllowed(shippingDate, businessTodayISO());
   const fieldErrors = visibleFieldErrors({
     live: datumVorbei ? { shippingDate: SHIPPING_DATE_PAST_TEXT, ...liveFieldErrors } : liveFieldErrors, touched, submitted, server: serverErrors,
   });
@@ -527,7 +528,7 @@ export default function CalculatorPage() {
     // Korrekturanweisung sofort am Feld, statt nach einem Netzwerkumlauf einen
     // Sammeltext zu sehen.
     const { fieldErrors: preErrors, banner } = getCalculatorErrors(form);
-    if (!shippingDateAllowed(shippingDate, todayISO())) preErrors.shippingDate = SHIPPING_DATE_PAST_TEXT;
+    if (!shippingDateAllowed(shippingDate, businessTodayISO())) preErrors.shippingDate = SHIPPING_DATE_PAST_TEXT;
     if (Object.keys(preErrors).length > 0) {
       setSubmitted(true);
       const anzahl = Object.keys(preErrors).length;

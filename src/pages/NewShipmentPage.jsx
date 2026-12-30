@@ -737,7 +737,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
   const datumFehlt = !shippingDate;
   const DATUM_FEHLT_HINWEIS = "Bitte wählen Sie ein Versanddatum, um Angebote zu vergleichen.";
   // Über Mitternacht oder aus einem älteren Vorgang kann das Versanddatum vergangen sein. Es wird nicht still ersetzt.
-  const datumVorbei = !datumFehlt && !shippingDateAllowed(shippingDate, todayISO());
+  const datumVorbei = !datumFehlt && !shippingDateAllowed(shippingDate, businessTodayISO());
   const datumFehler = datumFehlt ? "Bitte wählen Sie ein Versanddatum." : datumVorbei ? SHIPPING_DATE_PAST_TEXT : null;
   const errors = visibleFieldErrors({
     live: datumFehler ? { shippingDate: datumFehler, ...liveErrors } : liveErrors,
@@ -1419,7 +1419,7 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
     // auf das oberste Fehlerfeld. TG22 Paket B: ohne Versanddatum wird nicht gerechnet — kein
     // Ersatzdatum; das Datum ist dabei ein Feld wie jedes andere.
     const errs = datumFehlt ? { shippingDate: DATUM_FEHLT_HINWEIS, ...getErrors(form) } : getErrors(form);
-    if (!datumFehlt && !shippingDateAllowed(shippingDate, todayISO())) errs.shippingDate = SHIPPING_DATE_PAST_TEXT;
+    if (!datumFehlt && !shippingDateAllowed(shippingDate, businessTodayISO())) errs.shippingDate = SHIPPING_DATE_PAST_TEXT;
     const anzahl = Object.keys(errs).length;
     if (anzahl > 0) {
       setSubmitted(true);

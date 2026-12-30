@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
 import { EmptyState, ErrorState, ListSkeleton, NoResultsState } from "../ui/StateView";
+import { Werte } from "../ui/Werte";
 import { provision as provisionsMotiv } from "../ui/raumsymbole.mjs";
 import { PartnerFilterLeiste } from "./PartnerFilterLeiste";
 import { PartnerGeldstufen } from "./PartnerGeldstufen";
@@ -222,8 +223,8 @@ export function PartnerCommissionsPanel({ currentMonth = null }) {
               </div>
               <div className="ce-list-card-row">
                 <span className="ce-list-card-key">{PARTNER_TEXTS.basisLabel}</span>
-                <span className="ce-list-card-val ce-num">
-                  {commissionBasisText(e)}
+                <span className="ce-list-card-val">
+                  <Werte>{commissionBasisText(e)}</Werte>
                   {isAfterOwnBasis(e) && <span className="spp-cell-sub spp-cell-zeile">{BASIS_TEXTS.afterOwn}</span>}
                 </span>
               </div>

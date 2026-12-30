@@ -13,6 +13,7 @@ import {
   statusSince,
   teamSummary,
 } from "../../utils/adminPartnerDetailView.mjs";
+import { CONDITION_OFFER_TEXTS, conditionOfferSummary } from "../../utils/adminConditionOffer.mjs";
 
 function Badge({ meta }) {
   const [cls, label] = meta;
@@ -27,7 +28,7 @@ function Badge({ meta }) {
    zweiter Abruf), dazu die Klärliste. Fehlt ein Stand, steht dort „Wird geladen …" bzw. „Nicht
    verfügbar" — nie eine geratene Angabe. Der Schritt öffnet den betroffenen
    Bereich, statt eine neue Aktion zu erfinden. */
-export function SalesPartnerOverviewCard({ detail, today, caps = null, billing = null, creditNotes = null, review, onOpenSection }) {
+export function SalesPartnerOverviewCard({ detail, today, caps = null, billing = null, creditNotes = null, review, offers = null, onOpenSection }) {
   const p = detail.partner;
   const seit = statusSince(p.status, detail.statusHistory);
   const schritt = partnerNextStep({ billing, creditNotes, review });
@@ -59,6 +60,9 @@ export function SalesPartnerOverviewCard({ detail, today, caps = null, billing =
           <div className="adm-kv-item"><dt>Provisionssätze</dt><dd id="adm-sp-overview-rates">{ratesSummary(detail.rates, p.status)}</dd></div>
           <div className="adm-kv-item"><dt>Level-Regeln</dt><dd id="adm-sp-overview-levels">{levelRulesSummary(detail.levelRules)}</dd></div>
           <div className="adm-kv-item"><dt>Individuelle Obergrenze</dt><dd id="adm-sp-overview-cap">{sectionSummary(caps, capSummary)}</dd></div>
+          {!offers?.absent && (
+            <div className="adm-kv-item"><dt>{CONDITION_OFFER_TEXTS.overviewLabel}</dt><dd id="adm-sp-overview-offer">{sectionSummary(offers, conditionOfferSummary)}</dd></div>
+          )}
           <div className="adm-kv-item"><dt>Kunden</dt><dd id="adm-sp-overview-customers">{customersSummary(detail.customers, today)}</dd></div>
           <div className="adm-kv-item"><dt>Team</dt><dd id="adm-sp-overview-team">{teamSummary(detail.team)}</dd></div>
           <div className="adm-kv-item"><dt>Abrechnungsdaten</dt><dd id="adm-sp-overview-billing">{sectionSummary(billing, billingSummary)}</dd></div>

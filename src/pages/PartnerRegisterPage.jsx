@@ -8,6 +8,7 @@ import { PasswordField } from "../components/ui/PasswordField";
 import { loadSalesPartnerPublicConfig, registerSalesPartner } from "../api/partnerApi";
 import { FAIL_CLOSED_PUBLIC_CONFIG, partnerRegistrationMode } from "../utils/salesPartnerPublicConfig.mjs";
 import { clearReferral, referralCandidatesFor, referralCodeFor } from "../utils/referralCapture.mjs";
+import { ReferralNotice } from "../components/auth/ReferralNotice";
 import { mapAuthThrownError } from "../utils/authErrors.mjs";
 import { PASSWORD_MIN_LEN } from "../utils/passwordPolicy.mjs";
 import {
@@ -232,6 +233,7 @@ export default function PartnerRegisterPage() {
         {!generalError && pruefHinweis && !valid && (
           <div className="auth-alert auth-alert-error" role="alert" id="sp-check">{PARTNER_REG_TEXTS.checkMarked}</div>
         )}
+        <ReferralNotice kind="partner" />
         <form noValidate id="sp-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <p className="auth-required-hint" id="sp-required-hint">{PARTNER_REG_TEXTS.requiredHint}</p>
           <div className="auth-field">

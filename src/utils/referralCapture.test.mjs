@@ -1,5 +1,5 @@
 // Empfehlungscode-Erfassung: Format, Ablauf, erster Klick, getrennte Arten,
-// keine Speicherung ohne Freigabe, URL-Bereinigung.
+// keine Speicherung ohne Freigabe und ohne Einwilligung, URL-Bereinigung.
 //
 // Run: node --test src/utils/referralCapture.test.mjs
 import test from "node:test";
@@ -15,14 +15,19 @@ import {
   __resetReferralCaptureForTests,
   clearReferral,
   createReferralStore,
+  forgetReferrals,
   normalizeReferralCode,
   referralCandidatesFor,
   referralCodeFor,
   referralKindForPath,
   referralLinkPath,
+  referralNoticeState,
+  rememberReferral,
   startReferralCapture,
   stripReferralParam,
+  subscribeReferral,
 } from "./referralCapture.mjs";
+import { REFERRAL_NOTICE_TEXT, referralNoticeView } from "./referralNotice.mjs";
 import {
   FAIL_CLOSED_PUBLIC_CONFIG,
   parseSalesPartnerPublicConfig,
@@ -67,6 +72,9 @@ function fakeWindow(href, storage = fakeStorage()) {
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+
+// Ein Speichereintrag, wie ihn nur eine Einwilligung hinterlässt.
+const mitEinwilligung = (wert, consentAt = wert.capturedAt) => JSON.stringify({ ...wert, consentAt });
 
 /* ══════════ Format ══════════════════════════════════════════════════════ */
 
@@ -165,7 +173,7 @@ test("5b — Registrierungsweg: produktiv nur mit Vertragsprüfung, Pre-Live-Tes
   assert.equal(partnerRegistrationMode(null), "closed");
 });
 
-/* ══════════ Speicherung nur mit Freigabe ════════════════════════════════ */
+/* ══════════ Speicherung nur mit Freigabe und Einwilligung ═══════════════ */
 
 test("6 — ohne Konfiguration und ohne Freigabe wird nichts gespeichert; der Sitzungswert gilt", () => {
   const storage = fakeStorage();
@@ -182,21 +190,27 @@ test("6 — ohne Konfiguration und ohne Freigabe wird nichts gespeichert; der Si
   assert.equal(storage.map.size, 0, "ein gescheiterter Abruf speichert nichts");
 });
 
-test("7 — mit Freigabe: getrennte Schlüssel, Wert { code, capturedAt }", () => {
+test("7 — mit Freigabe und Einwilligung: getrennte Schlüssel, Wert { code, capturedAt, consentAt }", () => {
   const storage = fakeStorage();
-  const store = createReferralStore({ storage, now: () => T0 });
+  let jetzt = T0;
+  const store = createReferralStore({ storage, now: () => jetzt });
   store.capture("customer", "ABCD2345");
   store.capture("partner", "WXYZ6789");
   store.applyConfigResult(ENABLED);
-  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "ABCD2345", capturedAt: T0 });
-  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.partner)), { code: "WXYZ6789", capturedAt: T0 });
+  assert.equal(storage.map.size, 0, "die Freigabe des Servers allein speichert nichts");
+  jetzt = T0 + 5000;
+  assert.equal(store.remember("customer"), true);
+  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "ABCD2345", capturedAt: T0, consentAt: T0 + 5000 });
+  assert.equal(storage.getItem(REFERRAL_STORAGE_KEYS.partner), null, "die Einwilligung gilt nur für die gefragte Art");
+  assert.equal(store.remember("partner"), true);
+  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.partner)), { code: "WXYZ6789", capturedAt: T0, consentAt: T0 + 5000 });
   assert.equal(REFERRAL_STORAGE_KEYS.customer, "ce_ref_customer_v1");
   assert.equal(REFERRAL_STORAGE_KEYS.partner, "ce_ref_partner_v1");
 });
 
 test("8 — eine ausdrückliche Absage entfernt bereits gespeicherte Codes; ein Ausfall nicht", () => {
   const storage = fakeStorage({
-    [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({ code: "ABCD2345", capturedAt: T0 - TAG }),
+    [REFERRAL_STORAGE_KEYS.customer]: mitEinwilligung({ code: "ABCD2345", capturedAt: T0 - TAG }),
   });
   const store = createReferralStore({ storage, now: () => T0 });
   store.applyConfigResult({ ok: false, config: FAIL_CLOSED_PUBLIC_CONFIG });
@@ -211,14 +225,14 @@ test("8 — eine ausdrückliche Absage entfernt bereits gespeicherte Codes; ein 
 
 test("9 — ein vorhandener, nicht abgelaufener Code bleibt der erste; ein weiterer steht mit seinem Zeitpunkt dahinter", () => {
   const storage = fakeStorage({
-    [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({ code: "AAAA2222", capturedAt: T0 - 10 * TAG }),
+    [REFERRAL_STORAGE_KEYS.customer]: mitEinwilligung({ code: "AAAA2222", capturedAt: T0 - 10 * TAG }),
   });
   const store = createReferralStore({ storage, now: () => T0 });
   store.capture("customer", "BBBB3333");
   store.applyConfigResult(ENABLED);
   assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), {
-    code: "AAAA2222", capturedAt: T0 - 10 * TAG, more: [{ code: "BBBB3333", capturedAt: T0 }],
-  }, "derselbe Schlüssel; code und capturedAt lesen sich wie bisher");
+    code: "AAAA2222", capturedAt: T0 - 10 * TAG, more: [{ code: "BBBB3333", capturedAt: T0 }], consentAt: T0 - 10 * TAG,
+  }, "die Einwilligung umfasst weitere geöffnete Links und behält ihren Zeitpunkt");
   assert.equal(store.codeFor("customer"), "AAAA2222", "der erste Klick gewinnt");
   assert.deepEqual(store.candidatesFor("customer"), [
     { code: "AAAA2222", capturedAt: T0 - 10 * TAG }, { code: "BBBB3333", capturedAt: T0 },
@@ -234,6 +248,7 @@ test("9b — derselbe Code zählt einmal mit seinem ersten Klick; höchstens fü
     const store = createReferralStore({ storage, now: () => jetzt });
     store.capture("customer", code);
     store.applyConfigResult(ENABLED);
+    if (code === "AAAA2222") store.remember("customer");
     jetzt += TAG;
   }
   const store = createReferralStore({ storage, now: () => jetzt });
@@ -245,13 +260,13 @@ test("9b — derselbe Code zählt einmal mit seinem ersten Klick; höchstens fü
 
 test("9c — läuft der erste Code ab, rückt der nächste nach; der abgelaufene verschwindet aus dem Speicher", () => {
   const storage = fakeStorage({
-    [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({
+    [REFERRAL_STORAGE_KEYS.customer]: mitEinwilligung({
       code: "AAAA2222", capturedAt: T0 - 30 * TAG, more: [{ code: "BBBB3333", capturedAt: T0 - 3 * TAG }, { code: "kaputt", capturedAt: T0 }],
     }),
   });
   const store = createReferralStore({ storage, now: () => T0 });
   store.sweep();
-  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "BBBB3333", capturedAt: T0 - 3 * TAG });
+  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "BBBB3333", capturedAt: T0 - 3 * TAG, consentAt: T0 - 30 * TAG });
   assert.equal(store.codeFor("customer"), "BBBB3333");
 });
 
@@ -264,15 +279,17 @@ test("9d — ohne Freigabe entsteht nie eine Liste: nur der Code der laufenden S
   assert.deepEqual(store.candidatesFor("customer"), [{ code: "AAAA2222", capturedAt: T0 }]);
 });
 
-test("10 — ein abgelaufener Code wird ersetzt bzw. verworfen", () => {
+test("10 — ein abgelaufener Code wird verworfen; mit ihm endet die Einwilligung, für einen neuen wird neu gefragt", () => {
   const storage = fakeStorage({
-    [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({ code: "AAAA2222", capturedAt: T0 - 30 * TAG }),
-    [REFERRAL_STORAGE_KEYS.partner]: JSON.stringify({ code: "CCCC4444", capturedAt: T0 - 31 * TAG }),
+    [REFERRAL_STORAGE_KEYS.customer]: mitEinwilligung({ code: "AAAA2222", capturedAt: T0 - 30 * TAG }),
+    [REFERRAL_STORAGE_KEYS.partner]: mitEinwilligung({ code: "CCCC4444", capturedAt: T0 - 31 * TAG }),
   });
   const store = createReferralStore({ storage, now: () => T0 });
   store.capture("customer", "BBBB3333");
   store.applyConfigResult(ENABLED);
-  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "BBBB3333", capturedAt: T0 });
+  assert.equal(storage.getItem(REFERRAL_STORAGE_KEYS.customer), null, "keine Speicherung auf eine abgelaufene Einwilligung");
+  assert.equal(store.noticeState("customer"), "ask");
+  assert.equal(store.codeFor("customer"), "BBBB3333", "der neue Code gilt für diesen Besuch");
   assert.equal(storage.getItem(REFERRAL_STORAGE_KEYS.partner), null, "abgelaufen und ohne neuen Klick: weg");
   assert.equal(store.codeFor("partner"), null);
 });
@@ -283,6 +300,7 @@ test("11 — Ablauf richtet sich nach der Aufbewahrungsdauer der Konfiguration",
   const store = createReferralStore({ storage, now: () => jetzt });
   store.capture("partner", "WXYZ6789");
   store.applyConfigResult({ ok: true, config: parseSalesPartnerPublicConfig({ referralsEnabled: true, referralRetentionDays: 7 }) });
+  store.remember("partner");
   jetzt = T0 + 7 * TAG - 1;
   store.sweep();
   assert.notEqual(storage.getItem(REFERRAL_STORAGE_KEYS.partner), null, "vor Ablauf bleibt der Eintrag");
@@ -292,7 +310,7 @@ test("11 — Ablauf richtet sich nach der Aufbewahrungsdauer der Konfiguration",
   assert.equal(store.codeFor("partner"), "WXYZ6789", "in der laufenden Sitzung gilt der Arbeitsspeicher weiter");
 
   // Neue Sitzung ohne geladene Konfiguration: es gilt die Vertragsdauer.
-  const alt = fakeStorage({ [REFERRAL_STORAGE_KEYS.partner]: JSON.stringify({ code: "WXYZ6789", capturedAt: T0 }) });
+  const alt = fakeStorage({ [REFERRAL_STORAGE_KEYS.partner]: mitEinwilligung({ code: "WXYZ6789", capturedAt: T0 }) });
   const grenze = T0 + CONTRACT_RETENTION_DAYS * TAG;
   assert.equal(createReferralStore({ storage: alt, now: () => grenze - 1 }).codeFor("partner"), "WXYZ6789");
   assert.equal(createReferralStore({ storage: alt, now: () => grenze }).codeFor("partner"), null);
@@ -302,7 +320,7 @@ test("11 — Ablauf richtet sich nach der Aufbewahrungsdauer der Konfiguration",
 test("12 — ungültiges Format und unlesbare Einträge belegen nichts", () => {
   const storage = fakeStorage({
     [REFERRAL_STORAGE_KEYS.customer]: "{kaputt",
-    [REFERRAL_STORAGE_KEYS.partner]: JSON.stringify({ code: "OOOO0000", capturedAt: T0 }),
+    [REFERRAL_STORAGE_KEYS.partner]: mitEinwilligung({ code: "OOOO0000", capturedAt: T0 }),
   });
   const store = createReferralStore({ storage, now: () => T0 });
   assert.equal(store.capture("customer", "nope"), false);
@@ -313,7 +331,7 @@ test("12 — ungültiges Format und unlesbare Einträge belegen nichts", () => {
   store.applyConfigResult(ENABLED);
   assert.equal(store.codeFor("customer"), "ABCD2345", "nach einem ungültigen Wert gewinnt der erste gültige");
   // Zukunftszeitstempel verlängerten die Aufbewahrung — sie zählen nicht.
-  const zukunft = fakeStorage({ [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({ code: "ABCD2345", capturedAt: T0 + TAG }) });
+  const zukunft = fakeStorage({ [REFERRAL_STORAGE_KEYS.customer]: mitEinwilligung({ code: "ABCD2345", capturedAt: T0 + TAG }, T0) });
   assert.equal(createReferralStore({ storage: zukunft, now: () => T0 }).codeFor("customer"), null);
 });
 
@@ -326,6 +344,8 @@ test("13 — Kunden- und Partnercode bleiben getrennt; clear löscht nur die eig
   assert.equal(store.codeFor("partner"), null, "ein Kundencode ist kein Sponsorcode");
   store.capture("partner", "WXYZ6789");
   store.applyConfigResult(ENABLED);
+  store.remember("customer");
+  store.remember("partner");
   store.clear("customer");
   assert.equal(store.codeFor("customer"), null);
   assert.equal(store.codeFor("partner"), "WXYZ6789");
@@ -350,7 +370,9 @@ test("14 — beim Start verschwindet ref sofort aus der Adresse; andere Paramete
   assert.equal(referralCodeFor("partner"), null);
   assert.deepEqual(referralCandidatesFor("customer"), [{ code: "ABCD2345", capturedAt: T0 }]);
   assert.deepEqual(referralCandidatesFor("partner"), []);
-  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "ABCD2345", capturedAt: T0 });
+  assert.equal(storage.map.size, 0, "auch danach nichts ohne Einwilligung");
+  assert.equal(rememberReferral("customer"), true);
+  assert.deepEqual(JSON.parse(storage.getItem(REFERRAL_STORAGE_KEYS.customer)), { code: "ABCD2345", capturedAt: T0, consentAt: T0 });
   clearReferral("customer");
   assert.equal(referralCodeFor("customer"), null);
   assert.equal(storage.getItem(REFERRAL_STORAGE_KEYS.customer), null);
@@ -412,7 +434,126 @@ test("19 — gesperrter Speicher bricht nichts", async () => {
   startReferralCapture({ win, now: () => T0, loadConfig: async () => ENABLED });
   await flush(); await flush();
   assert.equal(referralCodeFor("customer"), "ABCD2345");
+  assert.equal(rememberReferral("customer"), false, "eine gescheiterte Speicherung meldet sich nicht als gelungen");
+  assert.equal(referralNoticeState("customer"), "blocked");
+  assert.equal(referralCodeFor("customer"), "ABCD2345", "der Besuch behält seinen Code");
   __resetReferralCaptureForTests();
+});
+
+/* ══════════ Einwilligung, Ablehnung, Widerruf ═══════════════════════════ */
+
+test("23 — ohne Einwilligung bleibt der Speicher leer, die Zuordnung im selben Besuch funktioniert", () => {
+  const storage = fakeStorage();
+  const store = createReferralStore({ storage, now: () => T0 });
+  store.capture("customer", "ABCD2345");
+  assert.equal(store.noticeState("customer"), "none", "vor der Serveraussage wird nichts gefragt");
+  assert.equal(store.remember("customer"), false, "ohne Freigabe hilft auch kein Klick");
+  store.applyConfigResult(ENABLED);
+  assert.equal(store.noticeState("customer"), "ask");
+  assert.equal(store.noticeState("partner"), "none", "ohne Code keine Frage");
+  store.sweep();
+  assert.equal(storage.map.size, 0);
+  assert.deepEqual(store.candidatesFor("customer"), [{ code: "ABCD2345", capturedAt: T0 }]);
+});
+
+test("24 — Ablehnung speichert nichts und löscht beide Schlüssel; der Besuch behält seinen Code", () => {
+  const storage = fakeStorage({ [REFERRAL_STORAGE_KEYS.partner]: mitEinwilligung({ code: "WXYZ6789", capturedAt: T0 - TAG }) });
+  const store = createReferralStore({ storage, now: () => T0 });
+  store.capture("customer", "ABCD2345");
+  store.applyConfigResult(ENABLED);
+  store.forget();
+  assert.equal(storage.map.size, 0);
+  assert.equal(store.noticeState("customer"), "declined");
+  assert.equal(store.codeFor("customer"), "ABCD2345");
+  assert.equal(store.codeFor("partner"), null, "ein nur gespeicherter Code ist weg");
+  assert.equal(store.remember("customer"), true, "die Wahl lässt sich im selben Besuch ändern");
+  assert.equal(store.noticeState("customer"), "remembered");
+});
+
+test("25 — Widerruf in einem späteren Besuch löscht beide Schlüssel und die gemerkten Codes", () => {
+  const storage = fakeStorage({
+    [REFERRAL_STORAGE_KEYS.customer]: mitEinwilligung({ code: "AAAA2222", capturedAt: T0 - 5 * TAG, more: [{ code: "BBBB3333", capturedAt: T0 - TAG }] }),
+    [REFERRAL_STORAGE_KEYS.partner]: mitEinwilligung({ code: "WXYZ6789", capturedAt: T0 - TAG }),
+  });
+  const store = createReferralStore({ storage, now: () => T0 });
+  assert.equal(store.noticeState("customer"), "remembered", "der Widerruf ist auch ohne neue Serveraussage erreichbar");
+  store.forget();
+  assert.equal(storage.map.size, 0);
+  assert.deepEqual(store.candidatesFor("customer"), []);
+  assert.equal(store.noticeState("customer"), "none");
+});
+
+test("26 — ein Altbestand ohne Einwilligung wird beim Start gelöscht und nie gesendet", () => {
+  for (const consentAt of [undefined, null, 0, -1, "1", true]) {
+    const storage = fakeStorage({ [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({ code: "AAAA2222", capturedAt: T0 - TAG, consentAt }) });
+    const store = createReferralStore({ storage, now: () => T0 });
+    assert.equal(store.codeFor("customer"), null, String(consentAt));
+    assert.equal(storage.map.size, 0, String(consentAt));
+  }
+  const storage = fakeStorage({ [REFERRAL_STORAGE_KEYS.customer]: JSON.stringify({ code: "AAAA2222", capturedAt: T0 - TAG }) });
+  const store = createReferralStore({ storage, now: () => T0 });
+  store.capture("customer", "BBBB3333");
+  store.applyConfigResult(ENABLED);
+  assert.equal(storage.map.size, 0, "die Freigabe belebt den Altbestand nicht");
+  assert.deepEqual(store.candidatesFor("customer"), [{ code: "BBBB3333", capturedAt: T0 }]);
+});
+
+test("27 — die Absage des Servers beendet Frage und Speicherung", () => {
+  const storage = fakeStorage();
+  const store = createReferralStore({ storage, now: () => T0 });
+  store.capture("customer", "ABCD2345");
+  store.applyConfigResult(DISABLED);
+  assert.equal(store.noticeState("customer"), "none", "bei ausgeschalteter Funktion erscheint kein Hinweis");
+  assert.equal(store.remember("customer"), false);
+  assert.equal(storage.map.size, 0);
+});
+
+test("28 — die Oberfläche erfährt jede Änderung; der Zustand ist ein stabiler Wert", async () => {
+  __resetReferralCaptureForTests();
+  assert.equal(referralNoticeState("customer"), "none", "ohne Erfassung nichts");
+  const { win, storage } = fakeWindow("/register?ref=ABCD2345");
+  let meldungen = 0;
+  const abmelden = subscribeReferral(() => { meldungen += 1; });
+  startReferralCapture({ win, now: () => T0, loadConfig: async () => ENABLED });
+  await flush(); await flush();
+  assert.ok(meldungen >= 1, "die Serveraussage kommt nach dem ersten Rendern");
+  assert.equal(referralNoticeState("customer"), "ask");
+  const vorher = meldungen;
+  rememberReferral("customer");
+  assert.equal(referralNoticeState("customer"), "remembered");
+  forgetReferrals();
+  assert.equal(referralNoticeState("customer"), "declined");
+  assert.equal(meldungen, vorher + 2);
+  assert.equal(storage.map.size, 0);
+  abmelden();
+  clearReferral("customer");
+  assert.equal(meldungen, vorher + 2, "abgemeldet");
+  __resetReferralCaptureForTests();
+});
+
+test("29 — Hinweistext: Zuordnung, Zweck, Dauer, Freiwilligkeit, Widerruf; beide Wahlen gleichrangig", () => {
+  assert.equal(referralNoticeView({ kind: "customer", state: "none", days: 30 }), null);
+  const frage = referralNoticeView({ kind: "customer", state: "ask", days: 30 });
+  assert.match(frage.lead, /Mit der Registrierung ordnen wir Ihr Konto dem Vertriebspartner zu, der Sie zuerst empfohlen hat./);
+  assert.match(frage.text, /bis zu 30 Tage/);
+  assert.match(frage.text, /Codes der Empfehlungslinks/);
+  assert.match(frage.text, /freiwillig/);
+  assert.match(frage.text, /jederzeit widerrufen/);
+  assert.deepEqual(frage.actions.map((a) => a.action), ["remember", "forget"]);
+  assert.match(referralNoticeView({ kind: "customer", state: "ask", days: 7 }).text, /bis zu 7 Tage/, "die Dauer kommt vom Server");
+  assert.match(referralNoticeView({ kind: "customer", state: "ask", days: 1 }).text, /für einen Tag/);
+  assert.match(referralNoticeView({ kind: "partner", state: "ask", days: 30 }).lead, /Mit Ihrem Antrag/);
+  assert.deepEqual(referralNoticeView({ kind: "customer", state: "remembered", days: 30 }).actions.map((a) => a.action), ["forget"]);
+  assert.deepEqual(referralNoticeView({ kind: "customer", state: "declined", days: 30 }).actions.map((a) => a.action), ["remember"]);
+  assert.deepEqual(referralNoticeView({ kind: "customer", state: "blocked", days: 30 }).actions, []);
+  // Gelöscht, und auch in diesem Besuch liegt kein Code mehr vor: nur die Bestätigung, keine Zuordnungsaussage.
+  const weg = referralNoticeView({ kind: "customer", state: "none", days: 30, deleted: true });
+  assert.deepEqual([weg.lead, weg.text, weg.actions], [null, REFERRAL_NOTICE_TEXT.deleted, []]);
+});
+
+test("30 — beide Registrierungen zeigen den Hinweis ihrer Art", () => {
+  assert.match(ohneKommentare(read("pages/AuthPage.jsx")), /tab === "register" && <ReferralNotice kind="customer" \/>/);
+  assert.match(ohneKommentare(read("pages/PartnerRegisterPage.jsx")), /<ReferralNotice kind="partner" \/>/);
 });
 
 /* ══════════ Verdrahtung (Quelltextanker auf kommentarfreiem Code) ═══════ */
@@ -437,7 +578,8 @@ test("21 — Kundenregistrierung sendet nur den Kundencode, Partnerregistrierung
 });
 
 test("22 — localStorage wird für Empfehlungen ausschließlich in diesem Modul berührt", () => {
-  for (const datei of ["pages/AuthPage.jsx", "pages/PartnerRegisterPage.jsx", "main.jsx", "api/partnerApi.js"]) {
+  for (const datei of ["pages/AuthPage.jsx", "pages/PartnerRegisterPage.jsx", "components/auth/ReferralNotice.jsx",
+    "utils/referralNotice.mjs", "main.jsx", "api/partnerApi.js"]) {
     assert.doesNotMatch(ohneKommentare(read(datei)), /ce_ref_/, `${datei}: eigener Zugriff auf die Empfehlungsschlüssel`);
   }
 });

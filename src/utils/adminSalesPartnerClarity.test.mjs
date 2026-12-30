@@ -69,7 +69,7 @@ test("4 — Provisionssätze: neue Version nur für freigegebene Partner; Pflich
   assert.equal(ratesEditable("inactive"), true);
   for (const s of ["pending", "rejected", null, undefined, "ACTIVE", ""]) assert.equal(ratesEditable(s), false, String(s));
   const karte = ohneKommentare(read("components/admin/SalesPartnerRatesCard.jsx"));
-  assert.match(karte, /\{ratesEditable\(partnerStatus\) && \(/, "vor der Freigabe kein Formular, das der Server ablehnt");
+  assert.match(karte, /\{ratesEditable\(partnerStatus\) && directChanges === true && \(/, "vor der Freigabe und ohne Zustimmung des Partners kein Formular, das der Server ablehnt");
   assert.match(karte, /"Grundprovision in % \(Pflicht\)"/);
   assert.match(karte, /"Teamprovision Ebene 1 in % \(Pflicht\)"/);
   assert.match(karte, /"Teamprovision Ebene 2 in % \(Pflicht\)"/);

@@ -194,10 +194,13 @@ async function setup(page, { startDefaults = null, prelive = false, voll = false
       if (p.endsWith("/credit-notes")) return json({ creditNotes: [] });
       return json({ status: "incomplete", billingDetails: null, missingFields: [], accountEmail: "tom@test.example" });
     }
-    if (p.endsWith("/admin/sales-partners") && req.method() === "GET") {
-      state.list.push(url.search);
-      const status = url.searchParams.get("status");
-      const q = (url.searchParams.get("q") || "").toLowerCase();
+    if ((p.endsWith("/admin/sales-partners") && req.method() === "GET") || (p.endsWith("/admin/sales-partners/search") && req.method() === "POST")) {
+      // Mit Suchtext fragt die Liste per POST; die Adresse trägt ihn nie.
+      const abfrage = req.method() === "POST" ? new URLSearchParams(req.postDataJSON()) : url.searchParams;
+      assert.equal(url.searchParams.has("q"), false, "Suchtext in der Adresse");
+      state.list.push(abfrage.toString());
+      const status = abfrage.get("status");
+      const q = (abfrage.get("q") || "").toLowerCase();
       const partners = zeilen.filter((z) => (!status || z.status === status) && (!q || z.name.toLowerCase().includes(q)));
       return json({ partners, total: partners.length, limit: 25, offset: 0 });
     }
@@ -352,16 +355,16 @@ test("1 — Sidebar-Eintrag und Liste mit serverseitigem Status- und Suchfilter"
   assert.equal((await page.locator("#adm-sp-pending-note").innerText()).split("\n")[0].trim(), "1 Antrag wartet auf Prüfung.");
   assert.ok(state.list.some((qs) => { const q = new URLSearchParams(qs); return q.get("status") === "pending" && q.get("limit") === "1"; }));
 
-  // Der Statusfilter wirkt sofort, die Suche mit „Suchen"; beide stehen in der Adresse.
+  // Der Statusfilter wirkt sofort, die Suche mit „Suchen". In der Adresse steht der Status und nur eine Kennung der Suche.
   await page.selectOption("#sp-filter-status", "pending");
   await page.waitForURL(`${BASE}/admin/partners?status=pending`);
   await page.fill("#sp-filter-q", "petra");
   // Gewartet wird auf genau die Antwort mit der Suche — die Zeilenzahl ist schon nach dem
   // Statusfilter 1 und taugt deshalb nicht als Signal.
-  const mitSuche = page.waitForResponse((r) => r.url().includes("/admin/sales-partners?") && r.url().includes("q=petra"));
+  const mitSuche = page.waitForResponse((r) => r.url().endsWith("/admin/sales-partners/search") && r.request().postDataJSON().q === "petra");
   await page.locator("#sp-filter-apply").click();
   await mitSuche;
-  await page.waitForURL(`${BASE}/admin/partners?status=pending&q=petra`);
+  await page.waitForURL(/\/admin\/partners\?status=pending&s=[0-9a-f]{16}$/);
   await page.waitForFunction(() => document.querySelectorAll(".adm-sp-table tbody tr").length === 1);
   const letzter = new URLSearchParams(state.list[state.list.length - 1]);
   assert.equal(letzter.get("status"), "pending");

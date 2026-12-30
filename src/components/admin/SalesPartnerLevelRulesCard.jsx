@@ -4,6 +4,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { AdminDisclosureCard, AdminSubDisclosure } from "./AdminDisclosureCard";
 import { LevelRulesEditor, RuleSetHistory, RuleSetView } from "./SalesPartnerLevelRules";
+import { ConditionOfferPointer } from "./SalesPartnerConditionOfferCard";
 import { createAdminSalesPartnerLevelRules } from "../../api/adminApi";
 import {
   adminActionErrorText,
@@ -27,8 +28,9 @@ import {
    UX-Paket 4: ein eingeklappter Bereich, dessen Kopf sagt, welche Regeln
    gelten; Versionsverlauf und Formular sind darin noch einmal eingeklappt. Das
    Formular übernimmt beim Öffnen die aktuell geltenden eigenen Regeln des
-   Partners, sonst die Startwerte des Servers (ohne beide leer und Pflicht). */
-export function SalesPartnerLevelRulesCard({ partnerId, levelRules, startDefaults = null, allowPastDates = false, onChanged }) {
+   Partners, sonst die Startwerte des Servers (ohne beide leer und Pflicht).
+   `directChanges` wie in der Satzkarte. */
+export function SalesPartnerLevelRulesCard({ partnerId, levelRules, startDefaults = null, allowPastDates = false, directChanges = true, onOpenSection, onChanged }) {
   const [form, setForm] = useState(() => partnerLevelRulesPrefill({ levelRules, startDefaults }).form);
   const [quelle, setQuelle] = useState(null);
   const [formOffen, setFormOffen] = useState(false);
@@ -117,7 +119,8 @@ export function SalesPartnerLevelRulesCard({ partnerId, levelRules, startDefault
               <RuleSetHistory history={historie} caption="Frühere Level-Regeln des Partners" />
             </AdminSubDisclosure>
           )}
-          <AdminSubDisclosure id="adm-sp-levels-new" title={DETAIL_TEXTS.newVersion} open={formOffen} onOpenChange={formular}>
+          {directChanges === false && <ConditionOfferPointer id="adm-sp-levels-pointer" onOpen={onOpenSection} />}
+          {directChanges === true && <AdminSubDisclosure id="adm-sp-levels-new" title={DETAIL_TEXTS.newVersion} open={formOffen} onOpenChange={formular}>
             <form onSubmit={pruefen} noValidate className="adm-sp-stack">
               <fieldset className="adm-sp-fieldset">
                 <legend className="adm-edit-label">Welche Regeln sollen gelten? (Pflicht)</legend>
@@ -159,7 +162,7 @@ export function SalesPartnerLevelRulesCard({ partnerId, levelRules, startDefault
                 <button type="submit" className="btn btn-primary btn-sm" id="adm-sp-levels-submit">Neue Version anlegen</button>
               </div>
             </form>
-          </AdminSubDisclosure>
+          </AdminSubDisclosure>}
         </div>
       </AdminDisclosureCard>
 

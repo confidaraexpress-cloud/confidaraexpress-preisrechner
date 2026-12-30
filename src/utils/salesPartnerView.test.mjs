@@ -595,7 +595,7 @@ test("11 — das Portal ruft nur Partnerendpunkte auf und nutzt kein Kundenlayou
   assert.match(seite, /aria-current=\{aktiv === v\.id \? "page" : undefined\}/);
   // Bewusste Ankeränderung (2026-11-22, FE-2): „Konto“ bekommt zusätzlich den Partnerstatus derselben Quelle wie das
   // Statusabzeichen — die Mitteilungskarte ruft die Push-Routen nur für aktive Partner auf (sonst 403 = Abmeldung).
-  assert.match(seite, /\{aktiv === "account" && <PartnerAccountPanel user=\{user\} partnerStatus=\{status\} \/>\}/);
+  assert.match(seite, /\{aktiv === "account" && <PartnerAccountPanel user=\{user\} partnerStatus=\{status\} overview=\{overview\} \/>\}/);
   assert.match(seite, /const status = overview\.data\?\.partner\.status \|\| user\?\.salesPartner\?\.status \|\| null;/);
   // UX-Paket 6: der Bereich steht in der Adresse (?page=…), gelesen nur über die
   // Allowlist, gewechselt ersetzend — kein Bereich im eigenen Seitenzustand mehr.

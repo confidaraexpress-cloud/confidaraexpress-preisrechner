@@ -11,6 +11,7 @@ import { SalesPartnerStatusCard } from "../../components/admin/SalesPartnerStatu
 import { SalesPartnerRatesCard } from "../../components/admin/SalesPartnerRatesCard";
 import { SalesPartnerLevelRulesCard } from "../../components/admin/SalesPartnerLevelRulesCard";
 import { SalesPartnerCapCard } from "../../components/admin/SalesPartnerCapCard";
+import { SalesPartnerConditionOfferCard } from "../../components/admin/SalesPartnerConditionOfferCard";
 import { PreliveTestBadge } from "../../components/admin/PreliveTestBadge";
 import { SalesPartnerCommissionsCard } from "../../components/admin/SalesPartnerCommissionsCard";
 import { SalesPartnerBillingDetailsCard } from "../../components/admin/SalesPartnerBillingDetailsCard";
@@ -42,6 +43,7 @@ import {
   normalizeAdminPartnerDetail,
   partnerDisplayName,
 } from "../../utils/adminSalesPartnerView.mjs";
+import { directChangesAllowed } from "../../utils/adminConditionOffer.mjs";
 import {
   DETAIL_TEXTS,
   adminLinkStates,
@@ -203,6 +205,7 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
   const [billing, setBilling] = useState(null);
   const [creditNotes, setCreditNotes] = useState(null);
   const [review, setReview] = useState(null);
+  const [offers, setOffers] = useState(null);
   // Eine Buchung, eine Rücknahme oder ein neuer Status kann offene Fälle erledigen: die Klärliste lädt dann mit.
   const [klaerStand, setKlaerStand] = useState(0);
   const geaendert = () => { setKlaerStand((n) => n + 1); onChanged(); };
@@ -210,6 +213,8 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
   useEffect(() => { if (zielBereich) bereichOeffnen(zielBereich); }, [zielBereich]);
   const antrag = p.status === "pending";
   const freigegeben = p.status === "active" || p.status === "inactive";
+  // Vor der Freigabe legt die Verwaltung die Konditionen fest, danach gelten Änderungen nur mit Zustimmung des Partners.
+  const directChanges = freigegeben ? directChangesAllowed(offers) : true;
   const statusKarte = { partner: { ...p, id: partnerId }, statusHistory: detail.statusHistory, startDefaults: detail.startDefaults,
     datesBeforeTodayAllowed: detail.datesBeforeTodayAllowed, onChanged: geaendert };
 
@@ -221,7 +226,7 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
           Freigabe stehen bleibt. */}
       {freigegeben && (
         <SalesPartnerOverviewCard detail={detail} today={localIsoDate()} caps={caps} billing={billing} creditNotes={creditNotes} review={review}
-          onOpenSection={bereichOeffnen} />
+          offers={offers} onOpenSection={bereichOeffnen} />
       )}
       {antrag ? (
         <SalesPartnerStatusCard key="status" {...statusKarte} title={DETAIL_TEXTS.applicationTitle}
@@ -250,11 +255,13 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
       {/* Zurückliegende Daten nur, wenn der Server sie für diesen Partner
           erlaubt (Testpartner im Pre-Live-Testmodus). */}
       <Gruppe id="adm-sp-group-conditions" title={DETAIL_TEXTS.groupConditions}>
-        <SalesPartnerRatesCard partnerId={partnerId} rates={detail.rates} partnerStatus={p.status}
-          allowPastDates={detail.datesBeforeTodayAllowed} onChanged={geaendert} />
-        <SalesPartnerLevelRulesCard partnerId={partnerId} levelRules={detail.levelRules}
+        {freigegeben && <SalesPartnerConditionOfferCard partnerId={partnerId} startDefaults={detail.startDefaults} refreshKey={refreshKey + klaerStand} onState={setOffers} />}
+        <SalesPartnerRatesCard partnerId={partnerId} rates={detail.rates} partnerStatus={p.status} directChanges={directChanges}
+          onOpenSection={bereichOeffnen} allowPastDates={detail.datesBeforeTodayAllowed} onChanged={geaendert} />
+        <SalesPartnerLevelRulesCard partnerId={partnerId} levelRules={detail.levelRules} directChanges={directChanges} onOpenSection={bereichOeffnen}
           startDefaults={detail.startDefaults} allowPastDates={detail.datesBeforeTodayAllowed} onChanged={geaendert} />
-        <SalesPartnerCapCard partnerId={partnerId} allowPastDates={detail.datesBeforeTodayAllowed} refreshKey={refreshKey} onState={setCaps} />
+        <SalesPartnerCapCard partnerId={partnerId} directChanges={directChanges} onOpenSection={bereichOeffnen}
+          allowPastDates={detail.datesBeforeTodayAllowed} refreshKey={refreshKey} onState={setCaps} />
       </Gruppe>
 
       <Gruppe id="adm-sp-group-network" title={DETAIL_TEXTS.groupNetwork}>

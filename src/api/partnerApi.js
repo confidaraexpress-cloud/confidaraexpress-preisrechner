@@ -107,6 +107,21 @@ export function getPartnerAgreement({ signal } = {}) {
   return apiFetch("/api/sales-partner/me/agreement", { auth: true, signal });
 }
 
+/** GET /api/sales-partner/me/conditions — geltende, vereinbarte und angebotene Konditionen. */
+export function getPartnerConditions({ signal } = {}) {
+  return apiFetch("/api/sales-partner/me/conditions", { auth: true, signal });
+}
+
+/** POST …/me/condition-offers/:id/accept bzw. /decline — Body aus decisionBody (utils/partnerConditionsView.mjs). */
+export function decidePartnerConditionOffer(offerId, decision, body) {
+  const weg = decision === "accepted" ? "accept" : "decline";
+  return apiFetch(`/api/sales-partner/me/condition-offers/${encodeURIComponent(offerId)}/${weg}`, {
+    method: "POST",
+    auth: true,
+    body: JSON.stringify(body),
+  });
+}
+
 /** GET /api/sales-partner/me/billing-details — Status und Abrechnungsdaten
  *  (die IBAN nur maskiert). */
 export function getPartnerBillingDetails({ signal } = {}) {

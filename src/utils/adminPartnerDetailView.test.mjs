@@ -248,6 +248,7 @@ test("7 — „Aktualisieren“ lädt das Detail und jeden selbst ladenden Berei
     ["components/admin/SalesPartnerCommissionsCard.jsx", "SalesPartnerCommissionsCard"],
     ["components/admin/SalesPartnerCreditNotesCard.jsx", "SalesPartnerCreditNotesCard"],
     ["components/admin/SalesPartnerReviewCard.jsx", "SalesPartnerReviewCard", "refreshKey \\+ klaerStand"],
+    ["components/admin/SalesPartnerConditionOfferCard.jsx", "SalesPartnerConditionOfferCard", "refreshKey \\+ klaerStand"],
   ]) {
     assert.match(ohneKommentare(read(datei)), /useEffect\(\(\) => \{ load\(\); return \(\) => \{ lauf\.current \+= 1; \}; \}, \[load, refreshKey\]\);/, `${datei}: lädt nicht neu`);
     assert.match(seite, new RegExp(`<${karte} [^>]*refreshKey=\\{${stand}\\}`), `${karte}: ohne refreshKey`);
@@ -279,13 +280,25 @@ test("8 — eingeklappt statt dauerhaft sichtbar; keine Funktion entfällt", () 
       assert.ok(src.indexOf(`id="${formular}"`) < src.indexOf("<form"), `${datei}: Formular außerhalb des eingeklappten Teils`);
     }
   }
-  // Level-Regeln, Obergrenze und Korrekturbuchung erlaubt der Server in jedem Status
-  // — die Oberfläche schränkt sie nicht ein. Nur neue Sätze gibt es erst nach der Freigabe.
+  // Level-Regeln, Obergrenze und Korrekturbuchung hängen nicht am Status in der Oberfläche. Nur neue Sätze gibt es
+  // erst nach der Freigabe. Ob eine direkte Änderung zulässig ist, sagt allein der Server (directChanges): sonst steht
+  // statt des Formulars der Verweis auf das Konditionsangebot — solange unbekannt, keins von beiden.
   for (const datei of ["components/admin/SalesPartnerLevelRulesCard.jsx", "components/admin/SalesPartnerCapCard.jsx",
     "components/admin/SalesPartnerCommissionsCard.jsx"]) {
     assert.doesNotMatch(ohneKommentare(read(datei)), /ratesEditable|partnerStatus|=== "(pending|active|inactive|rejected)"/, `${datei}: neue Statussperre`);
   }
-  assert.match(ohneKommentare(read("components/admin/SalesPartnerRatesCard.jsx")), /\{ratesEditable\(partnerStatus\) && \(\s*<AdminSubDisclosure id="adm-sp-rates-new"/);
+  assert.match(ohneKommentare(read("components/admin/SalesPartnerRatesCard.jsx")), /\{ratesEditable\(partnerStatus\) && directChanges === true && \(\s*<AdminSubDisclosure id="adm-sp-rates-new"/);
+  for (const [datei, formular, zeiger] of [
+    ["components/admin/SalesPartnerRatesCard.jsx", "adm-sp-rates-new", "adm-sp-rates-pointer"],
+    ["components/admin/SalesPartnerLevelRulesCard.jsx", "adm-sp-levels-new", "adm-sp-levels-pointer"],
+    ["components/admin/SalesPartnerCapCard.jsx", "adm-sp-pcap-new", "adm-sp-pcap-pointer"],
+  ]) {
+    const src = ohneKommentare(read(datei));
+    assert.match(src, new RegExp(`directChanges === true && (\\(\\s*)?<AdminSubDisclosure id="${formular}"`), `${datei}: Formular ohne Zustimmung`);
+    assert.match(src, new RegExp(`directChanges === false && <ConditionOfferPointer id="${zeiger}"`), `${datei}: kein Weg zum Angebot`);
+  }
+  assert.match(seite, /const directChanges = freigegeben \? directChangesAllowed\(offers\) : true;/);
+  assert.match(seite, /\{freigegeben && <SalesPartnerConditionOfferCard /);
   // Eine offene Prüfung bzw. ein fehlgeschlagenes Dokument öffnet den Bereich von selbst.
   assert.match(ohneKommentare(read("components/admin/SalesPartnerBillingDetailsCard.jsx")), /attention=\{billingReviewable\(data\)\}/);
   assert.match(ohneKommentare(read("components/admin/SalesPartnerCreditNotesCard.jsx")), /attention=\{liste\.some\(\(cn\) => cn\.documentStatus === "failed"\)\}/);

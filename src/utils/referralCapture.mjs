@@ -14,17 +14,21 @@
 //     L, O, U). Die Eingabe ist case-insensitiv, gehalten wird der Code in Großbuchstaben. Ein
 //     ungültiger Wert belegt nichts — der Parameter verschwindet trotzdem aus
 //     der Adresszeile.
-//   • Zunächst NUR im Arbeitsspeicher. In localStorage landet ein Code erst,
-//     wenn die öffentliche Konfiguration geladen ist und Empfehlungslinks
-//     ausdrücklich freigibt (referralsEnabled === true mit gültiger
-//     Aufbewahrungsdauer). Ohne Freigabe wird nichts gespeichert; es gilt nur
-//     der Wert der laufenden Sitzung. Sagt der Server ausdrücklich „keine
-//     Freigabe", werden gespeicherte Codes entfernt. Ein gescheiterter Abruf
+//   • Zunächst NUR im Arbeitsspeicher; damit gelingt die Zuordnung im selben
+//     Besuch. In localStorage landet ein Code erst, wenn beides vorliegt: die
+//     ausdrückliche Freigabe der öffentlichen Konfiguration (referralsEnabled
+//     === true mit gültiger Aufbewahrungsdauer) UND die ausdrückliche
+//     Einwilligung auf der Registrierungsseite (remember). Der Zeitpunkt der
+//     Einwilligung steht im Eintrag; ein Eintrag ohne ihn wird nie verwendet
+//     und beim Start gelöscht.
+//   • Ablehnung und Widerruf (forget) löschen beide Schlüssel; der Code des
+//     laufenden Besuchs bleibt. Sagt der Server ausdrücklich „keine Freigabe",
+//     werden gespeicherte Codes ebenfalls entfernt. Ein gescheiterter Abruf
 //     ändert nichts (weder speichern noch löschen).
-//   • Getrennte Schlüssel je Art, Wert { code, capturedAt } und nur bei
-//     mehreren Codes zusätzlich `more` in derselben Form; Ablauf nach der
-//     Aufbewahrungsdauer der Konfiguration (ohne geladene Konfiguration die
-//     Vertragsdauer von 30 Tagen).
+//   • Getrennte Schlüssel je Art, Wert { code, capturedAt, consentAt } und nur
+//     bei mehreren Codes zusätzlich `more` (je { code, capturedAt }); Ablauf
+//     nach der Aufbewahrungsdauer der Konfiguration (ohne geladene
+//     Konfiguration die Vertragsdauer von 30 Tagen).
 //   • Der erste gültige Klick gewinnt: ein vorhandener, nicht abgelaufener
 //     Code wird nicht überschrieben. Weitere Codes stehen mit ihrem Zeitpunkt
 //     dahinter (höchstens fünf): Welcher Code gilt, weiß nur der Server — gilt
@@ -51,7 +55,7 @@ export const REFERRAL_STORAGE_KEYS = Object.freeze({
 });
 // Vertragswert der Aufbewahrung — gilt nur für die Ablaufprüfung, solange in
 // dieser Sitzung keine Konfiguration geladen wurde. Er erlaubt NIE ein
-// Speichern; das tut ausschließlich die Freigabe des Servers.
+// Speichern; dafür braucht es die Freigabe des Servers und die Einwilligung.
 export const CONTRACT_RETENTION_DAYS = 30;
 
 const REGISTRIERUNGSPFADE = Object.freeze({
@@ -117,23 +121,25 @@ function eintragAus(wert) {
   return code && wert.code === code && Number.isFinite(capturedAt) && capturedAt > 0 ? { code, capturedAt } : null;
 }
 
-/** Gespeicherte Codes einer Art ({ roh, liste }); ohne Eintrag roh = null. */
+/** Gespeicherte Codes einer Art ({ roh, liste, consentAt }); ohne Eintrag roh = null. */
 function lesen(storage, kind) {
-  if (!storage) return { roh: null, liste: [] };
+  const leer = { roh: null, liste: [], consentAt: null };
+  if (!storage) return leer;
   let roh = null;
-  try { roh = storage.getItem(REFERRAL_STORAGE_KEYS[kind]); } catch { return { roh: null, liste: [] }; }
-  if (roh === null || roh === undefined) return { roh: null, liste: [] };
+  try { roh = storage.getItem(REFERRAL_STORAGE_KEYS[kind]); } catch { return leer; }
+  if (roh === null || roh === undefined) return leer;
   let wert = null;
   try { wert = JSON.parse(roh); } catch { wert = null; }
   const weitere = wert && typeof wert === "object" && Array.isArray(wert.more) ? wert.more : [];
-  return { roh, liste: zusammen([wert, ...weitere].map(eintragAus).filter(Boolean)) };
+  const consentAt = Number.isFinite(wert?.consentAt) && wert.consentAt > 0 ? wert.consentAt : null;
+  return { roh, liste: zusammen([wert, ...weitere].map(eintragAus).filter(Boolean)), consentAt };
 }
 
-// code und capturedAt stehen immer oben: Einträge der bisherigen Form und dieser lesen sich gegenseitig.
-function schreiben(storage, kind, liste) {
-  if (!storage || liste.length === 0) return;
+// Ohne Zeitpunkt der Einwilligung wird nichts geschrieben.
+function schreiben(storage, kind, liste, consentAt) {
+  if (!storage || liste.length === 0 || !consentAt) return;
   const [erster, ...weitere] = liste;
-  const wert = weitere.length > 0 ? { ...erster, more: weitere } : erster;
+  const wert = weitere.length > 0 ? { ...erster, more: weitere, consentAt } : { ...erster, consentAt };
   try { storage.setItem(REFERRAL_STORAGE_KEYS[kind], JSON.stringify(wert)); } catch { /* gesperrt: dann eben nicht */ }
 }
 
@@ -151,25 +157,29 @@ function abgelaufen(eintrag, jetzt, tage) {
 
 /**
  * Zustand der Erfassung. `storage` ist ein localStorage-artiges Objekt (oder
- * null), `now` liefert Millisekunden. Beides injizierbar, damit die Regeln ohne
- * Browser prüfbar sind.
+ * null), `now` liefert Millisekunden, `onChange` erfährt jede Änderung des
+ * Hinweiszustands. Alles injizierbar, damit die Regeln ohne Browser prüfbar sind.
  */
-export function createReferralStore({ storage = null, now = () => Date.now() } = {}) {
+export function createReferralStore({ storage = null, now = () => Date.now(), onChange = () => {} } = {}) {
   const speicher = { customer: [], partner: [] };
   // null = in dieser Sitzung keine Serveraussage; true/false = geladene Aussage.
   let freigabe = null;
   let tage = null;
+  // Die Wahl dieses Besuchs: null, "declined" oder "blocked" (der Browser ließ das Speichern nicht zu).
+  let wahl = null;
 
-  // Unlesbares und Abgelaufenes belegt nichts und verschwindet beim Lesen aus dem Speicher.
+  // Unlesbares, Abgelaufenes und alles ohne Einwilligung belegt nichts und verschwindet beim Lesen aus dem Speicher.
   const gueltigGespeichert = (kind) => {
-    const { roh, liste } = lesen(storage, kind);
+    const { roh, liste, consentAt } = lesen(storage, kind);
     if (roh === null) return [];
     const jetzt = now();
-    const gueltig = liste.filter((e) => !abgelaufen(e, jetzt, tage ?? CONTRACT_RETENTION_DAYS));
+    const gueltig = consentAt ? liste.filter((e) => !abgelaufen(e, jetzt, tage ?? CONTRACT_RETENTION_DAYS)) : [];
     if (gueltig.length === 0) entfernen(storage, kind);
-    else if (gueltig.length < liste.length) schreiben(storage, kind, gueltig);
+    else if (gueltig.length < liste.length) schreiben(storage, kind, gueltig, consentAt);
     return gueltig;
   };
+
+  const loeschen = () => { for (const kind of REFERRAL_KINDS) entfernen(storage, kind); };
 
   const kandidaten = (kind) => {
     if (!istArt(kind)) return [];
@@ -205,16 +215,50 @@ export function createReferralStore({ storage = null, now = () => Date.now() } =
       if (!referralPersistenceAllowed(result.config)) {
         freigabe = false;
         tage = null;
-        for (const kind of REFERRAL_KINDS) entfernen(storage, kind);
+        loeschen();
+        onChange();
         return;
       }
       freigabe = true;
       tage = retentionDaysOf(result.config.referralRetentionDays);
+      // Eine laufende Einwilligung umfasst weitere geöffnete Links; ohne sie bleibt alles im Arbeitsspeicher.
       for (const kind of REFERRAL_KINDS) {
         const vorhanden = gueltigGespeichert(kind);
+        if (vorhanden.length === 0) continue;
         const alle = zusammen(vorhanden, speicher[kind]);
-        if (alle.length > vorhanden.length) schreiben(storage, kind, alle);
+        if (alle.length > vorhanden.length) schreiben(storage, kind, alle, lesen(storage, kind).consentAt);
       }
+      onChange();
+    },
+
+    /** Einwilligung: die Codes dieser Art speichern. false, wenn nichts gespeichert wurde. */
+    remember(kind) {
+      if (!istArt(kind) || freigabe !== true) return false;
+      schreiben(storage, kind, kandidaten(kind), now());
+      const gespeichert = gueltigGespeichert(kind).length > 0;
+      wahl = gespeichert ? null : "blocked";
+      onChange();
+      return gespeichert;
+    },
+
+    /** Ablehnung oder Widerruf: beide Schlüssel löschen, der laufende Besuch behält seinen Code. */
+    forget() {
+      loeschen();
+      wahl = "declined";
+      onChange();
+    },
+
+    /** Was die Registrierungsseite zeigt: "none" | "ask" | "remembered" | "declined" | "blocked". */
+    noticeState(kind) {
+      if (!istArt(kind) || freigabe === false) return "none";
+      if (gueltigGespeichert(kind).length > 0) return "remembered";
+      if (freigabe !== true || speicher[kind].length === 0) return "none";
+      return wahl ?? "ask";
+    },
+
+    /** Aufbewahrungsdauer in Tagen, die der Hinweis nennt. */
+    retentionDays() {
+      return tage ?? CONTRACT_RETENTION_DAYS;
     },
 
     /** Der Code, den eine Registrierung dieser Art mitsendet — oder null. */
@@ -232,6 +276,7 @@ export function createReferralStore({ storage = null, now = () => Date.now() } =
       if (!istArt(kind)) return;
       speicher[kind] = [];
       entfernen(storage, kind);
+      onChange();
     },
   };
 }
@@ -247,6 +292,8 @@ function browserSpeicher(win) {
 }
 
 let aktiv = null;
+// Unabhängig von der Instanz: die Oberfläche meldet sich an, sobald sie rendert.
+const zuhoerer = new Set();
 
 /**
  * Einmal beim Start (main.jsx) aufrufen. Liest den Code der aktuellen Adresse,
@@ -256,7 +303,7 @@ let aktiv = null;
  */
 export function startReferralCapture({ win = typeof window === "undefined" ? null : window, loadConfig, now } = {}) {
   if (aktiv || !win) return aktiv;
-  aktiv = createReferralStore({ storage: browserSpeicher(win), now: now || (() => Date.now()) });
+  aktiv = createReferralStore({ storage: browserSpeicher(win), now: now || (() => Date.now()), onChange: () => { for (const f of zuhoerer) f(); } });
 
   const loc = win.location || {};
   const kind = referralKindForPath(loc.pathname);
@@ -294,6 +341,18 @@ export function referralCandidatesFor(kind) {
 /** Nach erfolgreicher Registrierung der Art aufrufen. */
 export function clearReferral(kind) {
   if (aktiv) aktiv.clear(kind);
+}
+
+// Für den Hinweis auf den Registrierungsseiten (components/auth/ReferralNotice.jsx).
+export const referralNoticeState = (kind) => (aktiv ? aktiv.noticeState(kind) : "none");
+export const referralRetentionDays = () => (aktiv ? aktiv.retentionDays() : CONTRACT_RETENTION_DAYS);
+export const rememberReferral = (kind) => (aktiv ? aktiv.remember(kind) : false);
+export function forgetReferrals() {
+  if (aktiv) aktiv.forget();
+}
+export function subscribeReferral(f) {
+  zuhoerer.add(f);
+  return () => zuhoerer.delete(f);
 }
 
 /** Nur für Tests: die Modulinstanz zurücksetzen. */

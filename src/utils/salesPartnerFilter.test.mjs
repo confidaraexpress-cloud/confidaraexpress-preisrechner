@@ -13,6 +13,7 @@ import {
   partnerFilterWerte,
   trefferText,
 } from "./salesPartnerFilter.mjs";
+import { SUCH_PARAMETER, merkeSuchwort } from "./suchSpeicher.mjs";
 import { normalizeCommissions, normalizeCustomers, normalizeTeam } from "./salesPartnerView.mjs";
 
 const kunden = normalizeCustomers({ customers: [
@@ -25,12 +26,14 @@ const buchungen = normalizeCommissions({ entries: [
   { id: 2, reference: "CE-AB-1002", level: 1, state: "waiting_payment", teamMemberName: "Tom Team" },
   { id: 3, reference: "CE-AB-1003", level: null, type: "adjustment", state: "ready" },
 ] }).entries;
+const kennung = (wort) => `${SUCH_PARAMETER}=${merkeSuchwort(wort)}`;
 const ids = (l) => l.map((x) => x.ref ?? x.id ?? x.name);
 
 test("1 — die Adresse trägt nur bekannte Filter mit gültigen Werten, je Ansicht die eigenen", () => {
-  assert.deepEqual(partnerFilterWerte("customers", "?page=customers&q=%20Acme%20%20GmbH%20&status=active&level=ja"),
+  assert.deepEqual(partnerFilterWerte("customers", `?page=customers&${kennung(" Acme  GmbH ")}&status=active&level=ja`),
     { q: "Acme GmbH", status: "active", level: "ja" });
-  for (const boese of ["status=evil", "status=__proto__", "status=constructor", "level=1", "monat=2026-10", "next=https://evil.example"]) {
+  assert.equal(partnerFilterWerte("customers", "?page=customers&q=Acme").q, "", "ein Suchtext aus der Adresse gilt nicht");
+  for (const boese of ["status=evil", "status=__proto__", "status=constructor", "level=1", "q=Acme", "s=0011223344556677", "monat=2026-10", "next=https://evil.example"]) {
     assert.equal(partnerAnsichtSearch("customers", `?page=customers&${boese}`), "?page=customers", boese);
   }
   for (const monat of ["2026-13", "2026-1", "26-10", "2026-10-01", "<b>"]) {
@@ -38,19 +41,20 @@ test("1 — die Adresse trägt nur bekannte Filter mit gültigen Werten, je Ansi
   }
   assert.equal(partnerAnsichtSearch("commissions", "?monat=2026-09&page=commissions&ebene=0&status=ready"),
     "?page=commissions&monat=2026-09&status=ready&ebene=0", "feste Reihenfolge");
-  assert.equal(partnerAnsichtSearch("overview", "?q=x&status=active"), "", "die Übersicht hat keine Filter");
-  assert.equal(partnerAnsichtSearch("account", "?page=account&q=x"), "?page=account");
-  assert.equal(partnerFilterWerte("customers", `?q=${"x".repeat(500)}`).q.length, FILTER_SUCHE_MAX);
-  assert.equal(partnerFilterWerte("customers", "?q=a%00%0Ab").q, "a b", "keine Steuerzeichen");
+  assert.equal(partnerAnsichtSearch("overview", `?${kennung("x")}&status=active`), "", "die Übersicht hat keine Filter");
+  assert.equal(partnerAnsichtSearch("account", `?page=account&${kennung("x")}`), "?page=account");
+  assert.equal(partnerFilterWerte("customers", `?${kennung("x".repeat(500))}`).q.length, FILTER_SUCHE_MAX);
+  assert.equal(partnerFilterWerte("customers", `?${kennung("a\u0000\nb")}`).q, "a b", "keine Steuerzeichen");
   for (const nichts of [null, undefined, 42, {}]) assert.deepEqual(partnerFilterWerte("customers", nichts), { q: "", status: "", level: "" });
 });
 
 test("2 — die bereinigte Form ist stabil: zweimal bereinigt ergibt dieselbe Adresse (kein Umleitungskreis)", () => {
-  for (const s of ["?page=customers&q=B%C3%A4cker+%26+Co&status=pending", "?page=team&q=%25&ebene=2", "?page=commissions&q=a%2Bb",
+  for (const s of [`?page=customers&${kennung("Bäcker & Co")}&status=pending`, `?page=team&${kennung("%")}&ebene=2`, `?page=commissions&${kennung("a+b")}`,
     "?page=credit-notes&status=offen&monat=2026-08"]) {
     const ansicht = new URLSearchParams(s).get("page");
     const einmal = partnerAnsichtSearch(ansicht, s);
     assert.equal(partnerAnsichtSearch(ansicht, einmal), einmal, s);
+    assert.equal(new URLSearchParams(einmal).has(SUCH_PARAMETER), new URLSearchParams(s).has(SUCH_PARAMETER), `${s}: die Suche ging verloren`);
   }
 });
 

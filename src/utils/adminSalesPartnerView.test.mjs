@@ -293,7 +293,10 @@ test("10a — individuelle Obergrenze: partnerUserId als Zahl, beide Sätze opti
     history: [{ id: 2, validFrom: "2026-09-01" }, null] });
   assert.equal(caps.current.maxTotalRatePercent, "30.00");
   assert.equal(caps.history.length, 1);
-  assert.deepEqual(normalizeCapsResponse(null), { current: null, history: [], backdatingAllowed: false });
+  assert.deepEqual(normalizeCapsResponse(null), { current: null, history: [], backdatingAllowed: false, nextVersionNewPartnersOnly: false });
+  // Nur ein ausdrückliches true: allgemeine Fassungen gelten dann allein für neue Partner.
+  assert.equal(normalizeCapsResponse({ nextVersionNewPartnersOnly: "true" }).nextVersionNewPartnersOnly, false);
+  assert.equal(normalizeCapsResponse({ nextVersionNewPartnersOnly: true }).nextVersionNewPartnersOnly, true);
 });
 
 /* ══════════ Provisionen, Zuordnung, Versandnachweis ═════════════════════ */

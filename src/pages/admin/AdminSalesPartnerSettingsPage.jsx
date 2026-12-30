@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
+import { addDaysToISO } from "../../utils/businessDate.mjs";
 import { SalesPartnerAdminNav } from "../../components/admin/SalesPartnerAdminNav";
 import { usePreliveStatus } from "../../hooks/usePreliveStatus";
 import { DateField } from "../../components/admin/DateField";
@@ -102,6 +103,10 @@ export default function AdminSalesPartnerSettingsPage() {
   // (Pre-Live-Testmodus: backdatingAllowed).
   const regelnRueckwirkend = regeln.data?.backdatingAllowed === true;
   const grenzenRueckwirkend = grenzen.data?.backdatingAllowed === true;
+  // Gibt es freigegebene Partner, gilt eine neue Fassung nur für neue und beginnt frühestens morgen (sagt der Server).
+  const regelnNurNeue = regeln.data?.nextVersionNewPartnersOnly === true;
+  const grenzenNurNeue = grenzen.data?.nextVersionNewPartnersOnly === true;
+  const frueh = (nurNeue) => (nurNeue ? addDaysToISO(heute, 1) : heute);
   const [grenzForm, setGrenzForm] = useState(LEERE_GRENZE);
   const [grenzErrors, setGrenzErrors] = useState({});
   const [confirm, setConfirm] = useState(null);        // { kind: "rules"|"cap", body }
@@ -172,7 +177,7 @@ export default function AdminSalesPartnerSettingsPage() {
       <PageHeader
         variant="admin"
         title={<>Einstellungen Vertriebspartner</>}
-        subtitle={<>Level-Regeln und Obergrenzen für alle Partner. Änderungen gelten ab dem gewählten Tag als neue Version.</>}
+        subtitle={<>Allgemeine Level-Regeln und Obergrenzen. Änderungen gelten ab dem gewählten Tag als neue Version.</>}
       />
       <SalesPartnerAdminNav prelive={prelive} />
 
@@ -187,11 +192,12 @@ export default function AdminSalesPartnerSettingsPage() {
             </Lade>
 
             <h3 className="adm-sp-subtitle">Neue Version gültig ab</h3>
+            {regelnNurNeue && <p className="adm-support-hint kon-hinweis" id="adm-sp-global-only-new">{CAP_TEXTS.onlyNew}</p>}
             {meldung("rules")}
             <form onSubmit={regelPruefen} noValidate className="adm-sp-stack">
               <div className="adm-sp-form">
                 <div className="adm-sp-datefield">
-                  <DateField id="adm-sp-global-from" label="Gültig ab" value={regelForm.validFrom} min={regelnRueckwirkend ? undefined : heute}
+                  <DateField id="adm-sp-global-from" label="Gültig ab" value={regelForm.validFrom} min={regelnRueckwirkend ? undefined : frueh(regelnNurNeue)}
                     invalid={!!regelErrors.validFrom} onChange={(v) => setRegelForm((f) => ({ ...f, validFrom: v }))} />
                   {regelnRueckwirkend && <span className="adm-edit-hint" id="adm-sp-global-backdating">Pre-Live-Testmodus: Das Datum darf zurückliegen.</span>}
                   {rFehler("validFrom")}
@@ -225,7 +231,7 @@ export default function AdminSalesPartnerSettingsPage() {
                 <dl className="adm-kv">
                   <div className="adm-kv-item"><dt>{CAP_TEXTS.ownShort}</dt><dd>{grenzeText(grenzen.data.current.maxOwnRatePercent)}</dd></div>
                   <div className="adm-kv-item"><dt>{CAP_TEXTS.totalShort}</dt><dd>{grenzeText(grenzen.data.current.maxTotalRatePercent)}</dd></div>
-                  <div className="adm-kv-item"><dt>Gültig ab</dt><dd>{formatTimestamp(grenzen.data.current.validFrom)}</dd></div>
+                  <div className="adm-kv-item"><dt>Gültig ab</dt><dd>{formatTimestamp(grenzen.data.current.validFrom)}{grenzen.data.current.newPartnersOnly && `, ${CAP_TEXTS.onlyNewMark}`}</dd></div>
                   <div className="adm-kv-item"><dt>Begründung</dt><dd>{grenzen.data.current.reason || "—"}</dd></div>
                 </dl>
               ) : (
@@ -249,7 +255,7 @@ export default function AdminSalesPartnerSettingsPage() {
                       <tbody>
                         {grenzen.data.history.map((c, i) => (
                           <tr key={c.id ?? i}>
-                            <td>{formatTimestamp(c.validFrom)}</td>
+                            <td>{formatTimestamp(c.validFrom)}{c.newPartnersOnly && `, ${CAP_TEXTS.onlyNewMark}`}</td>
                             <td className="adm-num">{grenzeText(c.maxOwnRatePercent)}</td>
                             <td className="adm-num">{grenzeText(c.maxTotalRatePercent)}</td>
                             <td>{c.reason || "—"}</td>
@@ -264,10 +270,11 @@ export default function AdminSalesPartnerSettingsPage() {
             </Lade>
 
             <h3 className="adm-sp-subtitle">Neue Version gültig ab</h3>
+            {grenzenNurNeue && <p className="adm-support-hint kon-hinweis" id="adm-sp-cap-only-new">{CAP_TEXTS.onlyNew}</p>}
             {meldung("cap")}
             <form className="adm-sp-form" onSubmit={grenzePruefen} noValidate>
               <div className="adm-sp-datefield">
-                <DateField id="adm-sp-cap-from" label="Gültig ab" value={grenzForm.validFrom} min={grenzenRueckwirkend ? undefined : heute}
+                <DateField id="adm-sp-cap-from" label="Gültig ab" value={grenzForm.validFrom} min={grenzenRueckwirkend ? undefined : frueh(grenzenNurNeue)}
                   invalid={!!grenzErrors.validFrom} onChange={(v) => setGrenzForm((f) => ({ ...f, validFrom: v }))} />
                 {grenzenRueckwirkend && <span className="adm-edit-hint" id="adm-sp-cap-backdating">Pre-Live-Testmodus: Das Datum darf zurückliegen.</span>}
                 {gFehler("validFrom")}
@@ -308,8 +315,8 @@ export default function AdminSalesPartnerSettingsPage() {
         <ConfirmDialog
           title={confirm.kind === "rules" ? "Neue Version der Level-Regeln" : "Neue Version der Obergrenzen"}
           text={confirm.kind === "rules"
-            ? `Ab ${formatTimestamp(confirm.body.validFrom)} gelten die neuen globalen Level-Regeln für alle Partner ohne eigene Regeln.`
-            : capConfirmText(confirm.body, "für alle Vertriebspartner ohne eigene Obergrenze")}
+            ? `Ab ${formatTimestamp(confirm.body.validFrom)} gelten die neuen globalen Level-Regeln ${regelnNurNeue ? CAP_TEXTS.onlyNewScope : "für alle Partner ohne eigene Regeln"}.`
+            : capConfirmText(confirm.body, grenzenNurNeue ? CAP_TEXTS.onlyNewScope : "für alle Vertriebspartner ohne eigene Obergrenze")}
           note="Bestehende Versionen bleiben unverändert. Die Aktion wird protokolliert."
           confirmLabel="Version anlegen"
           busy={busy}

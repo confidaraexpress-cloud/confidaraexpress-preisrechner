@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { AdminDisclosureCard, AdminSubDisclosure } from "./AdminDisclosureCard";
+import { ConditionOfferPointer } from "./SalesPartnerConditionOfferCard";
 import { createAdminSalesPartnerRates } from "../../api/adminApi";
 import { formatPercent } from "../../utils/salesPartnerView.mjs";
 import {
@@ -26,8 +27,11 @@ import { DETAIL_TEXTS, allVersionsLabel, ratesFormFromCurrent, ratesSummary } fr
    UX-Paket 4: ein eingeklappter Bereich, dessen Kopf die aktuellen Sätze
    nennt; Versionsverlauf und Formular sind darin noch einmal eingeklappt. Das
    Formular übernimmt beim Öffnen die aktuell gültigen Sätze — „Gültig ab"
-   wählt der Admin bewusst, gespeichert wird erst nach der Bestätigung. */
-export function SalesPartnerRatesCard({ partnerId, rates, partnerStatus = null, allowPastDates = false, onChanged }) {
+   wählt der Admin bewusst, gespeichert wird erst nach der Bestätigung.
+
+   `directChanges`: false = nur mit Zustimmung des Partners, dann steht statt des
+   Formulars der Verweis auf das Konditionsangebot; null = noch unbekannt. */
+export function SalesPartnerRatesCard({ partnerId, rates, partnerStatus = null, allowPastDates = false, directChanges = true, onOpenSection, onChanged }) {
   const aktuell = rates?.current || null;
   const historie = rates?.history || [];
   const [form, setForm] = useState(() => ratesFormFromCurrent(aktuell));
@@ -141,7 +145,8 @@ export function SalesPartnerRatesCard({ partnerId, rates, partnerStatus = null, 
               </AdminSubDisclosure>
             )}
 
-            {ratesEditable(partnerStatus) && (
+            {directChanges === false && <ConditionOfferPointer id="adm-sp-rates-pointer" onOpen={onOpenSection} />}
+            {ratesEditable(partnerStatus) && directChanges === true && (
               <AdminSubDisclosure id="adm-sp-rates-new" title={DETAIL_TEXTS.newVersion} open={formOffen} onOpenChange={formular}>
                 <form className="adm-sp-form" onSubmit={pruefen} noValidate>
                   <div className="adm-sp-datefield">

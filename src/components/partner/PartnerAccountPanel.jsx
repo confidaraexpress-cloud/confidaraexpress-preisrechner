@@ -13,7 +13,10 @@ import { PasswordChangeSection } from "../dashboard/PasswordChangeSection";
 import { PartnerRows } from "./PartnerRows";
 import { PartnerBillingDetailsSection } from "./PartnerBillingDetailsSection";
 import { PartnerAgreementSection } from "./PartnerAgreementSection";
+import { PartnerConditionsSection } from "./PartnerConditionsSection";
+import { ErrorState } from "../ui/StateView";
 import { PROFILE_TEXT } from "../../utils/profileView.mjs";
+import { PARTNER_CONDITION_TEXTS } from "../../utils/partnerConditionsView.mjs";
 import { partnerAccountRows, partnerLoginEmailRow } from "../../utils/salesPartnerView.mjs";
 
 /* ── Partnerportal · Konto ───────────────────────────────────────────────────
@@ -25,6 +28,8 @@ import { partnerAccountRows, partnerLoginEmailRow } from "../../utils/salesPartn
        Abschnittskomponente; Steuer- und Bankdaten stehen nur dort, die IBAN
        nur maskiert),
      • Vereinbarung: die akzeptierte Fassung der Vertriebspartnervereinbarung,
+     • Konditionen mit der Entscheidung über ein offenes Angebot — nur, wenn die
+       Übersicht des Servers Angebote kennt (`overview`),
      • Kontodaten nur lesend (Name, Firma; keine Profilbearbeitung),
      • Sicherheit: Login-E-Mail mit der unveränderten EmailChangeSection und die
        Passwortänderung über PasswordChangeSection.
@@ -32,7 +37,7 @@ import { partnerAccountRows, partnerLoginEmailRow } from "../../utils/salesPartn
    (PATCH /kunde/password, E-Mail-Änderung, GET /kundenbereich und die
    /api/sales-partner/me/*-Endpunkte); jede andere Kundenroute antwortet einem
    Partner mit 403 und wird hier nie aufgerufen. */
-export function PartnerAccountPanel({ user, partnerStatus = null }) {
+export function PartnerAccountPanel({ user, partnerStatus = null, overview = null }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
   return (
@@ -40,6 +45,16 @@ export function PartnerAccountPanel({ user, partnerStatus = null }) {
       <PartnerBillingDetailsSection />
 
       <PartnerAgreementSection />
+
+      {overview?.data?.conditionsAvailable === true && <PartnerConditionsSection onDecided={overview.reload} />}
+      {overview?.error && !overview.data && (
+        <SettingsSection title={PARTNER_CONDITION_TEXTS.title} subtitle={PARTNER_CONDITION_TEXTS.subtitle}>
+          <div className="profile-section-body">
+            <ErrorState title={PARTNER_CONDITION_TEXTS.loadError}
+              action={<button type="button" className="btn btn-primary btn-sm" onClick={overview.reload}>Erneut versuchen</button>} />
+          </div>
+        </SettingsSection>
+      )}
 
       <SettingsSection title="Kontodaten" subtitle="Ihre Angaben als Vertriebspartner">
         <div className="profile-section-body">

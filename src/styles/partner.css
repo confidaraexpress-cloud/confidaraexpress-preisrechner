@@ -390,6 +390,9 @@
 .spp-compose-total dt { font-weight: 600; color: var(--ce-color-text-primary); }
 .spp-compose-total dd { font-weight: 600; }
 
+/* Prozentsätze und Daten im Fließtext brechen nicht in sich um (components/ui/Werte.jsx). */
+:root[data-ce-bereich="partner"] .ce-wert { white-space: nowrap; }
+
 /* Listen: Filterleiste (Suche, Monat, Status), darunter Trefferzahl und die gesetzten Filter. */
 .spp-filter { display: flex; flex-direction: column; min-width: 0; }
 .spp-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ce-space-3); }
@@ -1021,4 +1024,8 @@
   .spp-toolbar .spp-filter-suche + .field:last-child { grid-column: 1 / -1; }
   .spp-terms-item { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .spp-summary { padding: var(--ce-space-4); }
+}
+/* Sehr schmal: Auswahlen untereinander, damit der gewählte Text ganz lesbar bleibt. */
+@media (max-width: 359px) {
+  .spp-toolbar { grid-template-columns: minmax(0, 1fr); }
 }

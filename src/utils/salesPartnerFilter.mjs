@@ -1,6 +1,7 @@
 // Filter der Listen im Partnerportal (Kunden, Provisionen, Gutschriften, Team).
 // Reine Logik, unter node testbar. Die Filter stehen in der Adresse — Neuladen
-// und Lesezeichen zeigen dieselbe Auswahl. Gelesen werden nur die Namen und
+// und Lesezeichen zeigen dieselbe Auswahl; vom Suchtext steht dort nur die
+// Kennung (utils/suchSpeicher.mjs). Gelesen werden nur die Namen und
 // Werte der jeweiligen Ansicht; alles andere fällt weg. Gefiltert wird allein,
 // was der Server geliefert hat: Summen und Stufen bleiben seine Werte.
 
@@ -13,6 +14,7 @@ import {
   monthOptions,
   partnerTabSearch,
 } from "./salesPartnerView.mjs";
+import { SUCH_PARAMETER, merkeSuchwort, suchwort } from "./suchSpeicher.mjs";
 
 export const FILTER_SUCHE_MAX = 80;
 const MONAT = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -54,7 +56,7 @@ function gueltig(feld, roh) {
 /** Filterwerte einer Ansicht aus der Adresse: je Feld der gültige Wert oder "". */
 export function partnerFilterWerte(ansicht, search) {
   const p = new URLSearchParams(typeof search === "string" ? search : "");
-  return Object.fromEntries(felderVon(ansicht).map((f) => [f.key, gueltig(f, p.get(f.key))]));
+  return Object.fromEntries(felderVon(ansicht).map((f) => [f.key, gueltig(f, f.art === "suche" ? suchwort(p.get(SUCH_PARAMETER)) : p.get(f.key))]));
 }
 
 /** Suchteil einer Ansicht mit ihren Filtern: „?page=customers&status=active". */
@@ -63,7 +65,8 @@ export function partnerFilterSearch(ansicht, werte) {
   if (p.has(PARTNER_PAGE_PARAM)) {
     for (const f of felderVon(ansicht)) {
       const v = gueltig(f, werte ? werte[f.key] : "");
-      if (v) p.set(f.key, v);
+      if (v && f.art === "suche") p.set(SUCH_PARAMETER, merkeSuchwort(v));
+      else if (v) p.set(f.key, v);
     }
   }
   const s = p.toString();

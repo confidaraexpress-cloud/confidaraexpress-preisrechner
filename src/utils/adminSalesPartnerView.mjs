@@ -1164,6 +1164,28 @@ export function adminActionErrorText(status, body, fallback = "Die Aktion wurde 
   return STATUS_TEXTE[status] || fallback;
 }
 
+// ── Ergebnis einer Korrekturbuchung ─────────────────────────────────────────
+export const ADJUSTMENT_TEXTS = Object.freeze({
+  booked: "Die Korrekturbuchung wurde angelegt.",
+  replayed: "Diese Korrekturbuchung war bereits gespeichert. Sie wurde nicht noch einmal gebucht.",
+  unclear: "Es ist unklar, ob die Korrekturbuchung gespeichert wurde. Bitte prüfen Sie die Provisionen des laufenden Monats, bevor Sie erneut senden.",
+  keyRejected: "Die Korrekturbuchung wurde nicht angelegt. Bitte prüfen Sie Ihre Angaben und buchen Sie noch einmal.",
+});
+
+/** Antwort auf POST …/adjustments → { type, text, booked, settled }. `status` null: keine Antwort erhalten.
+ *  `settled`: der Vorgangsschlüssel ist verbraucht; bei offenem Ausgang bleibt er, damit eine Wiederholung nicht doppelt bucht. */
+export function adjustmentOutcome(status, body) {
+  const d = obj(body);
+  if (status >= 200 && status < 300) {
+    return { type: "success", text: d.replayed === true ? ADJUSTMENT_TEXTS.replayed : ADJUSTMENT_TEXTS.booked, booked: true, settled: true };
+  }
+  if (status === null || status >= 500) return { type: "error", text: ADJUSTMENT_TEXTS.unclear, booked: false, settled: false };
+  if (d.code === "IDEMPOTENCY_CONFLICT" || d.code === "INVALID_IDEMPOTENCY_KEY") {
+    return { type: "error", text: ADJUSTMENT_TEXTS.keyRejected, booked: false, settled: true };
+  }
+  return { type: "error", text: adminActionErrorText(status, body), booked: false, settled: false };
+}
+
 /** PUT …/sales-partner-attribution: 409 PRELIVE_TEST_MISMATCH bekommt einen
  *  festen Satz (Testkunde ↔ echter Partner oder umgekehrt), sonst wie üblich. */
 export const ATTRIBUTION_TEXTS = Object.freeze({

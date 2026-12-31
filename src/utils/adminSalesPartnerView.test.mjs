@@ -7,9 +7,11 @@ import assert from "node:assert/strict";
 
 import * as modul from "./adminSalesPartnerView.mjs";
 import {
+  ADJUSTMENT_TEXTS,
   ATTRIBUTION_TEXTS,
   CAP_TEXTS,
   INPUT_TEXTS,
+  adjustmentOutcome,
   adminActionErrorText,
   approveFormFromDefaults,
   attributionErrorText,
@@ -314,6 +316,23 @@ test("12 — Korrekturbuchung: Betrag ≠ 0 in Cent, Begründung Pflicht, Sendun
     { partnerUserId: 42, amountCents: 500, reason: "x", shipmentId: 77 });
   const kaputt = buildAdjustmentBody({ partnerUserId: 0, amount: "0", reason: "", shipmentId: "abc" });
   assert.deepEqual(Object.keys(kaputt.errors).sort(), ["amount", "partnerUserId", "reason", "shipmentId"]);
+});
+
+test("12b — Korrekturbuchung: nur ein Beleg des Servers ist ein Erfolg, ein offener Ausgang heißt offen", () => {
+  assert.deepEqual(adjustmentOutcome(200, { ok: true, id: 9 }), { type: "success", text: ADJUSTMENT_TEXTS.booked, booked: true, settled: true });
+  assert.deepEqual(adjustmentOutcome(200, { ok: true, id: 9, replayed: true }), { type: "success", text: ADJUSTMENT_TEXTS.replayed, booked: true, settled: true });
+  // Abgerissene Verbindung (kein Status) und 5xx: gebucht oder nicht, das weiß die Seite nicht. Der Schlüssel bleibt.
+  for (const status of [null, 500, 502, 504]) {
+    assert.deepEqual(adjustmentOutcome(status, { error: "Fehler" }), { type: "error", text: ADJUSTMENT_TEXTS.unclear, booked: false, settled: false }, String(status));
+  }
+  assert.doesNotMatch(ADJUSTMENT_TEXTS.unclear, /nicht angelegt|nicht gebucht|erneut versuchen/);
+  // Der Schlüssel passt nicht zu den Angaben: nichts gebucht, der nächste Versuch beginnt mit einem neuen.
+  for (const [status, code] of [[409, "IDEMPOTENCY_CONFLICT"], [400, "INVALID_IDEMPOTENCY_KEY"]]) {
+    assert.deepEqual(adjustmentOutcome(status, { error: "roh", code }), { type: "error", text: ADJUSTMENT_TEXTS.keyRejected, booked: false, settled: true }, code);
+  }
+  // Übrige Ablehnungen wie bisher.
+  assert.deepEqual(adjustmentOutcome(404, { error: "Sendung nicht gefunden" }),
+    { type: "error", text: adminActionErrorText(404, { error: "Sendung nicht gefunden" }), booked: false, settled: false });
 });
 
 test("13 — Zuordnung: Partner aus der Liste oder Entfernen; Datum ab heute; Begründung Pflicht", () => {

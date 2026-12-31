@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { newIdempotencyKey, idempotencyHeader } from "./idempotencyKey.mjs";
+import { newIdempotencyKey, idempotencyHeader, vorgangsschluessel } from "./idempotencyKey.mjs";
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -109,4 +109,29 @@ test("7 — eine Textänderung verwirft den Schlüssel (neue Absendeaktion)", ()
     "SupportThread: eine Textänderung muss den Schlüssel verwerfen");
   assert.match(stripComments(adminDetail), /onChange=\{\(e\) => \{[\s\S]{0,220}\.current = null/,
     "AdminDetail: eine Textänderung muss den Schlüssel verwerfen");
+});
+
+test("8 — Vorgangsschlüssel: dieselben Angaben behalten ihren Schlüssel, bis der Vorgang erledigt ist", () => {
+  let n = 0;
+  const v = vorgangsschluessel(() => `schluessel-${(n += 1)}`);
+  const a = { partnerUserId: 6, amountCents: 1250, reason: "Kulanz" };
+  const erster = v.zu(a);
+  assert.equal(v.zu({ ...a }), erster, "Wiederholung nach unklarem Ausgang: derselbe Schlüssel");
+  const b = { ...a, amountCents: 1300 };
+  assert.notEqual(v.zu(b), erster, "andere Angaben sind ein anderer Vorgang");
+  assert.equal(v.zu(a), erster, "zurück zu den ersten Angaben: ihr Ausgang ist weiter offen");
+  v.erledigt(a);
+  assert.notEqual(v.zu(a), erster, "nach dem Ergebnis ist dieselbe Eingabe eine neue, gewollte Buchung");
+  // Ohne Web Crypto kein Schlüssel: Die Anfrage geht dann ohne das Feld hinaus.
+  assert.equal(vorgangsschluessel(() => null).zu(a), null);
+});
+
+test("9 — die Korrekturbuchung sendet ihren Schlüssel mit und lädt bei offenem Ausgang die Liste neu", () => {
+  const karte = stripComments(src("../components/admin/SalesPartnerCommissionsCard.jsx"));
+  const senden = karte.slice(karte.indexOf("const korrekturSenden = async"), karte.indexOf("const kFehler"));
+  assert.match(senden, /const key = vorgaenge\.zu\(korrekturConfirm\);/);
+  assert.match(senden, /createAdminSalesPartnerAdjustment\(key \? \{ \.\.\.korrekturConfirm, idempotencyKey: key \} : korrekturConfirm\)/);
+  assert.match(senden, /if \(ergebnis\.settled\) vorgaenge\.erledigt\(korrekturConfirm\);/);
+  assert.equal((karte.match(/vorgaenge\.erledigt\(/g) || []).length, 1, "nur ein eindeutiges Ergebnis verwirft den Schlüssel");
+  assert.doesNotMatch(senden, /wurde nicht angelegt/, "ein offener Ausgang wird nie als „nicht gebucht“ behauptet");
 });

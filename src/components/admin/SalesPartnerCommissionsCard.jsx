@@ -4,6 +4,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { AdminDisclosureCard, AdminSubDisclosure } from "./AdminDisclosureCard";
 import { PartnerGeldstufen } from "../partner/PartnerGeldstufen";
 import { returnState } from "../../utils/adminBackLink.mjs";
+import { vorgangsschluessel } from "../../utils/idempotencyKey.mjs";
 import { DETAIL_TEXTS, commissionsSummary, sectionSummary } from "../../utils/adminPartnerDetailView.mjs";
 import {
   createAdminSalesPartnerAdjustment,
@@ -27,6 +28,7 @@ import {
   payableLabel,
 } from "../../utils/salesPartnerView.mjs";
 import {
+  adjustmentOutcome,
   adminActionErrorText,
   buildAdjustmentBody,
   buildReverseBody,
@@ -104,6 +106,8 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0, onBooke
   const [korrekturOffen, setKorrekturOffen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  // Eine Korrektur, deren Ausgang offen ist, behält ihren Schlüssel: noch einmal gesendet bucht sie nicht doppelt.
+  const [vorgaenge] = useState(() => vorgangsschluessel());
   const inFlight = useRef(false);
   const lauf = useRef(0);
 
@@ -186,29 +190,28 @@ export function SalesPartnerCommissionsCard({ partnerId, refreshKey = 0, onBooke
     if (!korrekturConfirm || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
+    const key = vorgaenge.zu(korrekturConfirm);
+    let status = null;
+    let body = null;
     try {
-      const r = await createAdminSalesPartnerAdjustment(korrekturConfirm);
-      if (!r.ok) {
-        if (r.status === 401 || r.status === 403) return;
-        let body = null;
-        try { body = await r.json(); } catch { body = null; }
-        setMessage({ type: "error", text: adminActionErrorText(r.status, body) });
-        setKorrekturConfirm(null);
-        return;
-      }
-      setKorrekturConfirm(null);
+      const r = await createAdminSalesPartnerAdjustment(key ? { ...korrekturConfirm, idempotencyKey: key } : korrekturConfirm);
+      status = r.status;
+      try { body = await r.json(); } catch { body = null; }
+    } catch { /* keine Antwort: Der Ausgang ist offen. */ }
+    inFlight.current = false;
+    setBusy(false);
+    if (status === 401 || status === 403) return;
+    const ergebnis = adjustmentOutcome(status, body);
+    if (ergebnis.settled) vorgaenge.erledigt(korrekturConfirm);
+    setKorrekturConfirm(null);
+    setMessage({ type: ergebnis.type, text: ergebnis.text });
+    if (ergebnis.booked) {
       setKorrektur(LEERE_KORREKTUR);
       setKorrekturOffen(false);
-      setMessage({ type: "success", text: "Die Korrekturbuchung wurde angelegt." });
-      load();
       onBooked?.();
-    } catch {
-      setMessage({ type: "error", text: "Die Korrekturbuchung wurde nicht angelegt. Bitte versuchen Sie es erneut." });
-      setKorrekturConfirm(null);
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
     }
+    // Auch nach einem offenen Ausgang: Die Liste zeigt, ob die Buchung da ist.
+    load();
   };
 
   const kFehler = (k) => (korrekturErrors[k] ? <span className="field-error">{korrekturErrors[k]}</span> : null);

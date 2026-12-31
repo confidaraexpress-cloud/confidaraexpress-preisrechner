@@ -4,6 +4,7 @@ import { Icon } from "../ui/Icon";
 import { PasswordField } from "../ui/PasswordField";
 import { useLaunchScope } from "../../hooks/useLaunchScope";
 import { API } from "../../api/client";
+import { fokusOhneScroll } from "../../utils/fokusOhneScroll.mjs";
 import { B2B_NOTICE, B2B_ACTIVATION_NOTE, REG_DECLARATION_TEXTS } from "../../utils/registrationValidation.mjs";
 // Die sichtbare Zusage „min. 8 Zeichen" kommt aus derselben Konstante wie die
 // Prüfung — Text und Regel können damit nicht auseinanderlaufen.
@@ -193,7 +194,7 @@ export function RegisterForm({
               aria-required="true"
               aria-invalid={errors.name ? "true" : undefined}
               aria-describedby={fehlerId("name")}
-              autoFocus
+              ref={fokusOhneScroll}
             />
           </div>
           {errors.name && <span className="auth-field-error" id="reg-name-error">{errors.name}</span>}

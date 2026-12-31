@@ -98,9 +98,14 @@ for (const [pfad, feld] of [["/login", "#auth-email"], ["/register", "#reg-name"
       const p2 = await mitJs.newPage();
       const fehler = [];
       p2.on("pageerror", (e) => fehler.push(String(e)));
+      // Der Cursor im ersten Feld darf die Seite nicht bewegen, auch wenn das Feld unter dem Bildrand liegt.
+      await p2.addInitScript(() => { window.__tiefste = 0; addEventListener("scroll", () => { window.__tiefste = Math.max(window.__tiefste, scrollY); }, { passive: true }); });
+      // Gebremst wie ein langsames Telefon: erst dann liegen Cursor und ScrollToTop in verschiedenen Bildern.
+      await (await mitJs.newCDPSession(p2)).send("Emulation.setCPUThrottlingRate", { rate: 8 });
       await p2.goto(`${BASE}${pfad}`, { waitUntil: "load" });
       await p2.waitForSelector(feld, { timeout: 20000 });
       assert.equal(await p2.locator(".auth-geruest").count(), 0, "React hat das Gerüst nicht ersetzt");
+      await p2.waitForFunction((sel) => document.activeElement === document.querySelector(sel), feld, { timeout: 5000 });
       const fertig = await lage(p2);
       for (const teil of ["titel", "karte", "blatt", "wege"]) {
         const a = gerueest[teil], b = fertig[teil];
@@ -110,6 +115,8 @@ for (const [pfad, feld] of [["/login", "#auth-email"], ["/register", "#reg-name"
         }
       }
       assert.ok(await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "horizontaler Überlauf");
+      await p2.waitForTimeout(400);
+      assert.equal(await p2.evaluate(() => window.__tiefste), 0, `${pfad} ${viewport.width}px: die Seite rollt beim Laden`);
       assert.deepEqual(fehler, []);
       await mitJs.close();
     });

@@ -14,7 +14,8 @@ function draftIdentity(draft) {
 // den Entwurf klar (Empfänger + Route), macht die Endgültigkeit unmissverständlich.
 // Fokusmanagement: Fokus auf „Abbrechen" beim Öffnen, Escape schließt (außer
 // während einer laufenden Löschung), Fokus kehrt zum auslösenden Element zurück.
-export function DraftDeleteConfirmDialog({ draft, busy, onCancel, onConfirm }) {
+// `error` steht im Dialog: Eine Meldung auf der Seite läge hinter ihm.
+export function DraftDeleteConfirmDialog({ draft, busy, error, onCancel, onConfirm }) {
   // Fokusfalle, Fokusrückgabe und Escape kommen seit Paket A, Phase 3 aus dem
   // gemeinsamen Hook. Während einer laufenden Löschung schließt Escape nicht.
   const dialogRef = useDialog({ open: !!draft, onClose: onCancel, closeOnEscape: !busy });
@@ -29,6 +30,7 @@ export function DraftDeleteConfirmDialog({ draft, busy, onCancel, onConfirm }) {
           <span className="dft-dialog-target">{draftIdentity(draft)}</span><br />
           Diese Aktion kann nicht rückgängig gemacht werden.
         </p>
+        {error && <div className="alert alert-error mb-16" role="alert"><span>{error}</span></div>}
         <div className="dft-dialog-actions">
           <button type="button" className="btn btn-outline" onClick={onCancel} disabled={busy}>
             Abbrechen

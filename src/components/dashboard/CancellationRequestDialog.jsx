@@ -84,7 +84,8 @@ export function CancellationRequestDialog({ shipment, busy = false, error = "", 
         </p>
 
         <p className="stn-dialog-hint" role="note">
-          Eine Stornierung kann je nach Versandstatus möglicherweise nicht mehr oder nur gegen Gebühren möglich sein.
+          Eine Stornierung ist je nach Versandstatus möglicherweise nicht mehr möglich. Ob dafür Kosten entstehen,
+          richtet sich nach unseren Allgemeinen Geschäftsbedingungen.
         </p>
 
         {sendLabel && (

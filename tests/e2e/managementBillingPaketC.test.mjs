@@ -103,6 +103,31 @@ test("das Entwürfe-Kebab-Menü hat Fokusfalle, Fokusrückgabe und schließt per
   await page.close();
 });
 
+test("ein Entwurf mit laufendem Vorgang bleibt stehen, und der Grund ist lesbar (409 DRAFT_IN_USE)", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await setupRoutes(page);
+  await page.route("**/api/kunde/drafts/2", (route) => (route.request().method() === "DELETE"
+    ? route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Rohtext", code: "DRAFT_IN_USE" }) })
+    : route.fallback()));
+  await page.goto(`${BASE}/dashboard?page=drafts`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".dft-actions-trigger", { timeout: 20000 });
+  await page.locator(".dft-actions-trigger").first().click();
+  await page.locator(".dft-actions-menu").getByText("Löschen", { exact: false }).click();
+  await page.locator(".dft-dialog-card").getByRole("button", { name: "Löschen", exact: true }).click();
+
+  const meldung = page.getByRole("alert").filter({ hasText: "läuft noch ein Vorgang" });
+  await meldung.waitFor();
+  assert.match(await meldung.innerText(), /in einigen Minuten erneut/);
+  // Der Bestätigungsdialog verdeckt die Meldung nicht: Was an ihrer Stelle liegt, ist sie selbst.
+  const frei = await meldung.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  assert.equal(frei, true, "der Dialog verdeckt die Meldung");
+  assert.equal(await page.locator(".dft-actions-trigger").count() > 0, true, "der Entwurf ist aus der Liste verschwunden");
+  await page.close();
+});
+
 test("die Adressbuch-Suche überdeckt die sichtbare Liste nicht mit einem Skeleton", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await setupRoutes(page);

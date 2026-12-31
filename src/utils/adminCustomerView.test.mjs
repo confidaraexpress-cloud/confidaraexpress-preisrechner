@@ -633,3 +633,28 @@ test("Paritätsaudit B9/B13 — No-op am echten Feld, Vertriebspartnerkonten mit
   const anon = detailSrc.slice(detailSrc.indexOf("const confirmAnon = async"), detailSrc.indexOf("const delConfirmed"));
   assert.match(anon, /isSalesPartnerManaged\(r\.status, body\)\s*\?\s*\{ type: "info", text: SALES_PARTNER_MANAGED_TEXT \}/);
 });
+
+test("Anonymisieren — die drei erwarteten Ablehnungen sagen, was zuerst zu tun ist", async () => {
+  const { anonymizeConflictText } = await import("./adminCustomerView.mjs");
+  const text = (code, felder) => anonymizeConflictText(409, { error: "Rohtext", code, ...felder });
+  assert.match(text("BOOKING_UNRESOLVED", { openBookings: 1 }), /^Zu diesem Konto ist 1 Buchung noch offen oder ungeklärt\. .*„Buchungsklärung“/);
+  assert.match(text("BOOKING_UNRESOLVED", { openBookings: 3 }), /^Zu diesem Konto sind 3 Buchungen noch offen oder ungeklärt\./);
+  assert.match(text("UNBILLED_SHIPMENTS", { unbilledShipments: 1 }), /^Zu diesem Konto ist 1 gebuchte Sendung noch nicht abgerechnet\. .*Sammelrechnung/);
+  assert.match(text("UNBILLED_SHIPMENTS", { unbilledShipments: 12 }), /^Zu diesem Konto sind 12 gebuchte Sendungen noch nicht abgerechnet\./);
+  assert.match(text("CONCURRENT_UPDATE"), /gerade an anderer Stelle bearbeitet.*in einem Moment erneut/);
+  // Ohne brauchbare Zahl bleibt der Grund stehen, nie „0“, „NaN“ oder „undefined“.
+  for (const n of [undefined, null, 0, -1, 1.5, "3", NaN]) {
+    assert.match(text("BOOKING_UNRESOLVED", { openBookings: n }), /^Zu diesem Konto sind Buchungen noch offen oder ungeklärt\./, String(n));
+    assert.match(text("UNBILLED_SHIPMENTS", { unbilledShipments: n }), /^Zu diesem Konto sind gebuchte Sendungen noch nicht abgerechnet\./, String(n));
+  }
+  for (const code of ["BOOKING_UNRESOLVED", "UNBILLED_SHIPMENTS", "CONCURRENT_UPDATE"]) {
+    assert.match(text(code), /Es wurde nichts anonymisiert\./, code);
+    assert.doesNotMatch(text(code), /Rohtext|_/, code);
+    assert.equal(anonymizeConflictText(500, { code }), null, "nur bei 409");
+  }
+  for (const body of [null, "x", {}, { code: "SALES_PARTNER_MANAGED_SEPARATELY" }, { code: "toString" }]) assert.equal(anonymizeConflictText(409, body), null);
+  // Die Seite zeigt sie als Hinweis, vor dem allgemeinen Konflikttext.
+  const anon = detailSrc.slice(detailSrc.indexOf("const confirmAnon = async"), detailSrc.indexOf("const delConfirmed"));
+  assert.match(anon, /const konflikt = anonymizeConflictText\(r\.status, body\);/);
+  assert.match(anon, /: konflikt\s*\? \{ type: "info", text: konflikt \}\s*: \{ type: "error", text: ANON_ERRORS\[r\.status\] \|\| ANON_ERRORS\.default \}/);
+});

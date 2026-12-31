@@ -128,6 +128,7 @@ export function shippingDateValue(draft) {
 const DRAFT_ERROR_MESSAGES = {
   DRAFT_NOT_AVAILABLE: "Diese Sendung kann derzeit nicht als Entwurf gespeichert werden.",
   DRAFT_NOT_FOUND: "Der Entwurf wurde bereits gelöscht oder ist nicht mehr verfügbar.",
+  DRAFT_IN_USE: "Zu diesem Entwurf läuft noch ein Vorgang. Bitte versuchen Sie es in einigen Minuten erneut.",
 };
 const GENERIC_DRAFT_ERROR = "Der Entwurf konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.";
 const GENERIC_DELETE_ERROR = "Der Entwurf konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.";

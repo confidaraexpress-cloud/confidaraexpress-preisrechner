@@ -430,6 +430,19 @@ export const ANON_ERRORS = {
   default: "Account konnte nicht anonymisiert werden.",
 };
 
+// Erwartete Ablehnungen der Anonymisierung (409): Der Server ändert nichts und nennt den Grund. Der Hinweis sagt, was
+// zuerst zu tun ist; die Anzahl nur, wenn der Server eine brauchbare nennt.
+const anzahl = (n, eine, mehrere) => (Number.isInteger(n) && n > 0 ? (n === 1 ? `ist 1 ${eine}` : `sind ${n} ${mehrere}`) : `sind ${mehrere}`);
+const ANON_CONFLICTS = new Map([
+  ["BOOKING_UNRESOLVED", (b) => `Zu diesem Konto ${anzahl(b.openBookings, "Buchung", "Buchungen")} noch offen oder ungeklärt. Es wurde nichts anonymisiert. Bitte zuerst unter „Buchungsklärung“ abschließen und danach erneut anonymisieren.`],
+  ["UNBILLED_SHIPMENTS", (b) => `Zu diesem Konto ${anzahl(b.unbilledShipments, "gebuchte Sendung", "gebuchte Sendungen")} noch nicht abgerechnet. Es wurde nichts anonymisiert. Bitte zuerst die Sammelrechnung erstellen und danach erneut anonymisieren.`],
+  ["CONCURRENT_UPDATE", () => "Dieses Konto wird gerade an anderer Stelle bearbeitet. Es wurde nichts anonymisiert. Bitte in einem Moment erneut versuchen."],
+]);
+export function anonymizeConflictText(status, body) {
+  const text = status === 409 && body && typeof body === "object" ? ANON_CONFLICTS.get(body.code) : null;
+  return text ? text(body) : null;
+}
+
 // Fehlertexte für die harte Löschung. 409 ist kein Fehlerfall, sondern der
 // erwartete Delete-Guard (abhängige Sendungs-/Rechnungsdaten) → Anonymisierung.
 export const DELETE_ERRORS = {

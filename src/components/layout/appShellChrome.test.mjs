@@ -565,7 +565,11 @@ test("22 — die werbliche Selbstbeschreibung im Footer ist restlos entfernt", (
 test("23 — der Footer trägt Copyright und alle vier Rechtlinks", () => {
   assert.match(footerJsx, /<footer className="app-footer">/, "Footer-Element fehlt");
   assert.match(footerJsx, /app-footer-copy/, "Copyright-Bereich fehlt");
-  assert.match(footerJsx, /©\s*2026 ConfidaraExpress/, "Copyright-Text fehlt");
+  // Das Jahr folgt der Berliner Zeit (utils/businessDate.mjs) — eine feste Zahl war jeden Januar überholt.
+  for (const [name, jsx] of [["LegalLinks", footerJsx], ["DashboardSidebar", read("./DashboardSidebar.jsx")]]) {
+    assert.match(jsx, /© \{businessYear\(\)\} ConfidaraExpress/, `${name}: Copyright-Text fehlt`);
+    assert.doesNotMatch(jsx, /©\s*20\d\d/, `${name}: feste Jahreszahl`);
+  }
   const routes = [["Impressum", "/impressum"], ["Datenschutz", "/datenschutz"],
                   ["AGB", "/agb"], ["Widerruf", "/widerruf"]];
   const app = read("../../App.jsx");

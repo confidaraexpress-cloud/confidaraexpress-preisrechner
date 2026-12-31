@@ -49,6 +49,9 @@ export function businessTodayISO(now = new Date()) {
   return y && m && d ? `${y}-${m}-${d}` : null;
 }
 
+/** Das Jahr des Berliner Geschäftstags („2027“) — für das Copyright im Seitenfuß. */
+export const businessYear = (now = new Date()) => (businessTodayISO(now) || "").slice(0, 4);
+
 /**
  * Der Kalendertag eines Serverwerts als "YYYY-MM-DD", sonst `null` — die eine Regel für jede Datumsanzeige.
  * Ein reines Kalenderdatum bleibt unverändert: `new Date("2026-07-31")` ist UTC-Mitternacht und fiele westlich davon

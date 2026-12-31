@@ -14,6 +14,7 @@ import {
   markInstallHintDone, promptPwaInstall, requestInstallCardFocus,
 } from "../../utils/pwaInstallPrompt";
 import { INSTALL_STATE } from "../../utils/pwaInstallView.mjs";
+import { businessYear } from "../../utils/businessDate.mjs";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Informationsarchitektur der Kunden-Sidebar — EINE Konfiguration, aus der
@@ -405,7 +406,7 @@ export function DashboardSidebar({ page, navigateTo, sidebarOpen, setSidebarOpen
 
             <div className="pp-foot">
               <BewegungSchalter className="pp-bewegung" />
-              <span>© 2026 ConfidaraExpress</span>
+              <span>© {businessYear()} ConfidaraExpress</span>
             </div>
           </div>
         </div>

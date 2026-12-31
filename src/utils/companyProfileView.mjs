@@ -27,10 +27,16 @@ export function readCompanyProfile(antwort) {
   return Object.freeze(out);
 }
 
-/** Firmenzeile: der Name; die Rechtsform nur, wenn der Name sie nicht schon trägt. */
-export function companyNameLine(profil) {
-  if (!profil.legalForm || profil.name.toLowerCase().includes(profil.legalForm.toLowerCase())) return profil.name;
-  return `${profil.name} (${profil.legalForm})`;
+/** Firmenzeile nach der Regel der Belege (Backend lib/invoicePdfFormat.js, formatCompanyName): Trägt der Name die
+    Rechtsform schon, bleibt er; endet er auf ihre Kurzform („… UG“), wird sie ausgeschrieben; sonst folgt sie dem
+    Namen. Verglichen wird an Wortgrenzen — „AG“ steckt nicht in „Testagentur“. */
+export function companyNameLine({ name, legalForm }) {
+  if (!legalForm) return name;
+  const alsWort = (wort, ende) => new RegExp(`(^|[^\\p{L}\\p{N}])${wort.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${ende}`, "iu");
+  if (alsWort(legalForm, "([^\\p{L}\\p{N}]|$)").test(name)) return name;
+  const kurzform = legalForm.split(/\s+/)[0];
+  const stamm = kurzform !== legalForm && alsWort(kurzform, "$").test(name) ? name.slice(0, -kurzform.length).replace(/[\s,]+$/, "") : name;
+  return `${stamm} ${legalForm}`.trim();
 }
 
 /** Ländername für die Anschrift — ein ISO-Code wird ausgeschrieben, sonst der Wert selbst. */

@@ -25,7 +25,16 @@ test("1 — nur ein freigegebener Aussteller mit allen Pflichtangaben wird geles
 
 test("2 — Firmenzeile und Land: keine doppelte Rechtsform, ISO-Code ausgeschrieben", () => {
   assert.equal(companyNameLine(readCompanyProfile({ status: "issuer", profile: PROFIL })), "ConfidaraExpress UG (haftungsbeschränkt)");
-  assert.equal(companyNameLine({ name: "ConfidaraExpress", legalForm: "UG (haftungsbeschränkt)" }), "ConfidaraExpress (UG (haftungsbeschränkt))");
+  // Dieselben Fälle wie im Backend (tests/customer-invoice-pdf-content.test.js, formatCompanyName): Impressum und
+  // Rechnung nennen dieselbe Firma.
+  for (const [name, legalForm, firma] of [
+    ["ConfidaraExpress", "UG (haftungsbeschränkt)", "ConfidaraExpress UG (haftungsbeschränkt)"],
+    ["ConfidaraExpress UG", "UG (haftungsbeschränkt)", "ConfidaraExpress UG (haftungsbeschränkt)"],
+    ["Musterhaus", "GmbH", "Musterhaus GmbH"],
+    ["Muster GmbH", "GmbH", "Muster GmbH"],
+    ["Testagentur", "AG", "Testagentur AG"],
+    ["Nur Name", null, "Nur Name"],
+  ]) assert.equal(companyNameLine({ name, legalForm }), firma);
   assert.equal(countryName("DE"), "Deutschland");
   assert.equal(countryName("AT"), "AT");
   assert.equal(countryName(null), "Deutschland");

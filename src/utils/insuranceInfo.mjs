@@ -64,7 +64,8 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     id: "ueberblick",
     title: "Überblick",
     lead:
-      "Zu jeder Sendung kann optional eine zusätzliche Transportversicherung gewählt werden. " +
+      "Bei Tarifen mit dieser Option können Sie im Buchungsprozess eine zusätzliche Absicherung wählen. " +
+      "Ob und welche angeboten wird, hängt vom Tarif und vom Warenwert ab. " +
       "Sie tritt neben die gesetzliche Haftung für die Beförderung und kann Schäden abdecken, " +
       "die über deren Grenzen hinausgehen.",
     items: Object.freeze([
@@ -120,8 +121,8 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     title: "Vom Versand ausgeschlossene Güter",
     lead:
       "Unabhängig von der Versicherung dürfen bestimmte Güter über ConfidaraExpress gar nicht " +
-      "versandt werden. Diese Liste steht abschließend in unseren AGB; sie ist etwas anderes als " +
-      "der Umfang des Versicherungsschutzes.",
+      "versandt werden. Die folgende Auswahl nennt Beispiele; die vollständige Aufzählung steht in " +
+      "unseren AGB. Sie ist etwas anderes als der Umfang des Versicherungsschutzes.",
     items: Object.freeze([
       "Gefahrgut im Sinne von ADR, IATA oder IMDG jeder Klasse sowie ADR-pflichtige Transporte.",
       "Explosivstoffe, Munition und Schusswaffen ohne behördliche Genehmigung.",
@@ -177,8 +178,9 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     id: "selbstbeteiligung",
     title: "Selbstbeteiligung",
     lead:
-      "Bei der Standardversicherung tragen Sie je Schadenfall einen festen Eigenanteil. Bei der " +
-      "Premiumversicherung entfällt dieser Eigenanteil für Sie.",
+      "Für Tarife mit Standard- und Premiumversicherung gilt: Bei der Standardversicherung tragen " +
+      "Sie je Schadenfall einen festen Eigenanteil, bei der Premiumversicherung entfällt er für Sie. " +
+      "Bei der zusätzlichen Transportabsicherung steht die Selbstbeteiligung im Buchungsprozess am Tarif.",
     items: Object.freeze([
       "Standardversicherung: 50,00 € Selbstbeteiligung je Schadenfall.",
       "Premiumversicherung: keine Selbstbeteiligung für Sie.",

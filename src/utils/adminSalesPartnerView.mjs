@@ -29,6 +29,7 @@ import {
   entryBasisKind, entryState, formatPercent, normalizeCommissionTotals, partnerStatusMeta, statusMetaFrom,
 } from "./salesPartnerView.mjs";
 import { agreementDocumentPath } from "./salesPartnerAgreement.mjs";
+import { normalizeAgreementHistory } from "./partnerAgreementOffer.mjs";
 import { trackingStatusLabel } from "./trackingLegsView.mjs";
 
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -948,6 +949,8 @@ export function normalizeAdminPartnerDetail(raw) {
       deactivationReason: str(p.deactivationReason),
       preliveTest: p.preliveTest === true,
     },
+    // Entscheidungen des Partners über Fassungen der Vereinbarung, nur zur Anzeige; ein älterer Server nennt keine.
+    agreementHistory: normalizeAgreementHistory(d.agreementHistory),
     // Nur für Testpartner im Pre-Live-Testmodus true: dann dürfen Freigabe,
     // Status, Sätze, Regeln und Obergrenze zurückliegende Daten tragen.
     datesBeforeTodayAllowed: d.datesBeforeTodayAllowed === true,

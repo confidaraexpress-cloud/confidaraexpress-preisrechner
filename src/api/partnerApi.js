@@ -102,9 +102,19 @@ export function getPartnerTeam({ signal } = {}) {
   return apiFetch("/api/sales-partner/me/team", { auth: true, signal });
 }
 
-/** GET /api/sales-partner/me/agreement — akzeptierte Fassung und ihr Dokument. */
+/** GET /api/sales-partner/me/agreement — geltende Fassung mit Dokument, Verlauf und eine angebotene Folgefassung. */
 export function getPartnerAgreement({ signal } = {}) {
   return apiFetch("/api/sales-partner/me/agreement", { auth: true, signal });
+}
+
+/** POST …/me/agreement/accept bzw. /decline — Body aus agreementDecisionBody (utils/partnerAgreementOffer.mjs). */
+export function decidePartnerAgreement(decision, body) {
+  const weg = decision === "accepted" ? "accept" : "decline";
+  return apiFetch(`/api/sales-partner/me/agreement/${weg}`, {
+    method: "POST",
+    auth: true,
+    body: JSON.stringify(body),
+  });
 }
 
 /** GET /api/sales-partner/me/conditions — geltende, vereinbarte und angebotene Konditionen. */

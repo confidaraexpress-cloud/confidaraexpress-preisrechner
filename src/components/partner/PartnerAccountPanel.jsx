@@ -27,7 +27,8 @@ import { partnerAccountRows, partnerLoginEmailRow } from "../../utils/salesPartn
      • Abrechnungsdaten für die Gutschriften (eigener Partnerendpunkt, eigene
        Abschnittskomponente; Steuer- und Bankdaten stehen nur dort, die IBAN
        nur maskiert),
-     • Vereinbarung: die akzeptierte Fassung der Vertriebspartnervereinbarung,
+     • Vereinbarung: die geltende Fassung der Vertriebspartnervereinbarung, ihr
+       Verlauf und die Entscheidung über eine angebotene Folgefassung,
      • Konditionen mit der Entscheidung über ein offenes Angebot — nur, wenn die
        Übersicht des Servers Angebote kennt (`overview`),
      • Kontodaten nur lesend (Name, Firma; keine Profilbearbeitung),
@@ -44,7 +45,7 @@ export function PartnerAccountPanel({ user, partnerStatus = null, overview = nul
     <div className="profile-sections" id="spp-account">
       <PartnerBillingDetailsSection />
 
-      <PartnerAgreementSection />
+      <PartnerAgreementSection onDecided={overview?.reload} />
 
       {overview?.data?.conditionsAvailable === true && <PartnerConditionsSection onDecided={overview.reload} />}
       {overview?.error && !overview.data && (

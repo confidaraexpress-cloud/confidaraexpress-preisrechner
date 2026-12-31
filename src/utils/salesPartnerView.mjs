@@ -232,6 +232,8 @@ export function normalizeOverview(raw) {
     // Kennt der Server Konditionsangebote (das Feld ist da, auch als null)? Erst dann fragt das Konto danach.
     conditionsAvailable: Object.prototype.hasOwnProperty.call(d, "conditionOffer"),
     conditionOffer: normalizeOfferHint(d.conditionOffer),
+    // Folgefassung der Vereinbarung, über die der Partner noch nicht entschieden hat; ein älterer Server nennt keine.
+    agreementOffer: str(obj(d.agreementOffer).version) ? { version: str(d.agreementOffer.version) } : null,
   };
 }
 

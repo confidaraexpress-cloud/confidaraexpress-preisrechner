@@ -571,7 +571,7 @@ test("23 — der Footer trägt Copyright und alle vier Rechtlinks", () => {
     assert.doesNotMatch(jsx, /©\s*20\d\d/, `${name}: feste Jahreszahl`);
   }
   const routes = [["Impressum", "/impressum"], ["Datenschutz", "/datenschutz"],
-                  ["AGB", "/agb"], ["Widerruf", "/widerruf"]];
+                  ["AGB", "/agb"], ["Geschäftskunden", "/widerruf"]];
   const app = read("../../App.jsx");
   for (const [label, to] of routes) {
     assert.ok(footerJsx.includes(`to="${to}"`), `Footer-Link ${to} fehlt`);

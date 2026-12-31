@@ -24,7 +24,7 @@ export function LegalLinks() {
         <Link to="/impressum"   target="_blank" rel="noopener noreferrer">Impressum</Link>
         <Link to="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</Link>
         <Link to="/agb"         target="_blank" rel="noopener noreferrer">AGB</Link>
-        <Link to="/widerruf"    target="_blank" rel="noopener noreferrer">Widerruf</Link>
+        <Link to="/widerruf"    target="_blank" rel="noopener noreferrer">Geschäftskunden</Link>
       </nav>
     </footer>
   );

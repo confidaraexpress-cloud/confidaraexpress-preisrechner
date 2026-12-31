@@ -15,7 +15,7 @@ export function Footer() {
         <Link to="/impressum">Impressum</Link>
         <Link to="/datenschutz">Datenschutz</Link>
         <Link to="/agb">AGB</Link>
-        <Link to="/widerruf">Widerruf</Link>
+        <Link to="/widerruf">Geschäftskunden</Link>
       </nav>
     </footer>
   );

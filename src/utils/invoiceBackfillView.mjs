@@ -57,6 +57,17 @@ export function businessLetterView(readiness) {
   };
 }
 
+// Freigabe und Aufbau des Ausstellers: `issuerReleased`, `invalidFields` und `legalFormFields` der Readiness-Antwort.
+// `releasePending` nur, wenn sonst nichts offen ist — sonst nennt die Karte die Felder. Ein älteres Backend liefert
+// `issuerReleased` nicht: dann erscheint nichts.
+export function issuerReleaseView(readiness) {
+  const r = readiness && typeof readiness === "object" ? readiness : {};
+  const invalid = listeVon(r.invalidFields);
+  const legalForm = listeVon(r.legalFormFields);
+  const offen = [listeVon(r.missingFields), listeVon(r.placeholderFields), invalid, legalForm].some((l) => l.length > 0);
+  return { invalid, legalForm, releasePending: r.issuerReleased === false && !offen };
+}
+
 // ── Paritätsaudit B8: zwei Prüfungen der Readiness-Antwort, die die Seite bis hierher nicht zeigte ──
 // `checks.invoice_document_generation`: Probelauf des ECHTEN Erzeugungspfads (H2) — würde eine
 // produktive Rechnung mit der aktuellen Konfiguration ein PDF bekommen? `legalDocuments`: Stand des

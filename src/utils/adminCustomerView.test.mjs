@@ -639,16 +639,18 @@ test("Anonymisieren — die drei erwarteten Ablehnungen sagen, was zuerst zu tun
   const text = (code, felder) => anonymizeConflictText(409, { error: "Rohtext", code, ...felder });
   assert.match(text("BOOKING_UNRESOLVED", { openBookings: 1 }), /^Zu diesem Konto ist 1 Buchung noch offen oder ungeklärt\. .*„Buchungsklärung“/);
   assert.match(text("BOOKING_UNRESOLVED", { openBookings: 3 }), /^Zu diesem Konto sind 3 Buchungen noch offen oder ungeklärt\./);
-  assert.match(text("UNBILLED_SHIPMENTS", { unbilledShipments: 1 }), /^Zu diesem Konto ist 1 gebuchte Sendung noch nicht abgerechnet\. .*Sammelrechnung/);
-  assert.match(text("UNBILLED_SHIPMENTS", { unbilledShipments: 12 }), /^Zu diesem Konto sind 12 gebuchte Sendungen noch nicht abgerechnet\./);
+  // Die Sammelrechnung entsteht automatisch; der Hinweis verlangt keinen Schritt, den es im Adminbereich nicht gibt.
+  for (const n of [1, 12, undefined]) {
+    assert.equal(text("UNBILLED_SHIPMENTS", { unbilledShipments: n }),
+      "Es gibt gebuchte Sendungen ohne Rechnung. Es wurde nichts anonymisiert. Die Sammelrechnung entsteht automatisch nach Ende des Abrechnungszeitraums. Bitte danach erneut anonymisieren.");
+  }
   assert.match(text("CONCURRENT_UPDATE"), /gerade an anderer Stelle bearbeitet.*in einem Moment erneut/);
   // Ohne brauchbare Zahl bleibt der Grund stehen, nie „0“, „NaN“ oder „undefined“.
   for (const n of [undefined, null, 0, -1, 1.5, "3", NaN]) {
     assert.match(text("BOOKING_UNRESOLVED", { openBookings: n }), /^Zu diesem Konto sind Buchungen noch offen oder ungeklärt\./, String(n));
-    assert.match(text("UNBILLED_SHIPMENTS", { unbilledShipments: n }), /^Zu diesem Konto sind gebuchte Sendungen noch nicht abgerechnet\./, String(n));
   }
   for (const code of ["BOOKING_UNRESOLVED", "UNBILLED_SHIPMENTS", "CONCURRENT_UPDATE"]) {
-    assert.match(text(code), /Es wurde nichts anonymisiert\./, code);
+    if (code !== "UNBILLED_SHIPMENTS") assert.match(text(code), /Es wurde nichts anonymisiert\./, code);
     assert.doesNotMatch(text(code), /Rohtext|_/, code);
     assert.equal(anonymizeConflictText(500, { code }), null, "nur bei 409");
   }

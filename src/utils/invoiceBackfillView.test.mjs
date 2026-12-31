@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   readinessMeta, fieldLabel, candidateStatusMeta, canBackfillCandidate, backfillOutcomeMessage,
-  businessLetterView,
+  businessLetterView, issuerReleaseView,
 } from "./invoiceBackfillView.mjs";
 
 // ── readinessMeta ────────────────────────────────────────────────────────────
@@ -114,6 +114,29 @@ test("Readiness-Karte: Block nur mit Serverdaten, ohne Werte, unter den bestehen
   assert.match(src, /<ChipList items=\{briefangaben\.missing\} \/>/);
   assert.match(src, /<ChipList items=\{briefangaben\.placeholders\} \/>/);
   assert.ok(src.indexOf('id="adm-business-letter"') > src.indexOf("readiness.placeholderFields.length > 0"), "Block steht nach den Platzhaltern der Rechnungsbereitschaft");
+});
+
+test("issuerReleaseView: fehlende Freigabe nur ohne andere Befunde, falscher Aufbau und Rechtsform als Felder", () => {
+  const leer = { missingFields: [], placeholderFields: [], invalidFields: [], legalFormFields: [] };
+  assert.deepEqual(issuerReleaseView({ ready: false, issuerReleased: false, ...leer }), { invalid: [], legalForm: [], releasePending: true });
+  assert.equal(issuerReleaseView({ ready: false, issuerReleased: true, ...leer }).releasePending, false);
+  for (const [liste, feld] of [["missingFields", "issuer.seat"], ["placeholderFields", "bank.name"], ["invalidFields", "bank.iban"], ["legalFormFields", "issuer.name"]]) {
+    assert.equal(issuerReleaseView({ issuerReleased: false, ...leer, [liste]: [feld] }).releasePending, false, liste);
+  }
+  assert.deepEqual(issuerReleaseView({ issuerReleased: true, ...leer, invalidFields: ["bank.iban", 7], legalFormFields: ["issuer.legalForm"] }),
+    { invalid: ["bank.iban"], legalForm: ["issuer.legalForm"], releasePending: false });
+  // Älteres Backend: die Felder fehlen — keine neue Zeile.
+  for (const alt of [{ ready: false, missingFields: [], placeholderFields: [] }, {}, null]) {
+    assert.deepEqual(issuerReleaseView(alt), { invalid: [], legalForm: [], releasePending: false });
+  }
+});
+test("Readiness-Karte: „nicht bereit“ nennt fehlende Freigabe, falschen Aufbau und Rechtsform", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../pages/admin/AdminBackfillPage.jsx", import.meta.url), "utf8");
+  assert.match(src, /const aussteller = issuerReleaseView\(readiness\);/);
+  assert.match(src, /\{aussteller\.releasePending && \(\s*<div className="adm-readiness-block" id="adm-readiness-release">/);
+  assert.match(src, /<ChipList items=\{aussteller\.invalid\} \/>/);
+  assert.match(src, /<ChipList items=\{aussteller\.legalForm\} \/>/);
 });
 
 test("Paritätsaudit B8 — Probelauf der Dokumenterzeugung und Rechtsdokumente; keine tote Testmodus-Zeile", async () => {

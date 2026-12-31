@@ -8,7 +8,7 @@ import {
   parseEuroCents, formatCentsInput, parseQuantity, parseDiscount, emptyDraftForm, draftToForm, formToPayload,
   applyCustomerToForm, formKeyOf, blockerText, manualInvoiceError, reversalPayload, reversalError,
   isManualInvoice, isCancelledInvoice, cancellationInfo, issuedNotice, countryOptions, MANUAL_INVOICE_TEXT,
-  stornoPayload,
+  stornoPayload, issueStatusNotes,
 } from "./manualInvoiceView.mjs";
 import { paymentStatus as adminPaymentStatus, customerCell, payability, invoiceSourceMeta } from "./adminInvoiceView.mjs";
 import { paymentStatus as customerPaymentStatus, matchesInvoiceFilter } from "./customerInvoiceView.mjs";
@@ -150,6 +150,42 @@ test("7 — Stornovermerk: Pflichtangaben, Bestätigung bei bezahlter Rechnung, 
   assert.ok(bezahlt.errors.acknowledgePaid);
   assert.deepEqual(reversalError(409, { code: "REVERSAL_NUMBER_TAKEN" }).fieldErrors, { externalDocumentNumber: "Diese Stornobelegnummer ist bereits vermerkt." });
   assert.match(reversalError(409, { code: "INVOICE_ALREADY_CANCELLED" }).text, /bereits ein Storno/);
+});
+
+test("7a — gesperrte Stornorechnung: die Gründe des Servers stehen im Text", () => {
+  const antwort = { code: "REVERSAL_ISSUE_BLOCKED", error: "Die Stornorechnung kann derzeit nicht ausgestellt werden.",
+    blockers: [{ code: "ISSUER_NOT_READY", message: "Die Ausstellerdaten sind unvollständig.", missingFields: ["issuer.seat"], invalidFields: ["bank.iban"] },
+      { code: "ISSUER_NOT_RELEASED", message: "Der Aussteller ist noch nicht freigegeben." }] };
+  assert.equal(reversalError(409, antwort).text, "Die Stornorechnung kann derzeit nicht ausgestellt werden. Die Ausstellerdaten sind unvollständig. "
+    + "Fehlend: Sitz der Gesellschaft. Ungültiger Aufbau: IBAN. Der Aussteller ist noch nicht freigegeben.");
+  assert.equal(reversalError(409, { code: "REVERSAL_ISSUE_BLOCKED" }).text, "Die Stornorechnung kann derzeit nicht ausgestellt werden.");
+  assert.equal(reversalError(500, { ...antwort, error: "intern: stack" }).text, MANUAL_INVOICE_TEXT.failed, "ein Serverrohtext erscheint nie");
+});
+
+test("7c — Statushinweis: der tatsächliche Grund; älteres Backend mit dem bisherigen Text", () => {
+  const leer = { missingFields: [], placeholderFields: [], legalFormFields: [] };
+  const neu = { ...leer, invalidFields: [] };
+  const notes = (issuer, vatRate = { ok: true }) => issueStatusNotes({ issuer, vatRate });
+  const ALT = "Die Ausstellerdaten sind unvollständig oder enthalten Platzhalter — ausgestellt wird erst mit vollständigen Daten.";
+  assert.deepEqual(notes({ ready: true, released: true, ...neu }), []);
+  // Nur die Freigabe fehlt.
+  const [freigabe, ...rest] = notes({ ready: false, released: false, ...neu });
+  assert.match(freigabe, /^Der Aussteller ist noch nicht freigegeben — /);
+  assert.deepEqual(rest, []);
+  assert.doesNotMatch(freigabe, /unvollständig|Platzhalter/);
+  // Fehlt mehr, nennt der Hinweis die Felder, auch IBAN und BIC mit falschem Aufbau.
+  assert.deepEqual(notes({ ready: false, released: false, ...neu, missingFields: ["issuer.seat"] }), [`${ALT} Fehlend: Sitz der Gesellschaft.`]);
+  assert.deepEqual(notes({ ready: false, released: true, ...neu, invalidFields: ["bank.iban", "bank.bic"] }),
+    ["Die Ausstellerdaten sind unvollständig, ungültig oder enthalten Platzhalter — ausgestellt wird erst mit vollständigen Daten. Ungültiger Aufbau: IBAN, BIC."]);
+  const rechtsform = notes({ ready: false, released: false, ...neu, legalFormFields: ["issuer.name"] });
+  assert.equal(rechtsform.length, 1);
+  assert.match(rechtsform[0], /Rechtsform des Ausstellers trifft nicht zu/);
+  // Älteres Backend ohne `released` und `invalidFields`: unverändert.
+  assert.deepEqual(notes({ ready: false, ...leer }), [ALT]);
+  assert.deepEqual(notes({ ready: false, ...leer, placeholderFields: ["bank.name"] }), [`${ALT} Noch Platzhalter: Bankname.`]);
+  assert.deepEqual(notes(null, { ok: false }), ["Der Umsatzsteuersatz ist nicht korrekt konfiguriert."]);
+  assert.deepEqual(issueStatusNotes(null), []);
+  assert.match(lies("../pages/admin/AdminManualInvoicePage.jsx"), /const hinweise = issueStatusNotes\(status\);/);
 });
 
 test("7b — Stornorechnung (Schritt 3): Pflichtangaben, Erstattungsbestätigung, Herkunft des Belegs", () => {

@@ -435,7 +435,7 @@ export const ANON_ERRORS = {
 const anzahl = (n, eine, mehrere) => (Number.isInteger(n) && n > 0 ? (n === 1 ? `ist 1 ${eine}` : `sind ${n} ${mehrere}`) : `sind ${mehrere}`);
 const ANON_CONFLICTS = new Map([
   ["BOOKING_UNRESOLVED", (b) => `Zu diesem Konto ${anzahl(b.openBookings, "Buchung", "Buchungen")} noch offen oder ungeklärt. Es wurde nichts anonymisiert. Bitte zuerst unter „Buchungsklärung“ abschließen und danach erneut anonymisieren.`],
-  ["UNBILLED_SHIPMENTS", (b) => `Zu diesem Konto ${anzahl(b.unbilledShipments, "gebuchte Sendung", "gebuchte Sendungen")} noch nicht abgerechnet. Es wurde nichts anonymisiert. Bitte zuerst die Sammelrechnung erstellen und danach erneut anonymisieren.`],
+  ["UNBILLED_SHIPMENTS", () => "Es gibt gebuchte Sendungen ohne Rechnung. Es wurde nichts anonymisiert. Die Sammelrechnung entsteht automatisch nach Ende des Abrechnungszeitraums. Bitte danach erneut anonymisieren."],
   ["CONCURRENT_UPDATE", () => "Dieses Konto wird gerade an anderer Stelle bearbeitet. Es wurde nichts anonymisiert. Bitte in einem Moment erneut versuchen."],
 ]);
 export function anonymizeConflictText(status, body) {

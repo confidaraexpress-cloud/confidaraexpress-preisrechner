@@ -8,7 +8,7 @@
 export const REFERRAL_NOTICE_TEXT = Object.freeze({
   lead: Object.freeze({
     customer: "Sie nutzen einen Empfehlungslink. Mit der Registrierung ordnen wir Ihr Konto dem Vertriebspartner zu, der Sie zuerst empfohlen hat. Er sieht dann Ihren Firmennamen, den Beginn der Zuordnung, den Status Ihres Kontos und die Anzahl Ihrer Sendungen und Pakete. Zu jeder Sendung, für die er eine Provision erhält, sieht er Datum, Berechnungsgrundlage, Satz und Betrag und ob die Rechnung bezahlt ist.",
-    partner: "Sie nutzen einen Empfehlungslink. Mit Ihrem Antrag verbinden wir Sie mit dem Vertriebspartner, der Sie zuerst empfohlen hat. Nach der Freigabe sehen er und der Partner, der ihn geworben hat, Ihren Namen, ob Ihr Partnerkonto aktiv ist und seit wann. Zu ihren Provisionen aus Ihrer Vermittlung sehen sie Datum, Berechnungsgrundlage, Satz und Betrag.",
+    partner: "Sie nutzen einen Empfehlungslink. Mit Ihrem Antrag verbinden wir Sie mit dem Vertriebspartner, der Sie zuerst empfohlen hat. Nach der Freigabe sehen er und der Partner, der ihn geworben hat, Ihren Namen, ob Ihr Partnerkonto aktiv ist und seit wann. Zu ihren Provisionen aus Ihrer Vermittlung sehen sie Datum, Berechnungsgrundlage, Satz und Betrag und außerdem, ob die Rechnung des Kunden bezahlt ist.",
   }),
   ask: (dauer) => `Möchten Sie sich erst später registrieren? Dann kann Ihr Browser die Empfehlung ${dauer} speichern: die Codes der Empfehlungslinks, die Sie öffnen, und den Zeitpunkt. Das ist freiwillig. Sie können es hier jederzeit widerrufen.`,
   remembered: (dauer) => `Ihr Browser speichert die Empfehlung ${dauer}.`,

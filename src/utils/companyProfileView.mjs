@@ -9,7 +9,7 @@
    Vorbereitungsdarstellung aus src/config/companyProfile.js — nie eine halbe oder erfundene Firmenangabe. */
 
 const PFLICHT = Object.freeze(["name", "street", "postalCode", "city", "email"]);
-const OPTIONAL = Object.freeze(["legalForm", "country", "phone", "managingDirectors", "registerCourt", "registerNumber", "vatId"]);
+const OPTIONAL = Object.freeze(["legalForm", "country", "phone", "managingDirectors", "seat", "registerCourt", "registerNumber", "vatId"]);
 const LAENDER = Object.freeze({ DE: "Deutschland" });
 
 const text = (w) => (typeof w === "string" && w.trim() !== "" ? w.trim() : null);

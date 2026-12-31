@@ -86,7 +86,9 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     items: Object.freeze([
       "Versichert wird das Transportgut — nicht entgangener Gewinn oder Folgeschäden.",
       "Voraussetzung ist eine zutreffende Angabe von Inhalt und Warenwert bei der Buchung.",
-      "Der Versicherungswert kann vom Warenwert abweichen und wird im Buchungsprozess gesondert erfasst.",
+      "Bei Tarifen mit Standard- und Premiumversicherung kann der Versicherungswert vom Warenwert abweichen; " +
+      "Sie können ihn im Buchungsprozess anpassen. " +
+      "Bei der zusätzlichen Transportabsicherung gilt der angegebene Warenwert.",
     ]),
     quelle: "bedingungen",
   }),
@@ -166,7 +168,7 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     items: Object.freeze([
       "Für bestimmte Gütergruppen ist eine Versicherung ohne besondere Anfrage nur bis zu einer Höchstsumme vorgesehen.",
       "Höhere Werte können eine gesonderte Anfrage vor dem Transport erfordern.",
-      "Der im Buchungsprozess erfasste Versicherungswert ist zusätzlich technisch begrenzt.",
+      "Der Versicherungswert ist im Buchungsprozess zusätzlich technisch begrenzt.",
     ]),
     note:
       "Welche Höchstsumme im Einzelfall gilt, klären Sie bitte vor der Buchung — sie hängt von " +

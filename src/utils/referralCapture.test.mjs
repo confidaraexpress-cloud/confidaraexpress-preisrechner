@@ -586,7 +586,7 @@ test("31 — Partnerlink ohne Speicherfreigabe: der Hinweis nennt die Zuordnung 
 test("32 — der Hinweis nennt, wer was sieht: beide Ebenen und die Angaben zu den Provisionen", () => {
   const { customer, partner } = REFERRAL_NOTICE_TEXT.lead;
   assert.match(partner, /sehen er und der Partner, der ihn geworben hat,/);
-  for (const wort of [/Ihren Namen/, /ob Ihr Partnerkonto aktiv ist/, /seit wann/, /Datum, Berechnungsgrundlage, Satz und Betrag/]) assert.match(partner, wort);
+  for (const wort of [/Ihren Namen/, /ob Ihr Partnerkonto aktiv ist/, /seit wann/, /Datum, Berechnungsgrundlage, Satz und Betrag/, /ob die Rechnung des Kunden bezahlt ist/]) assert.match(partner, wort);
   for (const wort of [/Ihren Firmennamen/, /Beginn der Zuordnung/, /Status Ihres Kontos/, /Anzahl Ihrer Sendungen und Pakete/, /Datum, Berechnungsgrundlage, Satz und Betrag/, /ob die Rechnung bezahlt ist/]) assert.match(customer, wort);
 });
 

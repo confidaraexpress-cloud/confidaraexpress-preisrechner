@@ -227,6 +227,10 @@ test("6b — „So setzt sich Ihre Provision zusammen“: drei Bestandteile und 
   assert.deepEqual(ohneBewertung.rows.map((r) => r.value), ["20,00 %", "—", "—"]);
   assert.equal(ohneBewertung.total.value, "—");
   assert.match(ohneBewertung.basis, /^Noch keine Monatsbewertung/);
+  // Beendeter Partner: kein Versprechen einer Bewertung, die nicht mehr kommt.
+  const beendet = normalizeOverview({ ...OVERVIEW, levels: null, partner: { ...OVERVIEW.partner, status: "inactive" } });
+  assert.equal(commissionComposition(beendet).basis, "Keine Bewertung bei inaktivem Konto.");
+  assert.deepEqual(overviewKpis(beendet).slice(1, 3).map((x) => [x.value, x.hint]), Array(2).fill(["—", "Keine Bewertung bei inaktivem Konto"]));
   // Keine Prozent-Arithmetik im Modul: der Satz wird gelesen, nicht addiert.
   const src = ohneKommentare(read("utils/salesPartnerView.mjs"));
   const zusammen = src.slice(src.indexOf("export function commissionComposition"), src.indexOf("export function isFirstVisit"));

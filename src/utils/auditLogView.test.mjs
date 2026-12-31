@@ -52,6 +52,7 @@ test("3 — jede Aktion des Partnerprogramms hat ein deutsches Label; die Seite 
     "sales_partner.credit_note_pdf_downloaded", "sales_partner.prelive_partner_created", "sales_partner.prelive_customer_created",
     "sales_partner.prelive_shipment_created", "sales_partner.prelive_shipment_paid", "sales_partner.prelive_scenario",
     "sales_partner.prelive_commission_run", "sales_partner.prelive_password_link", "sales_partner.prelive_cleanup",
+    "sales_partner.agreement_accepted", "sales_partner.agreement_version_accepted", "sales_partner.agreement_version_declined",
   ]) {
     assert.match(seite, new RegExp(`"${aktion.replace(/\./g, "\\.")}": "[^"]+"`), `${aktion}: kein Label`);
   }

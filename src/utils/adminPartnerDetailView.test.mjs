@@ -226,7 +226,7 @@ test("6 — Seite: Antrag oben, Überblick für freigegebene Partner, Gruppen st
   assert.match(seite, /const antrag = p\.status === "pending";/);
   assert.match(seite, /const freigegeben = p\.status === "active" \|\| p\.status === "inactive";/);
   assert.match(seite, /\{freigegeben && \(\s*<SalesPartnerOverviewCard /, "Überblick nur für freigegebene Partner");
-  assert.match(seite, /title=\{DETAIL_TEXTS\.applicationTitle\}\s*intro=\{\(\s*<>\s*<PartnerFacts p=\{p\} from=\{from\} id="adm-sp-application-facts" \/>\s*\{agreementOpen\(p\) && \(/);
+  assert.match(seite, /title=\{DETAIL_TEXTS\.applicationTitle\}\s*intro=\{\(\s*<>\s*<PartnerFacts p=\{p\} agreementHistory=\{detail\.agreementHistory\} from=\{from\} id="adm-sp-application-facts" \/>\s*\{agreementOpen\(p\) && \(/);
   // Die Statuskarte bleibt an einer Stelle (key), damit ihre Meldung nach der Freigabe stehen bleibt.
   assert.equal((seite.match(/<SalesPartnerStatusCard key="status" \{\.\.\.statusKarte\}/g) || []).length, 2);
   for (const gruppe of ["groupBilling", "groupConditions", "groupNetwork", "groupData"]) {

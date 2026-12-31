@@ -103,6 +103,9 @@ export default function ImpressumPage() {
 
             <div className="legal-section">
               <h2 className="legal-h2">Handelsregister</h2>
+              {profil && profil.seat && (
+                <p className="legal-p" id="impressum-sitz">Sitz der Gesellschaft: {profil.seat}</p>
+              )}
               <p className="legal-p">
                 {profil
                   ? (profil.registerCourt ? `Registergericht: ${profil.registerCourt} · Registernummer: ${profil.registerNumber}` : "Es besteht keine Eintragung im Handelsregister.")

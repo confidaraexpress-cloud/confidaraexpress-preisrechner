@@ -35,6 +35,21 @@ export function newIdempotencyKey() {
   return null;
 }
 
+// Schlüssel je Vorgang, wenn das Formular nach einem offenen Ausgang stehen bleibt: Dieselben Angaben behalten ihren
+// Schlüssel, bis der Server ein eindeutiges Ergebnis nennt (`erledigt`). Danach ist dieselbe Eingabe ein neuer Vorgang.
+export function vorgangsschluessel(neu = newIdempotencyKey) {
+  const offen = new Map();
+  const kennung = (angaben) => JSON.stringify(angaben);
+  return {
+    zu(angaben) {
+      const k = kennung(angaben);
+      if (!offen.has(k)) offen.set(k, neu());
+      return offen.get(k);
+    },
+    erledigt(angaben) { offen.delete(kennung(angaben)); },
+  };
+}
+
 // Baut den Headerzusatz. Ohne Schlüssel bleibt der Request unverändert — der
 // Server behandelt eine Anfrage ohne Header exakt wie bisher.
 export function idempotencyHeader(key) {

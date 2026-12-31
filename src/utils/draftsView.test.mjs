@@ -130,6 +130,11 @@ test("41a — DRAFT_NOT_FOUND beim Löschen: verständliche Meldung, kein Rohtex
   assert.match(msg, /bereits gelöscht|nicht mehr verfügbar/);
   assert.doesNotMatch(msg, /DRAFT_NOT_FOUND/);
 });
+test("41d — DRAFT_IN_USE beim Löschen: der Grund und wann es wieder geht", () => {
+  const msg = mapDraftDeleteErrorToMessage("DRAFT_IN_USE");
+  assert.match(msg, /läuft noch ein Vorgang/);
+  assert.match(msg, /in einigen Minuten erneut/);
+});
 test("41b — DRAFT_NOT_AVAILABLE beim Speichern: verständliche Meldung", () => {
   const msg = mapDraftErrorToMessage("DRAFT_NOT_AVAILABLE");
   assert.match(msg, /nicht.*als Entwurf gespeichert/);

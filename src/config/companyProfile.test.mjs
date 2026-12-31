@@ -22,6 +22,9 @@ test("2 — Impressum: liest das Profil, nennt keine GbR und keine Gesellschafte
                       "CP.contactPerson", "CP.contentResponsible"]) {
     assert.ok(seite.includes(feld), `das Impressum liest ${feld} nicht aus dem Profil`);
   }
+  // Der Gründungsstand steht genau einmal da: beim Anbieter, nicht noch einmal beim Handelsregister.
+  assert.equal((seite.match(/CP\.formationStatus/g) || []).length, 1);
+  assert.match(ohneKommentare(lies("./companyProfile.js")), /registerNote: "Es besteht keine Eintragung im Handelsregister\."/);
   // Keine zweite, hart codierte Fassung der Stammdaten in der Seite.
   assert.doesNotMatch(seite, /Weiherstraße|015118003775|Anna-Fischer-Weg|016092717124|Miguel Vance|support@confidaraexpress\.de/);
 });
@@ -33,7 +36,7 @@ test("2b — Gesamtauftrag C (2026-10-24): neue Anschrift und Telefonnummer, Ans
   assert.equal(COMPANY_PROFILE.phone, "016092717124");
   assert.equal(COMPANY_PROFILE.contactPerson, "Miguel Vance");
   assert.equal(COMPANY_PROFILE.contentResponsible, "Miguel Vance");
-  // Vor der Gründung bleiben beide Betreiber die Diensteanbieter — der zweite erscheint sonst nirgends.
+  // Vor der Gründung bleiben beide Betreiber die Diensteanbieter.
   assert.deepEqual([...COMPANY_PROFILE.operators], ["Miguel Vance", "Patrick Werner"]);
   const seite = ohneKommentare(lies("../pages/ImpressumPage.jsx"));
   // Ansprechpartner nur in der Vorbereitungsdarstellung — mit freigegebenem Aussteller gelten dessen Angaben.

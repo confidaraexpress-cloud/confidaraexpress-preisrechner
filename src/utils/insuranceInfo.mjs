@@ -64,7 +64,8 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     id: "ueberblick",
     title: "Überblick",
     lead:
-      "Zu jeder Sendung kann optional eine zusätzliche Transportversicherung gewählt werden. " +
+      "Bei Tarifen mit dieser Option können Sie im Buchungsprozess eine zusätzliche Absicherung wählen. " +
+      "Ob und welche angeboten wird, hängt vom Tarif und vom Warenwert ab. " +
       "Sie tritt neben die gesetzliche Haftung für die Beförderung und kann Schäden abdecken, " +
       "die über deren Grenzen hinausgehen.",
     items: Object.freeze([
@@ -85,7 +86,9 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     items: Object.freeze([
       "Versichert wird das Transportgut — nicht entgangener Gewinn oder Folgeschäden.",
       "Voraussetzung ist eine zutreffende Angabe von Inhalt und Warenwert bei der Buchung.",
-      "Der Versicherungswert kann vom Warenwert abweichen und wird im Buchungsprozess gesondert erfasst.",
+      "Bei Tarifen mit Standard- und Premiumversicherung kann der Versicherungswert vom Warenwert abweichen; " +
+      "Sie können ihn im Buchungsprozess anpassen. " +
+      "Bei der zusätzlichen Transportabsicherung gilt der angegebene Warenwert.",
     ]),
     quelle: "bedingungen",
   }),
@@ -120,8 +123,8 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     title: "Vom Versand ausgeschlossene Güter",
     lead:
       "Unabhängig von der Versicherung dürfen bestimmte Güter über ConfidaraExpress gar nicht " +
-      "versandt werden. Diese Liste steht abschließend in unseren AGB; sie ist etwas anderes als " +
-      "der Umfang des Versicherungsschutzes.",
+      "versandt werden. Die folgende Auswahl nennt Beispiele; die vollständige Aufzählung steht in " +
+      "unseren AGB. Sie ist etwas anderes als der Umfang des Versicherungsschutzes.",
     items: Object.freeze([
       "Gefahrgut im Sinne von ADR, IATA oder IMDG jeder Klasse sowie ADR-pflichtige Transporte.",
       "Explosivstoffe, Munition und Schusswaffen ohne behördliche Genehmigung.",
@@ -165,7 +168,7 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     items: Object.freeze([
       "Für bestimmte Gütergruppen ist eine Versicherung ohne besondere Anfrage nur bis zu einer Höchstsumme vorgesehen.",
       "Höhere Werte können eine gesonderte Anfrage vor dem Transport erfordern.",
-      "Der im Buchungsprozess erfasste Versicherungswert ist zusätzlich technisch begrenzt.",
+      "Der Versicherungswert ist im Buchungsprozess zusätzlich technisch begrenzt.",
     ]),
     note:
       "Welche Höchstsumme im Einzelfall gilt, klären Sie bitte vor der Buchung — sie hängt von " +
@@ -177,8 +180,9 @@ export const INSURANCE_INFO_SECTIONS = Object.freeze([
     id: "selbstbeteiligung",
     title: "Selbstbeteiligung",
     lead:
-      "Bei der Standardversicherung tragen Sie je Schadenfall einen festen Eigenanteil. Bei der " +
-      "Premiumversicherung entfällt dieser Eigenanteil für Sie.",
+      "Für Tarife mit Standard- und Premiumversicherung gilt: Bei der Standardversicherung tragen " +
+      "Sie je Schadenfall einen festen Eigenanteil, bei der Premiumversicherung entfällt er für Sie. " +
+      "Bei der zusätzlichen Transportabsicherung steht die Selbstbeteiligung im Buchungsprozess am Tarif.",
     items: Object.freeze([
       "Standardversicherung: 50,00 € Selbstbeteiligung je Schadenfall.",
       "Premiumversicherung: keine Selbstbeteiligung für Sie.",

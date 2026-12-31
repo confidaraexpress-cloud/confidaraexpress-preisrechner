@@ -314,6 +314,26 @@ test("15 — der Dialog führt intern auf diese Seite", () => {
   assert.ok(!/https?:\/\//.test(ohneKommentare(dialog)), "der Dialog enthält einen externen Link");
 });
 
+test("15b — Angebot, Güterliste und Selbstbeteiligung gelten nicht für jeden Tarif", () => {
+  const lead = (id) => INSURANCE_INFO_SECTIONS.find((s) => s.id === id).lead;
+  // Es gibt Tarife ohne wählbaren Zusatz (COVER_INSURANCE_TEXT.unavailable, TIER_COVER_TEXT.unavailable).
+  assert.doesNotMatch(lead("ueberblick"), /Zu jeder Sendung/);
+  assert.match(lead("ueberblick"), /Ob und welche angeboten wird, hängt vom Tarif und vom Warenwert ab\./);
+  // § 8.1 der AGB nennt mehr Güter als diese Seite.
+  assert.doesNotMatch(lead("versandausschluesse"), /abschließend/);
+  assert.match(lead("versandausschluesse"), /Auswahl nennt Beispiele; die vollständige Aufzählung steht in unseren AGB\./);
+  for (const gut of ["Lithium", "erderbliche", "Pflanzen"]) assert.ok(read("./AGBPage.jsx").includes(gut), `§ 8.1: ${gut}`);
+  // 50,00 € gelten nur im Stufenmodell; beim anderen Produkt nennt der Server den Betrag am Tarif.
+  assert.match(lead("selbstbeteiligung"), /^Für Tarife mit Standard- und Premiumversicherung gilt:/);
+  assert.match(lead("selbstbeteiligung"), /Bei der zusätzlichen Transportabsicherung steht die Selbstbeteiligung im Buchungsprozess am Tarif\.$/);
+  // Ein eigener Versicherungswert gehört zum Stufenmodell; bei der Transportabsicherung ist es der Warenwert (BookingPage.jsx).
+  const wert = (id) => INSURANCE_INFO_SECTIONS.find((s) => s.id === id).items.filter((t) => /Versicherungswert/.test(t));
+  assert.deepEqual(wert("umfang"), [
+    "Bei Tarifen mit Standard- und Premiumversicherung kann der Versicherungswert vom Warenwert abweichen; Sie können ihn im Buchungsprozess anpassen. " +
+    "Bei der zusätzlichen Transportabsicherung gilt der angegebene Warenwert."]);
+  assert.deepEqual(wert("hoechstgrenzen"), ["Der Versicherungswert ist im Buchungsprozess zusätzlich technisch begrenzt."]);
+});
+
 /* ── Disclaimer und Herkunft ─────────────────────────────────────────────── */
 
 test("16 — der Hinweis steht am Anfang UND am Ende und schränkt richtig ein", () => {

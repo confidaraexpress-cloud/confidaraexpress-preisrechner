@@ -20,7 +20,7 @@ export const COMPANY_PROFILE = Object.freeze({
   brand: "ConfidaraExpress",
   formationStatus: "Gründung einer UG (haftungsbeschränkt) in Vorbereitung",
   // Die Personen, die das Angebot betreiben und bereits als Verantwortliche veröffentlicht sind (Diensteanbieter
-  // vor der Gründung). Darüber hinaus erscheint der zweite Betreiber nirgends.
+  // vor der Gründung). Der Preisrechner nennt beide außerdem als Ansprechpartner (Betreiberentscheidung 2026-12-29).
   operators: Object.freeze(["Miguel Vance", "Patrick Werner"]),
   // Ansprechpartner für Kunden — Kontaktabschnitt des Impressums und Startseite des Preisrechners.
   contactPerson: "Miguel Vance",
@@ -30,7 +30,7 @@ export const COMPANY_PROFILE = Object.freeze({
   phone: "016092717124",
   email: "support@confidaraexpress.de",
   vatIdNote: "Eine Umsatzsteuer-Identifikationsnummer ist nicht vorhanden.",
-  registerNote: "Es besteht keine Eintragung im Handelsregister. Die Gründung einer UG (haftungsbeschränkt) ist in Vorbereitung.",
+  registerNote: "Es besteht keine Eintragung im Handelsregister.", // der Gründungsstand steht im Impressum einmal, beim Anbieter
 });
 
 // „ConfidaraExpress – Gründung einer UG (haftungsbeschränkt) in Vorbereitung"

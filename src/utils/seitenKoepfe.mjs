@@ -18,8 +18,8 @@ export const STANDARD_TITEL = "ConfidaraExpress | Kundenportal";
 export const SEITEN_KOEPFE = Object.freeze([
   { pfad: "/impressum", titel: "Impressum | ConfidaraExpress", indexieren: true,
     beschreibung: "Impressum von ConfidaraExpress: Anbieter, Anschrift, Telefon und E-Mail des B2B-Versandportals." },
-  { pfad: "/widerruf", titel: "Widerrufsbelehrung | ConfidaraExpress", indexieren: true,
-    beschreibung: "Widerrufsbelehrung von ConfidaraExpress, dem Versandportal für Geschäftskunden." },
+  { pfad: "/widerruf", titel: "Hinweise für Geschäftskunden | ConfidaraExpress", indexieren: true,
+    beschreibung: "Hinweise für Geschäftskunden von ConfidaraExpress: Angebot nur für Unternehmer, Stornierung, Kündigung und Widerruf einer Einwilligung." },
   { pfad: "/versicherungsinformationen", titel: "Informationen zur Transportversicherung | ConfidaraExpress", indexieren: true,
     beschreibung: "Wie die optionale Transportversicherung bei ConfidaraExpress funktioniert, welche Voraussetzungen und Grenzen gelten können und was im Schadenfall zu tun ist." },
   { pfad: "/agb", titel: "Allgemeine Geschäftsbedingungen | ConfidaraExpress", indexieren: false,

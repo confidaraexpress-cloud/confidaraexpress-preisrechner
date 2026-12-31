@@ -9,7 +9,7 @@ import {
   labelFormatBookPayload, labelDeliveryInfo,
 } from "./labelFormatOptions.mjs";
 import { sanitizeReferenceInput, REFERENCE_MAX_LENGTH } from "./referenceNumber.mjs";
-import { businessTodayISO } from "./businessDate.mjs";
+import { businessTodayISO, businessYear } from "./businessDate.mjs";
 import { insuranceRestoreApplies, restoredInsuranceState } from "./insuranceRestore.mjs";
 import {
   bookingSuccessAmountView, BOOKING_AMOUNT_MISSING_HINT, PROFILE_DASHBOARD_TARGET,
@@ -121,6 +121,11 @@ test("6 — der Quelltext des Helfers enthält kein unsichtbares Zeichen", async
 });
 
 /* ══════════ 3 — Berliner Geschäftstag und Entwurfsdatum ══════════ */
+
+test("7a — das Geschäftsjahr wechselt um Mitternacht Berliner Zeit", () => {
+  assert.equal(businessYear(new Date("2026-12-31T22:59:59Z")), "2026");
+  assert.equal(businessYear(new Date("2026-12-31T23:00:00Z")), "2027");
+});
 
 test("7 — der Geschäftstag folgt Europe/Berlin, nicht der Gerätezone", () => {
   assert.equal(businessTodayISO(new Date("2026-09-11T22:30:00Z")), "2026-09-12", "Sommerzeit: 00:30 in Berlin");

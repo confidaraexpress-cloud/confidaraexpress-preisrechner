@@ -21,7 +21,8 @@ import { getAdminSalesPartner } from "../../api/adminApi";
 import { agreementDocumentUrl, loadSalesPartnerPublicConfig } from "../../api/partnerApi";
 import { referralLinkPath } from "../../utils/referralCapture.mjs";
 import { kundenportalAdresse } from "../../utils/appHost.mjs";
-import { AGREEMENT_TEXTS } from "../../utils/salesPartnerAgreement.mjs";
+import { AGREEMENT_TEXTS, agreementVersionLabel } from "../../utils/salesPartnerAgreement.mjs";
+import { AGREEMENT_OFFER_TEXTS, historyText } from "../../utils/partnerAgreementOffer.mjs";
 import { LINK_TEXTS } from "../../utils/salesPartnerLinks.mjs";
 import { ZUSTIMMUNG_PATH } from "../../utils/partnerAnmeldung.mjs";
 import { EXTERNAL_LINK_REL, EXTERNAL_LINK_TARGET } from "../../utils/externalLink.mjs";
@@ -90,8 +91,9 @@ const bereichOeffnen = (id) => { openAdminSection(id); };
 /* Angaben eines Partners — im Antrag oben („Antrag prüfen"), sonst im Bereich
    „Stammdaten". Der Vertragsstand ist die zugestimmte Fassung mit dem
    registrierten Dokument; ein Testkonto steht als solches da (nur aus der
-   Kennzeichnung des Servers). */
-function PartnerFacts({ p, from, id }) {
+   Kennzeichnung des Servers). Hat der Partner über mehrere Fassungen
+   entschieden, steht der Verlauf darunter — nur zum Lesen. */
+function PartnerFacts({ p, agreementHistory, from, id }) {
   const dokument = agreementDocumentUrl(p.agreementDocumentPath);
   return (
     <KV id={id} className="adm-kv adm-sp-facts" items={[
@@ -117,6 +119,28 @@ function PartnerFacts({ p, from, id }) {
         </>
       ) : agreementSummary(p)],
       ["Zugestimmt am", formatTimestamp(p.agreementAcceptedAt, { withTime: true })],
+      ...(agreementHistory.length > 1 ? [["Verlauf der Vereinbarung", (
+        <ul className="kon-verlauf" id="adm-sp-agreement-history">
+          {agreementHistory.map((h, i) => {
+            const url = agreementDocumentUrl(h.documentPath);
+            return (
+              <li key={`${h.version}-${i}`}>
+                {historyText(h)}
+                {h.inForce && <> <span className="badge badge-green">{AGREEMENT_OFFER_TEXTS.inForce}</span></>}
+                {url && (
+                  <>
+                    {" · "}
+                    <a href={url} target={EXTERNAL_LINK_TARGET} rel={EXTERNAL_LINK_REL}>
+                      {AGREEMENT_TEXTS.open}
+                      <span className="sr-only"> {agreementVersionLabel(h.version)} {AGREEMENT_TEXTS.opensInNewTab}</span>
+                    </a>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )]] : []),
       ["Registriert am", formatTimestamp(p.createdAt, { withTime: true })],
     ]} />
   );
@@ -232,7 +256,7 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
         <SalesPartnerStatusCard key="status" {...statusKarte} title={DETAIL_TEXTS.applicationTitle}
           intro={(
             <>
-              <PartnerFacts p={p} from={from} id="adm-sp-application-facts" />
+              <PartnerFacts p={p} agreementHistory={detail.agreementHistory} from={from} id="adm-sp-application-facts" />
               {agreementOpen(p) && (
                 <div className="adm-note adm-note--info adm-sp-note adm-sp-zustimmung" id="adm-sp-agreement-open">
                   <span>{DETAIL_TEXTS.agreementOpen}</span>
@@ -360,7 +384,7 @@ function PartnerDetailBody({ detail, partnerId, from, refreshKey, onChanged, zie
         {/* Im Antrag stehen die Angaben bereits oben — kein zweites Mal. */}
         {!antrag && (
           <AdminDisclosureCard id="adm-sp-master-card" title="Stammdaten" summary={agreementSummary(p)}>
-            <PartnerFacts p={p} from={from} />
+            <PartnerFacts p={p} agreementHistory={detail.agreementHistory} from={from} />
           </AdminDisclosureCard>
         )}
         <AdminDisclosureCard id="adm-sp-codes-card" title="Codes und Links" summary={codesSummary(p)}>

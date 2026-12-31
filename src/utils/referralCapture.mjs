@@ -248,11 +248,14 @@ export function createReferralStore({ storage = null, now = () => Date.now(), on
       onChange();
     },
 
-    /** Was die Registrierungsseite zeigt: "none" | "ask" | "remembered" | "declined" | "blocked". */
+    /** Was die Registrierungsseite zeigt: "none" | "visit" | "ask" | "remembered" | "declined" | "blocked".
+     *  Ohne Freigabe wird nichts gespeichert; der Partnercode dieses Besuchs ordnet trotzdem zu — das sagt "visit".
+     *  Ein Kundencode wird ohne Freigabe nicht ausgewertet, dann gibt es nichts zu sagen. */
     noticeState(kind) {
-      if (!istArt(kind) || freigabe === false) return "none";
-      if (gueltigGespeichert(kind).length > 0) return "remembered";
-      if (freigabe !== true || speicher[kind].length === 0) return "none";
+      if (!istArt(kind)) return "none";
+      if (freigabe !== false && gueltigGespeichert(kind).length > 0) return "remembered";
+      if (speicher[kind].length === 0) return "none";
+      if (freigabe !== true) return kind === "partner" ? "visit" : "none";
       return wahl ?? "ask";
     },
 

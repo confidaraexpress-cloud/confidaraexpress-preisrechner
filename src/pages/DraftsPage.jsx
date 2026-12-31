@@ -35,10 +35,11 @@ export default function DraftsPage({ onNewShipment, onResumeFormDraft, utility }
   const [loadMoreError, setLoadMoreError] = useState("");
 
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState(""); // steht im offenen Bestätigungsdialog
   const [deletingKey, setDeletingKey] = useState(null); // Kombischlüssel (kind:id), kollisionssicher
   const [resumingKey, setResumingKey] = useState(null);
   const [successMsg, setSuccessMsg] = useState("");
-  // Getrennt vom initialen Ladefehler: Aktionsfehler (Löschen/Fortsetzen) dürfen
+  // Getrennt vom initialen Ladefehler: Aktionsfehler (Fortsetzen) dürfen
   // die Liste NICHT verdecken — kompakte Meldung oberhalb der weiterhin sichtbaren Liste.
   const [actionError, setActionError] = useState("");
 
@@ -128,7 +129,7 @@ export default function DraftsPage({ onNewShipment, onResumeFormDraft, utility }
     if (!target) return;
     const key = combinedDraftKey(target);
     const isForm = target.kind === FORM_DRAFT_KIND;
-    setDeletingKey(key); setActionError("");
+    setDeletingKey(key); setActionError(""); setDeleteError("");
     try {
       const r = isForm ? await deleteFormDraft(target.id) : await deleteDraft(target.id);
       if (r.status === 401 || r.status === 403) { if (mountedRef.current) { setDeletingKey(null); setDeleteTarget(null); } return; }
@@ -144,8 +145,8 @@ export default function DraftsPage({ onNewShipment, onResumeFormDraft, utility }
       let d = null; try { d = await r.json(); } catch { d = null; }
       throw new Error(isForm ? mapFormDraftDeleteErrorToMessage(d?.code) : mapDraftDeleteErrorToMessage(d?.code));
     } catch (e) {
-      // Element bleibt in der Liste — nur eine kompakte Meldung.
-      if (mountedRef.current) setActionError(e?.message || "Der Entwurf konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.");
+      // Element bleibt in der Liste — nur eine kompakte Meldung im Dialog.
+      if (mountedRef.current) setDeleteError(e?.message || "Der Entwurf konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.");
     }
     if (mountedRef.current) setDeletingKey(null);
   };
@@ -211,12 +212,12 @@ export default function DraftsPage({ onNewShipment, onResumeFormDraft, utility }
           items={items} loading={loading} error={error} onRetry={load} onCreate={onNewShipment}
           canShowEmpty={canShowEmpty}
           hasMore={hasMore} loadingMore={loadingMore} loadMoreError={loadMoreError} onLoadMore={loadMore}
-          deletingKey={deletingKey} resumingKey={resumingKey} onDelete={setDeleteTarget} onResume={onResume}
+          deletingKey={deletingKey} resumingKey={resumingKey} onDelete={(draft) => { setDeleteError(""); setDeleteTarget(draft); }} onResume={onResume}
         />
       </div>
 
       <DraftDeleteConfirmDialog
-        draft={deleteTarget} busy={dialogBusy}
+        draft={deleteTarget} busy={dialogBusy} error={deleteError}
         onCancel={() => setDeleteTarget(null)} onConfirm={onConfirmDelete}
       />
     </>

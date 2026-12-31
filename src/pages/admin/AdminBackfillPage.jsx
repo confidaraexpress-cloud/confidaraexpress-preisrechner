@@ -13,7 +13,7 @@ import {
 import {
   readinessMeta, fieldLabel, candidateStatusMeta, canBackfillCandidate, backfillOutcomeMessage,
   documentGenerationView, legalDocumentsView,
-  businessLetterView,
+  businessLetterView, issuerReleaseView,
 } from "../../utils/invoiceBackfillView.mjs";
 
 const PAGE_SIZE = 25;
@@ -77,6 +77,7 @@ function LegalTextsCard() {
 function ReadinessCard({ readiness, loading, error, onReload }) {
   const [cls, label] = readinessMeta(readiness);
   const briefangaben = businessLetterView(readiness);
+  const aussteller = issuerReleaseView(readiness);
   // Paritätsaudit B8: Probelauf der Dokumenterzeugung und Stand der Rechtsdokumente.
   const erzeugung = documentGenerationView(readiness);
   const recht = legalDocumentsView(readiness);
@@ -154,6 +155,24 @@ function ReadinessCard({ readiness, loading, error, onReload }) {
               <div className="adm-readiness-block">
                 <span className="adm-readiness-label adm-readiness-label-warn">Platzhalter-/Testwerte (vor dem ersten echten Kunden ersetzen)</span>
                 <ChipList items={readiness.placeholderFields} />
+              </div>
+            )}
+            {aussteller.invalid.length > 0 && (
+              <div className="adm-readiness-block" id="adm-readiness-invalid">
+                <span className="adm-readiness-label adm-readiness-label-warn">Ungültiger Aufbau</span>
+                <ChipList items={aussteller.invalid} />
+              </div>
+            )}
+            {aussteller.legalForm.length > 0 && (
+              <div className="adm-readiness-block" id="adm-readiness-legal-form">
+                <span className="adm-readiness-label adm-readiness-label-warn">Rechtsform trifft nicht zu (GbR oder nur geplante Gesellschaft)</span>
+                <ChipList items={aussteller.legalForm} />
+              </div>
+            )}
+            {aussteller.releasePending && (
+              <div className="adm-readiness-block" id="adm-readiness-release">
+                <span className="adm-readiness-label adm-readiness-label-warn">Aussteller noch nicht freigegeben</span>
+                <span className="adm-muted">Die Ausstellerdaten sind vollständig. Echte Rechnungen entstehen erst nach der Freigabe.</span>
               </div>
             )}
             {briefangaben && (

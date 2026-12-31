@@ -1,6 +1,7 @@
 import React from "react";
 import { Icon } from "../ui/Icon";
 import { PasswordField } from "../ui/PasswordField";
+import { fokusOhneScroll } from "../../utils/fokusOhneScroll.mjs";
 
 export function LoginForm({ form, onChange, onLogin, onForgot, loading, rememberMe, onRememberMe }) {
   return (
@@ -19,7 +20,7 @@ export function LoginForm({ form, onChange, onLogin, onForgot, loading, remember
             placeholder="firma@beispiel.de"
             value={form.email}
             onChange={(e) => onChange("email", e.target.value)}
-            autoFocus
+            ref={fokusOhneScroll}
           />
         </div>
       </div>

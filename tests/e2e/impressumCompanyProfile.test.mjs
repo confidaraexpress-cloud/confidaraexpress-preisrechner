@@ -2,7 +2,7 @@
 // sobald dieser einen gültigen Aussteller freigibt; sonst die Vorbereitungsdarstellung.
 // Echter Dev-Server, echter Browser, gemocktes Backend.
 //
-//   A  freigegebener Aussteller: Firma, Anschrift, Geschäftsführung, Register, USt-IdNr. aus der Serverantwort
+//   A  freigegebener Aussteller: Firma, Anschrift, Geschäftsführung, Sitz, Register, USt-IdNr. aus der Serverantwort
 //   B  „pre_formation", Serverfehler und fremde Antwort: die Vorbereitungsdarstellung — nie eine Gesellschaft
 //
 // Kein echtes Backend, keine Bestellung, kein Anbieter.
@@ -26,7 +26,7 @@ const AUSSTELLER = {
   profile: {
     name: "ConfidaraExpress UG (haftungsbeschränkt)", legalForm: "UG (haftungsbeschränkt)", street: "Weiherstraße 25",
     postalCode: "73207", city: "Plochingen", country: "DE", email: "kontakt@example.com", phone: "+49 7153 000000",
-    managingDirectors: "Erika Echt", registerCourt: "Amtsgericht Stuttgart", registerNumber: "HRB 999999", vatId: "DE999999999",
+    managingDirectors: "Erika Echt", seat: "Stuttgart", registerCourt: "Amtsgericht Stuttgart", registerNumber: "HRB 999999", vatId: "DE999999999",
   },
 };
 
@@ -74,7 +74,7 @@ test("A — freigegebener Aussteller: das Impressum nennt genau die Angaben des 
     "Vertreten durch die Geschäftsführung: Erika Echt",
     "Telefon: +49 7153 000000", "E-Mail: kontakt@example.com",
     "Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG: DE999999999",
-    "Registergericht: Amtsgericht Stuttgart · Registernummer: HRB 999999",
+    "Sitz der Gesellschaft: Stuttgart Registergericht: Amtsgericht Stuttgart · Registernummer: HRB 999999",
   ]) assert.ok(text.includes(teil), `fehlt: „${teil}"\n${text}`);
   // Die Vorbereitungsdarstellung verschwindet vollständig.
   assert.ok(!/in Vorbereitung|keine Eintragung/.test(text), text);
@@ -89,7 +89,7 @@ test("B — ohne freigegebenen Aussteller: die Vorbereitungsdarstellung, nie ein
     const wo = JSON.stringify(antwort);
     assert.equal(quelle, "pre_formation", wo);
     assert.ok(text.includes("Gründung einer UG (haftungsbeschränkt) in Vorbereitung."), `${wo}\n${text}`);
-    assert.ok(!/Registergericht:|Geschäftsführung:|GbR|Halb/.test(text), `${wo}: ${text}`);
+    assert.ok(!/Registergericht:|Geschäftsführung:|Sitz der Gesellschaft|GbR|Halb/.test(text), `${wo}: ${text}`);
     assert.deepEqual(fehler, [], wo);
     await page.close();
   }

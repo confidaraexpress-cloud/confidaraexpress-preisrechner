@@ -24,6 +24,8 @@ export const PARTNER_TEXTS = Object.freeze({
   payableNote: "Provision wird nach Zahlungseingang des Kunden auszahlbar.",
   basisLabel: "Provisionsfähige Basis",
   noAssessment: "Noch keine Monatsbewertung",
+  // Nach dem Ende der Partnerschaft nennt der Server keine Level mehr; „noch keine“ verspräche eine.
+  noAssessmentInactive: "Keine Bewertung bei inaktivem Konto",
   // Die Folgen eines inaktiven Kontos (UX-Paket 3): keine neuen Provisionen, die
   // Empfehlungslinks wirken nicht (der Server ordnet nur über aktive Partner zu).
   inactive: "Ihr Partnerkonto ist derzeit inaktiv. Es entstehen keine neuen Provisionen, und Ihre Empfehlungslinks sind ausgeschaltet. Bisherige Provisionen und Abrechnungen bleiben sichtbar.",
@@ -232,6 +234,8 @@ export function normalizeOverview(raw) {
     // Kennt der Server Konditionsangebote (das Feld ist da, auch als null)? Erst dann fragt das Konto danach.
     conditionsAvailable: Object.prototype.hasOwnProperty.call(d, "conditionOffer"),
     conditionOffer: normalizeOfferHint(d.conditionOffer),
+    // Folgefassung der Vereinbarung, über die der Partner noch nicht entschieden hat; ein älterer Server nennt keine.
+    agreementOffer: str(obj(d.agreementOffer).version) ? { version: str(d.agreementOffer.version) } : null,
   };
 }
 
@@ -253,6 +257,8 @@ function startMonate(o) {
   return { laufend: monthName(laufend), gemessen: monthName(gemessen) };
 }
 
+const ohneBewertung = (o) => (o.partner.status === "inactive" ? PARTNER_TEXTS.noAssessmentInactive : PARTNER_TEXTS.noAssessment);
+
 /** Die vier Kennzahlen der Startseite (UX-Paket 3). Jede nennt ihren Zeitraum:
  *  Kunden heute, Pakete und aktive Kunden im Messmonat, der Satz und der
  *  Verdienst im laufenden Monat. Werte ausschließlich aus der Antwort; ein
@@ -266,9 +272,9 @@ export function overviewKpis(overview) {
       detail: lv && gemessen ? `Aktiv im ${gemessen}: ${formatCount(lv.activeCustomers)}` : null },
     { key: "packages", label: gemessen ? `Pakete im ${gemessen}` : "Pakete im Vormonat",
       value: lv ? formatCount(lv.shippedPackages) : "—",
-      hint: lv ? (laufend ? `zählen für Ihr Paket-Level im ${laufend}` : null) : PARTNER_TEXTS.noAssessment },
+      hint: lv ? (laufend ? `zählen für Ihr Paket-Level im ${laufend}` : null) : ohneBewertung(o) },
     { key: "ownRate", label: "Meine Provision", value: lv ? formatPercent(lv.ownRatePercent) : "—",
-      hint: lv ? (laufend ? `Ihr Satz im ${laufend}` : "Ihr aktueller Satz") : PARTNER_TEXTS.noAssessment,
+      hint: lv ? (laufend ? `Ihr Satz im ${laufend}` : "Ihr aktueller Satz") : ohneBewertung(o),
       detail: lv && lv.capApplied ? PARTNER_TEXTS.capApplied : null },
     { key: "earned", label: laufend ? `Im ${laufend} verdient` : "Diesen Monat verdient",
       value: formatCents(o.currentMonth.commissionCents),
@@ -293,7 +299,7 @@ export function commissionComposition(overview) {
     ],
     total: { label: laufend ? `Ihr Satz im ${laufend}` : "Ihr Satz", value: lv ? formatPercent(lv.ownRatePercent) : "—" },
     capNote: lv && lv.capApplied ? "Ihr Satz ist durch eine Obergrenze begrenzt; die Summe der Bestandteile liegt darüber." : null,
-    basis: !lv ? `${PARTNER_TEXTS.noAssessment} – die Boni stehen fest, sobald der Vormonat bewertet ist.`
+    basis: !lv ? (o.partner.status === "inactive" ? `${PARTNER_TEXTS.noAssessmentInactive}.` : `${PARTNER_TEXTS.noAssessment} – die Boni stehen fest, sobald der Vormonat bewertet ist.`)
       : gemessen && laufend
         ? `Die Level ergeben sich aus Ihren aktiven Kunden und versendeten Paketen im ${gemessen} und gelten im ${laufend}.`
         : null,

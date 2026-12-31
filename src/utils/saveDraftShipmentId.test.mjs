@@ -114,7 +114,7 @@ test("6 — die beiden Validatoren bleiben getrennt und dürfen nicht getauscht 
 test("7 — NewShipmentPage übernimmt den Handle aus der Antwort und reicht ihn weiter", () => {
   assert.match(newShipmentPage, /setCeShipmentId\(d\.ceShipmentId \?\? null\);/,
     "der Handle wird nicht aus der calculate-price-Antwort übernommen");
-  assert.match(newShipmentPage, /state: \{ tariff, ceShipmentId, form, customs \}/,
+  assert.match(newShipmentPage, /state: bookingNavState\(\{ tariff, ceShipmentId, form, customs \}, user\?\.id\)/,
     "der Handle erreicht die Buchungsseite nicht");
   // Beim Verwerfen der Ergebnisse geht der Handle mit.
   assert.match(newShipmentPage, /setCeShipmentId\(null\);/,

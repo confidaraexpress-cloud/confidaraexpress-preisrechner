@@ -11,6 +11,7 @@ import { clearReferral, referralCandidatesFor, referralCodeFor } from "../utils/
 import { ReferralNotice } from "../components/auth/ReferralNotice";
 import { mapAuthThrownError } from "../utils/authErrors.mjs";
 import { PASSWORD_MIN_LEN } from "../utils/passwordPolicy.mjs";
+import { fokusOhneScroll } from "../utils/fokusOhneScroll.mjs";
 import {
   PARTNER_REG_TEXTS,
   buildPartnerRegistrationPayload,
@@ -253,7 +254,7 @@ export default function PartnerRegisterPage() {
                 aria-required="true"
                 aria-invalid={fehlerVon("name") ? "true" : undefined}
                 aria-describedby={fehlerVerweis("name", "sp-name")}
-                autoFocus
+                ref={fokusOhneScroll}
               />
             </div>
             {fehlerVon("name") && <span className="auth-field-error" id="sp-name-error">{fehlerVon("name")}</span>}
@@ -440,7 +441,7 @@ export default function PartnerRegisterPage() {
           <Link to="/impressum"   target="_blank" rel="noopener noreferrer">Impressum</Link>
           <Link to="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</Link>
           <Link to="/agb"         target="_blank" rel="noopener noreferrer">AGB</Link>
-          <Link to="/widerruf"    target="_blank" rel="noopener noreferrer">Widerruf</Link>
+          <Link to="/widerruf"    target="_blank" rel="noopener noreferrer">Geschäftskunden</Link>
         </nav>
       </div>
     </div>

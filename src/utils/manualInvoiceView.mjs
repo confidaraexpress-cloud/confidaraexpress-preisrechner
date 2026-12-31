@@ -317,9 +317,39 @@ export function blockerText(blocker) {
   const teile = [basis];
   const fehlend = liste(b.missingFields);
   const platzhalter = liste(b.placeholderFields);
+  const ungueltig = liste(b.invalidFields);
   if (fehlend.length) teile.push(`Fehlend: ${fehlend.join(", ")}.`);
   if (platzhalter.length) teile.push(`Noch Platzhalter: ${platzhalter.join(", ")}.`);
+  if (ungueltig.length) teile.push(`Ungültiger Aufbau: ${ungueltig.join(", ")}.`);
   return teile.join(" ");
+}
+
+// Lage des Ausstellens laut Server (Antwort von …/manual-invoices/status) als Sätze: Rechtsform, Angaben, Freigabe und
+// Steuersatz. Die Freigabe erscheint, wenn sonst nichts fehlt. Ein älteres Backend nennt sie nicht — dann gilt der
+// allgemeine Satz zu den Ausstellerdaten.
+export function issueStatusNotes(status) {
+  const s = status && typeof status === "object" ? status : {};
+  const issuer = s.issuer && typeof s.issuer === "object" ? s.issuer : null;
+  const liste = (v) => (Array.isArray(v) ? v : []);
+  const hinweise = [];
+  if (issuer) {
+    const [rechtsform, missingFields, placeholderFields, invalidFields] =
+      [issuer.legalFormFields, issuer.missingFields, issuer.placeholderFields, issuer.invalidFields].map(liste);
+    const angaben = missingFields.length + placeholderFields.length + invalidFields.length > 0;
+    if (rechtsform.length) {
+      hinweise.push("Die Rechtsform des Ausstellers trifft nicht zu (keine GbR; eine geplante Gesellschaft stellt noch keine Rechnungen aus). Entwürfe und Vorschau sind möglich.");
+    }
+    if (issuer.ready !== true && !angaben && !rechtsform.length && issuer.released === false) {
+      hinweise.push("Der Aussteller ist noch nicht freigegeben — ausgestellt wird erst nach der Freigabe. Entwürfe und Vorschau sind möglich.");
+    } else if (issuer.ready !== true && (angaben || !rechtsform.length)) {
+      hinweise.push(blockerText({
+        message: `Die Ausstellerdaten sind unvollständig${invalidFields.length ? ", ungültig" : ""} oder enthalten Platzhalter — ausgestellt wird erst mit vollständigen Daten.`,
+        missingFields, placeholderFields, invalidFields,
+      }));
+    }
+  }
+  if (s.vatRate && s.vatRate.ok !== true) hinweise.push("Der Umsatzsteuersatz ist nicht korrekt konfiguriert.");
+  return hinweise;
 }
 
 // Antwort einer Entwurfs-/Ausstellungsaktion → { text, fieldErrors, conflict, blockers }.
@@ -415,6 +445,11 @@ export function reversalError(status, body) {
     const fieldErrors = {};
     for (const e of b.errors) if (e && e.field && !fieldErrors[e.field]) fieldErrors[e.field] = str(e.message);
     return { text: str(b.error) || "Bitte die Angaben prüfen.", fieldErrors };
+  }
+  // Gesperrte Stornorechnung: die Gründe des Servers im Klartext (wie beim Ausstellen); die Seite zeigt nur `text`.
+  if (status === 409 && b.code === "REVERSAL_ISSUE_BLOCKED") {
+    const gruende = (Array.isArray(b.blockers) ? b.blockers : []).map(blockerText);
+    return { text: [str(b.error) || "Die Stornorechnung kann derzeit nicht ausgestellt werden.", ...gruende].join(" ") };
   }
   if (REVERSAL_CODE_TEXT[b.code]) return { text: REVERSAL_CODE_TEXT[b.code], fieldErrors: b.code === "REVERSAL_NUMBER_TAKEN" ? { externalDocumentNumber: REVERSAL_CODE_TEXT[b.code] } : {} };
   if (status === 404) return { text: "Die Rechnung wurde nicht gefunden." };

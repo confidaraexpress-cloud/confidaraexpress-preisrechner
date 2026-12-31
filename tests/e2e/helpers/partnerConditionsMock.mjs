@@ -1,5 +1,5 @@
-// Gemocktes Backend für Konditionsangebote (partnerConditions.test.mjs). EIN Zustand für beide Rollen: Was die Verwaltung
-// anbietet, sieht der Partner, und seine Entscheidung steht danach in der Verwaltung. Die Prüfungen des echten Servers
+// Gemocktes Backend für Konditionsangebote und die Folgefassung der Vereinbarung (partnerConditions.test.mjs). EIN Zustand
+// für beide Rollen: Was die Verwaltung anbietet, sieht der Partner, und seine Entscheidung steht danach in der Verwaltung. Die Prüfungen des echten Servers
 // sind nur so weit nachgebildet, wie die Oberfläche auf sie reagieren muss.
 export const API = "**/api.confidaraexpress.de/**";
 export const ADMIN = { id: 1, email: "admin@confidaraexpress.de", company_name: "ConfidaraExpress GmbH", name: "Anna Admin", role: "admin", status: "approved", country: "DE" };
@@ -17,6 +17,8 @@ export function neueWelt(extra = {}) {
     current: structuredClone(HEUTE), offers: [], consentRequired: true, blockedCode: null, unilateralUpcoming: [], partnerStatus: "active",
     // Server vor den Konditionsangeboten: der Pfad fehlt (404) und die Übersicht trägt das Feld nicht.
     alt: false,
+    // { offered, history } aus vereinbarung(); null = Server ohne Folgefassungen, die Antworten tragen die Felder nicht.
+    vereinbarung: null,
     // Einmalige Störung der nächsten schreibenden Anfrage: { status, body } oder "abbruch" (gespeichert, Antwort verloren)
     // bzw. "vorher-abbruch" (nichts gespeichert).
     stoerung: null,
@@ -32,6 +34,30 @@ export function angebot(welt, { terms = {}, effectiveFrom = "2027-02-01", status
     reason: null, offeredBy: "Anna Admin", closeReason: null, supersedesId: null, ...rest };
   welt.offers.unshift(o);
   return o;
+}
+
+const dokument = (version) => ({ version, effectiveFrom: "2026-10-01", documentPath: `/api/legal/sales_partner_agreement/${version}` });
+export const folgefassung = (version) => ({ ...dokument(version), title: "Vertriebspartnervereinbarung", effectiveFrom: "2027-02-01", effectiveTo: null,
+  documentSha256: version.replace(/\D/g, "").padStart(64, "c"), declinedAt: null });
+/** Angenommen ist 1.0; angeboten wird die genannte Fassung. */
+export const vereinbarung = (version) => ({ offered: folgefassung(version),
+  history: [{ version: "1.0", decision: "accepted", decidedAt: "2026-10-01T09:30:00.000Z", inForce: true, document: dokument("1.0") }] });
+
+function vereinbarungsstand(welt) {
+  if (!welt.vereinbarung) return { acceptedVersion: "2026-10", acceptedAt: "2026-10-01T09:30:00Z", document: null };
+  const { history, offered } = welt.vereinbarung;
+  const gilt = history.find((h) => h.inForce);
+  return { preliveTest: false, acceptedVersion: gilt.version, acceptedAt: gilt.decidedAt, document: gilt.document, history, offered };
+}
+function entscheideFassung(welt, body, decision) {
+  const v = welt.vereinbarung;
+  if (!v.offered) return [404, { error: "roher Text", code: "SALES_PARTNER_AGREEMENT_UNAVAILABLE" }];
+  if (body.version !== v.offered.version || body.documentSha256 !== v.offered.documentSha256) return [409, { error: "roher Text", code: "AGREEMENT_CHANGED" }];
+  const decidedAt = "2027-02-02T08:00:00.000Z";
+  if (decision === "accepted") v.history.forEach((h) => { h.inForce = false; });
+  v.history.push({ version: body.version, decision, decidedAt, inForce: decision === "accepted", document: dokument(body.version) });
+  v.offered = decision === "accepted" ? null : { ...v.offered, declinedAt: decidedAt };
+  return [200, { ok: true, alreadyDecided: false, version: body.version, decision, decidedAt }];
 }
 
 const offen = (welt) => welt.offers.find((o) => o.status === "offered") || null;
@@ -58,12 +84,13 @@ async function schreibe(route, welt, aktion) {
 
 const partnerdetail = (welt) => ({
   partner: { id: 6, name: "Petra Partner", email: PARTNER.email, companyName: "Vertrieb Süd GmbH", phone: null, status: welt.partnerStatus,
-    loginStatus: "approved", referralCode: "ABCD2345", sponsor: null, sponsorCodeUsed: null, agreementVersion: "2026-10",
-    agreementAcceptedAt: "2026-10-01T09:30:00Z", createdAt: "2026-10-01T09:30:00Z", approvedAt: "2026-10-06T10:00:00Z", contractEndedOn: null, deactivationReason: null },
+    loginStatus: "approved", referralCode: "ABCD2345", sponsor: null, sponsorCodeUsed: null, agreementVersion: vereinbarungsstand(welt).acceptedVersion,
+    agreementAcceptedAt: vereinbarungsstand(welt).acceptedAt, createdAt: "2026-10-01T09:30:00Z", approvedAt: "2026-10-06T10:00:00Z", contractEndedOn: null, deactivationReason: null },
   rates: { current: { id: 1, validFrom: "2026-10-06", basePercent: "10.00", level1Percent: "5.00", level2Percent: "2.50", reason: null, createdAt: "2026-10-06T10:00:00Z" },
     history: [{ id: 1, validFrom: "2026-10-06", basePercent: "10.00", level1Percent: "5.00", level2Percent: "2.50", reason: null, createdAt: "2026-10-06T10:00:00Z" }] },
   statusHistory: [{ status: "active", effectiveDate: "2026-10-06", reason: null, createdAt: "2026-10-06T10:00:00Z" }],
   levelRules: { mode: "global", current: null, history: [] }, team: { level1: [], level2: [] }, customers: [], assessments: [],
+  agreementHistory: welt.vereinbarung?.history,
 });
 
 /** Antwort auf GET …/condition-offers der Verwaltung. */
@@ -130,6 +157,7 @@ export async function alsPartner(page, welt) {
         balance: { waitingPaymentCents: 36250, readyCents: 12000, settledCents: 0, paidOutCents: 90500, openCents: 12000 },
         customers: { assigned: 14 },
         ...(welt.alt ? {} : { conditionOffer: o && !o.startPassed ? { id: o.id, version: o.version, effectiveFrom: o.effectiveFrom } : null }),
+        ...(welt.vereinbarung ? { agreementOffer: welt.vereinbarung.offered && !welt.vereinbarung.offered.declinedAt ? { version: welt.vereinbarung.offered.version } : null } : {}),
       });
     }
     if (p.endsWith("/me/conditions")) {
@@ -148,7 +176,13 @@ export async function alsPartner(page, welt) {
     if (p.endsWith("/me/team")) return json({ level1: [], level2: [] });
     if (p.endsWith("/me/credit-notes")) return json({ creditNotes: [], openBalanceCents: 0 });
     if (p.endsWith("/me/billing-details")) return json({ status: "confirmed", billingDetails: null, missingFields: [], accountEmail: PARTNER.email });
-    if (p.endsWith("/me/agreement")) return json({ acceptedVersion: "2026-10", acceptedAt: "2026-10-01T09:30:00Z", document: null });
+    if (p.endsWith("/me/agreement")) return json(vereinbarungsstand(welt));
+    const fassung = p.match(/\/me\/agreement\/(accept|decline)$/);
+    if (fassung && req.method() === "POST") {
+      const body = req.postDataJSON();
+      welt.aufrufe.push([`POST agreement/${fassung[1]}`, body]);
+      return schreibe(route, welt, () => entscheideFassung(welt, body, fassung[1] === "accept" ? "accepted" : "declined"));
+    }
     if (p.endsWith("/sales-partner/public-config")) return json({ registrationEnabled: true, registrationMode: "production", referralsEnabled: true, referralRetentionDays: 30, agreementVersion: "2026-10" });
     welt.fremd.push(`${req.method()} ${p}`);
     return json({});

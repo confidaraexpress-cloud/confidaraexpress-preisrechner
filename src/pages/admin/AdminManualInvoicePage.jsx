@@ -16,7 +16,7 @@ import {
 } from "../../api/adminApi";
 import {
   MANUAL_INVOICE_TEXT as T, RECIPIENT_FIELDS, countryOptions, emptyDraftForm, emptyPosition, draftToForm,
-  formToPayload, applyCustomerToForm, manualInvoiceError, formatCents, blockerText, issuedNotice,
+  formToPayload, applyCustomerToForm, manualInvoiceError, formatCents, blockerText, issuedNotice, issueStatusNotes,
 } from "../../utils/manualInvoiceView.mjs";
 import {
   EDITOR_TEXT as E, PREVIEW_DELAY_MS, SOURCE_KIND_TEXT, BILLING_KIND_TEXT, BILLING_KIND_HINT, base64ToBytes, isPdfBytes,
@@ -43,25 +43,10 @@ function Notice({ msg }) {
   );
 }
 
-// Lage des Ausstellens laut Server: Ausstellerdaten und Steuersatz. Nur Feldnamen, nie Werte. Einen
-// Freigabeschalter gibt es nicht mehr (Schritt 3) — Entwürfe und Vorschau gehen immer.
+// Lage des Ausstellens laut Server: Ausstellerdaten, Freigabe und Steuersatz (issueStatusNotes). Nur Feldnamen, nie
+// Werte. Entwürfe und Vorschau gehen immer.
 function IssueStatus({ status }) {
-  if (!status) return null;
-  const hinweise = [];
-  const issuer = status.issuer || null;
-  const legalFormFields = issuer && Array.isArray(issuer.legalFormFields) ? issuer.legalFormFields : [];
-  const missing = issuer && Array.isArray(issuer.missingFields) ? issuer.missingFields : [];
-  const placeholders = issuer && Array.isArray(issuer.placeholderFields) ? issuer.placeholderFields : [];
-  if (legalFormFields.length) {
-    hinweise.push("Die Rechtsform des Ausstellers trifft nicht zu (keine GbR; eine geplante Gesellschaft stellt noch keine Rechnungen aus). Entwürfe und Vorschau sind möglich.");
-  }
-  if (issuer && issuer.ready !== true && (missing.length || placeholders.length || !legalFormFields.length)) {
-    hinweise.push(blockerText({
-      message: "Die Ausstellerdaten sind unvollständig oder enthalten Platzhalter — ausgestellt wird erst mit vollständigen Daten.",
-      missingFields: missing, placeholderFields: placeholders,
-    }));
-  }
-  if (status.vatRate && status.vatRate.ok !== true) hinweise.push("Der Umsatzsteuersatz ist nicht korrekt konfiguriert.");
+  const hinweise = issueStatusNotes(status);
   if (!hinweise.length) return null;
   return (
     <div className="alert alert-info adm-mi-notice" role="note" id="mi-issue-status">

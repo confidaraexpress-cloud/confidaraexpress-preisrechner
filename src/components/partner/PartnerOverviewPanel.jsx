@@ -22,6 +22,8 @@ import {
 } from "../../utils/salesPartnerView.mjs";
 import { LINK_TEXTS, partnerLinkStates } from "../../utils/salesPartnerLinks.mjs";
 import { PARTNER_CONDITION_TEXTS, overviewOfferText } from "../../utils/partnerConditionsView.mjs";
+import { AGREEMENT_OFFER_TEXTS, overviewAgreementText } from "../../utils/partnerAgreementOffer.mjs";
+import { AGREEMENT_ANCHOR } from "./PartnerAgreementSection";
 import { CONDITIONS_ANCHOR } from "./PartnerConditionsSection";
 
 /* ── Partnerportal · Übersicht (Startseite) ──────────────────────────────────
@@ -54,6 +56,20 @@ function LinkEintrag({ id, titel, zustand, knopf, teilen = null, primary = false
         <span className="spp-hint spp-link-notice">{zustand ? zustand.notice : ""}</span>
       )}
     </li>
+  );
+}
+
+// Eine offene Entscheidung: nur der Hinweis, entschieden wird im genannten Abschnitt des Kontos.
+function OffeneEntscheidung({ id, titel, text, aktion, anker }) {
+  return (
+    <section className="ce-card spp-card spp-angebot" id={id} aria-labelledby={`${id}-title`}>
+      <div>
+        <h2 className="spp-card-title" id={`${id}-title`}>{titel}</h2>
+        <p className="kon-text">{text}</p>
+      </div>
+      <Link className="btn btn-primary" id={`${id}-action`} replace
+        to={{ pathname: "/partner", search: partnerTabSearch("account"), hash: `#${anker}` }}>{aktion}</Link>
+    </section>
   );
 }
 
@@ -224,16 +240,13 @@ export function PartnerOverviewPanel({ state, onRetry, team = null }) {
 
   return (
     <div className="spp-panel spp-startseite">
-      {/* Offenes Konditionsangebot: ein Hinweis, die Entscheidung steht im Konto. */}
+      {o.agreementOffer && (
+        <OffeneEntscheidung id="spp-agreement-hint" titel={AGREEMENT_OFFER_TEXTS.title} text={overviewAgreementText(o.agreementOffer)}
+          aktion={AGREEMENT_OFFER_TEXTS.hintAction} anker={AGREEMENT_ANCHOR} />
+      )}
       {o.conditionOffer && (
-        <section className="ce-card spp-card spp-angebot" id="spp-offer-hint" aria-labelledby="spp-offer-hint-title">
-          <div>
-            <h2 className="spp-card-title" id="spp-offer-hint-title">{PARTNER_CONDITION_TEXTS.hintTitle}</h2>
-            <p className="kon-text">{overviewOfferText(o.conditionOffer)}</p>
-          </div>
-          <Link className="btn btn-primary" id="spp-offer-hint-action" replace
-            to={{ pathname: "/partner", search: partnerTabSearch("account"), hash: `#${CONDITIONS_ANCHOR}` }}>{PARTNER_CONDITION_TEXTS.hintAction}</Link>
-        </section>
+        <OffeneEntscheidung id="spp-offer-hint" titel={PARTNER_CONDITION_TEXTS.hintTitle} text={overviewOfferText(o.conditionOffer)}
+          aktion={PARTNER_CONDITION_TEXTS.hintAction} anker={CONDITIONS_ANCHOR} />
       )}
       <div className={erstbesuch ? "spp-startseite-oben spp-startseite-oben--erstbesuch" : "spp-startseite-oben"}>
         {erstbesuch ? <>{werben}{held}</> : <>{held}{werben}</>}

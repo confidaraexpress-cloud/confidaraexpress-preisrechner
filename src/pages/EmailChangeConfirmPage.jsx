@@ -145,7 +145,7 @@ export default function EmailChangeConfirmPage() {
           <a href="/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
           <a href="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</a>
           <a href="/agb" target="_blank" rel="noopener noreferrer">AGB</a>
-          <a href="/widerruf" target="_blank" rel="noopener noreferrer">Widerruf</a>
+          <a href="/widerruf" target="_blank" rel="noopener noreferrer">Geschäftskunden</a>
         </nav>
       </div>
     </div>

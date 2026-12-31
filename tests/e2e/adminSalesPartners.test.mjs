@@ -40,6 +40,8 @@
 //      Provisionen neu und zeigt den neuen Stand.
 //  15. UX-Paket 4: 390 px — kein seitliches Scrollen, Tabellen als Karten mit
 //      Spaltenbeschriftung, Bereichsköpfe und Teilbereiche mit 44-px-Ziel.
+//  20. Korrekturbuchung: Nach verlorener Antwort sagt die Seite „unklar“ und sendet dieselben Angaben mit demselben
+//      Schlüssel; andere Angaben und eine neue Buchung nach dem Erfolg bekommen einen eigenen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -143,11 +145,12 @@ async function bereich(page, id) {
 // `voll`: Partner 6 voll belegt (UX-Paket 4); `zugriffe` zählt die Abrufe seiner Bereiche.
 // `historie6`: Statusverlauf von Partner 6 (Paritätsaudit BA1/BA7) statt des Standardverlaufs.
 // `klaeren6`: Antwort von GET …/6/review je Abruf ((offset) → [status, body]); `stufen6`: Provisionen mit Geldstufen;
-// `configs`: Antworten der öffentlichen Programmkonfiguration der Reihe nach (das letzte Element bleibt).
-async function setup(page, { startDefaults = null, prelive = false, voll = false, historie6 = null, klaeren6 = null, stufen6 = null, configs = null } = {}) {
+// `configs`: Antworten der öffentlichen Programmkonfiguration der Reihe nach (das letzte Element bleibt);
+// `korrekturen`: Antworten auf Korrekturbuchungen der Reihe nach, "abbruch" = Verbindung reißt ab.
+async function setup(page, { startDefaults = null, prelive = false, voll = false, historie6 = null, klaeren6 = null, stufen6 = null, configs = null, korrekturen = [] } = {}) {
   const state = { list: [], approve: [], evidence: [], evidenceRejected: [], partnerStatus: "pending", other: [], login: [], login6: "approved",
     rules: [], caps: [], capQueries: [], partnerCap: null, approve42: [], attribution: [], status42: "pending",
-    review6: [], zugriffe: { detail6: 0, billing6: 0, credit6: 0, caps6: 0, commissions6: 0 }, rates6: null,
+    korrekturen: [], review6: [], zugriffe: { detail6: 0, billing6: 0, credit6: 0, caps6: 0, commissions6: 0 }, rates6: null,
     billing6: structuredClone(ABRECHNUNG6), credit6: [structuredClone(GUTSCHRIFT6)] };
   const mitStart = (d) => (startDefaults ? { ...d, startDefaults } : d);
   const zeilen = prelive ? [...ZEILEN, TESTZEILE] : ZEILEN;
@@ -244,6 +247,11 @@ async function setup(page, { startDefaults = null, prelive = false, voll = false
       if (stufen6 && p.includes("/6/")) return json(stufen6);
       if (voll && p.includes("/6/")) return json(PROVISIONEN6);
       return json({ month: "2026-10", totals: { accruedCents: 0, payableCents: 0 }, entries: [] });
+    }
+    if (p.endsWith("/admin/sales-partner-commissions/adjustments") && req.method() === "POST") {
+      state.korrekturen.push(req.postDataJSON());
+      const antwort = korrekturen.shift();
+      return antwort === "abbruch" ? route.abort("connectionreset") : json(antwort[1], antwort[0]);
     }
     if (p.endsWith("/admin/dispatch-evidence/queue")) {
       return json({ items: state.evidence.length ? [] : [
@@ -1108,5 +1116,41 @@ test("19 — Provisionen in vier Stufen; Links nur, wenn das Programm sie bestä
   assert.match(links, /partner-registrieren\?ref=ABCD2345/);
   assert.match(links, /Die Zuordnung neuer Kunden über Empfehlungslinks ist derzeit nicht aktiv\./);
   assert.doesNotMatch(links, /register\?ref=/);
+  await page.close();
+});
+
+test("20 — Korrekturbuchung: gleiche Angaben behalten nach offenem Ausgang ihren Schlüssel, neue bekommen einen eigenen", async () => {
+  const page = await browser.newPage();
+  const state = await setup(page, { voll: true, korrekturen: ["abbruch", [200, { ok: true, id: 9, replayed: true }], [200, { ok: true, id: 10 }], [500, { error: "Fehler" }], [200, { ok: true, id: 11 }]] });
+  await page.goto(`${BASE}/admin/partners/6`, { waitUntil: "networkidle" });
+  await bereich(page, "adm-sp-commissions-card");
+  const meldung = (art, muster) => page.locator(`#adm-sp-commissions-card .alert-${art}`, { hasText: muster }).waitFor({ state: "visible" });
+  const buche = async (betrag, grund) => {
+    await bereich(page, "adm-sp-adjust-section");
+    await page.fill("#adm-sp-adjust-amount", betrag);
+    await page.fill("#adm-sp-adjust-reason", grund);
+    await page.click("#adm-sp-adjust-submit");
+    // Zwei Klicks im selben Moment senden eine Buchung.
+    await page.locator("#adm-sp-adjust-confirm").evaluate((b) => { b.click(); b.click(); });
+  };
+  const abrufe = state.zugriffe.commissions6;
+  await buche("12,50", "Kulanz");
+  await meldung("error", /unklar, ob die Korrekturbuchung gespeichert wurde/);
+  assert.ok(state.zugriffe.commissions6 > abrufe, "die Liste wird neu geladen");
+  assert.equal(await page.inputValue("#adm-sp-adjust-amount"), "12,50", "die Angaben bleiben stehen");
+  await buche("12,50", "Kulanz");
+  await meldung("success", /war bereits gespeichert\. Sie wurde nicht noch einmal gebucht/);
+  await buche("12,50", "Kulanz");
+  await meldung("success", /wurde angelegt/);
+  await buche("7", "Nachtrag");
+  await meldung("error", /unklar/);
+  await buche("8", "Nachtrag");
+  await meldung("success", /wurde angelegt/);
+
+  assert.equal(state.korrekturen.length, 5, "je Bestätigung genau eine Anfrage");
+  const [a, b, c, d, e] = state.korrekturen.map((k) => k.idempotencyKey);
+  for (const k of [a, b, c, d, e]) assert.match(k, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.equal(a, b, "dieselben Angaben nach offenem Ausgang");
+  assert.equal(new Set([a, c, d, e]).size, 4, "nach dem Erfolg und mit anderen Angaben ein neuer Schlüssel");
   await page.close();
 });

@@ -129,6 +129,8 @@ test("A — Wechsel: genau ein PUT mit dem gezeigten Stand, Erfolgsmeldung, neu 
   await page.getByRole("status").filter({ hasText: "Ansprechpartner geändert: Patrick Werner." }).waitFor();
   assert.deepEqual(state.puts, [{ accountManagerKey: "patrick", previousKey: "miguel" }]);
   assert.match(norm(await page.locator(KARTE).innerText()), /Der Kunde sieht die Änderung beim nächsten Laden seines Kundenbereichs\./);
+  // Die Meldung steht vor dem Neuladen der Karte (Absicht): erst auf die neu geladene Zuordnung warten.
+  await page.locator(`${KARTE} .adm-card-head`).filter({ hasText: "Patrick Werner" }).waitFor();
   assert.match(norm(await page.locator(`${KARTE} .adm-card-head`).innerText()), /Patrick Werner/);
   assert.match(norm(await page.locator(KARTE).innerText()), /Zugeordnet seit 30\.10\.2026, 12:15/);
   assert.equal(await page.locator("#adm-account-manager-save").isDisabled(), true);

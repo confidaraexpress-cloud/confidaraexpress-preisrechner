@@ -4,10 +4,11 @@
 // leer, doppelt, manipuliert — führt auf die Übersicht der Demo; der Wert selbst erscheint nirgends. Vorbereitet wird ein
 // Ziel ausschließlich im Arbeitsspeicher der Demo; der Verlaufseintrag trägt nur, was die Zielseite auch sonst mitbekommt.
 import { DEMO_ZIELE, DEMO_ZIEL_PARAMETER } from "./demoZiele.mjs";
-import { demoBeispieladresse, demoBerechnen } from "./demoBackend.mjs";
+import { demoBeispieladresse, demoBerechnen, demoKontoId } from "./demoBackend.mjs";
 import { safeReturnTarget } from "../utils/loginReturnTarget.mjs";
 import { mapAddressToShipmentFormPatch } from "../utils/addressShipmentMapping.mjs";
 import { createEmptyShipmentForm } from "../utils/newShipmentForm.mjs";
+import { bookingNavState } from "../utils/bookingNavState.mjs";
 
 const UEBERSICHT = Object.freeze({ zu: "/dashboard", state: null });
 /** Beispielsendung mit Dokumenten und vollständigem Verlauf (demoBackend.mjs, sendungen()). */
@@ -46,7 +47,7 @@ function demoBeispielbuchung() {
 const bereich = (page, mehr) => () => ({ zu: "/dashboard", state: { page, ...mehr } });
 const PLAENE = {
   tarifvergleich: () => ({ zu: "/calculator", state: { demoZiel: "tarifvergleich" } }),
-  buchung: () => ({ zu: "/booking", state: demoBeispielbuchung() }),
+  buchung: () => ({ zu: "/booking", state: bookingNavState(demoBeispielbuchung(), demoKontoId()) }),
   versanddokumente: bereich("shipments", { dokumente: DEMO_BEISPIELSENDUNG.id }),
   sendungsverfolgung: bereich("tracking", { nummer: DEMO_BEISPIELSENDUNG.nummer }),
   rechnungen: bereich("invoices"),

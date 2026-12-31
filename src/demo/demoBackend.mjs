@@ -647,6 +647,9 @@ function sendungZu(id) {
   return z().sendungen.find((s) => String(s.id) === String(id)) || null;
 }
 
+/** Kennung des Demo-Kontos — die Buchungsseite übernimmt nur Angaben des angemeldeten Kontos. */
+export const demoKontoId = () => z().konto.id;
+
 /** Beispieladresse aus dem Adressbuch (Startzustand der Demo-Ziele). */
 export const demoBeispieladresse = (id) => ({ ...z().adressen.find((a) => a.id === id) });
 

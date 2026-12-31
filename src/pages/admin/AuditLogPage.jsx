@@ -44,6 +44,9 @@ const ACTION_LABELS = {
   "sales_partner.deactivate": "Vertriebspartner deaktiviert",
   "sales_partner.reactivate": "Vertriebspartner reaktiviert",
   "sales_partner.login_status": "Login eines Vertriebspartners geändert",
+  "sales_partner.agreement_accepted": "Partnervereinbarung vom Bewerber angenommen",
+  "sales_partner.agreement_version_accepted": "Neue Fassung der Partnervereinbarung vom Partner angenommen",
+  "sales_partner.agreement_version_declined": "Neue Fassung der Partnervereinbarung vom Partner abgelehnt",
   // … Sätze und Regeln …
   "sales_partner.rates_version": "Provisionssätze: neue Version",
   "sales_partner.level_rules_version": "Level-Regeln eines Partners: neue Version",

@@ -1,4 +1,4 @@
-// E2E: Konditionen eines Vertriebspartners ändern sich nur mit seiner Zustimmung.
+// E2E: Konditionen und Vereinbarung eines Vertriebspartners ändern sich nur mit seiner Zustimmung.
 //
 // Echter Dev-Server, echtes Chromium, GEMOCKTES Backend (page.route), ein Zustand für beide Rollen.
 //   1. Verwaltung bietet an → Partner nimmt an → Verwaltung sieht die vereinbarte Fassung. Beide Haken sind leer, ohne sie
@@ -12,11 +12,14 @@
 //   8. Verbindungsabbruch beim Partner, gespeichert und nicht gespeichert; verstrichener Beginn ohne Aktion.
 //   9. Server ohne Angebotsweg: Formulare bleiben, das Portal fragt nicht danach, keine Abmeldung.
 //  10. 390 px: kein seitliches Scrollen, beschriftete Werte, 44-px-Ziele in beiden Rollen.
+//  11. Folgefassung der Vereinbarung: Hinweis, leerer Haken, Doppelklick = eine Annahme, Verlauf in beiden Rollen.
+//  12. Folgefassung geändert (alter Tab), abgelehnt mit Rückfrage, Verbindungsabbruch gespeichert und nicht gespeichert.
+//  13. Folgefassung nicht mehr verfügbar; Server ohne Folgefassungen; 390 und 320 px.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DEV_SERVER_SPAWN, stopDevServer } from "./helpers/devServer.mjs";
-import { alsAdmin, alsPartner, angebot, neueWelt } from "./helpers/partnerConditionsMock.mjs";
+import { alsAdmin, alsPartner, angebot, folgefassung, neueWelt, vereinbarung } from "./helpers/partnerConditionsMock.mjs";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -366,4 +369,122 @@ test("10 — 390 px: kein seitliches Scrollen, beschriftete Werte, 44-px-Ziele i
     assert.ok(schmal <= 320, `${wurzel}: bei 320 px scrollt die Seite seitlich (${schmal})`);
   }
   await p.close(); await a.close();
+});
+
+const fassungen = (welt) => welt.aufrufe.filter(([a]) => a.startsWith("POST agreement/"));
+const sha = (version) => folgefassung(version).documentSha256;
+
+test("11 — Folgefassung der Vereinbarung: Hinweis, leerer Haken, Doppelklick nimmt einmal an, Verlauf in beiden Rollen", async () => {
+  const welt = neueWelt({ vereinbarung: vereinbarung("1.1") });
+  const p = await browser.newPage();
+  await alsPartner(p, welt);
+  await p.goto(`${BASE}/partner`, { waitUntil: "networkidle" });
+  assert.match(await text(p, "#spp-agreement-hint"), /Neue Fassung der Vertriebspartnervereinbarung Fassung 1\.1\. Bitte lesen Sie das Dokument/);
+  await p.click("#spp-agreement-hint-action");
+  await p.locator("#spp-agreement-offer").waitFor({ state: "visible" });
+  await p.waitForFunction(() => { const y = document.getElementById("spp-agreement-section").getBoundingClientRect().top; return y >= 0 && y < 200; });
+  assert.match(await text(p, "#spp-agreement-offer"), /Ihre Entscheidung steht aus .*Sie entscheiden frei\. Solange Sie nicht zustimmen, gilt Ihre bisherige Fassung 1\.0 weiter\./);
+  assert.match(await p.getAttribute("#spp-agreement-offer-document", "href"), /\/api\/legal\/sales_partner_agreement\/1\.1$/);
+  assert.equal(await p.locator("#spp-agreement-history").count(), 0, "ein einzelner Eintrag steht schon als geltende Fassung da");
+  assert.equal(await p.isChecked("#spp-agreement-consent"), false, "nichts ist vorausgewählt");
+  await p.click("#spp-agreement-accept");
+  await p.locator("#spp-agreement-consent-error").waitFor({ state: "visible" });
+  assert.deepEqual(fassungen(welt), [], "Ansehen und Klicken ohne Haken senden nichts");
+
+  await p.check("#spp-agreement-consent");
+  await p.locator("#spp-agreement-accept").evaluate((b) => { b.click(); b.click(); });
+  await p.locator("#spp-agreement-message.alert-success").waitFor({ state: "visible" });
+  assert.deepEqual(fassungen(welt), [["POST agreement/accept", { version: "1.1", documentSha256: sha("1.1"), accepted: true }]]);
+  assert.equal(await text(p, "#spp-agreement-message"), "Sie haben der Vertriebspartnervereinbarung in der Fassung 1.1 zugestimmt.");
+  assert.equal(await p.locator("#spp-agreement-offer").count(), 0);
+  assert.match(await p.getAttribute("#spp-agreement-document", "href"), /\/1\.1$/, "geltend ist jetzt die neue Fassung");
+  const verlauf = (await p.locator("#spp-agreement-history li").allInnerTexts()).map(glatt);
+  assert.equal(verlauf.length, 2);
+  assert.match(verlauf[0], /^Fassung 1\.0: angenommen am 01\.10\.2026, \d\d:30 (?!Gilt derzeit)/);
+  assert.match(verlauf[1], /^Fassung 1\.1: angenommen am 02\.02\.2027, \d\d:00 Gilt derzeit/);
+  assert.deepEqual(await p.locator("#spp-agreement-history a").evaluateAll((l) => l.map((a) => new URL(a.href).pathname)),
+    ["/api/legal/sales_partner_agreement/1.0", "/api/legal/sales_partner_agreement/1.1"]);
+  await p.click("#spp-tab-overview");
+  await p.locator("#spp-verdienst").waitFor({ state: "visible" });
+  assert.equal(await p.locator("#spp-agreement-hint").count(), 0, "der Hinweis endet mit der Entscheidung");
+  await p.close();
+
+  const a = await admin(welt);
+  await bereich(a, "adm-sp-master-card");
+  assert.equal(await a.locator("#adm-sp-agreement-history li").count(), 2);
+  assert.match(await text(a, "#adm-sp-agreement-history"), /Fassung 1\.1: angenommen am 02\.02\.2027, \d\d:00 Gilt derzeit/);
+  assert.equal(await a.locator("#adm-sp-agreement-history button").count(), 0, "die Verwaltung entscheidet nicht für den Partner");
+  await a.close();
+});
+
+test("12 — Folgefassung: geänderter Stand beginnt ohne Haken, Ablehnen mit Rückfrage, Verbindungsabbruch", async () => {
+  const welt = neueWelt({ vereinbarung: vereinbarung("1.1") });
+  const p = await konto(welt);
+  // Alter Tab: Inzwischen ist eine andere Fassung ausgewählt.
+  welt.vereinbarung.offered = folgefassung("1.2");
+  await p.check("#spp-agreement-consent");
+  await p.click("#spp-agreement-accept");
+  await p.locator("#spp-agreement-message.alert-error").waitFor({ state: "visible" });
+  assert.equal(await text(p, "#spp-agreement-message"), "Inzwischen liegt eine andere Fassung vor. Bitte lesen Sie sie und entscheiden Sie neu.");
+  await p.locator('#spp-agreement-offer[data-fassung="1.2"]').waitFor({ state: "visible" });
+  assert.equal(await p.isChecked("#spp-agreement-consent"), false, "die Zustimmung galt der alten Fassung");
+  assert.equal(welt.vereinbarung.history.length, 1);
+
+  await p.click("#spp-agreement-decline");
+  assert.match(await text(p, "#spp-agreement-decline-ask"), /ablehnen\? Ihre bisherige Fassung 1\.0 gilt weiter\./);
+  assert.equal(fassungen(welt).length, 1, "erst die Rückfrage, dann die Ablehnung");
+  welt.stoerung = "abbruch";
+  await p.click("#spp-agreement-decline-confirm");
+  await p.locator("#spp-agreement-message.alert-success").waitFor({ state: "visible" });
+  assert.equal(await text(p, "#spp-agreement-message"), "Sie haben die Fassung 1.2 abgelehnt.");
+  assert.deepEqual(fassungen(welt).at(-1), ["POST agreement/decline", { version: "1.2", documentSha256: sha("1.2") }]);
+  assert.match(await text(p, "#spp-agreement-offer"), /Abgelehnt .*Ihre bisherige Fassung 1\.0 gilt weiter\. Sie können der neuen Fassung weiterhin zustimmen\./);
+  assert.equal(await p.locator("#spp-agreement-decline").count(), 0);
+
+  // Nicht gespeichert: Die Seite sagt es, der Haken bleibt für den nächsten Versuch.
+  await p.check("#spp-agreement-consent");
+  welt.stoerung = "vorher-abbruch";
+  await p.click("#spp-agreement-accept");
+  await p.locator("#spp-agreement-message.alert-error").waitFor({ state: "visible" });
+  assert.equal(await text(p, "#spp-agreement-message"), "Ihre Entscheidung wurde nicht gespeichert. Bitte versuchen Sie es erneut.");
+  await p.check("#spp-agreement-consent");
+  await p.click("#spp-agreement-accept");
+  await p.locator("#spp-agreement-message.alert-success").waitFor({ state: "visible" });
+  assert.deepEqual(welt.vereinbarung.history.map((h) => [h.version, h.decision, h.inForce]),
+    [["1.0", "accepted", false], ["1.2", "declined", false], ["1.2", "accepted", true]]);
+  await p.close();
+});
+
+test("13 — Folgefassung nicht mehr verfügbar; Server ohne Folgefassungen; 390 und 320 px", async () => {
+  const welt = neueWelt({ vereinbarung: vereinbarung("1.1") });
+  const p = await konto(welt, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const pruefe = async (stelle) => {
+    for (const width of [390, 320]) {
+      await p.setViewportSize({ width, height: 844 });
+      await p.waitForTimeout(200);
+      const m = await p.evaluate(() => ({ breite: document.documentElement.scrollWidth,
+        klein: [...document.querySelectorAll("#spp-agreement-section button, #spp-agreement-section a, #spp-agreement-section label.spp-zustimmung-satz")]
+          .filter((e) => e.checkVisibility()).map((e) => [e.id || e.textContent.trim().slice(0, 40), Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44) }));
+      assert.ok(m.breite <= width, `${stelle}: bei ${width} px scrollt die Seite seitlich (${m.breite})`);
+      assert.deepEqual(m.klein, [], `${stelle}: Ziele unter 44 px`);
+    }
+  };
+  await p.locator("#spp-agreement-offer").waitFor({ state: "visible" });
+  await pruefe("Angebot");
+  welt.vereinbarung.history.push({ version: "1.1", decision: "declined", decidedAt: "2027-02-02T08:00:00.000Z", inForce: false, document: null });
+  welt.vereinbarung.offered = null;
+  await p.check("#spp-agreement-consent");
+  await p.click("#spp-agreement-accept");
+  await p.locator("#spp-agreement-message.alert-error").waitFor({ state: "visible" });
+  assert.equal(await text(p, "#spp-agreement-message"), "Diese Fassung steht nicht mehr zur Entscheidung.");
+  assert.equal(await p.locator("#spp-agreement-offer").count(), 0);
+  assert.equal(await p.locator("#spp-agreement-history li").count(), 2);
+  await pruefe("Verlauf");
+  await p.close();
+
+  const alt = await konto(neueWelt());
+  await alt.locator("#spp-agreement-version").waitFor({ state: "visible" });
+  assert.equal(await alt.locator("#spp-agreement-offer, #spp-agreement-history, #spp-agreement-message").count(), 0);
+  assert.equal(new URL(alt.url()).pathname, "/partner");
+  await alt.close();
 });

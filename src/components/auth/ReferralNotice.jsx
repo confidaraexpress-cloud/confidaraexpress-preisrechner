@@ -3,8 +3,9 @@ import { forgetReferrals, referralNoticeState, referralRetentionDays, rememberRe
 import { referralNoticeView } from "../../utils/referralNotice.mjs";
 
 /* Empfehlungshinweis über dem Registrierungsformular: wem das Konto zugeordnet wird und ob der Browser die Empfehlung
-   für später speichern darf. Erscheint nur, wenn der Server Empfehlungslinks freigibt und ein Code vorliegt
-   (utils/referralCapture.mjs). Gespeichert wird ausschließlich nach „Empfehlung speichern“. */
+   für später speichern darf. Erscheint, wenn ein Code vorliegt und zuordnet (utils/referralCapture.mjs): beim Kunden nur
+   mit Freigabe des Servers, beim Partner immer — ohne Freigabe dann ohne die Frage nach der Speicherung. Gespeichert wird
+   ausschließlich nach „Empfehlung speichern“. */
 export function ReferralNotice({ kind }) {
   const state = useSyncExternalStore(subscribeReferral, () => referralNoticeState(kind));
   const [deleted, setDeleted] = useState(false);

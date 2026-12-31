@@ -118,6 +118,7 @@ import { BookingSuccessStep } from "../components/booking/BookingSuccessStep";
 import {
   completedBookingNavState, hasCompletedBookingState, readCompletedBookingState, BOOKING_COMPLETION_TEXT,
 } from "../utils/bookingCompletionMarker.mjs";
+import { readBookingNavState } from "../utils/bookingNavState.mjs";
 import { orderConfirmationNumberOf } from "../utils/businessNumbers.mjs";
 import { bucheSobaldPlatzFrei, wartesteuerung } from "../utils/bookingQueue.mjs";
 import { usePickupWindow } from "../hooks/usePickupWindow";
@@ -156,7 +157,8 @@ export default function BookingPage() {
   // TG124: der app-weite Paketshop-Finder hält die verbindliche Abgabe-Shop-Auswahl (offerbezogen).
   const parcelShopFinder = useParcelShopFinder();
   const location = useLocation();
-  const { state: navState } = location;
+  // Der Verlauf des Tabs überlebt das Abmelden: Angaben gelten nur für das Konto, das sie mitgegeben hat.
+  const navState = readBookingNavState(location.state, user?.id);
 
   // ── Quelle des Vorgangs, in dieser Reihenfolge ─────────────────────────────
   //   1. location.state       — der reguläre Handoff aus „Neue Sendung".
@@ -647,8 +649,8 @@ export default function BookingPage() {
   // Neuladen nach dem Buchungserfolg: ohne Angebot, aber mit gültigem Vermerk dieses Kontos „Buchung abgeschlossen"
   // statt des bereits gebuchten Angebots oder „Kein Angebot ausgewählt" — nur Anzeige, kein Abruf, keine Wiederholung.
   const abgeschlosseneBuchung = useMemo(
-    () => (tariff ? null : readCompletedBookingState(navState, { userId: user?.id })),
-    [tariff, navState, user?.id],
+    () => (tariff ? null : readCompletedBookingState(location.state, { userId: user?.id })),
+    [tariff, location.state, user?.id],
   );
   // TG22 Paket B: welche Labelformate DIESES Angebot zur Wahl stellt (leer = keine Auswahl, kein
   // labelFormat im /book) und in welchen Formaten es das Label ohnehin liefert.

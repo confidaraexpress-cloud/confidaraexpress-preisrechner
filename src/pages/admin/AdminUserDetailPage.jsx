@@ -41,6 +41,7 @@ import {
   SALES_PARTNER_MANAGED_TEXT,
   SUCCESS_MESSAGES,
   anonymizeWasNoOp,
+  anonymizeConflictText,
   isSalesPartnerManaged,
   statusChangeWasNoOp,
   statusSuccessMessage,
@@ -414,9 +415,12 @@ export default function AdminUserDetailPage() {
         if (r.status !== 401 && r.status !== 403) {
           let body = null;
           try { body = await r.json(); } catch { body = null; }
+          const konflikt = anonymizeConflictText(r.status, body);
           setAnonMsg(isSalesPartnerManaged(r.status, body)
             ? { type: "info", text: SALES_PARTNER_MANAGED_TEXT }
-            : { type: "error", text: ANON_ERRORS[r.status] || ANON_ERRORS.default });
+            : konflikt
+              ? { type: "info", text: konflikt }
+              : { type: "error", text: ANON_ERRORS[r.status] || ANON_ERRORS.default });
         }
         return;
       }

@@ -103,6 +103,37 @@ test("das Entwürfe-Kebab-Menü hat Fokusfalle, Fokusrückgabe und schließt per
   await page.close();
 });
 
+const ENTWUERFE = [2, 3].map((id) => ({ id, updatedAt: "2026-08-01T00:00:00Z", recipientAddress: { fullName: `Max Beispiel ${id}`, city: "Berlin" }, fromCountry: "DE" }));
+test("ein eigener Entwurf wird genau einmal gelöscht, verschwindet und bleibt nach dem Neuladen weg", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await setupRoutes(page);
+  const geloescht = new Set();
+  await page.route((url) => /\/api\/kunde\/drafts(\/\d+)?$/.test(url.pathname), async (route) => {
+    const req = route.request(), id = Number(new URL(req.url()).pathname.split("/").pop());
+    if (req.method() === "DELETE") {
+      assert.equal(geloescht.has(id), false, "zweite Löschanfrage");
+      geloescht.add(id);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    const antwort = { items: ENTWUERFE.filter((d) => !geloescht.has(d.id)), nextCursor: null };
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(antwort) });
+  });
+  const oeffnen = async () => { await page.goto(`${BASE}/dashboard?page=drafts`, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".dft-actions-trigger", { timeout: 20000 }); };
+  await oeffnen();
+  // Je Entwurf stehen Tabellenzeile und Karte im Dokument; sichtbar ist nur eine Darstellung.
+  const sichtbar = page.locator(".dft-actions-trigger:visible");
+  assert.equal(await sichtbar.count(), ENTWUERFE.length);
+  await sichtbar.first().click();
+  await page.locator(".dft-actions-menu").getByText("Löschen", { exact: false }).click();
+  await page.locator(".dft-dialog-card").getByRole("button", { name: "Löschen", exact: true }).click();
+  await page.locator(".dft-dialog-card").waitFor({ state: "detached", timeout: 20000 });
+  assert.equal(await sichtbar.count(), ENTWUERFE.length - 1, "der gelöschte Entwurf steht noch in der Liste");
+  await oeffnen();
+  assert.equal(await sichtbar.count(), ENTWUERFE.length - 1, "nach dem Neuladen wieder da");
+  assert.equal(geloescht.size, 1);
+  await page.close();
+});
+
 test("ein Entwurf mit laufendem Vorgang bleibt stehen, und der Grund ist lesbar (409 DRAFT_IN_USE)", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await setupRoutes(page);

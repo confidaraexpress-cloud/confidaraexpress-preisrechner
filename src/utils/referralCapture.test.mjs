@@ -556,6 +556,40 @@ test("30 — beide Registrierungen zeigen den Hinweis ihrer Art", () => {
   assert.match(ohneKommentare(read("pages/PartnerRegisterPage.jsx")), /<ReferralNotice kind="partner" \/>/);
 });
 
+test("31 — Partnerlink ohne Speicherfreigabe: der Hinweis nennt die Zuordnung dieses Besuchs und fragt nichts", () => {
+  // Die Zuordnung eines Partners wirkt unabhängig vom Schalter; ein Kundencode wird ohne ihn nicht ausgewertet.
+  for (const ergebnis of [DISABLED, { ok: false, config: FAIL_CLOSED_PUBLIC_CONFIG }, null]) {
+    const storage = fakeStorage();
+    const store = createReferralStore({ storage, now: () => T0 });
+    store.applyConfigResult(ergebnis);
+    assert.equal(store.noticeState("partner"), "none", "ohne Code kein Hinweis");
+    store.capture("partner", "WXYZ6789");
+    store.capture("customer", "ABCD2345");
+    assert.equal(store.noticeState("partner"), "visit");
+    assert.equal(store.noticeState("customer"), "none");
+    assert.equal(store.remember("partner"), false);
+    assert.equal(storage.map.size, 0);
+    assert.equal(store.codeFor("partner"), "WXYZ6789", "genau dieser Code geht mit dem Antrag hinaus");
+    store.clear("partner");
+    assert.equal(store.noticeState("partner"), "none", "nach dem Antrag ist der Hinweis weg");
+  }
+  const store = createReferralStore({ storage: fakeStorage(), now: () => T0 });
+  store.capture("partner", "WXYZ6789");
+  store.applyConfigResult(ENABLED);
+  assert.equal(store.noticeState("partner"), "ask", "mit Freigabe bleibt es bei der Frage");
+  const v = referralNoticeView({ kind: "partner", state: "visit", days: 30 });
+  assert.equal(v.lead, REFERRAL_NOTICE_TEXT.lead.partner);
+  assert.equal(v.text, "Die Empfehlung gilt für diesen Besuch. Ihr Browser speichert sie nicht.");
+  assert.deepEqual(v.actions, []);
+});
+
+test("32 — der Hinweis nennt, wer was sieht: beide Ebenen und die Angaben zu den Provisionen", () => {
+  const { customer, partner } = REFERRAL_NOTICE_TEXT.lead;
+  assert.match(partner, /sehen er und der Partner, der ihn geworben hat,/);
+  for (const wort of [/Ihren Namen/, /ob Ihr Partnerkonto aktiv ist/, /seit wann/, /Datum, Berechnungsgrundlage, Satz und Betrag/]) assert.match(partner, wort);
+  for (const wort of [/Ihren Firmennamen/, /Beginn der Zuordnung/, /Status Ihres Kontos/, /Anzahl Ihrer Sendungen und Pakete/, /Datum, Berechnungsgrundlage, Satz und Betrag/, /ob die Rechnung bezahlt ist/]) assert.match(customer, wort);
+});
+
 /* ══════════ Verdrahtung (Quelltextanker auf kommentarfreiem Code) ═══════ */
 
 test("20 — main.jsx startet die Erfassung VOR dem ersten Rendern mit dem öffentlichen Abruf", () => {

@@ -13,7 +13,8 @@
 //   6. Keine Vermischung: ein Kundencode wird nie zum Sponsorcode.
 //   7. Ein Serverabschluss während des Absendens schließt das Formular.
 //   8. Pre-Live-Testweg: dasselbe Formular, Testhinweis statt Vertragsannahme,
-//      Antrag ohne Fassung, Sponsorcode des Partnerlinks geht mit.
+//      Antrag ohne Fassung, Sponsorcode des Partnerlinks geht mit; der Hinweis
+//      nennt die Zuordnung auch ohne Freigabe der Empfehlungslinks, ohne Frage.
 //   9. Testweg nur auf ausdrückliche Nennung: ein produktiver Modus ohne
 //      prüfbare Fassung bleibt geschlossen (nie stattdessen der Testweg).
 //  10. Leeres Absenden (UX-Paket 6): jeder Fehler am Feld (aria-describedby),
@@ -296,6 +297,10 @@ test("8 — Pre-Live-Testweg: dasselbe Formular, Testhinweis statt Vertragsannah
   assert.equal(await page.locator("#sp-prelive-notice").innerText(), PRELIVE_HINWEIS);
   assert.equal(await page.locator("#sp-agreement").count(), 0, "keine (vorgetäuschte) Vertrags-Checkbox");
   assert.equal(await page.locator("#sp-agreement-link").count(), 0, "kein Link auf eine nicht existierende Vereinbarung");
+  // Der Code ordnet auch ohne Freigabe der Empfehlungslinks zu: Der Hinweis steht da, gespeichert und gefragt wird nichts.
+  const hinweis = page.locator("#auth-referral");
+  assert.match(await hinweis.innerText(), /sehen er und der Partner, der ihn geworben hat,[\s\S]*Die Empfehlung gilt für diesen Besuch\. Ihr Browser speichert sie nicht\./);
+  assert.equal(await hinweis.getByRole("button").count(), 0);
 
   await page.fill("#sp-name", "Tina Test");
   await page.fill("#sp-email", "tina@intern.example");

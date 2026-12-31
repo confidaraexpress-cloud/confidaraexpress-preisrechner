@@ -144,6 +144,7 @@ import { applyAddressSuggestion, cityFromSuggestion, shippingLengthHint, streetF
 // Paket A (2026-10-23): der Hinweis unter dem Telefonfeld — was an die Anbieter geht, sobald es abweicht.
 import { phoneTransmissionHint } from "../utils/phoneNumber.mjs";
 import { mapAddressToShipmentFormPatch, defaultAddressForTab, TAB_SENDER, TAB_RECIPIENT } from "../utils/addressBookView.mjs";
+import { bookingNavState } from "../utils/bookingNavState.mjs";
 import { getAddresses } from "../api/addressBookApi";
 import { ShipmentDraftLeaveDialog } from "../components/drafts/ShipmentDraftLeaveDialog";
 import { ShipmentResetConfirmDialog } from "../components/drafts/ShipmentResetConfirmDialog";
@@ -1840,11 +1841,11 @@ export default function NewShipmentPage({ prefillAddress, onPrefillApplied, pref
       // Eintrag — genau der Kreislauf, der vermieden werden soll.
       const ausRueckkehr = typeof window !== "undefined"
         && window.history.state?.usr?.returnTarget === "offers";
-      navigate("/booking", { state: { tariff, ceShipmentId, form, customs }, replace: ausRueckkehr });
+      navigate("/booking", { state: bookingNavState({ tariff, ceShipmentId, form, customs }, user?.id), replace: ausRueckkehr });
     } else {
       navigate("/login");
     }
-  }, [authed, ceShipmentId, form, customs, navigate, setFlowScope, setFlowStep, markShipmentDiscarded]);
+  }, [authed, user?.id, ceShipmentId, form, customs, navigate, setFlowScope, setFlowStep, markShipmentDiscarded]);
 
   // Stabiles senderPrefill-Objekt (nur Paketshop-Suche bei Dropoff nutzt es) →
   // sonst bräche ein neues Objekt bei jedem Render den React.memo-Vergleich der

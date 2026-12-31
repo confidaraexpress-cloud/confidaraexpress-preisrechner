@@ -26,7 +26,8 @@ export const BOOKING_COMPLETION_TEXT = Object.freeze({
   newShipment: "Neue Sendung",
 });
 
-const kennung = (v) => ((typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "")
+/** Eine Kontokennung als Text — sonst null (auch die Buchungsangaben im Verlauf nutzen sie: bookingNavState.mjs). */
+export const kontoKennung = (v) => ((typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "")
   ? String(v).trim() : null);
 
 /**
@@ -34,7 +35,7 @@ const kennung = (v) => ((typeof v === "number" && Number.isFinite(v)) || (typeof
  * Ohne Konto entsteht ein leerer Zustand: dann zeigt ein Neuladen „Kein Angebot ausgewählt" wie bisher.
  */
 export function completedBookingNavState({ userId, orderConfirmationNumber, now = Date.now() } = {}) {
-  const konto = kennung(userId);
+  const konto = kontoKennung(userId);
   if (!konto) return {};
   const ab = typeof orderConfirmationNumber === "string" && orderConfirmationNumber.trim() !== "" ? orderConfirmationNumber.trim() : null;
   return { [BOOKING_COMPLETION_STATE_KEY]: { u: konto, ab, t: now } };
@@ -46,7 +47,7 @@ export const hasCompletedBookingState = (navState) => Boolean(
 
 /** Den gültigen Vermerk für dieses Konto lesen — sonst null (abgelaufen, fremdes Konto, unlesbar). */
 export function readCompletedBookingState(navState, { userId, now = Date.now() } = {}) {
-  const konto = kennung(userId);
+  const konto = kontoKennung(userId);
   if (!konto || !hasCompletedBookingState(navState)) return null;
   const e = navState[BOOKING_COMPLETION_STATE_KEY];
   if (!e || typeof e !== "object" || e.u !== konto || typeof e.t !== "number") return null;

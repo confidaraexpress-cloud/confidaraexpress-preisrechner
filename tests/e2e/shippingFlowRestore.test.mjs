@@ -34,6 +34,8 @@ const USER = {
   role: "customer", status: "approved", country: "DE", zip: "10115", city: "Berlin",
   street: "Musterstr. 1", customer_number: "CE-K-10030",
 };
+const ANDERES_KONTO = { ...USER, id: 2, email: "zweites@example.com", company_name: "Zweite GmbH", name: "Zoe Zweite", customer_number: "CE-K-10031" };
+let konto = USER; // das Konto, das /kundenbereich nennt
 
 const TARIFFS = [
   { id: "t-dhl-1", tariffId: "t-dhl-1", carrier: "dhl", publicCarrierId: "dhl", carrierName: "DHL",
@@ -66,7 +68,8 @@ async function setupRoutes(ziel) {
     const p = new URL(req.url()).pathname;
     const method = req.method();
     const json = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
-    if (p.endsWith("/kundenbereich")) return json({ user: USER });
+    if (p.endsWith("/kundenbereich")) return json({ user: konto });
+    if (p.endsWith("/login")) return json({ message: "Erfolgreich angemeldet", token: "e2e-token" });
     // Legal-Buchungsschranke (Go-Live Paket 4-B): `enabled:false` ist die
     // Antwort eines Servers mit ABGESCHALTETER Schranke — der heutige
     // Produktivzustand. Ohne diese Antwort liefe der Mock in den Sammelfall
@@ -1421,5 +1424,35 @@ test("41 — der CE-Handle überlebt einen Reload des Vorgangs (Aktion bleibt si
   const nachReload = page.locator(".bk-savedraft button").first();
   assert.ok(await nachReload.count() > 0,
     "nach dem Reload fehlt die Aktion — der CE-Handle wird im Vorgang nicht mitgeführt");
+  await ctx.close();
+});
+
+/* ══════════ Kontowechsel im selben Tab ═══════════════════════════════════ */
+
+test("42 — ein anderes Konto im selben Tab sieht die Angaben aus dem Browserverlauf nicht", async () => {
+  const { ctx, page } = await neueSeite();
+  // Die eigene Sitzung überlebt ein Neuladen, auch wenn das Token danach entfernt wird.
+  await bisZurBuchung(page);
+  assert.match(await page.locator("body").innerText(), /Hafenstr\. 12/, "Vorbedingung: die Buchungsseite zeigt die Anschrift");
+
+  // Abmelden wie der Kunde, dann meldet sich im selben Tab ein anderes Konto an.
+  await page.locator(".nitem", { hasText: "Abmelden" }).first().click();
+  await page.waitForURL("**/login");
+  konto = ANDERES_KONTO;
+  try {
+    await page.fill('input[type="email"]', ANDERES_KONTO.email);
+    await page.fill('input[type="password"]', "geheim-123");
+    await page.locator("button[type=submit]").first().click();
+    await page.waitForURL("**/dashboard**");
+    for (let i = 0; i < 6 && new URL(page.url()).pathname !== "/booking"; i++) await page.goBack({ waitUntil: "commit" });
+    assert.equal(new URL(page.url()).pathname, "/booking", "Vorbedingung: der Eintrag liegt noch im Verlauf");
+    await page.locator(".booking-no-tariff, .booking-wrap").first().waitFor();
+    assert.doesNotMatch(await page.locator("body").innerText(), /Hafenstr\. 12|Dora Beispiel/, "die Anschriften des vorigen Kontos stehen da");
+    assert.equal((await zustand(page)).keinAngebot, true);
+    // Auch das Neuladen holt sie nicht zurück.
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator(".booking-no-tariff, .booking-wrap").first().waitFor();
+    assert.equal((await zustand(page)).keinAngebot, true, "nach dem Neuladen steht der fremde Vorgang wieder da");
+  } finally { konto = USER; }
   await ctx.close();
 });

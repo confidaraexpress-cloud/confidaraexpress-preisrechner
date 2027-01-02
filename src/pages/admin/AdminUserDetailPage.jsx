@@ -55,6 +55,8 @@ import { AdminZugangKarte } from "../../components/admin/AdminZugangKarte";
 import { CustomerSupportSection } from "../../components/admin/CustomerSupportSection";
 import { SalesPartnerAttributionSection } from "../../components/admin/SalesPartnerAttributionSection";
 import { CustomerBusinessEvidenceSection } from "../../components/admin/CustomerBusinessEvidenceSection";
+import { AgreementEvidenceSection } from "../../components/admin/AgreementEvidenceSection";
+import { RetentionSection } from "../../components/admin/RetentionSection";
 import { BillingModeSection } from "../../components/admin/BillingModeSection";
 import { BillingModeRequestsPanel } from "../../components/admin/BillingModeRequestsPanel";
 import { AccountManagerSection } from "../../components/admin/AccountManagerSection";
@@ -799,6 +801,15 @@ export default function AdminUserDetailPage() {
              nicht daran. Nur für Kundenkonten. */}
         {roleOf(u) !== "admin" && roleOf(u) !== "sales_partner" && (
           <CustomerBusinessEvidenceSection userId={idOf(u)} />
+        )}
+
+        {/* Datenschutz (2027-01): bestätigte Vereinbarung zur Auftragsverarbeitung (nur lesend) und die Löschfrist des
+             Kontos. Beide selbstladend und eingeklappt; nur für Kundenkonten. */}
+        {roleOf(u) !== "admin" && roleOf(u) !== "sales_partner" && (
+          <>
+            <AgreementEvidenceSection userId={idOf(u)} />
+            <RetentionSection key={`frist-${idOf(u)}-${statusOf(u)}`} userId={idOf(u)} />
+          </>
         )}
 
         {/* 2b) ConfidaraExpress-Betreuung (v2.90) — der persönliche Ansprechpartner des Kunden. Selbstladend; lädt

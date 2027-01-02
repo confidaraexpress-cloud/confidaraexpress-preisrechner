@@ -206,6 +206,8 @@ const ERROR_MESSAGES = {
   ADDRESS_ROLE_INVALID: "Die gewählte Rolle ist für diese Adresse nicht gültig.",
   ADDRESS_DEFAULT_ROLE_CONFLICT: "Diese Adresse kann mit der gewählten Rolle nicht als Standard verwendet werden.",
   ADDRESS_DELETE_FAILED: "Die Adresse konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
+  // Vereinbarung zur Auftragsverarbeitung (utils/avvView.mjs): Der Dialog wurde ohne Bestätigung geschlossen.
+  DPA_REQUIRED: "Bitte bestätigen Sie zuerst die Vereinbarung zur Auftragsverarbeitung. Ihre Eingaben sind noch nicht gespeichert.",
   ADDRESS_LIMIT_INVALID: "Die angeforderte Seitengröße ist ungültig.",
   ADDRESS_CURSOR_INVALID: "Die Liste konnte nicht fortgesetzt werden. Bitte laden Sie die Seite neu.",
   INVALID_POSTAL_CODE_FORMAT: "Bitte prüfen Sie die Postleitzahl für das ausgewählte Land.",

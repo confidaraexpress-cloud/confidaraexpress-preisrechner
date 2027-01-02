@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { FormAlert } from "../ui/FormAlert";
 import { apiFetch } from "../../api/client";
+import { mitAvv } from "../../api/avvApi";
 import { useAuth } from "../../context/AuthContext";
 import { normalizeThrownError } from "../../utils/apiError.mjs";
 import {
@@ -35,11 +36,11 @@ export function DeliveryNoteCard({ user }) {
     setDnMode(mode);
     setDnSaving(true); setDnError(""); setDnSaved(false);
     try {
-      const r = await apiFetch(`/kunde/profil`, {
+      const r = await mitAvv("deliveryNotes", () => apiFetch(`/kunde/profil`, {
         method: "PATCH",
         auth: true,
         body: JSON.stringify(buildDeliveryNotePatch(mode)),
-      });
+      }));
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
         setDnMode(serverDnMode);

@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { mitAvv } from "./avvApi";
 import { toQuery } from "./inventoryApi";
 
 // ── Lieferscheinverwaltung — API-Schicht (dünner Wrapper um das zentrale apiFetch) ──
@@ -41,20 +42,20 @@ export function uploadDeliveryNote(shipmentId, file, documentNumber) {
   const form = new FormData();
   if (documentNumber !== undefined) form.append("documentNumber", documentNumber ?? "");
   form.append("file", file, file && file.name ? file.name : "lieferschein.pdf");
-  return apiFetch(`/api/shipments/${sid(shipmentId)}/delivery-notes/uploads`, {
+  return mitAvv("deliveryNotes", () => apiFetch(`/api/shipments/${sid(shipmentId)}/delivery-notes/uploads`, {
     method: "POST", auth: true, body: form, timeoutMs: 120000,
-  });
+  }));
 }
 
 /** Erstellt einen eigenen Lieferschein aus der aktiven Vorlage. Ohne Nummer belegt der Server vor. */
 export function createDeliveryNoteFromTemplate(shipmentId, documentNumber) {
-  return apiFetch(`/api/shipments/${sid(shipmentId)}/delivery-notes/from-template`, {
+  return mitAvv("deliveryNotes", () => apiFetch(`/api/shipments/${sid(shipmentId)}/delivery-notes/from-template`, {
     method: "POST", auth: true, body: JSON.stringify(documentNumber === undefined ? {} : { documentNumber }),
-  });
+  }));
 }
 
 export function createConfidaraDeliveryNote(shipmentId) {
-  return apiFetch(`/api/shipments/${sid(shipmentId)}/delivery-notes/confidara`, { method: "POST", auth: true, body: "{}" });
+  return mitAvv("deliveryNotes", () => apiFetch(`/api/shipments/${sid(shipmentId)}/delivery-notes/confidara`, { method: "POST", auth: true, body: "{}" }));
 }
 
 export function withdrawDeliveryNoteVersion(shipmentId, version) {

@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { mitAvv } from "./avvApi";
 import { buildAddressListParams, toQueryString } from "../utils/addressBookView.mjs";
 
 // ── Adressbuch-API (dünner Wrapper um das zentrale apiFetch) ────────────────
@@ -30,15 +31,15 @@ export function getAddress(id) {
 }
 
 export function createAddress(payload) {
-  return apiFetch(`/api/kunde/addresses`, {
+  return mitAvv("contacts", () => apiFetch(`/api/kunde/addresses`, {
     method: "POST", auth: true, body: JSON.stringify(payload),
-  });
+  }));
 }
 
 export function updateAddress(id, payload) {
-  return apiFetch(`/api/kunde/addresses/${encodeURIComponent(String(id))}`, {
+  return mitAvv("contacts", () => apiFetch(`/api/kunde/addresses/${encodeURIComponent(String(id))}`, {
     method: "PUT", auth: true, body: JSON.stringify(payload),
-  });
+  }));
 }
 
 // Echte, dauerhafte Löschung der Adressbuchzeile. Bereits gebuchte Sendungen

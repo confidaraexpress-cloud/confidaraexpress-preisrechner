@@ -1,0 +1,48 @@
+/* Vereinbarung zur Auftragsverarbeitung (components/avv): Dialog auf dem geteilten Dialog des Lagerbereichs
+   (.inv-dialog-split — Kopf und Abschluss stehen, der Wortlaut scrollt) und Karte im Konto (kon-Muster).
+   Nur Foundation-Tokens; die Nachtebene des Kundenbereichs färbt sie um. */
+.avv-dialog .avv-scroll:focus-visible { outline: var(--ce-focus-ring); outline-offset: calc(-1 * var(--ce-focus-ring-width, 2px)); border-radius: var(--ce-radius-sm); }
+.inv-dialog-split .avv-dialog { gap: 0; }
+/* Der Titel ist ein langes Wort: Er trennt, statt „Schließen“ aus dem Bild zu schieben. */
+.ce-dialog:has(> .ce-dialog-body > .avv-dialog) .ce-dialog-title { min-width: 0; hyphens: auto; overflow-wrap: break-word; }
+.avv-anlass { margin: 0; max-width: 68ch; font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); color: var(--ce-color-text-secondary); }
+.avv-fassung {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ce-space-2) var(--ce-space-3); margin: 0;
+  font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); font-weight: 600; color: var(--ce-color-text-primary);
+}
+.avv-hinweis { margin: 0; max-width: 68ch; font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); color: var(--ce-color-text-secondary); }
+.avv-wortlaut { display: flex; flex-direction: column; gap: var(--ce-space-3); min-width: 0; padding-top: var(--ce-space-4); border-top: 1px solid var(--ce-color-border-subtle); }
+.avv-wortlaut-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ce-space-2) var(--ce-space-4); }
+.avv-wortlaut-titel { margin: 0; font-size: var(--ce-text-title-card-size); line-height: var(--ce-text-title-card-line); font-weight: 600; color: var(--ce-color-text-primary); }
+.avv-text { min-width: 0; max-width: 72ch; overflow-wrap: break-word; }
+.avv-text > :first-child { margin-top: 0; }
+.avv-pdf { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--ce-space-1); min-width: 0; }
+
+/* Abschluss: Häkchen über volle Breite, darunter die Aktionen; die bestätigende steht rechts außen. */
+.inv-dialog-split .avv-abschluss { display: flex; flex-direction: column; align-items: stretch; gap: var(--ce-space-3); }
+.avv-satz {
+  display: flex; align-items: flex-start; gap: var(--ce-space-3); min-height: var(--ce-size-touch-target);
+  font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); color: var(--ce-color-text-primary); cursor: pointer;
+}
+.avv-satz input { width: 20px; height: 20px; margin: 2px 0 0; flex-shrink: 0; }
+.avv-satz input:focus-visible { outline: var(--ce-focus-ring); outline-offset: var(--ce-focus-ring-offset); }
+.avv-satz > span { min-width: 0; overflow-wrap: break-word; }
+.avv-aktionen { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ce-space-2); }
+/* Telefon: Der Platz gehört dem Wortlaut. „Später“ entfällt, „Schließen“ steht oben. */
+@media (max-width: 480px) {
+  .avv-aktionen { flex-direction: column; align-items: stretch; }
+  .avv-aktionen .avv-spaeter { display: none; }
+  .inv-dialog-split .avv-abschluss { margin-top: 0; padding-top: var(--ce-space-3); }
+  .avv-satz { font-size: var(--ce-text-body-s-size); line-height: var(--ce-text-body-s-line); }
+}
+
+/* Verwaltung: Löschfrist im Kundendetail und Nachweise der monatlichen Löschprüfung. */
+.adm-frist-satz { margin: 0 0 var(--ce-space-4); max-width: 72ch; font-size: var(--ce-text-body-size); line-height: var(--ce-text-body-line); color: var(--ce-color-text-primary); }
+.adm-frist-form { display: flex; flex-direction: column; gap: var(--ce-space-3); }
+.adm-frist-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--ce-space-4); align-items: start; }
+.adm-frist-felder > div { min-width: 0; }
+.adm-frist-nachweise { margin-top: var(--ce-space-5); }
+.adm-frist-monate { display: flex; flex-direction: column; gap: var(--ce-space-5); margin: var(--ce-space-4) 0 0; padding: 0; list-style: none; }
+.adm-frist-monate > li + li { padding-top: var(--ce-space-5); border-top: 1px solid var(--ce-color-border-subtle); }
+.adm-frist-monat { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ce-space-1) var(--ce-space-3); margin: 0 0 var(--ce-space-3); font-size: var(--ce-text-body-size); font-weight: 600; line-height: var(--ce-text-body-line); color: var(--ce-color-text-primary); }
+.adm-frist-monat > span { font-size: var(--ce-text-body-s-size); font-weight: var(--ce-weight-text); color: var(--ce-color-text-secondary); }

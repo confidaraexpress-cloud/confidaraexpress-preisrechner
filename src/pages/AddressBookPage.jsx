@@ -7,6 +7,7 @@ import { AddressFormDrawer } from "../components/addressbook/AddressFormDrawer";
 import { AddressDeleteConfirmDialog } from "../components/addressbook/AddressDeleteConfirmDialog";
 import { NewShipmentRoleDialog } from "../components/addressbook/NewShipmentRoleDialog";
 import { getAddresses, createAddress, updateAddress, deleteAddress } from "../api/addressBookApi";
+import { avvVorher } from "../api/avvApi";
 import {
   TAB_SENDER, ROLE_SENDER, ROLE_RECIPIENT,
   addressListStateKey, appendPageResults, resolveEmptyStateKind,
@@ -155,9 +156,15 @@ export default function AddressBookPage({ onUseForNewShipment, utility, sucheFok
   const bereichLeer = !loading && !error && items.length === 0 && emptyKind === "none";
 
   // ── Drawer öffnen (Create/Edit/Duplicate) ─────────────────────────────────
-  const openCreate = () => setDrawer({ mode: "create", initialForm: emptyAddressForm(tab === TAB_SENDER ? ROLE_SENDER : ROLE_RECIPIENT), editingId: null });
-  const openEdit = (address) => setDrawer({ mode: "edit", initialForm: addressToFormValues(address), editingId: address.id });
-  const openDuplicate = (address) => setDrawer({ mode: "duplicate", initialForm: prepareDuplicateFormValues(address), editingId: null });
+  // Empfänger sind Angaben Dritter: erst die Vereinbarung zur Auftragsverarbeitung, dann das Formular. Eigene
+  // Absenderadressen bleiben ohne sie möglich.
+  const oeffneDrawer = async (role, ansicht) => { if (role === ROLE_SENDER || (await avvVorher("contacts"))) setDrawer(ansicht); };
+  const openCreate = () => {
+    const role = tab === TAB_SENDER ? ROLE_SENDER : ROLE_RECIPIENT;
+    return oeffneDrawer(role, { mode: "create", initialForm: emptyAddressForm(role), editingId: null });
+  };
+  const openEdit = (address) => oeffneDrawer(address.role, { mode: "edit", initialForm: addressToFormValues(address), editingId: address.id });
+  const openDuplicate = (address) => oeffneDrawer(address.role, { mode: "duplicate", initialForm: prepareDuplicateFormValues(address), editingId: null });
   const closeDrawer = () => setDrawer(null);
 
   // Die sichtbare Ansicht — eine geänderte Adresse, die nicht mehr hineingehört (Rolle gewechselt,

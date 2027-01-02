@@ -503,7 +503,9 @@ test("Anbieterrechnung: PDF ablegen, Vorschau, Entscheidung und Übernahme — o
     assert.equal(await meldung.evaluate((el) => el === document.activeElement), true, "der Fokus ging verloren");
     assert.equal(aufrufe.filter((a) => a.speichern).length, 1, "ein Doppelklick speichert genau einmal");
     assert.equal(await knopf.count(), 0);
-    await page.waitForFunction(() => true); assert.ok(expositionen > vorher, "die Daily-Pickup-Liste lädt neu");
+    // Die Liste lädt nach der Meldung: Gewartet wird auf den Abruf; läuft die Frist ab, entscheidet die Zusage dahinter.
+    for (let i = 0; i < 200 && expositionen <= vorher; i++) await page.waitForTimeout(50);
+    assert.ok(expositionen > vorher, "die Daily-Pickup-Liste lädt neu");
     await page.close();
   }
 });

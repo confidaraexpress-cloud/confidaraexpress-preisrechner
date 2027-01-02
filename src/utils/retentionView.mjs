@@ -52,7 +52,7 @@ export function normalizeRetention(raw) {
 /** Kurzfassung im Kopf der Karte: [Badgeklasse, Text]. */
 export function retentionMeta(r) {
   if (!r.editable) return ["badge-gray", "Konto anonymisiert"];
-  if (r.due) return ["badge-red", "Frist abgelaufen"];
+  if (r.due) return ["badge-red", r.latestOn ? "Löschung fällig" : "Frist abgelaufen"];
   if (!r.dueOn) return ["badge-gray", "Keine Frist"];
   if (r.holdUntil) return ["badge-yellow", `Zurückgestellt bis ${tagText(r.holdUntil)}`];
   return ["badge-gray", `Fällig am ${tagText(r.dueOn)}`];

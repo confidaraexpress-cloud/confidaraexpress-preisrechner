@@ -47,7 +47,7 @@ export function AvvSchranke() {
       if (code) frei.current.delete(scope); // Der Server hat abgelehnt: Ein gemerkter freier Bereich gilt nicht mehr.
       if (!code && !ansehen && frei.current.has(scope)) return true;
       const stand = await ladeStand();
-      if (ansehen) return stand && stand.offered ? oeffne({ art: "bestaetigen", scope: null, stand }, null) : false;
+      if (ansehen) return stand && stand.offered ? oeffne({ art: "bestaetigen", scope: null, stand }, null) : null;
       const art = avvEntscheidung(stand, scope);
       if (art === "frei") {
         // Nach einer Ablehnung zählt nur ein ausdrücklich freier Stand, kein fehlender.

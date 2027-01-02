@@ -25,6 +25,8 @@ test("2 — Kurzfassung und Satz nennen Anlass und Datum, nie mehr als der Serve
   const ende = r({ contractEndedOn: "2027-01-31", dueOn: "2028-01-31", basis: "contract_ended" });
   assert.deepEqual(retentionMeta(ende), ["badge-gray", "Fällig am 31.01.2028"]);
   assert.equal(retentionSatz(ende), "Der Vertrag endete am 31.01.2027. Zu löschen oder zu anonymisieren ab 31.01.2028.");
+  const mitAvv = r({ contractEndedOn: "2027-03-01", dueOn: "2027-03-31", latestOn: "2027-04-30", due: true, basis: "contract_ended" });
+  assert.equal(retentionSatz(mitAvv), "Der Vertrag endete am 01.03.2027. Zu löschen oder zu anonymisieren seit 31.03.2027, spätestens am 30.04.2027.");
   assert.deepEqual(retentionMeta(r({ dueOn: "2026-12-07", holdUntil: "2027-03-31", holdReason: "open_claim", basis: "not_approved" })),
     ["badge-yellow", "Zurückgestellt bis 31.03.2027"]);
   assert.deepEqual(retentionMeta(r({ editable: false })), ["badge-gray", "Konto anonymisiert"]);

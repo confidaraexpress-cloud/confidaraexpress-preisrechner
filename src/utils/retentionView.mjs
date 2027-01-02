@@ -1,7 +1,7 @@
 // ── Löschfrist eines Kundenkontos (Verwaltung) ──────────────────────────────
 //
 // GET/PUT /admin/users/:id/retention →
-//   { retention: { contractEndedOn, holdUntil, holdReason, dueOn, due, basis, editable }, holdReasons: [{ value, label }] }
+//   { retention: { contractEndedOn, holdUntil, holdReason, dueOn, latestOn, due, basis, editable }, holdReasons: [{ value, label }] }
 // GET /admin/retention-checks → { runs: [{ month, checkedAt, contractEndedDue, pendingDue, onHold, blockedWithoutEnd, partnerApplicationsOpen }] }
 //
 // Die Frist rechnet allein der Server. Hier wird nichts gelöscht: Löschen und Anonymisieren bleiben die bestätigten Aktionen
@@ -42,7 +42,7 @@ export function normalizeRetention(raw) {
   const r = obj(obj(raw).retention);
   if (typeof r.editable !== "boolean") return null;
   return {
-    contractEndedOn: tag(r.contractEndedOn), holdUntil: tag(r.holdUntil), holdReason: text(r.holdReason), dueOn: tag(r.dueOn),
+    contractEndedOn: tag(r.contractEndedOn), holdUntil: tag(r.holdUntil), holdReason: text(r.holdReason), dueOn: tag(r.dueOn), latestOn: tag(r.latestOn),
     due: r.due === true, basis: r.basis === "contract_ended" || r.basis === "not_approved" ? r.basis : null, editable: r.editable,
     holdReasons: (Array.isArray(raw.holdReasons) ? raw.holdReasons : []).map(obj)
       .filter((h) => text(h.value) && text(h.label)).map((h) => ({ value: h.value, label: h.label })),
@@ -63,7 +63,7 @@ export function retentionSatz(r) {
   if (!r.editable) return RETENTION_TEXTE.beendet;
   if (!r.dueOn) return "Es läuft keine Löschfrist. Sie beginnt, sobald Sie ein Vertragsende eintragen.";
   const grund = r.basis === "not_approved" ? "Das Konto wurde nie freigeschaltet" : `Der Vertrag endete am ${tagText(r.contractEndedOn)}`;
-  return `${grund}. Zu löschen oder zu anonymisieren ${r.due ? "seit" : "ab"} ${tagText(r.dueOn)}.`;
+  return `${grund}. Zu löschen oder zu anonymisieren ${r.due ? "seit" : "ab"} ${tagText(r.dueOn)}${r.latestOn ? `, spätestens am ${tagText(r.latestOn)}` : ""}.`;
 }
 
 export const retentionForm = (r) => ({ contractEndedOn: r.contractEndedOn || "", holdUntil: r.holdUntil || "", holdReason: r.holdReason || "" });

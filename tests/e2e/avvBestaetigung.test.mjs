@@ -12,6 +12,7 @@
 //   I  Stand nicht abrufbar: das Formular öffnet sich trotzdem (der Server schützt)
 //   K  Verwaltung: Nachweis nur lesend; Löschfrist abgelaufen, Zurückstellung mit Grund, Serverfehler am Feld
 //   L  Verwaltung: Fallliste mit Monatsnachweisen
+//   N  Dialog nicht ladbar (Seite älter als die Auslieferung): Formular offen, Eingaben bleiben, Konto nennt den Ausweg
 //   M  320 und 390 px: Dialog und Karten ohne Querüberlauf, Schaltflächen erreichbar
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -283,6 +284,34 @@ test("L — Verwaltung: Fallliste und Nachweise der monatlichen Prüfung", async
   const nachweise = page.getByRole("region", { name: "Monatliche Prüfungen" });
   await nachweise.getByText("Januar 2027").waitFor();
   assert.match(norm(await nachweise.innerText()), /geprüft am 04\.01\.2027, 07:00.*Nie freigeschaltet, Frist abgelaufen 1/);
+  await page.close();
+});
+
+test("N — lässt sich der Dialog nicht laden, bleiben Seite und Eingaben stehen", async () => {
+  const z = avvZustand();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 950 }, ...ORT });
+  page.setDefaultTimeout(15000);
+  await avvRouten(page, z, {});
+  let gesperrt = 0;
+  await page.route(/AvvDialog\.jsx/, (route) => { gesperrt += 1; return route.abort(); });
+  await page.goto(`${BASE}/dashboard?page=addressbook`, { waitUntil: "domcontentloaded" });
+  const formular = page.getByRole("dialog").filter({ hasText: "Straße" });
+  await page.getByRole("tab", { name: /Empfänger/ }).click();
+  await page.locator(".page-body, main").first().getByRole("button", { name: /Neue Adresse|Empfänger.*(anlegen|hinzufügen|speichern|erstellen)|Adresse (anlegen|hinzufügen)/ }).first().click();
+  await formular.waitFor({ timeout: 30000 });
+  assert.ok(gesperrt > 0, "der Dialog wurde angefordert und nicht ausgeliefert");
+  assert.equal(await dialog(page).count(), 0);
+  // Der Server lehnt ab: Die Eingabe bleibt, die Oberfläche auch.
+  await page.goto(`${BASE}/dashboard?page=profile`, { waitUntil: "domcontentloaded" });
+  await page.locator("#dn-mode").waitFor({ timeout: 30000 });
+  await page.locator("#dn-mode").click();
+  await page.locator("#dn-mode-confidara").click();
+  await page.getByText(/Bitte bestätigen Sie zuerst die Vereinbarung/).first().waitFor();
+  assert.equal(z.schreibend.filter((s) => s.p === "/kunde/profil").length, 1, "keine Wiederholung ohne Bestätigung");
+  const karte = page.locator("#konto-auftragsverarbeitung");
+  await karte.getByRole("button", { name: "Ansehen und bestätigen" }).click();
+  await karte.getByRole("alert").filter({ hasText: "ließ sich nicht öffnen" }).waitFor();
+  assert.equal(z.accepts.length, 0);
   await page.close();
 });
 

@@ -18,8 +18,8 @@ export const setAvvHandler = (fn) => { handler = typeof fn === "function" ? fn :
 /** Vor dem Öffnen eines Formulars: true, wenn die Eingabe beginnen kann. */
 export const avvVorher = async (scope) => (handler ? (await handler({ scope })) === true : true);
 
-/** Die angebotene Fassung aus dem Konto heraus öffnen: true, wenn sie bestätigt wurde. */
-export const avvOeffnen = async () => (handler ? (await handler({ ansehen: true })) === true : false);
+/** Die angebotene Fassung aus dem Konto heraus öffnen: true bestätigt, false geschlossen, null ließ sich nicht öffnen. */
+export const avvOeffnen = async () => (handler ? handler({ ansehen: true }) : null);
 
 /**
  * Sendet und wiederholt nach einer Bestätigung GENAU EINMAL. Das kann nichts doppelt anlegen: Der Server hat die erste

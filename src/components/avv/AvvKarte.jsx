@@ -11,6 +11,7 @@ import { AVV_TEXTE as T, avvAbschlussText, avvFruehere, avvKarteSichtbar, normal
 export function AvvKarte() {
   const [stand, setStand] = useState(null);
   const [fehler, setFehler] = useState(false);
+  const [nichtGeoeffnet, setNichtGeoeffnet] = useState(false);
   const aktiv = useRef(true);
 
   const laden = useCallback(async () => {
@@ -32,7 +33,12 @@ export function AvvKarte() {
     return () => { aktiv.current = false; };
   }, [laden]);
 
-  const ansehen = async () => { if (await avvOeffnen()) await laden(); };
+  const ansehen = async () => {
+    setNichtGeoeffnet(false);
+    const ergebnis = await avvOeffnen();
+    if (ergebnis) await laden();
+    else if (ergebnis === null && aktiv.current) setNichtGeoeffnet(true);
+  };
 
   if (fehler && !stand) {
     return (
@@ -60,6 +66,7 @@ export function AvvKarte() {
             <div className="kon-aktionen">
               <button type="button" className="btn btn-primary btn-sm" onClick={ansehen}>{T.ansehen}</button>
             </div>
+            {nichtGeoeffnet && <p className="kon-text" role="alert">{T.nichtGeoeffnet}</p>}
           </div>
         )}
         {inForce && (

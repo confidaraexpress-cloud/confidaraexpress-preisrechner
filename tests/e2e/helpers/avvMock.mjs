@@ -74,7 +74,7 @@ export const HOLD_REASONS = [
   { value: "open_claim", label: "Offene Forderung oder Zahlung" }, { value: "open_case", label: "Schadens-, Reklamations- oder Streitfall" },
   { value: "authority", label: "Prüfung oder Auskunft einer Behörde" }, { value: "other", label: "Anderer Grund, in der Ablage vermerkt" },
 ];
-export const fristZustand = (o = {}) => ({ contractEndedOn: null, holdUntil: null, holdReason: null, dueOn: null, due: false, basis: null, editable: true, ...o });
+export const fristZustand = (o = {}) => ({ contractEndedOn: null, holdUntil: null, holdReason: null, dueOn: null, latestOn: null, due: false, basis: null, editable: true, ...o });
 
 /** Adminrouten: Kundendetail 7 mit Nachweis und Löschfrist, Fallliste und Monatsnachweise. */
 export function adminSonst({ avv = avvZustand({ offered: null }), frist, konto = KUNDE, runs = [], puts = [], putAntwort = null } = {}) {

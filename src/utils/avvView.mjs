@@ -44,6 +44,7 @@ export const AVV_TEXTE = Object.freeze({
   geaendert: "Inzwischen liegt eine andere Fassung vor. Bitte lesen Sie sie und bestätigen Sie neu.",
   zuViele: "Zu viele Anfragen. Bitte versuchen Sie es in Kürze erneut.",
   kartenFehler: "Die Vereinbarung konnte nicht geladen werden.",
+  nichtGeoeffnet: "Die Vereinbarung ließ sich nicht öffnen. Bitte laden Sie die Seite neu.",
   gilt: "Bestätigt",
   offen: "Noch nicht bestätigt",
   neueFassung: "Neue Fassung",

@@ -14,6 +14,7 @@ import { Profile } from "../components/dashboard/Profile";
 import { DashboardSidebar, SIDEBAR_NAV_ID } from "../components/layout/DashboardSidebar";
 import { DashboardSectionHeader } from "../components/layout/DashboardSectionHeader";
 import { LegalLinks } from "../components/layout/LegalLinks";
+import { AvvSchranke } from "../components/avv/AvvSchranke";
 import { NotificationsProvider } from "../context/NotificationsContext";
 import { NotificationBell } from "../components/notifications/NotificationBell";
 import { useAuth } from "../context/AuthContext";
@@ -1248,6 +1249,8 @@ export default function DashboardPage() {
         <LegalLinks />
       </main>
     </div>
+    {/* Vereinbarung zur Auftragsverarbeitung: eine Schranke für Aufträge, Lieferscheine und Kontakte. */}
+    <AvvSchranke />
   </NotificationsProvider>
   );
 }

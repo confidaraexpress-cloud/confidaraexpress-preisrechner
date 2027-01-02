@@ -106,6 +106,8 @@
 @import './partner.css';
 /* Konditionen im Vergleich (Verwaltung und Partnerportal): eigener kon-Scope auf den Foundation-Tokens. */
 @import './konditionen.css';
+/* Vereinbarung zur Auftragsverarbeitung: Dialog und Kontokarte, eigener avv-Scope. */
+@import './avv.css';
 /* Buchungsschritte (Premium-Card-Stepper, Betreiberentscheidung 2026-11-14): nur .booking-wrap > .steps-bar und
    .bk-*; ersetzt dort die gemeinsamen .steps-bar-Regeln aus dashboard.css, die Sendungsverfolgung bleibt unberührt.
    Wie jedes Bereichs-Stylesheet vor der Musterebene — die trägt keine Regel für Schrittleisten oder .bk-*. */

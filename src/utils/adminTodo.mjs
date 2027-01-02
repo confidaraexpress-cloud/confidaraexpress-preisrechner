@@ -99,6 +99,8 @@ export const ADMIN_TODO = Object.freeze([
   Object.freeze({ key: "order_confirmation_mail_open", source: "queue" }),
   Object.freeze({ key: "additional_emails_unclear", source: "queue" }),
   Object.freeze({ key: "additional_emails_failed", source: "queue" }),
+  // Ohne Eile für den Betrieb, aber mit zugesagter Frist: Konten, deren Löschfrist abgelaufen ist.
+  Object.freeze({ key: "retention_due", source: "queue" }),
 ]);
 
 /** Queues, die bewusst NICHT als eigene Aufgabe erscheinen (siehe Kopf der Datei). */

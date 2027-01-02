@@ -763,6 +763,10 @@ function route(methode, pfad, query, optionen) {
     if (methode === "GET") return json({ error: "Kein Logo" }, 404);
     return nichtVerfuegbar();
   }
+  // Vereinbarung zur Auftragsverarbeitung: In der Demo wird nichts gespeichert, also gibt es nichts zu bestätigen.
+  if (pfad === "/api/kunde/data-processing-agreement") {
+    return json({ offered: null, inForce: null, history: [], blocked: { orders: null, deliveryNotes: null, contacts: null } });
+  }
   if (pfad === "/kunde/credit") {
     const offen = rechnungsSumme(st.rechnungen).open_amount;
     return json({ credit: { limit: 2000, open: offen, reserved: 0, available: runde(2000 - offen), exhausted: false, currency: "EUR" } });

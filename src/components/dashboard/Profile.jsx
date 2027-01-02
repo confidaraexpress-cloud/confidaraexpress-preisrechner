@@ -15,6 +15,7 @@ import { PasswordChangeSection } from "./PasswordChangeSection";
 // Abrechnungsart, Firmenlogo) sind eigenständige Abschnittskomponenten nach dem
 // Vorbild der EmailChangeSection — jede trägt ihren Zustand selbst.
 import { DeliveryNoteCard } from "./DeliveryNoteCard";
+import { AvvKarte } from "../avv/AvvKarte";
 import { BillingModeCard } from "./BillingModeCard";
 import { CompanyLogoCard } from "./CompanyLogoCard";
 import { AppInstallCard } from "./AppInstallCard";
@@ -572,6 +573,8 @@ export function Profile({ user, utility }) {
               direkt nach ihnen. */}
           <CompanyLogoCard user={user} />
           <DeliveryNoteCard user={user} />
+          {/* Empfängerdaten: direkt nach den Versanddokumenten; ohne Vereinbarung keine Karte. */}
+          <AvvKarte />
           {renderAccountCard()}
           <BillingModeCard user={user} />
           {renderSecurityCard()}

@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { mitAvv } from "./avvApi";
 
 // ── Lager & Aufträge — API-Schicht (dünner Wrapper um das zentrale apiFetch) ──
 //
@@ -121,7 +122,7 @@ export function getOrder(orderId, { signal } = {}) {
   return apiFetch(`/api/kunde/orders/${id(orderId)}`, { auth: true, signal });
 }
 export function createOrder(payload) {
-  return apiFetch(`/api/kunde/orders`, { method: "POST", auth: true, body: JSON.stringify(payload) });
+  return mitAvv("orders", () => apiFetch(`/api/kunde/orders`, { method: "POST", auth: true, body: JSON.stringify(payload) }));
 }
 export function cancelOrder(orderId) {
   return apiFetch(`/api/kunde/orders/${id(orderId)}/cancel`, { method: "POST", auth: true });

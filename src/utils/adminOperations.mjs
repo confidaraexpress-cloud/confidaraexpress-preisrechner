@@ -64,6 +64,10 @@ export const OPERATIONS_QUEUES = Object.freeze([
   { key: "consolidated_uninvoiced_overdue", label: "Sammelsendungen ohne Rechnung", icon: "invoice",
     hint: "Vor mehr als 8 Tagen gebucht und auf keiner Sammelrechnung — Sammellauf, Kunden- und Ausstellerdaten prüfen",
     target: "shipment", listTo: null, tone: "warning" },
+  // Löschprüfung: Kundenkonten, deren Löschfrist abgelaufen ist. Die eigene Seite zeigt auch ohne Fälle die Monatsnachweise.
+  { key: "retention_due", label: "Löschfrist abgelaufen", icon: "clockDelay",
+    hint: "Konto löschen, anonymisieren oder mit Grund zurückstellen", target: "user",
+    listTo: "/admin/aufgaben/retention_due", tone: "warning" },
 ]);
 
 export const OPERATIONS_DIAGNOSTICS = Object.freeze([

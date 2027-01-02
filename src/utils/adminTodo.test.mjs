@@ -35,6 +35,7 @@ const OPS = {
     // P5: zwei offene Sammelrechnungsanträge (Ziel: Konto 12), keine überfällige Sammelsendung.
     billing_mode_requests_pending: { count: 2, oldestAt: "2026-10-05T08:00:00Z", oldestId: 12 },
     consolidated_uninvoiced_overdue: { count: 0 },
+    retention_due: { count: 0 },
   },
   diagnostics: {
     superseded_unresolved: { count: 0 }, orphaned_unresolved: { count: 1, oldestAt: "2026-10-02T08:00:00Z", oldestId: 5 },
@@ -171,6 +172,8 @@ test("4b — Nacharbeiten (JOB-1/JOB-2): je Belegart unklar vor gescheitert vor 
     "invoice_document_open", "invoice_mail_unclear", "invoice_mail_failed", "invoice_mail_open",
     "order_confirmation_mail_unclear", "order_confirmation_mail_failed", "order_confirmation_mail_open",
     "additional_emails_unclear", "additional_emails_failed",
+    // Löschprüfung: zugesagte Frist, aber kein Vorgang des laufenden Versands — deshalb zuletzt.
+    "retention_due",
   ]);
   const ops = { ...OPS, queues: { ...OPS.queues,
     invoice_mail_unclear: { count: 1, oldestAt: "2026-10-12T08:00:00Z", oldestId: 31 },

@@ -8,6 +8,7 @@ import { DeliveryNoteHistoryDialog } from "../../components/inventory/DeliveryNo
 import { DeliveryNoteTemplatePanel } from "../../components/inventory/DeliveryNoteTemplatePanel";
 import { InvoicePdfPreviewModal } from "../../components/dashboard/InvoicePdfPreviewModal";
 import { useAuth } from "../../context/AuthContext";
+import { avvVorher } from "../../api/avvApi";
 import {
   getDeliveryNotes, createDeliveryNoteFromTemplate, createConfidaraDeliveryNote, fetchDeliveryNotePdf, deliveryNotePaths,
 } from "../../api/deliveryNotesApi";
@@ -158,8 +159,9 @@ export default function DeliveryNotesPage({ utility, onNavigate }) {
     const titel = `Lieferschein zu Sendung ${row.orderConfirmationNumber || ""}`.trim();
     if (id === "download") return herunterladen(deliveryNotePaths.effective(row.shipmentId));
     if (id === "view") return zeigeVorschau(deliveryNotePaths.effective(row.shipmentId), titel);
-    if (id === "upload") return setUploadRow(row);
-    if (id === "fromTemplate") return oeffneVorlageDialog(row);
+    // Ein Lieferschein nennt den Empfänger: erst die Vereinbarung zur Auftragsverarbeitung, dann der Dialog.
+    if (id === "upload") return avvVorher("deliveryNotes").then((frei) => { if (frei) setUploadRow(row); });
+    if (id === "fromTemplate") return avvVorher("deliveryNotes").then((frei) => { if (frei) oeffneVorlageDialog(row); });
     if (id === "confidara") return confidaraErstellen(row);
     if (id === "history") return setHistoryId(row.shipmentId);
     return undefined;

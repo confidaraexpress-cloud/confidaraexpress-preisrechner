@@ -8,6 +8,7 @@ import { AdminDetailLink } from "../../components/admin/AdminDetailLink";
 import { ListenRahmen } from "../../components/admin/AdminListe";
 import { useAdminListe } from "../../components/admin/useAdminListe";
 import { useListenAdresse } from "../../components/admin/useListenAdresse";
+import { MonatlicheLoeschpruefung } from "../../components/admin/MonatlicheLoeschpruefung";
 import { getAdminOperationsQueueCases, getAdminOperationsQueues } from "../../api/adminApi";
 import {
   OPERATIONS_START_UNKNOWN, operationsCasesView, operationsDefinition, operationsOldestCase,
@@ -99,6 +100,7 @@ export default function AdminOperationsCasesPage() {
         ? <Faelle key={def.key} aufgabe={def.key} titel={def.label} hinweis={def.hint} />
         : <Kopf title="Aufgabe nicht gefunden"
           subtitle="Diese Aufgabe gibt es nicht. In der Übersicht sehen Sie alle offenen Aufgaben." />}
+      {def?.key === "retention_due" && <MonatlicheLoeschpruefung />}
     </div>
   );
 }

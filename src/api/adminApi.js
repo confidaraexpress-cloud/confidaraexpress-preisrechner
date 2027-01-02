@@ -1103,6 +1103,20 @@ export const getAdminUserBusinessEvidence = (userId) =>
 export const addAdminUserBusinessVerification = (userId, body) =>
   jsonPost(`/admin/users/${encodeURIComponent(userId)}/business-verifications`, body);
 
+// Vereinbarung zur Auftragsverarbeitung eines Kunden: Nachweis der bestätigten Fassungen, nur lesend.
+export const getAdminUserDataProcessingAgreement = (userId) =>
+  apiFetch(`/admin/users/${encodeURIComponent(userId)}/data-processing-agreement`, { auth: true });
+
+// Löschfrist eines Kundenkontos: Vertragsende und Zurückstellung. PUT setzt genau den angezeigten Stand aller drei
+// Felder; gelöscht wird hier nichts. /admin/retention-checks: Nachweis der monatlichen Prüfungen, nur Zahlen.
+export const getAdminUserRetention = (userId) =>
+  apiFetch(`/admin/users/${encodeURIComponent(userId)}/retention`, { auth: true });
+export const updateAdminUserRetention = (userId, { contractEndedOn, holdUntil, holdReason }) =>
+  apiFetch(`/admin/users/${encodeURIComponent(userId)}/retention`, {
+    method: "PUT", auth: true, body: JSON.stringify({ contractEndedOn, holdUntil, holdReason }),
+  });
+export const getAdminRetentionChecks = () => apiFetch("/admin/retention-checks", { auth: true });
+
 // Öffentlicher Preisrechner (2026-10-16): globaler Besucheraufschlag und Schalter. Jede Änderung trägt die
 // zuletzt gelesene Revision (409 PUBLIC_CALCULATOR_REVISION_CONFLICT mit `current`, wenn jemand anderes
 // zwischenzeitlich gespeichert hat); ein unveränderter Wert ist beim Server ein No-op ohne Protokoll.

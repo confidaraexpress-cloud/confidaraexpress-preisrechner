@@ -6,6 +6,7 @@ import { EmptyState, NoResultsState, ListSkeleton } from "../../components/ui/St
 import { InlineError, InlineSuccess, InventoryDialog } from "../../components/inventory/InventoryShared";
 import { OrderCreateForm } from "../../components/inventory/OrderCreateForm";
 import { getOrders, createOrder, getOrderShippingPrefill } from "../../api/inventoryApi";
+import { avvVorher } from "../../api/avvApi";
 import { orderStatusView, formatUnits, inventoryErrorText, isOrderShippable, mapOrderPrefillToShipment, dateShort } from "../../utils/inventoryView.mjs";
 // Vorhandener Auflöser aus dem Preisrechner — „DE" ist eine Eingabehilfe, kein
 // Text für eine Empfängerzeile. Keine zweite Länderdatenquelle.
@@ -148,7 +149,8 @@ export default function OrdersPage({ utility, onNavigate, onPrepareShipment, ini
   // derselbe Primärknopf im Kopf darüber wäre eine gleichwertige Dopplung
   // (Auditbefund E09). Der Handler ist in beiden Fällen derselbe.
   const leer = !loading && items.length === 0 && !hatFilter;
-  const neuerAuftrag = () => { setFormError(""); setFormOpen(true); };
+  // Ein Auftrag nennt Empfänger: erst die Vereinbarung zur Auftragsverarbeitung, dann das Formular.
+  const neuerAuftrag = async () => { if (!(await avvVorher("orders"))) return; setFormError(""); setFormOpen(true); };
 
   return (
     <div className="page-body">
